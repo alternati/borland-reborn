@@ -1034,6 +1034,7 @@ STR_DUP	DS:560E	provisional
 STR_DUP_0	DS:5603	provisional
 STR_DW	DS:50CF	provisional
 STR_DW_2	DS:5641	provisional
+STR_EMIT	DS:56F6	provisional
 STR_ENDP	DS:5639	provisional
 STR_ENDS	DS:565C	provisional
 STR_F	DS:4F8A	provisional
