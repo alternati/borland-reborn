@@ -1,3 +1,4 @@
-# segment seg002_RG2A6 base 0x1DB3 size 0x183 org 0x923
-RH_TRY_FLAG40	RG2A6 similar	0x0	0x152
-RH_CLEAR_TAG_ENTRY	RG2A6 similar	0x152	0x31
+# segment seg002_RG2A6 base 0x1C53 size 0x2E3 org 0x7C3
+RH_TRY_FLAG20	RG2A6 similar	0x0	0x160
+RH_TRY_FLAG40	RG2A6 similar	0x160	0x152
+RH_CLEAR_TAG_ENTRY	RG2A6 similar	0x2B2	0x31

@@ -1,0 +1,2 @@
+# segment seg010_RPOW10 base 0x6D08 size 0x7C org 0x8
+RTL_LDOUBLE_SCALE_POW10	RPOW10 same	0x0	0x7C
