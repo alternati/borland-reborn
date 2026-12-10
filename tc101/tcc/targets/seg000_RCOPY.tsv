@@ -1,0 +1,2 @@
+# segment seg000_RCOPY base 0xFBE size 0x16 org 0x3BE
+F_SCOPY@	RCOPY same	0x0	0x16
