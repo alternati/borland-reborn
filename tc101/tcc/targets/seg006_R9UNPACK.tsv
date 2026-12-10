@@ -1,0 +1,2 @@
+# segment seg006_R9UNPACK base 0x6267 size 0x19 org 0x7
+RTL_LDOUBLE_UNPACK	R9UNPACK same	0x0	0x19
