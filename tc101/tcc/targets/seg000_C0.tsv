@@ -1,0 +1,7 @@
+# segment seg000_C0 base 0xC00 size 0x285 org 0x0
+BCC_START	C0 by hand	0x0	0xB3
+C0_TERMINATE	C0 by hand	0xB3	0x1B
+C0_OVERLAY_RUNTIME_ERROR	C0 by hand	0x105	0xF
+C0_OVERLAY_INIT_ERROR	C0 by hand	0x114	0x5
+C0_INT_DISPATCH_HANDLER	C0 by hand	0x119	0x23
+_abort	C0 by hand	0x257	0x2E
