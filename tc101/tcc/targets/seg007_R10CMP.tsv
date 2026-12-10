@@ -1,0 +1,2 @@
+# segment seg007_R10CMP base 0x6900 size 0x72 org 0x0
+RTL_LDOUBLE_COMPARE	R10CMP same	0x0	0x72
