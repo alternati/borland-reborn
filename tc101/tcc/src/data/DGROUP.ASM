@@ -232,7 +232,9 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	BITFIELD_UNIT_BYTES
 		public	BLOCK_CLAIMED_REG_MASK
 		public	BLOCK_FREE_REGISTER_MASK
+		public	BLOCK_JUMP_HOOK
 		public	BLOCK_NEST_LEVEL
+		public	BLOCK_START_HOOK
 		public	BREAK_POLL_COUNTER
 		public	BSS_CLASS_NAME
 		public	BSS_CLEAR_END
@@ -356,6 +358,7 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	CODE_SEGMENT_ID
 		public	CODE_SEGMENT_NAME
 		public	COMMAND_OPTION_TABLE
+		public	COMMENT_NESTED
 		public	COMPARE_NEGATE_TABLE
 		public	COMPARE_NEGATION_TABLE
 		public	COMPILER_MODE
@@ -372,6 +375,7 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	CONTEXT_SEG_UNIT
 		public	CONTEXT_SEG_USED
 		public	CONVERSION_FUNC_NAME
+		public	CONVERSION_RULES
 		public	CPP_BODY_END_LABEL
 		public	CPP_MODE
 		public	CPU_IS_286
@@ -474,6 +478,7 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	DIAG_NAME_BUFFER
 		public	DIRECTIVE_MODE
 		public	DIRECTIVE_TABLE
+		public	DISCARD_CHAR_EMIT_FN
 		public	DOUBLED_CHAR_TOKEN_TABLE
 		public	DOUBLE_TYPE
 		public	DOUBLE_TYPE_SIZE
@@ -593,6 +598,7 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	HEAP_CPU_TYPE
 		public	HEAP_DEFAULT_OWNER_TAG
 		public	HEAP_DESCRIPTOR_SEGMENTS
+		public	HEAP_END_SEG
 		public	HEAP_HOOK_CALLSITE
 		public	HEAP_RESERVE_BYTES
 		public	HEAP_SAVED_TOP_KEY
@@ -883,6 +889,7 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	REGISTER_ARGUMENT_LOAD_OPS
 		public	REGISTER_ARGUMENT_MASKS
 		public	REGISTER_ENCODING_TABLE
+		public	REGISTER_HISTORY_CURSOR
 		public	REGISTER_MASK_TABLE
 		public	REGISTER_NEED_TABLE
 		public	REGVAR_ASSIGNED_HOOK
@@ -903,6 +910,7 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	RESERVE_BYTES_HOOK
 		public	RESET_EXPR_POOL_HOOK
 		public	RESOLVED_REQUEST_COUNT
+		public	RETURN_BLOCK_WORD20_HOOK
 		public	RETURN_FORM_SEEN
 		public	RETURN_TYPE_OMITTED
 		public	RUNTIME_HELPER_FUNC_TYPE
@@ -991,11 +999,13 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	STR_ARRAY_BOUNDS_2
 		public	STR_ARWM
 		public	STR_ASG
+		public	STR_ASM
 		public	STR_ASM_2
 		public	STR_ASM_EXT
 		public	STR_ASM_STATEMENT_CRLF
 		public	STR_ASSUME_CS
 		public	STR_ASSUME_CS_2
+		public	STR_AVAILABLE_MEMORY
 		public	STR_AX_AX
 		public	STR_A_MEMBER_FUNCTION
 		public	STR_A_POINTER_TYPE
@@ -1005,6 +1015,7 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	STR_B
 		public	STR_BACKSLASH
 		public	STR_BLANK_COMMENT_LINE
+		public	STR_BORLAND_C_VERSION_2_0
 		public	STR_BP
 		public	STR_BREAK
 		public	STR_BRKLVL
@@ -1022,6 +1033,7 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	STR_COLON_COLON
 		public	STR_COLON_CRLF
 		public	STR_COLON_CR_NL
+		public	STR_COLON_SPACE
 		public	STR_COMA
 		public	STR_COMMENT_INDENT
 		public	STR_CONST
@@ -1068,6 +1080,7 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	STR_DELTA
 		public	STR_DGROUP
 		public	STR_DGROUP_2
+		public	STR_DIAG_NEWLINE
 		public	STR_DIV
 		public	STR_DOSCALLS_LIB
 		public	STR_DOT_DOT_DOT
@@ -1122,6 +1135,8 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	STR_FAR_PTR
 		public	STR_FATAL
 		public	STR_FCOMPP
+		public	STR_FMT_SPACE_LONG
+		public	STR_FMT_SPACE_STRING
 		public	STR_FOR
 		public	STR_FOR_2
 		public	STR_FP87_LIB
@@ -1129,6 +1144,7 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	STR_FRIEND_2
 		public	STR_FRIEND_3
 		public	STR_FRIEND_4
+		public	STR_FTOL
 		public	STR_GEQ
 		public	STR_GOTO
 		public	STR_GOTO_2
@@ -1141,6 +1157,7 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	STR_INC
 		public	STR_INCLUDE_GIVEN_MARK
 		public	STR_IND
+		public	STR_IN_FUNCTION
 		public	STR_JMP
 		public	STR_JMP_FAR_PTR
 		public	STR_JMP_NEAR_PTR
@@ -1179,6 +1196,7 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	STR_NEW_2
 		public	STR_NOT
 		public	STR_O
+		public	STR_OBJ
 		public	STR_OBJ_2
 		public	STR_OBJ_3
 		public	STR_OFFSET
@@ -1242,6 +1260,7 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	STR_SETENVP_2
 		public	STR_SHORT
 		public	STR_SLASH_2
+		public	STR_SLXMUL
 		public	STR_SPACE_COMMA
 		public	STR_SPACE_SLASH
 		public	STR_SPACE_SPACE_SEMI
@@ -1259,6 +1278,7 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	STR_SUBSCRIPTING_2
 		public	STR_SWITCH
 		public	STR_SWITCH_2
+		public	STR_SYNTAX_IS_BCC_OPTIONS
 		public	STR_S_2
 		public	STR_S_LABEL_BYTE
 		public	STR_TAB_AT_AT
@@ -1421,16 +1441,23 @@ HEAP_START_SEG	label	byte
 		dw	_DGEND
 		db	000h,000h
 		dw	_DGEND
+		db	000h,000h
+HEAP_END_SEG	label	byte
 		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h
+		db	000h,000h
 PROGRAM_PSP	label	byte
 		db	000h,000h
 ENVIRONMENT_SEG	label	byte
 		db	000h,000h
 _PSP	label	byte
-		db	000h,000h,'Turbo C++  Version 1.01 Copyright (c) 19','90 Borland International'
-		db	00Dh,00Ah,000h,00Dh,00Ah,009h,'Available memory %ld',00Dh,00Ah
-		db	000h,'Syntax is: TCC [ options ] file[s]     *',' = default; -x- = turn switch x off'
+		db	000h,000h
+STR_BORLAND_C_VERSION_2_0	label	byte
+		db	'Turbo C++  Version 1.01 Copyright (c) 19','90 Borland International'
+		db	00Dh,00Ah,000h
+STR_AVAILABLE_MEMORY	label	byte
+		db	00Dh,00Ah,009h,'Available memory %ld',00Dh,00Ah,000h
+STR_SYNTAX_IS_BCC_OPTIONS	label	byte
+		db	'Syntax is: TCC [ options ] file[s]     *',' = default; -x- = turn switch x off'
 		db	00Dh,00Ah,'  -1      80186/286 Instructions    -2  ','    80286 Protected Mode Inst.'
 		db	00Dh,00Ah,'  -Ax     Disable extensions        -B  ','    Compile via assembly'
 		db	00Dh,00Ah,'  -C      Allow nested comments     -Dxx','x   Define macro'
@@ -1453,8 +1480,11 @@ _PSP	label	byte
 		db	00Dh,00Ah,'  -r    * Register variables        -u  ','  * Underscores on externs'
 		db	00Dh,00Ah,'  -v      Source level debugging    -wxx','x   Warning control'
 		db	00Dh,00Ah,'  -y      Produce line number info  -zxx','x   Set segment names'
-		db	000h,'.asm',000h,'.obj',000h,000h,'$*$*$*',000h,007h,009h,000h
-		db	'YOM',000h
+		db	000h
+STR_ASM	label	byte
+		db	'.asm',000h
+STR_OBJ	label	byte
+		db	'.obj',000h,000h,'$*$*$*',000h,007h,009h,000h,'YOM',000h
 HEAP_SAVED_TOP_KEY	label	byte
 		db	000h,000h
 HANDLE_RING_NEWEST	label	byte
@@ -1885,13 +1915,23 @@ STR_COLON	label	byte
 STR_ERRORS_IN_COMPILE	label	byte
 		db	'*** %d errors in Compile ***',00Ah,000h
 STR_FATAL	label	byte
-		db	'Fatal',000h,' in function %s',000h
+		db	'Fatal',000h
+STR_IN_FUNCTION	label	byte
+		db	' in function %s',000h
 STR_WARNING	label	byte
 		db	'Warning',000h
 STR_ERROR	label	byte
 		db	'Error',000h
 DIAGNOSTIC_COUNT	label	byte
-		db	000h,000h,' %s',000h,' %ld',000h,': ',000h,00Ah,000h
+		db	000h,000h
+STR_FMT_SPACE_STRING	label	byte
+		db	' %s',000h
+STR_FMT_SPACE_LONG	label	byte
+		db	' %ld',000h
+STR_COLON_SPACE	label	byte
+		db	': ',000h
+STR_DIAG_NEWLINE	label	byte
+		db	00Ah,000h
 C33_POINTER_QUALIFIERS	label	byte
 		db	000h,000h,000h,000h,0B6h,010h
 		dw	DGROUP
@@ -2120,7 +2160,9 @@ OPTION_FAST_FLOAT	label	byte
 LANGUAGE_MODE	label	byte
 		db	000h
 UNSIGNED_CHAR	label	byte
-		db	000h,000h,001h
+		db	000h
+COMMENT_NESTED	label	byte
+		db	000h,001h
 OPTION_ERROR_LIMIT	label	byte
 		db	019h
 OPTION_WARNING_LIMIT	label	byte
@@ -2348,6 +2390,7 @@ STR_CPP	label	byte
 		db	'.cpp',000h
 STR_BACKSLASH	label	byte
 		db	'\',000h,000h
+DISCARD_CHAR_EMIT_FN	label	byte
 		dd	SCAN_EMPTY
 DIRECTIVE_TABLE	label	byte
 		db	'~',01Dh,00Bh,000h,0F5h,005h,085h,01Dh,00Ch,000h,'Z',006h,08Bh
@@ -3126,6 +3169,7 @@ OPERATOR_RULES	label	byte
 		db	000h,'33333333333333333333',000h,'33333333333333332333',001h
 		db	001h,001h,001h,001h,001h,001h,001h,001h,001h,001h,001h,001h
 		db	001h,001h,001h,001h,001h,001h,001h,001h,'333333333333333333333'
+CONVERSION_RULES	label	byte
 		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
 		db	000h,000h,000h,000h,000h,000h,001h,001h,003h,003h,003h,003h
 		db	004h,004h,005h,005h,005h,001h,003h,003h,004h,004h,000h,001h
@@ -3153,7 +3197,9 @@ OPERATOR_RULES	label	byte
 		db	001h,'padd@',000h,'psub@',000h,'psba@',000h,'pada@',000h,'psbp@'
 		db	000h
 STR_SCOPY_2	label	byte
-		db	'scopy@',000h,'ftol@',000h,000h
+		db	'scopy@',000h
+STR_FTOL	label	byte
+		db	'ftol@',000h,000h
 OPCODE_DESCRIPTOR_TABLE	label	byte
 		db	01Dh,'M',001h,000h
 CODE_OP_INFO_TABLE	label	byte
@@ -3596,7 +3642,9 @@ SCRATCH_TEMP_VARIABLE	label	byte
 JUMP_KIND_REMAP_TABLE	label	byte
 		db	000h,0FFh,0FFh,0FFh,005h,004h,0FFh,0FFh,009h,008h,00Ah,00Bh
 		db	0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FFh
-		db	0FFh,000h,008h,'Plxmul@',000h,000h
+		db	0FFh,000h
+STR_SLXMUL	label	byte
+		db	008h,'Plxmul@',000h,000h
 REG_MASK_ES	label	byte
 		db	000h,010h
 REG_MASK_BX_SI_DI	label	byte
@@ -5037,11 +5085,17 @@ SCOPE_EXIT_DEBUG_HOOK	label	byte
 EMIT_LOAD_DGROUP_HOOK	label	byte
 		db	4 dup (?)
 EPILOGUE_DONE_HOOK	label	byte
-		db	12 dup (?)
+		db	4 dup (?)
+BLOCK_START_HOOK	label	byte
+		db	4 dup (?)
+BLOCK_JUMP_HOOK	label	byte
+		db	4 dup (?)
 EMIT_LABEL_WORD_HOOK	label	byte
 		db	4 dup (?)
 DEFINE_NODE_LABEL_HOOK	label	byte
-		db	8 dup (?)
+		db	4 dup (?)
+RETURN_BLOCK_WORD20_HOOK	label	byte
+		db	4 dup (?)
 EMIT_OP_AF_HOOK	label	byte
 		db	4 dup (?)
 EMIT_OP_B0_HOOK	label	byte
@@ -5123,7 +5177,9 @@ POOLED_NODE_STACK	label	byte
 SWAP_OPCODE_FLAG	label	byte
 		db	2 dup (?)
 OUTER_SCOPE_EXIT_VALUE	label	byte
-		db	4 dup (?)
+		db	2 dup (?)
+REGISTER_HISTORY_CURSOR	label	byte
+		db	2 dup (?)
 SWITCH_TABLE_LIST	label	byte
 		db	2 dup (?)
 LOCAL_LABEL_SERIAL	label	byte
