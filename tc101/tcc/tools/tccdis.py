@@ -459,6 +459,9 @@ class Obj:
             # is data, not code
             elif self.code[max(at - 3, 0):at] == b'\x2e\xff\xa7' or self.code[at - 1:at] == b'\xbb': pass
             else: ptrs.append((at, a))
+        # an object of statics only (CROSSJMP.C): nothing public to start from, but a code
+        # segment starts with a function
+        if n and not starts: cand.add(0)
         # code reached from the publics and far calls; then from own-code words that lie
         # outside any instruction (switch table entries: code) and from immediates of own
         # code (a function's address taken: a function), until nothing new is reached; an
