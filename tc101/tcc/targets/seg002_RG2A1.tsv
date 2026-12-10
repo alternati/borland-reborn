@@ -1,0 +1,4 @@
+# segment seg002_RG2A1 base 0x19F9 size 0x12A org 0x569
+RHSLICE	RG2A1 carried	0x0	0x8C
+RH_COALESCE_FREE	RG2A1 carried	0x8C	0x5C
+RH_MARK_FREE_AND_MERGE	RG2A1 carried	0xE8	0x42
