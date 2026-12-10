@@ -261,12 +261,9 @@ static int near pascal C51_EMIT_PATH_CALLBACK(char far *path)
     return 1;
 }
 
-/* 1.01: OS/2 link support (none in 2.0, which has Windows instead). Names chosen here:
-   the flags at DS:169A..169D, the .def name at DS:169E (a far pointer), the OS/2
-   library table at DS:227A and the strings TCC.EXE passes. */
-extern unsigned char C52_EMU_DLL_OPTION;        /* DS:169D: EMU2DLL.LIB, else EMU2.LIB */
-extern char far *C52_DEF_FILE_OPTION;           /* DS:169E: module definition file */
-extern struct C51Libraries near C51_OS2_LIBRARIES[6];   /* DS:227A ("c0t2s.obj", ...) */
+/* 1.01: OS/2 link support (none in 2.0, which has Windows instead). The flags at
+   DS:169A..169D, the .def name at DS:169E and the OS/2 library table at DS:227A are
+   declared in DRVLINK.H; the strings TCC.EXE passes are named here. */
 extern char near STR_PLUS_CRLF_O[];             /* DS:24C8 "+\r\n/O" */
 extern char near STR_PLUS_CRLF_O_2[];           /* DS:24CE "+\r\n/O-" */
 extern char near STR_SLASH_2[];                 /* DS:24D5 "/2" */

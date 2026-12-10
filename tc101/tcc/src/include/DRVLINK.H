@@ -9,8 +9,11 @@ struct search_entry { unsigned char reserved[2]; struct search_entry far *next; 
 struct LineBuffer { struct LineBuffer far *next; char far *text; };
 struct C51Libraries { char near *startup; char near *runtime; char near *math; };
 typedef int (near pascal *PathCallback)(char far *);
-extern struct C51Libraries near C51_DOS_LIBRARIES[6],C51_WINDOWS_LIBRARIES[6];
-extern unsigned char LINKER_SWITCH_FLAGS[26];
+/* 1.01: OS/2 libraries (DS:227A) where 2.0 has Windows ones */
+extern struct C51Libraries near C51_DOS_LIBRARIES[6],C51_OS2_LIBRARIES[6];
+extern unsigned char LINKER_SWITCH_FLAGS[36];   /* 1.01: /a../z then /0../9 (2.0: 26) */
+extern unsigned char C52_EMU_DLL_OPTION;   /* DS:169D: EMU2DLL.LIB, else EMU2.LIB (1.01, OS/2) */
+extern char far *C52_DEF_FILE_OPTION;      /* DS:169E: module definition file (1.01, OS/2) */
 extern unsigned char OPTION_OVERLAY_CODE; extern unsigned char OPTION_WINDOWS_MODE; extern unsigned char OPTION_CALLING_CONVENTION; extern unsigned char OPTION_SOURCE_DEBUG;
 extern unsigned char OPTION_FLAGS;
 extern signed char OPTION_MEMORY_MODEL;
@@ -53,7 +56,6 @@ extern void far pascal WRITE_STDOUT_STRING(char far *);
 extern void far cdecl REPORT_ERROR(unsigned int,...);
 extern void far cdecl RTL_DPRINTF(char far *,...);
 static int near pascal LG0A1(char far *);
-static char far * near pascal BCC_STRING_CONCAT_NEAR(char far *,char far *);
 static void near pascal COMPILE_FILE_REPORT_ERRORS(char far *);
 static void near pascal PUT_STRING(char far *);
 static void near pascal SLASH_FIX(char far *);

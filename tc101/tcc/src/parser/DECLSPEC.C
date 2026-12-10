@@ -52,19 +52,9 @@
 #define ARRAY_ELEMENT(n) T(n,TYPE_TARGET)
 #define FUNCTION_RESULT(n) T(n,TYPE_TARGET)
 #define TOKEN (*(struct C16Token near *)&CURRENT_TOKEN_RECORD)
-/* 1.01: the saved parse state is 42 bytes (TCC.EXE copies 2Ah) */
-struct C16Context101 { unsigned char bytes[42]; };
-#define CONTEXT (*(struct C16Context101 near *)&STRUCT_BODY_TYPE)
+#define CONTEXT (*(struct C16Context near *)&STRUCT_BODY_TYPE)   /* 1.01: 42 bytes (TCC.EXE copies 2Ah) */
 #define CTXW(o) (*(unsigned int near *)(CONTEXT.bytes+(o)))
 #define CTXB(o) (*(unsigned char near *)(CONTEXT.bytes+(o)))
-
-/* 1.01: the C++ declarator helpers (CLASSDEF.C) by their 1.01 names, with
-   no scratch modifier set. */
-extern unsigned int far pascal TYPE_PATH(unsigned int,unsigned int,
-    unsigned int far *,struct C16Spec far *);
-extern unsigned int far pascal TYPE_OPERATOR(unsigned int,unsigned int,
-    unsigned int far *,unsigned int far *);
-extern void far pascal TYPE_BASE(void);
 
 /* 0000 */
 /* Reads an old-style identifier list "f(a, b, c)" up to ')' and returns
@@ -866,7 +856,7 @@ static unsigned int near pascal LOOKUP_OR_DECLARE_TAG(unsigned int token,unsigne
    body ('{', or ':' for C++ base classes) the members are parsed by
    TYPE_CLOSE with the class being defined in STRUCT_BODY_TYPE and
    CURRENT_CLASS_TYPE; the parse state block at STRUCT_BODY_TYPE
-   (struct C16Context101) is saved and restored around nested class
+   (struct C16Context) is saved and restored around nested class
    definitions (BCC_TREE_FLAG counts the nesting).  In C++ the
    compiler-generated members are then declared.  1.01: one class
    modifier, no huge or _export class, and no error count kept. */
@@ -878,7 +868,7 @@ static unsigned int near pascal PARSE_RECORD_SPECIFIER(unsigned int token,unsign
     unsigned int type;
     unsigned int saved_scope;
     unsigned int saved_special;
-    struct C16Context101 saved_context;
+    struct C16Context saved_context;
     register unsigned int symbol;
     register unsigned int following;
     access=TOK_NONE;

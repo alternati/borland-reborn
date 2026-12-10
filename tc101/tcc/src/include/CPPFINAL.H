@@ -6,12 +6,12 @@ extern unsigned int EXPR_POOL_SEG;
 extern unsigned int CODE_SEGMENT_ID;
 
 /* New observed extern-only WORD/BYTE identities. */
-extern unsigned int FUNCTION_DEF_POSITION;
+extern long FUNCTION_DEF_POSITION;   /* 1.01: one long (DS:5D1E) */
 
-/* Actual adjacent8-byte bank descriptors at649C and64A4. No allocation
-   or storage definition is introduced by these typed object views. */
+/* Actual 8-byte bank descriptor at DS:6090 (1.01 has no C13_ORDER_BANK). No allocation
+   or storage definition is introduced by this typed object view. */
 struct C13Bank { unsigned int segment,spare,used,limit; };
-extern struct C13Bank C13_BIND_BANK,C13_ORDER_BANK;
+extern struct C13Bank C13_BIND_BANK;
 /* Exact six-byte structure copied by native F_SCOPY@0:0402. */
 struct C13Slot { unsigned int key,symbol,offset; };
 /* Exact six-byte existing source record passed by value via F_SPUSH@. */

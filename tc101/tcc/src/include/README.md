@@ -111,12 +111,17 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
     based-pointer base names). No merged source uses them; of the sweep's sources, CONSTFLD,
     CONVERT, EXPRPOOL and UNARYOP use OPTION_SS_EQUALS_DS and CONVERT, EXPRPARS, EXPRPOOL,
     LEXER, DEBUGREC, OBJSYMS, SYMSCANC and TYPESIZE use POOL_HASH (docs/TOOLCHAIN.md).
+    DEFAULT_SOURCE_EXT (DS:14F9, the extension -P sets) is absent too: 1.01's
+    driver/DRVLINK.C picks ".cpp" or ".c" by OPTION_FLAGS bit 0.
     OPTION_WINDOWS_MODE (2.0-only too) is not in DATA.H: module headers (DRVLINK.H,
     EXTDECL.H, FUNCDEF.H, INITPOOL.H, SEGNAMES.H) and sources declare it, and still do.
   - **Added**: `extern unsigned int STRING_POOL_SEG;` (2.0 DS:7846, 1.01 DS:7372), the bank
     1.01 reads where 2.0 reads POOL_HASH. bc20/bcc left it out because SEGNAMES.H and
-    INITPOOL.H declare it as a `struct C31Bank`; SEGNAMES.H includes DATA.H, so SEGNAMES.C
-    (which also needs a 2.0-only message) no longer compiles with it either.
+    INITPOOL.H declare it as a `struct C31Bank`; SEGNAMES.H (which includes DATA.H) no
+    longer does, so driver/SEGNAMES.C includes it as bc20/bcc's does. INITPOOL.H still
+    declares the banks as `struct C31Bank` (driver/INITPOOL.C sets up each descriptor, whose
+    first word is the segment), without POOL_HASH, and does not include DATA.H.
+  - CURRENT_BANK_INDEX's comment gives 1.01's address too (DS:7D4C).
   - **TYPECHECK_OP_FLAGS** names the flag table itself, indexed `[op-8]` (ops 8..0x33): 1.01's
     is at DS:3164 and TCC.EXE indexes it so (the merged expr/EXPRPARS.C). bc20/bcc declared
     2.0's biased base, DS:3535, 16 bytes before the table (DS:3545), which 2.0's code indexes
@@ -215,6 +220,30 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
     []`), its first entry for kind 1 at DS:558C (output/ASMSYMS.C and output/ASMDATA.C:
     `push ds; push word [bx+558Ah]`, indexed `[kind-1]`); 2.0's held far pointers.
     output/ASMSYMS.C no longer renames the header's declaration away.
+  - **OVL.H**: ANALYZE_COMMA_EXPR takes (node, type), no mode (ovr057:1940; expr/EXPRDISP.C
+    pushes si, di); EXPRDISP.C no longer renames the header's declaration away.
+  - **DECLSPEC.H**: the C++ declarator helpers by their 1.01 names, TYPE_PATH (four
+    parameters, no scratch modifier set), TYPE_OPERATOR and TYPE_BASE (stubs
+    08C1:0039/0048/0066; 2.0's TYPE_PATH_FAR etc.); struct C16Context, the parse state saved
+    at STRUCT_BODY_TYPE, is 42 bytes (TCC.EXE copies 2Ah; 2.0: 44). parser/DECLSPEC.C no
+    longer declares them itself.
+- **Records and data** that merged files proved different in 1.01:
+  - **FUNCDEF.H**, **INLINEBD.H**: the function record BCC_TREE_SPECIAL (struct C27Context,
+    struct C26Context) is 0x52 bytes (2.0: 0x50): parser/FUNCDEF.C clears it with `push 52h`,
+    cpp/INLINEBD.C copies it with `mov cx,52h` (frame 88h). Both use the struct again.
+  - **CPPFINAL.H**, **INLINEBD.H**: FUNCTION_DEF_POSITION is a `long` (DS:5D1E, words 5D1E then
+    5D20), as STMTBLK.H and FUNCDEF.H have it; cpp/CPPFINAL.C and INLINEBD.C clear it without a
+    cast. CPPFINAL.H has no C13_ORDER_BANK (1.01's CPPFINAL.C sorts in a local array).
+  - **SEGNAMES.H**: no STRING_POOL_SEG (DATA.H's word; above).
+  - **DRVLINK.H**: 1.01's link data: C51_OS2_LIBRARIES (DS:227A) where 2.0 has
+    C51_WINDOWS_LIBRARIES, C52_EMU_DLL_OPTION (DS:169D) and C52_DEF_FILE_OPTION (DS:169E),
+    which driver/DRVLINK.C declared itself; LINKER_SWITCH_FLAGS has 36 entries (/a../z, then
+    /0../9 at 26..35; 2.0: 26); no BCC_STRING_CONCAT_NEAR (2.0's, for the Windows .def file).
+  - **HEAP.H**: comments only: C31_SET_MEMORY_LIMIT and C31_MEMORY_LIMIT take and return
+    paragraphs in 1.01 (driver/OPTIONS.C, driver/INITPOOL.C: 186Ah, 20F5h, the shortfall
+    shifted left by 4).
+  - In the re-check every merged source (115) still rebuilds to WHOLE SEGMENT MATCHES,
+    verify.py's "fixups and data verified" and tccdis's "code equal for the whole table".
 
 ## Where 2.0 inserted messages (the shift)
 

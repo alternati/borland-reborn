@@ -317,8 +317,7 @@ void far pascal BEGIN_FUNCTION_BODY(unsigned int owner,unsigned int function)
     saved_file=CURRENT_SOURCE_FILE;
     saved_line=FUNCTION_DEF_LINE;
     saved_expression=FUNCTION_DEF_POSITION;
-    /* 1.01: the block is 0x52 bytes (push 52h; FUNCDEF.H's struct is 2.0's 0x50) */
-    RTL_MEMSET(&BCC_TREE_SPECIAL,0,0x52);
+    RTL_MEMSET(&BCC_TREE_SPECIAL,0,sizeof(BCC_TREE_SPECIAL));   /* 1.01: 0x52 bytes (push 52h) */
     ++FUNCTION_BODY_DEPTH;
     CURRENT_SOURCE_FILE=saved_file;
     FUNCTION_DEF_LINE=saved_line;

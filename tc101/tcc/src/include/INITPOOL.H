@@ -7,7 +7,7 @@ struct C31Bank { unsigned int segment,capacity,used,extra; };
 struct C31Keyword { unsigned int token; char near *text; };
 struct C31KeywordGroup { struct C31Keyword far *entries; int count; };
 extern struct C31Dispatch OBJ_RECORD_HOOK,C31_DEFAULT_DISPATCH;
-extern struct C31Bank SCOPE_POOL_SEG,NAME_POOL_SEG,HASH_CHAIN_LINK_SEG,EXPR_POOL_SEG,STRING_POOL_SEG,POOL_HASH,SRCFILE_POOL_SEG;
+extern struct C31Bank SCOPE_POOL_SEG,NAME_POOL_SEG,HASH_CHAIN_LINK_SEG,EXPR_POOL_SEG,STRING_POOL_SEG,SRCFILE_POOL_SEG; /* 1.01: no POOL_HASH */
 extern struct C31Bank near C31_BANKS[];
 extern struct C31KeywordGroup near C31_KEYWORD_GROUPS[];
 extern signed char C31_MEMORY_OPTION,LANGUAGE_MODE;

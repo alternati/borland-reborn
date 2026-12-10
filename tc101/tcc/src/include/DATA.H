@@ -178,7 +178,6 @@ extern int near COMPARE_NEGATE_TABLE[];                       /* DS:145A */
 extern signed char TYPE_RECORD_SIZE[];                    /* DS:14B6 */
 extern signed char MEMBER_RECORD_SIZE[];                    /* DS:14CC */
 extern unsigned int DUPLICATE_TYPE_FREE_LIST;                     /* DS:14D0 */
-extern char near DEFAULT_SOURCE_EXT[];                  /* DS:14F9 */
 extern unsigned char OPTION_FLOAT_MODE;                    /* DS:16F3 */
 extern unsigned char OPTION_FAST_FLOAT;                    /* DS:16F4 */
 extern char COMMENT_NESTED;                         /* DS:16F7 */
@@ -747,7 +746,7 @@ extern unsigned int SEGMENT_POOL_FREE_LIST;                     /* DS:8194 */
 extern unsigned int C_PARAM_POOL_SEG;                     /* DS:8196 */
 extern char SAVED_OPTION_BLOCK[];                           /* DS:819E */
 extern unsigned int SOURCE_FILE_LIST;                     /* DS:822E */
-extern unsigned int CURRENT_BANK_INDEX;                     /* DS:8230 */
+extern unsigned int CURRENT_BANK_INDEX;                     /* DS:8230; 1.01 DS:7D4C */
 extern unsigned int DIRECTIVE_MODE;                 /* DS:8232 */
 extern unsigned int LINE_RECORD;                    /* DS:8234 */
 extern unsigned int POOL_A;                         /* DS:823E */
@@ -1136,6 +1135,8 @@ extern char STR_END_CRLF_EOF[];                     /* DS:57E2 "\tend\r\n\x1a" *
                                    tests OPTION_DS_NOT_SS and MODEL_FAR_DATA only)
      POOL_HASH            DS:789C  the bank of based-pointer base names (1.01 keeps
                                    them in STRING_POOL_SEG, declared above)
+     DEFAULT_SOURCE_EXT   DS:14F9  the default source extension set by -P (1.01's
+                                   driver/DRVLINK.C picks ".cpp" or ".c" by OPTION_FLAGS)
    OPTION_WINDOWS_MODE (DS:1776) is 2.0-only too, but module headers and sources
    declare it, not this file.
    TYPECHECK_OP_FLAGS names the flag table itself (2.0's DS:3545, 1.01's DS:3164), indexed

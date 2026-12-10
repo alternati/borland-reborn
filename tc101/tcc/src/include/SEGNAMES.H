@@ -8,7 +8,7 @@ struct C9Token { char near *name; unsigned int flags; signed char type; unsigned
 struct C31Bank { unsigned int segment,capacity,used,extra; };
 struct C52ModelInfo { char far *name; unsigned char far_data,far_code; };
 extern struct C9Token near PSEUDO_REGISTER_TABLE[];
-extern struct C31Bank STRING_POOL_SEG,EXPR_POOL_SEG;
+extern struct C31Bank EXPR_POOL_SEG;   /* 1.01: STRING_POOL_SEG is DATA.H's segment word */
 extern struct C52ModelInfo near C52_MODEL_INFO[6];
 extern unsigned char MODEL_FAR_CODE; extern unsigned char OPTION_OVERLAY_CODE; extern unsigned char OPTION_CALLING_CONVENTION; extern unsigned char OPTION_WINDOWS_MODE; extern unsigned char OPTION_FLAGS; extern unsigned char COMPILER_MODE; extern unsigned char OPTION_COMPILE_VIA_ASM;
 extern signed char OPTION_MEMORY_MODEL;

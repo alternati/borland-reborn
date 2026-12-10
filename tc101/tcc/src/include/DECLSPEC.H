@@ -17,8 +17,8 @@ extern unsigned int far *BCC_TYPE_PTR;
    signed component views; by-value arguments occupy four stack bytes. */
 struct C16Spec { signed char first,second,third; };
 extern struct C16Spec EXPR_TEMP2;
-/* Real saved parser context, copied as44 bytes from canonicalDS62E8. */
-struct C16Context { unsigned char bytes[44]; };
+/* Real saved parser context at STRUCT_BODY_TYPE, copied as 42 bytes in 1.01 (2Ah; 2.0: 44). */
+struct C16Context { unsigned char bytes[42]; };
 /* Real19-byte token image; name is the unaligned WORD at+9. */
 struct C16Token {
     unsigned int kind;
@@ -65,11 +65,11 @@ extern void far pascal PARSE_CONSTANT_EXPR_VALUE(unsigned int,long far *);
 extern unsigned int far pascal COPY_TYPE_RECORD(unsigned int);
 extern void far pascal ADD_THIS_PARAMETER(unsigned int,unsigned int);
 extern long far pascal TYPE_SIZE(unsigned int);
-/* Actual native names TYPE_FINALIZE_FAR/00/12 are occupied at other addresses in the
-   canonical namespace; these honest names bind actual0CD1 stub48/57/75. */
-extern unsigned int far pascal TYPE_PATH_FAR(unsigned int,unsigned int,
-    unsigned int far *,struct C16Spec far *,struct C16Spec far *);
-extern unsigned int far pascal TYPE_OPERATOR_FAR(unsigned int,unsigned int,
+/* The C++ declarator helpers (CLASSDEF.C), by their 1.01 names (stubs 08C1:0039/0048/0066);
+   1.01: TYPE_PATH has no scratch modifier set. */
+extern unsigned int far pascal TYPE_PATH(unsigned int,unsigned int,
+    unsigned int far *,struct C16Spec far *);
+extern unsigned int far pascal TYPE_OPERATOR(unsigned int,unsigned int,
     unsigned int far *,unsigned int far *);
 extern unsigned char far pascal PARSE_STATE_CHECK(void);
 extern unsigned int far pascal ALLOC_SYMBOL_ENTRY(unsigned int,unsigned int);
@@ -77,7 +77,7 @@ extern void far pascal C0MARK(unsigned char);
 extern unsigned int far pascal FIND_NAME_IN_LIST(unsigned int,unsigned int);
 extern unsigned int far pascal BCC_TYPE_PRIMARY(unsigned int);
 extern unsigned int far pascal DECLARE_TAG(unsigned int);
-extern void far pascal TYPE_BASE_FAR(void);
+extern void far pascal TYPE_BASE(void);
 extern void far pascal SKIP_BRACE_GROUP(void);
 extern void far pascal TYPE_CLOSE(void);
 extern void far pascal DECLARE_IMPLICIT_MEMBERS(void);

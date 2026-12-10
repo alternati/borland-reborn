@@ -83,7 +83,7 @@ static unsigned int near pascal C13NEW(char far *name)
     FUNCTION_DEF_LINE=0;
     /* 1.01: FUNCTION_DEF_POSITION is one long (5D1Eh then 5D20h); 2.0 clears the high
        word (FUNC_START_CLEARED_WORD) first */
-    *(long *)&FUNCTION_DEF_POSITION=0;
+    FUNCTION_DEF_POSITION=0;
     BEGIN_FUNCTION_BODY(symbol,VOID_NOARG_FUNC_TYPE);
     return PREPARE_SYMBOL(symbol);
 }
@@ -151,7 +151,7 @@ static void near pascal C13INITIALIZE(register unsigned int symbol)
     member=SW(symbol,14)==3;   /* 1.01: SYM_FUNC_KIND at 0Eh */
     CURRENT_SOURCE_FILE=0;
     FUNCTION_DEF_LINE=0;
-    *(long *)&FUNCTION_DEF_POSITION=0;   /* 1.01: one long, as in C13NEW */
+    FUNCTION_DEF_POSITION=0;   /* 1.01: one long, as in C13NEW */
     if(SB(symbol,6)&0x10)
         CURRENT_CLASS_TYPE=SW(SW(symbol,0),4);
     BEGIN_FUNCTION_BODY(symbol,SW(symbol,4));

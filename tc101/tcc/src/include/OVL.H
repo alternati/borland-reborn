@@ -216,7 +216,7 @@ unsigned int far pascal MACRO_DEFINE(char far *name,char far *replacement, signe
 int far pascal MACRO_DEFINED(char far *text);                          /* MACROS.C */
 unsigned int far pascal MACRO_LOOKUP(unsigned int offset);             /* MACROS.C */
 void far pascal MACRO_REMOVE(char far *text);                          /* MACROS.C */
-unsigned int far pascal ANALYZE_COMMA_EXPR(unsigned int node,unsigned int mode,unsigned int leaf_mode); /* COMMAEXP.C */
+unsigned int far pascal ANALYZE_COMMA_EXPR(unsigned int node,unsigned int type); /* COMMAEXP.C (1.01: no mode, ovr057:1940) */
 void far pascal RUN_LINKER(int count,char far * far *arguments); /* DRVLINK.C */
 void far pascal EXPAND_RESPONSE_FILES(int far *count,char far * far * far *arguments); /* DRVLINK.C */
 void far pascal FATAL_EXIT(int error);                           /* DRVLINK.C */

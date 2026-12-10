@@ -35,10 +35,6 @@
 #define T(n,o) AT_W(TYPE_POOL,(unsigned int)(n)+(o))
 #define TB(n,o) AT_B(TYPE_POOL,(unsigned int)(n)+(o))
 #define P(n,o) AT_W(FORMAL_POOL_SEG,(unsigned int)(n)+(o))
-/* 1.01: the function record BCC_TREE_SPECIAL is 0x52 bytes (F_SCOPY@ with mov cx,52h,
-   frame 88h), not 2.0's 0x50; INLINEBD.H's struct C26Context has 2.0's size. */
-struct C26Context101 { unsigned char bytes[0x52]; };
-#define TREE_SPECIAL_101 (*(struct C26Context101 *)&BCC_TREE_SPECIAL)
 
 /* 0000: record one balanced body and its genuine inline-eligibility effects. */
 /* RECORD_INLINE_BODY: records the tokens from the current token (a ':' starting a
@@ -138,7 +134,7 @@ void far pascal COMPILE_INLINE_BODY(register unsigned int symbol,unsigned char e
     unsigned char saved_permission;
     struct C26Token saved_token;
     struct C26Token saved_lookahead;
-    struct C26Context101 saved_context;
+    struct C26Context saved_context;   /* 1.01: 0x52 bytes (F_SCOPY@ with mov cx,52h, frame 88h) */
     saved_token=CURRENT_TOKEN_RECORD;
     saved_lookahead=TOKEN_TYPE;
     saved_input=CURRENT_FILE_NAME;
@@ -149,7 +145,7 @@ void far pascal COMPILE_INLINE_BODY(register unsigned int symbol,unsigned char e
     saved_depth=SCOPE_STACK_DEPTH;
     saved_permission=INLINE_OPTION_BLOCK_FLAG;
     if(saved_context_mode)
-        saved_context=TREE_SPECIAL_101;
+        saved_context=BCC_TREE_SPECIAL;
     SB(symbol,6)&=0xFC;
     INLINE_FUNCTION_STACK=LIST_CONS(0,symbol);
     C26_SCOPE_STACK[SCOPE_STACK_DEPTH]=INLINE_TOKEN_STREAM;
@@ -163,15 +159,13 @@ void far pascal COMPILE_INLINE_BODY(register unsigned int symbol,unsigned char e
     INLINE_OPTION_BLOCK_FLAG=INLINE_OPTION_BLOCK_FLAG && enabled;
     FUNCTION_DEF_LINE=CURRENT_TOKEN_RECORD.location[1];
     CURRENT_SOURCE_FILE=CURRENT_TOKEN_RECORD.location[0];
-    /* 1.01: one long, FUNCTION_DEF_POSITION (DS:5D1E, words 5D1E then 5D20, as
-       FUNCDEF.H and STMTBLK.H declare it); 2.0's source clears the two words by two
-       names. INLINEBD.H still declares it unsigned int, hence the cast. */
-    *(long *)&FUNCTION_DEF_POSITION=0;
+    /* 1.01: FUNCTION_DEF_POSITION is one long (DS:5D1E, words 5D1E then 5D20) */
+    FUNCTION_DEF_POSITION=0;
     owner=(SB(symbol,6)&0x10)?S(S(symbol,0),4):0;
     COMPILE_FUNCTION_DEFINITION(S(symbol,4),owner,S(symbol,2),S(symbol,14),0x35,0,1);
     SCOPE_STACK_DEPTH=saved_depth;
     if(saved_context_mode)
-        TREE_SPECIAL_101=saved_context;
+        BCC_TREE_SPECIAL=saved_context;
     LIST_CELL_FREE(INLINE_FUNCTION_STACK);
     INLINE_FUNCTION_STACK=0;
     CURRENT_FILE_NAME=saved_input;

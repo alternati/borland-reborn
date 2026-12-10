@@ -11,8 +11,8 @@ struct C27Token {
     unsigned int name;
     unsigned char payload[8];
 };
-/* One observed80-byte context: first root WORD and actual remaining storage. */
-struct C27Context { unsigned int root; unsigned char bytes[78]; };
+/* One observed 0x52-byte context (1.01; 2.0: 0x50): first root WORD and actual remaining storage. */
+struct C27Context { unsigned int root; unsigned char bytes[80]; };
 extern struct C27Token CURRENT_TOKEN_RECORD,TOKEN_TYPE;
 extern struct C27Context BCC_TREE_SPECIAL;
 extern unsigned int SCOPE_POOL_SEG;

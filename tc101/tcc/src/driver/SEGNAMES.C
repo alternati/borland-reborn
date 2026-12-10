@@ -22,13 +22,7 @@
    the table of pseudo-register variables (_AX, _DX, ... with
    register number, type kind and a debugger register code). The *_HOOK pointers called
    here are back-end entry points reached through the hook table. */
-/* 1.01: DATA.H declares STRING_POOL_SEG as the pool's segment word (1.01 has no POOL_HASH
-   bank); SEGNAMES.H still declares it as 2.0's struct C31Bank, so that declaration is
-   renamed out of the way here. */
-#include "DATA.H"
-#define STRING_POOL_SEG STRING_POOL_SEG_BANK
 #include "SEGNAMES.H"
-#undef STRING_POOL_SEG
 #include "MSG.H"
 
 /* Returns the lower-case assembler name ("ax", "dl" ...) of register number kind for

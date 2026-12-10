@@ -23,14 +23,9 @@
 /* Complete CO003 expression dispatch and type reconciliation. */
 #include <dos.h>
 #include "BUILD.H"
-/* 1.01: the comma analyser (ovr057:1940, after EXPRCHK.C) takes no mode, only the
-   wanted type (ANALYZE_EXPRESSION pushes si, di); OVL.H has 2.0's three parameters. */
-#define ANALYZE_COMMA_EXPR ANALYZE_COMMA_EXPR_20
 #include "EXPRDISP.H"
 #include "MSG.H"
 #include "POOL.H"
-#undef ANALYZE_COMMA_EXPR
-unsigned int far pascal ANALYZE_COMMA_EXPR(unsigned int node,unsigned int type);
 
 
 /* RESOLVE_SYMBOL_REFERENCE: analyses a symbol leaf (operator 1): its type becomes the
@@ -282,7 +277,7 @@ unsigned int far pascal ANALYZE_EXPRESSION(register unsigned int expression,regi
         expression=CHECK_COMPOUND_ASSIGNMENT(expression,1);
         break;
     case EOP_COMMA:
-        expression=ANALYZE_COMMA_EXPR(expression,type);
+        expression=ANALYZE_COMMA_EXPR(expression,type); /* 1.01: no mode (pushes si, di) */
         break;
     case EOP_NEW:
         expression=ANALYZE_NEW_EXPRESSION(expression);

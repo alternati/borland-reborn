@@ -8,12 +8,12 @@ struct C26Token {
     unsigned int name;
     unsigned char payload[8];
 };
-struct C26Context { unsigned char bytes[80]; };
+struct C26Context { unsigned char bytes[0x52]; };   /* 1.01: 0x52 bytes (2.0: 0x50) */
 extern struct C26Token CURRENT_TOKEN_RECORD,TOKEN_TYPE;
 extern struct C26Context BCC_TREE_SPECIAL;
 extern unsigned int TOKEN_RECORD_STREAM;
 extern int TOKEN_STREAM_POS;
-extern unsigned int FUNCTION_DEF_POSITION; extern unsigned int ERROR_COUNT;
+extern long FUNCTION_DEF_POSITION; extern unsigned int ERROR_COUNT;
 extern unsigned char FUNCTION_BODY_DEPTH;
 extern char far *FUNCTION_NAME_TEXT;
 extern void far pascal STREAM_SEEK(unsigned int,int);
