@@ -1,7 +1,7 @@
 """The exact link: TCC.EXE from the matched objects, linked by TLINK, compared with the original.
 
     ../../.venv/bin/python tools/gendata.py      (src/data/DGROUP.ASM, when symbols change)
-    ../../.venv/bin/python tools/link.py [--tlink TC101|BC20] [--raw] [--flag4] [--no-run]
+    ../../.venv/bin/python tools/link.py [--tlink TC101|BC20] [--early] [--raw] [--flag4] [--no-run]
         build-source/LINK/run/TCC.EXE (TCC-TLINK.EXE: TLINK's own output), then exhume's
         tools/exediff.py against toolchain/TC101/BIN/TCC.EXE
 
@@ -11,6 +11,11 @@ Result (TLINK 3.01, the one in Turbo C++ 1.01; 4.0 links the same): TCC.EXE but 
 - bit 2 of the 7273 segment words of far pointers in overlay code (idx*8+4 in TCC.EXE, idx*8
   here; the overlay manager masks the low bits).  TLINK adds what the object holds there:
   --flag4 stores 4 in those words of the overlay objects' copies and they come out equal.
+Both are the linker's doing, not the objects': TCC.EXE (linked 18 September 1990) was linked
+by a TLINK build that is not the 3.01 shipped with it.  3.01's code still has the test for each
+(a never-set flag before the stack piece adjustment; an empty branch for a far pointer where
+the segment word's low bits are set), and --early links with a copy of 3.01 that takes the
+other side of both (early_tlink(), EARLY_TLINK): the result is TCC.EXE, byte for byte.
 TLINK's own output also differs in the relocation table's order and the overlay stream's
 (see reorder()).
 
@@ -388,6 +393,8 @@ def main():
     ap.add_argument("--no-run", action="store_true", help="write the inputs only")
     ap.add_argument("--raw", action="store_true", help="compare TLINK's output itself (no reorder())")
     ap.add_argument("--flag4", action="store_true", help="experiment: see pointer_flag()")
+    ap.add_argument("--early", action="store_true",
+                    help="link with a copy of TLINK 3.01 whose two dead branches are taken: see early_tlink()")
     args = ap.parse_args()
     global FLAG4
     FLAG4 = args.flag4
@@ -597,7 +604,7 @@ def main():
                 r = omfedit.read(path)
                 ci = next(k for k, s in enumerate(omfedit.segments(r), 1) if s[0] == m.segname)
                 omfedit.write(pointer_flag(r, ci), path)
-    link(args.tlink)
+    link(args.tlink, args.early)
     out = OUT / "run" / "TCC.EXE"
     if out.exists() and not args.raw:
         shutil.copyfile(out, OUT / "run" / "TCC-TLINK.EXE")
@@ -1102,9 +1109,44 @@ def reorder(path):
 LINK_DATE = (1990, 9, 18)
 
 
-def link(which):
+# TLINK 3.01 (Turbo C++ 1.01's TLINK.EXE, 53510 bytes) keeps two tests whose outcome no longer
+# matters; what TCC.EXE has in the two places it differs from a 3.01 link is what their other
+# side gives.  (offset in TLINK.EXE's load image, 3.01's bytes, the bytes that take the
+# other side)
+# - 5F7C, the stack: `cmp byte ptr [16h],1 / je` chooses SS:SP = the stack segment's
+#   paragraph : its length, where a group is one segment to TLINK (DGROUP: 09D9:9E70).  3.01
+#   never sets [16h] and goes on to move SS up to the first stack piece (1240:1800).  The je
+#   becomes a jmp.
+# - 385E, a segment word in overlay code: after `or bl,1` for a segment (base) fixup that
+#   needs a thunk comes `test byte ptr [115h],8 / je / jmp` (bit 8: the fixup is a far
+#   pointer), both ways to the same place; the same is in TLINK 4.0 (image 42A3).  TCC.EXE
+#   has bit 2 set in every far pointer's segment word, so `or bl,4` goes there (inc bx for
+#   the or bl,1 makes the room).
+EARLY_TLINK = [(0x5F81, "741d", "eb1d"),
+               (0x3857, "750580cb01eb29f606150108" "7422eb20", "750143f606150108" "740380cb04eb2190")]
+
+
+def early_tlink(tlink):
+    """A copy of TLINK 3.01 (in build-source/LINK/tlink, never committed) that links as the
+    build that linked TCC.EXE did: EARLY_TLINK."""
+    data = bytearray(tlink.read_bytes())
+    header = w16(data, 8) * 16
+    for at, old, new in EARLY_TLINK:
+        old, new = bytes.fromhex(old), bytes.fromhex(new)
+        if data[header + at:header + at + len(old)] != old or len(old) != len(new):
+            raise SystemExit(f"--early: {tlink} is not TLINK 3.01 at {at:04X}")
+        data[header + at:header + at + len(new)] = new
+    out = OUT / "tlink" / tlink.name
+    out.parent.mkdir(exist_ok=True)
+    out.write_bytes(bytes(data))
+    return out
+
+
+def link(which, early=False):
     program = "TLINK"
     tlink = ROOT / "toolchain" / which / "BIN" / f"{program}.EXE"
+    if early:
+        tlink = early_tlink(tlink)
     for stale in ("TCC.EXE", "TCC.MAP"):
         (OUT / "run" / stale).unlink(missing_ok=True)
     # TLINK stores the DOS date in __EXEDATE__: TCC.EXE's is 12 09 C6 07, 18 September 1990.
