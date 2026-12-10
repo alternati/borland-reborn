@@ -1,0 +1,2 @@
+# segment seg000_RLMUL base 0xF65 size 0x19 org 0x365
+F_LXMUL@	RLMUL same	0x0	0x19
