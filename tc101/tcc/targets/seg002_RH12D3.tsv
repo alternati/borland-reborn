@@ -1,0 +1,2 @@
+# segment seg002_RH12D3 base 0x24D7 size 0xAA org 0x1047
+ALLOC_FIXED_HIGH	RH12D3 carried	0x0	0xAA
