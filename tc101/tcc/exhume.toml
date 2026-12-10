@@ -48,3 +48,11 @@ c_command = "TCC -c {opts} -IC:\\ {file}"
 [toolchain.compilers.BC20]
 stage = ["toolchain/BC20/BIN", "toolchain/BC20/INCLUDE"]
 c_command = "BCC -c {opts} -IC:\\ {file}"
+
+# Two spellings of one helper, as in bc20/bcc/exhume.toml; addresses remain fully verified.
+[names.extern_aliases]
+# Turbo C 2.01 names the long helpers without the F_ prefix (RATOL.C, DVPRINTF.C).
+"LXMUL@" = "F_LXMUL@"
+"LDIV@" = "F_LDIV@"
+"LMOD@" = "F_LMOD@"
+"LXURSH@" = "F_LXURSH@"
