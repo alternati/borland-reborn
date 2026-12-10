@@ -159,6 +159,26 @@ compiled:
 
 So no pre-release compiler is needed to explain anything seen so far.
 
+## `-a`: word alignment, probably in every file
+
+JUMPOPT.C (merged) needs `-a`, which bc20/bcc's sources do not have: the switch table in
+RESOLVE_JUMP_TARGETS follows a pad byte, and IS_BLOCK_EMPTY indexes 0x14-byte records with a
+long at +4 where 2.0 has 0x13 and +3, from the same struct declaration. So some of the "field
+offsets one or two bytes off" below may be alignment, not a changed structure.
+
+A sweep compiled every BC20-origin bc20/bcc source (199 that carry to one TCC segment) under
+TCC 1.01 with its own opts and again with `-a` added (2026-12-10):
+
+| | without `-a` | with `-a` |
+|---|---|---|
+| functions matched | 233 | 241 |
+| whole segments matched | 36 | 36 |
+
+Five sources gain functions with `-a` (CDECLR.C 0 to 3, SEGNAMES.C 1 to 3, BASECONV.C, DIAG.C,
+OPPREC.C), none loses one. That fits `-a` for the whole program, but most code does not depend
+on alignment, so it is not proved for every file; sources carried from now on start with `-a`
+added, and a file whose bytes refuse it says so.
+
 ## Checked again
 
 The three kept sources were rebuilt from a clean shell (emu2): SRCSEGS.C 377/377 bytes and
