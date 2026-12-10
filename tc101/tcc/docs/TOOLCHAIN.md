@@ -90,7 +90,8 @@ No function that BCC matches is lost under TCC 1.01 except two, and both are exp
 
 The 44 TCC-only matches are of the kind the survey reported: byte read-modify-writes
 (`SWAP_OPERANDS`, `IS_NAMED_OBJECT_EXPR`, eleven STMTBLK.C/CPPCTOR.C node builders and more) and
-one-byte differences in inline-assembly files (DIAG.C, CPPSCOPE.C). Modules the survey called
+one-byte differences in inline-assembly files (DIAG.C, CPPSCOPE.C; both are plain C in 1.01
+and merged). Modules the survey called
 whole `same` (TLOOK, STRLIT, TCHECK, TCALL, SRCSEGS, OOMHAND, RSTRICMP, RFILEIO, RPUTS, RSTRLOW,
 BANKINIT) match as whole segments under both compilers: their code has none of the shapes that
 tell the two apart.
@@ -591,9 +592,11 @@ the direct compile has it and matches whole). So: **a carried source without `as
 `-TjNOSMART`. TCC 1.01 passes every `-T` option straight to TASM (`-Tm2` gives two passes,
 `-Tzi` debug info, even `-Tzzqq` reaches TASM's command line). Counted with a grep that skips
 comments (`^\s*asm[\s{]`), the bc20 sources with real `asm` statements are the heap manager
-(heap/*, seg002, resident), the run-time library (rtl/*), NAMEPOOL.C, COMMENT.C, and two
-overlays: LEXER.C (ovr103) and CPPSCOPE.C (ovr098). BYTEPOOL.C's asm search is 2.0's only:
-1.01 does it in C (merged without `-B`). INITPOOL, INLINEBD,
-EXTDECL, DRVLINK and inlasm/ASMCODE mention `asm` only in comments: they are plain C (INITPOOL
-and INLINEBD match without `-B`).
+(heap/*, seg002, resident), the run-time library (rtl/*), NAMEPOOL.C, COMMENT.C, LEXER.C
+(ovr103), CPPSCOPE.C and BYTEPOOL.C. In 1.01 the last two are plain C: BYTEPOOL's byte search
+is a C loop, and CPPSCOPE's asm functions are absent (FIND_EQUIVALENT_TYPE) or a C search with
+no cache (FIND_MEMBER_BY_NAME); its bytes use the long `81 /n` forms TASM would shorten. Both
+merged without `-B`, so LEXER.C is the only overlay that may keep real asm. Always check the
+bytes before assuming 2.0's asm is there. INITPOOL, INLINEBD, EXTDECL, DRVLINK and
+inlasm/ASMCODE mention `asm` only in comments.
 - No data segment has been compared (`-d` shows only there), and verify.py has not been run.
