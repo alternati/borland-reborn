@@ -190,6 +190,31 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
   so none changes. `tools/codes101.py` pairs the two op tables and checks the numbers the
   merged codegen/SAVEREGS.C found (below, "Where 2.0 inserted a code op"); a carried source
   writes 1.01's numbers as literals, as SAVEREGS.C does.
+- **Prototypes** that merged files proved different in 1.01 (each marked `/* 1.01: ... */`
+  in the header). Only functions a merged file defines (its `ret N`) or calls (the words
+  pushed) are changed; a carried source that still passes 2.0's extra argument, or defines
+  the function with it, now fails to compile against these headers: drop the argument.
+  - **OVL.H**: the EXPRCHK.C checks lose 2.0's `mode` (CHECK_MULTIPLICATIVE_OP,
+    CHECK_COMPOUND_ASSIGNMENT, CHECK_SUBTRACTION, CHECK_INTEGRAL_OP, CHECK_SUBSCRIPT,
+    CHECK_POINTER_INDIRECTION, CHECK_COMPARISON, CHECK_LOGICAL_OP; CHECK_DOT_MEMBER keeps
+    it), as the merged expr/EXPRCHK.C defines them; the UNARYOP.C builders lose `context`
+    (BUILD_LOGICAL_NOT, BUILD_DEREF, BUILD_ADDRESS_OF, BUILD_UNARY_ARITH, BUILD_INCDEC,
+    BUILD_COMPLEMENT: retf 2 or 4 in the merged expr/UNARYOP.C); TRY_BINARY_OPERATOR_CALL
+    and TRY_UNARY_OPERATOR_CALL lose `context` (EXPRCHK.C, UNARYOP.C and cpp/CPPEXPCK.C
+    push one word after the pointer); IS_PAREN_TYPE_NAME takes no argument (parser/OPPREC.C
+    pushes nothing before the call).
+  - **BUILD6.H**, **TAIL6.H** (UNARYOP.C's): the six builders without `context`. UNARYOP.C
+    includes them again, as bc20/bcc's does.
+  - **EXPRP6.H**, **EXPRC4.H**, **CPPCALL.H**: TRY_UNARY_OPERATOR_CALL (and in EXPRC4.H and
+    CPPCALL.H TRY_BINARY_OPERATOR_CALL) with two parameters. EXPRCHK.C includes EXPRC4.H
+    again, as bc20/bcc's does.
+  - **DECLSPEC.H**, **FUNCDEF.H**, **EXTDECL.H**: PARSE_DECLARATOR has seven parameters,
+    without 2.0's last spec pointer (`scratch`): OPPREC.C, parser/STMTCPP.C and
+    cpp/CLASSDEF.C push seven arguments.
+  - **ASMSYMS.H**: ASM_TYPE_NAME_TABLE is a table of near pointers (`char near * near
+    []`), its first entry for kind 1 at DS:558C (output/ASMSYMS.C and output/ASMDATA.C:
+    `push ds; push word [bx+558Ah]`, indexed `[kind-1]`); 2.0's held far pointers.
+    output/ASMSYMS.C no longer renames the header's declaration away.
 
 ## Where 2.0 inserted messages (the shift)
 

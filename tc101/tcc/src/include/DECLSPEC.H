@@ -99,7 +99,7 @@ static unsigned int near pascal ATTACH_DECLARATOR_BASE(register unsigned int dec
 struct C16Spec far pascal PARSE_TYPE_MODIFIERS(struct C16Spec value);
 void far pascal PARSE_DECLARATOR(unsigned int initial,register unsigned int mode,
     unsigned int far *type,unsigned int far *name,unsigned int far *scope,
-    unsigned int far *owner,struct C16Spec far *spec,struct C16Spec far *scratch);
+    unsigned int far *owner,struct C16Spec far *spec); /* 1.01: no scratch (seven arguments pushed: OPPREC.C, STMTCPP.C, CLASSDEF.C) */
 unsigned int far pascal NEW_RECORD_TYPE(unsigned int token,register unsigned int access);
 static unsigned int near pascal DECLARE_TAG_SYMBOL(unsigned int type,unsigned int name);
 static unsigned int near pascal LOOKUP_OR_DECLARE_TAG(unsigned int token,unsigned int access,

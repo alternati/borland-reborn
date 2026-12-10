@@ -24,6 +24,7 @@ extern unsigned int far pascal MAKE_INITIALIZED_TEMP(unsigned int);
 extern unsigned int far pascal MAKE_MEMBER_POINTER(unsigned int,unsigned char);
 extern long far pascal FORMAT_MEMBER(unsigned int);
 /* The two actual exported definitions in this genuine context. */
-unsigned int far pascal BUILD_DEREF(unsigned int,unsigned int,unsigned char);
-unsigned int far pascal BUILD_ADDRESS_OF(unsigned int,unsigned int,unsigned int);
+/* 1.01: no context parameter (UNARYOP.C: both retf 4) */
+unsigned int far pascal BUILD_DEREF(unsigned int,unsigned char);
+unsigned int far pascal BUILD_ADDRESS_OF(unsigned int,unsigned int);
 #endif

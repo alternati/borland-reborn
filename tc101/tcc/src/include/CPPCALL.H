@@ -65,8 +65,9 @@ unsigned int far pascal RESOLVE_OVERLOADED_CALL(register unsigned int expression
 unsigned int far pascal VIRTUAL_TABLE_ENTRY(unsigned int index,register unsigned int type,unsigned int expression);
 void far pascal LOWER_VIRTUAL_CALL(unsigned int expression,unsigned int far *type);
 static void near pascal CHECK_CONST_THIS(register unsigned int symbol,register unsigned int expression);
-unsigned char far pascal TRY_UNARY_OPERATOR_CALL(unsigned int far *output,unsigned int operation,unsigned int context);
-unsigned char far pascal TRY_BINARY_OPERATOR_CALL(unsigned int far *output,unsigned int operation,unsigned int context);
+/* 1.01: no context parameter (UNARYOP.C, EXPRCHK.C, CPPEXPCK.C push one word after output) */
+unsigned char far pascal TRY_UNARY_OPERATOR_CALL(unsigned int far *output,unsigned int operation);
+unsigned char far pascal TRY_BINARY_OPERATOR_CALL(unsigned int far *output,unsigned int operation);
 static void near pascal LOWER_MEMBER_POINTER_CALL(unsigned int far *left,unsigned int far *right,unsigned int far *sequence);
 static void near pascal REWRITE_MEMBER_CALL(register unsigned int expression,unsigned int far *sequence,unsigned int far *type);
 static unsigned int near pascal FIND_CALL_OPERATOR(register unsigned int expression);

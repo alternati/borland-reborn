@@ -25,39 +25,9 @@
    TRY_UNARY_OPERATOR_CALL takes two arguments, as in expr/EXPRCHK.C. */
 /* Complete authentic context original0000..0902, including two accepted bodies. */
 #include <dos.h>
-/* 1.01: BUILD6.H's and TAIL6.H's externs written out here: their BUILD_* and
-   TRY_UNARY_OPERATOR_CALL prototypes have 2.0's context parameter. */
-#include "DATA.H"
+#include "BUILD6.H"
 #include "MSG.H"
 #include "POOL.H"
-extern unsigned int EXPR_POOL_SEG;
-extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
-extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int);
-extern unsigned int far pascal CONVERT_TO_RVALUE(unsigned int);
-extern unsigned int far pascal NODE_ENUM_TO_INT(unsigned int);
-extern unsigned char far pascal TRY_UNARY_OPERATOR_CALL(unsigned int far *,unsigned int); /* 1.01: two parameters */
-extern unsigned int far pascal APPLY_CONVERSION_FUNCTION(unsigned int,unsigned int,unsigned int);
-extern unsigned int far pascal APPLY_BASED_POINTER(unsigned int);
-extern unsigned int far pascal DECAY_TO_POINTER(unsigned int);
-extern void far pascal FREE_EXPR_NODE(unsigned int);
-extern long far pascal TYPE_SIZE(unsigned int);
-extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int,unsigned int,unsigned char);
-extern void far pascal REPORT_CURRENT_TOKEN(unsigned int);
-extern unsigned int far pascal DEREF_REFERENCE_EXPR(unsigned int);
-extern unsigned int far pascal REWRITE_FOR_REFERENCE_BIND(unsigned int);
-extern unsigned char far pascal IS_LVALUE(unsigned int);
-extern unsigned char far pascal MEMBER_ACCESSIBLE(unsigned int,unsigned int);
-extern unsigned int far pascal COPY_TYPE_RECORD(unsigned int);
-extern void far pascal FREE_EXPR_TREE(unsigned int);
-extern unsigned int far pascal MAKE_INT_CONSTANT(unsigned int,long);
-extern unsigned int far pascal REPORT_EXPR_ERROR(unsigned int,long,long,unsigned int);
-extern unsigned int far pascal CHECK_DOT_MEMBER(unsigned int,unsigned char);
-extern unsigned int far pascal RESOLVE_SYMBOL_REFERENCE(unsigned int,unsigned int);
-extern unsigned int far pascal MAKE_INITIALIZED_TEMP(unsigned int);
-extern unsigned int far pascal MAKE_MEMBER_POINTER(unsigned int,unsigned char);
-extern long far pascal FORMAT_MEMBER(unsigned int);
-unsigned int far pascal BUILD_DEREF(unsigned int,unsigned char);
-unsigned int far pascal BUILD_ADDRESS_OF(unsigned int,unsigned int);
 
 /* C6PRE: analyses and converts to an rvalue the operand of the unary node *output
    (hint: wanted type, VOID_TYPE treated as none), rejects error and void operands, tries
@@ -274,10 +244,7 @@ unsigned int far pascal BUILD_ADDRESS_OF(unsigned int expression,unsigned int po
 }
 
 /* Complete authentic remaining original0902..0CC6. Earlier PRE is real context. */
-extern unsigned char far pascal IS_MODIFIABLE_NODE(unsigned int);
-extern unsigned int far pascal CONVERT_EXPR_TO_TYPE(unsigned int,unsigned int,unsigned int);
-extern unsigned int far pascal CONVERT_CLASS_TO_SCALAR(unsigned int);
-extern unsigned int far pascal MAKE_CAST_NODE(unsigned int,unsigned int);
+#include "TAIL6.H"
 
 /* BUILD_INCDEC: analyses ++x / --x / x++ / x--: the operand must be a modifiable lvalue
    of scalar type, and a pointer must point to a type of known size. */

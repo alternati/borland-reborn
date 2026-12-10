@@ -17,17 +17,19 @@ unsigned char far pascal IS_OBJECT_RVALUE(unsigned int node);                  /
 void far pascal COMPILE_CONSTRUCTOR(void);                                         /* CTORBODY.C */
 void far pascal COMPILE_DESTRUCTOR(void);                                         /* CTORBODY.C */
 unsigned int far pascal CHECK_INITIALIZATION(unsigned int node);                    /* EXPRCHK.C */
-unsigned int far pascal CHECK_MULTIPLICATIVE_OP(unsigned int node,unsigned int mode, unsigned int type,unsigned int hint); /* EXPRCHK.C */
-unsigned int far pascal CHECK_COMPOUND_ASSIGNMENT(unsigned int node,unsigned int mode,unsigned int hint); /* EXPRCHK.C */
-unsigned int far pascal CHECK_SUBTRACTION(unsigned int node,unsigned int mode,unsigned int type); /* EXPRCHK.C */
-unsigned int far pascal CHECK_INTEGRAL_OP(unsigned int node,unsigned int mode);  /* EXPRCHK.C */
-unsigned int far pascal CHECK_SUBSCRIPT(unsigned int node,unsigned int mode);  /* EXPRCHK.C */
+/* 1.01: the EXPRCHK.C checks have no mode parameter (the merged EXPRCHK.C: retf 2 one
+   word, retf 4 two, retf 6 three); CHECK_DOT_MEMBER keeps its mode. */
+unsigned int far pascal CHECK_MULTIPLICATIVE_OP(unsigned int node,unsigned int type,unsigned int hint); /* EXPRCHK.C */
+unsigned int far pascal CHECK_COMPOUND_ASSIGNMENT(unsigned int node,unsigned int hint); /* EXPRCHK.C */
+unsigned int far pascal CHECK_SUBTRACTION(unsigned int node,unsigned int type); /* EXPRCHK.C */
+unsigned int far pascal CHECK_INTEGRAL_OP(unsigned int node);                    /* EXPRCHK.C */
+unsigned int far pascal CHECK_SUBSCRIPT(unsigned int node);                    /* EXPRCHK.C */
 unsigned int far pascal CHECK_DOT_MEMBER(unsigned int node,unsigned char mode); /* EXPRCHK.C */
-unsigned int far pascal CHECK_POINTER_INDIRECTION(unsigned int node,unsigned int mode,unsigned int kind); /* EXPRCHK.C */
-unsigned int far pascal CHECK_COMPARISON(unsigned int node,unsigned int mode);  /* EXPRCHK.C */
-unsigned int far pascal CHECK_LOGICAL_OP(unsigned int node,unsigned int mode);  /* EXPRCHK.C */
+unsigned int far pascal CHECK_POINTER_INDIRECTION(unsigned int node,unsigned int kind); /* EXPRCHK.C */
+unsigned int far pascal CHECK_COMPARISON(unsigned int node);                    /* EXPRCHK.C */
+unsigned int far pascal CHECK_LOGICAL_OP(unsigned int node);                    /* EXPRCHK.C */
 unsigned int far pascal CHECK_RETURN_VALUE(unsigned int node);                    /* EXPRCHK.C */
-unsigned int far pascal CHECK_ADDITION(unsigned int node,unsigned int mode,unsigned int kind); /* EXPRCHK.C */
+unsigned int far pascal CHECK_ADDITION(unsigned int node,unsigned int kind); /* EXPRCHK.C */
 unsigned int far pascal CHECK_ASSIGNMENT(unsigned int node);                    /* EXPRCHK.C */
 void far pascal PARSE_STATEMENT_LIST(void);                                         /* STMTCPP.C */
 void far pascal CHECK_UNDEFINED_LABELS(void);                                         /* STMTCPP.C */
@@ -48,8 +50,9 @@ unsigned int far pascal DEFINE_HUGE_DATA_SEGMENTS(unsigned int type);           
 void far pascal NEXT_DATA_BANK(unsigned char advance);                        /* HUGEDATA.C */
 void far pascal EMIT_DATA_SPANS(long remaining,unsigned char advance);         /* HUGEDATA.C */
 unsigned int far pascal BEGIN_ARRAY_DATA(unsigned int symbol);                  /* HUGEDATA.C */
-unsigned char far pascal TRY_BINARY_OPERATOR_CALL(unsigned int far *output,unsigned int operation,unsigned int context); /* CPPCALL.C */
-unsigned char far pascal TRY_UNARY_OPERATOR_CALL(unsigned int far *output,unsigned int operation,unsigned int context); /* CPPCALL.C */
+/* 1.01: no context parameter (UNARYOP.C, EXPRCHK.C, CPPEXPCK.C push one word after output) */
+unsigned char far pascal TRY_BINARY_OPERATOR_CALL(unsigned int far *output,unsigned int operation); /* CPPCALL.C */
+unsigned char far pascal TRY_UNARY_OPERATOR_CALL(unsigned int far *output,unsigned int operation); /* CPPCALL.C */
 int far pascal LEX_NEXT_TOKEN(void);                                     /* LEXER.C */
 int far pascal NAME_VALIDATE(char far *text);                          /* LEXER.C */
 int far pascal NEXT_POOL_CHARACTER(int reset);                                     /* LEXER.C */
@@ -179,7 +182,7 @@ void far pascal QUEUE_INIT_EXPR(unsigned int expression);                      /
 unsigned char far pascal BCC_PARSE_QUERY(void);                        /* LOOKAHD.C */
 unsigned char far pascal SKIP_BALANCED_TOKENS(unsigned int mask,unsigned int opening, unsigned int closing); /* LOOKAHD.C */
 unsigned char far pascal SCAN_DECLARATOR(unsigned int mode);                   /* LOOKAHD.C */
-unsigned char far pascal IS_PAREN_TYPE_NAME(unsigned int mode);                   /* LOOKAHD.C */
+unsigned char far pascal IS_PAREN_TYPE_NAME(void); /* LOOKAHD.C; 1.01: no mode (OPPREC.C pushes nothing) */
 unsigned char far pascal SCAN_TYPE_SPECIFIERS(void);                                /* LOOKAHD.C */
 long far pascal SPELL_SYMBOL_WITH_TYPE(unsigned int symbol,unsigned int type); /* TYPESPEL.C */
 long far pascal LINKAGE_NAME(unsigned int language);                /* TYPESPEL.C */
@@ -236,12 +239,14 @@ void far pascal BCC_NODE_RESET(void);                                  /* EXPRNO
 unsigned int far pascal EXPAND_COMPOUND_ASSIGN_ALT(unsigned int node);           /* EXPRNOD2.C */
 int far pascal TREE_HAS_SIDE_EFFECTS_ALT(unsigned int node);                       /* EXPRNOD2.C */
 unsigned int far pascal ANALYZE_CALL(unsigned int expression,unsigned int other); /* CALLCHK.C */
-unsigned int far pascal BUILD_LOGICAL_NOT(unsigned int expression,unsigned int context); /* UNARYOP.C */
-unsigned int far pascal BUILD_DEREF(unsigned int expression,unsigned int context, unsigned char keep); /* UNARYOP.C */
-unsigned int far pascal BUILD_ADDRESS_OF(unsigned int expression,unsigned int context, unsigned int policy); /* UNARYOP.C */
-unsigned int far pascal BUILD_UNARY_ARITH(unsigned int expression,unsigned int context, unsigned int hint); /* UNARYOP.C */
-unsigned int far pascal BUILD_INCDEC(unsigned int expression,unsigned int context); /* UNARYOP.C */
-unsigned int far pascal BUILD_COMPLEMENT(unsigned int expression,unsigned int context, unsigned int hint); /* UNARYOP.C */
+/* 1.01: the UNARYOP.C builders have no context parameter (retf 2 for BUILD_LOGICAL_NOT and
+   BUILD_INCDEC, retf 4 for the others) */
+unsigned int far pascal BUILD_LOGICAL_NOT(unsigned int expression); /* UNARYOP.C */
+unsigned int far pascal BUILD_DEREF(unsigned int expression,unsigned char keep); /* UNARYOP.C */
+unsigned int far pascal BUILD_ADDRESS_OF(unsigned int expression,unsigned int policy); /* UNARYOP.C */
+unsigned int far pascal BUILD_UNARY_ARITH(unsigned int expression,unsigned int hint); /* UNARYOP.C */
+unsigned int far pascal BUILD_INCDEC(unsigned int expression); /* UNARYOP.C */
+unsigned int far pascal BUILD_COMPLEMENT(unsigned int expression,unsigned int hint); /* UNARYOP.C */
 void far pascal EMIT_ZERO_BYTES(unsigned int count);                   /* STMTBLK.C */
 void far pascal SET_STREAM(unsigned int value);                      /* STMTBLK.C */
 unsigned int far pascal SELECT_SYMBOL_STREAM(unsigned int symbol);             /* STMTBLK.C */

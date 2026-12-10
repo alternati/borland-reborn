@@ -17,7 +17,9 @@ extern unsigned int near NAME_HASH_TABLE[];
 extern unsigned char OPTION_SOURCE_DEBUG; extern unsigned char OPTION_UNDERSCORES; extern unsigned char OPTION_MEMORY_MODEL;
 extern int DEBUG_STATE;
 extern char near _CTYPE[];
-extern char far * near ASM_TYPE_NAME_TABLE[];
+/* 1.01: near pointers, the first for kind 1 at DS:558C (ASMSYMS.C, ASMDATA.C: push ds;
+   push word [bx+558Ah], indexed [kind-1]) */
+extern char near * near ASM_TYPE_NAME_TABLE[];
 extern void (far pascal *NAME_HOOK)(unsigned int);
 extern unsigned char (far pascal *SYMBOL_ELEMENT_KIND_HOOK)(unsigned int);
 extern int (far pascal *GET_SYMBOL_SEGMENT_HOOK)(unsigned int);

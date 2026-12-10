@@ -635,17 +635,7 @@ unsigned int far pascal CHECK_DOT_MEMBER(unsigned int node,unsigned char mode)
 
 /* ---- CHECK_POINTER_INDIRECTION (listing 3F34) ---- */
 #include <dos.h>
-/* 1.01: EXPRC4.H's externs written out here: its TRY_BINARY_OPERATOR_CALL has 2.0's
-   three parameters, TCC.EXE passes two */
-extern unsigned int EXPR_POOL_SEG;
-extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
-extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int);
-extern unsigned int far pascal MAKE_UNARY_NODE(unsigned int,unsigned int);
-extern void far pascal FREE_EXPR_NODE(unsigned int);
-extern unsigned int far pascal CONVERT_TO_RVALUE(unsigned int);
-extern unsigned int far pascal APPLY_BASED_POINTER(unsigned int);
-extern unsigned int far pascal MAKE_DEREFERENCE(unsigned int);
-extern unsigned char far pascal TRY_UNARY_OPERATOR_CALL(unsigned int far *,unsigned int); /* 1.01: two parameters */
+#include "EXPRC4.H"
 
 /* CHECK_POINTER_INDIRECTION: analyses p->m and p->*m by turning them into (*p).m and
    (*p).*m: "kind" is the operator to use afterwards (0x3B EOP_DOT or 0x3C EOP_DOT_STAR).

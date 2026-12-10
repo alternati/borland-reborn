@@ -30,7 +30,7 @@ extern unsigned char far pascal TOKEN_IS_TYPE_START(struct C27Token far *);
 extern void far pascal PARSE_DECL_SPECIFIERS(unsigned int,unsigned int far *,unsigned char far *,
     unsigned char far *,unsigned int far *,struct C27Spec far *,unsigned char far *);
 extern void far pascal PARSE_DECLARATOR(unsigned int,unsigned int,unsigned int far *,
-    unsigned int far *,unsigned int far *,unsigned int far *,struct C27Spec far *,struct C27Spec far *);
+    unsigned int far *,unsigned int far *,unsigned int far *,struct C27Spec far *); /* 1.01: seven parameters, no scratch spec (OPPREC.C, STMTCPP.C, CLASSDEF.C) */
 extern void far pascal DECLARE_TYPEDEF(unsigned int,struct C27Spec,unsigned int);
 extern void far pascal REQUIRE_TOKEN_ELSE_ERROR(unsigned int,unsigned int);
 extern void far pascal BCC_TYPE_NORMALIZE(unsigned int,unsigned int,unsigned int,

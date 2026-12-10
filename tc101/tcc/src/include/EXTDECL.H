@@ -67,7 +67,7 @@ extern void far pascal SKIP_TO_SYNC_TOKEN(unsigned int);
 extern char far * far pascal NAME_TEXT_COPY(unsigned int);
 extern unsigned char far pascal TOKEN_IS_TYPE_START(void far *);
 extern void far pascal PARSE_DECL_SPECIFIERS(unsigned int,void far *,void far *,void far *,void far *,void far *,void far *);
-extern void far pascal PARSE_DECLARATOR(unsigned int,unsigned int,void far *,void far *,void far *,void far *,void far *,void far *);
+extern void far pascal PARSE_DECLARATOR(unsigned int,unsigned int,void far *,void far *,void far *,void far *,void far *); /* 1.01: seven parameters (OPPREC.C, STMTCPP.C, CLASSDEF.C) */
 extern void far pascal COMPILE_FUNCTION_DEFINITION(unsigned int,unsigned int,unsigned int,unsigned int,unsigned int,unsigned char,unsigned char);
 extern void far pascal BCC_TYPE_RELATION(unsigned int,unsigned int);
 extern unsigned int far pascal DEFINE_STATIC_DATA_MEMBER(unsigned int,unsigned int,unsigned int,unsigned int,unsigned char);

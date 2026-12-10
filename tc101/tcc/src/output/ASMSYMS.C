@@ -25,12 +25,8 @@
    (an offset in the string-literal block s@, not the stack). STR_BSS_BASE_LABEL is "b@",
    the BSS base label. */
 /* 1.01: ASM_TYPE_NAME_TABLE holds near pointers and starts at kind 1 (DS:558C; 0271
-   push ds; push word [bx+558Ah]); ASMSYMS.H declares 2.0's far table, so its name is
-   moved aside here and the table declared as 1.01 has it (as ASMDATA.C does). */
-#define ASM_TYPE_NAME_TABLE ASM_TYPE_NAME_TABLE_2_0
+   push ds; push word [bx+558Ah]), as ASMSYMS.H declares it. */
 #include "ASMSYMS.H"
-#undef ASM_TYPE_NAME_TABLE
-extern char near * near ASM_TYPE_NAME_TABLE[];
 /* 1.01: the COMM line is written here (2.0 calls EMIT_COMM_DECLARATION): "\t$comm\t"
    (DS:2810), "far," (DS:2818), "near," (DS:281D). */
 extern char near C56_COMM[];

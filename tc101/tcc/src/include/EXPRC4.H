@@ -10,6 +10,7 @@ extern void far pascal FREE_EXPR_NODE(unsigned int);
 extern unsigned int far pascal CONVERT_TO_RVALUE(unsigned int);
 extern unsigned int far pascal APPLY_BASED_POINTER(unsigned int);
 extern unsigned int far pascal MAKE_DEREFERENCE(unsigned int);
-extern unsigned char far pascal TRY_UNARY_OPERATOR_CALL(unsigned int far *,unsigned int,unsigned int);
-extern unsigned char far pascal TRY_BINARY_OPERATOR_CALL(unsigned int far *,unsigned int,unsigned int);
+/* 1.01: two parameters, no context (UNARYOP.C, EXPRCHK.C, CPPEXPCK.C push one word after the pointer) */
+extern unsigned char far pascal TRY_UNARY_OPERATOR_CALL(unsigned int far *,unsigned int);
+extern unsigned char far pascal TRY_BINARY_OPERATOR_CALL(unsigned int far *,unsigned int);
 #endif
