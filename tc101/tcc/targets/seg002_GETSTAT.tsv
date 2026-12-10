@@ -1,0 +1,2 @@
+# segment seg002_GETSTAT base 0x3C99 size 0xF org 0x2809
+BCC_READ_STATUS	GETSTAT similar	0x0	0xF

@@ -1,0 +1,2 @@
+# segment seg005_R5ALLOC base 0x61DD size 0x20 org 0xED
+MALLOC	R5ALLOC similar	0x0	0x20

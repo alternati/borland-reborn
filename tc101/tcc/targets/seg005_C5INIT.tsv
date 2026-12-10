@@ -1,0 +1,2 @@
+# segment seg005_C5INIT base 0x60F0 size 0x6B org 0x0
+INIT_MEMORY_MANAGER	C5INIT similar	0x0	0x6B

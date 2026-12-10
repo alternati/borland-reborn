@@ -1,0 +1,2 @@
+# segment ovr172_R7HELP base 0x6E235 size 0x67C org 0xFA5
+GENERATE_CONVERSION	R7HELP similar	0x0	0x67C

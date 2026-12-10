@@ -1,0 +1,2 @@
+# segment ovr159_STAOV0F7 base 0x690D1 size 0xCD org 0xFA1
+EMIT_EVAL_STACK_INSN	STAOV0F7 similar	0x0	0xCD

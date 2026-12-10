@@ -1,0 +1,2 @@
+# segment seg002_RHINIT base 0x3BA9 size 0xAF org 0x2719
+INIT_HEAP	RHINIT similar	0x0	0xAF

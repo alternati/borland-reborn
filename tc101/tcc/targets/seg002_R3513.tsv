@@ -1,0 +1,3 @@
+# segment seg002_R3513 base 0x3AD1 size 0x74 org 0x2641
+ALLOCATE_OWNER_TAG	R3513 same	0x0	0x48
+FREE_OWNER_TAG	R3513 similar	0x48	0x2C

@@ -1,0 +1,2 @@
+# segment seg004_MSGGET base 0x5F04 size 0x2C org 0x4
+BCC_MESSAGE_TEXT	MSGGET similar	0x0	0x2C

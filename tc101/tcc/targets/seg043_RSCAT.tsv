@@ -1,0 +1,3 @@
+# segment seg043_RSCAT base 0x7CA2 size 0x90 org 0x2
+STRING_APPEND	RSCAT same	0x0	0x3A
+STRING_APPEND_N	RSCAT same	0x3A	0x56

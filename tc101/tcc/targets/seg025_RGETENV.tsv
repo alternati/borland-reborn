@@ -1,0 +1,2 @@
+# segment seg025_RGETENV base 0x7442 size 0x93 org 0x2
+RTL_GETENV	RGETENV same	0x0	0x93

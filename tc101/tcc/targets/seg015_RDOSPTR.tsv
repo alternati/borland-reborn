@@ -1,0 +1,2 @@
+# segment seg015_RDOSPTR base 0x6FB7 size 0x1A org 0x7
+RTL_DOS_CALL_PTR	RDOSPTR same	0x0	0x1A

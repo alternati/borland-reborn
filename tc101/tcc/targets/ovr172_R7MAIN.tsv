@@ -1,0 +1,2 @@
+# segment ovr172_R7MAIN base 0x6D290 size 0xFA5 org 0x0
+GENERATE_OPERATOR	R7MAIN similar	0x0	0xFA5

@@ -1,0 +1,2 @@
+# segment seg039_RMSET base 0x7A7F size 0x2E org 0xF
+RTL_MEMSET	RMSET same	0x0	0x2E

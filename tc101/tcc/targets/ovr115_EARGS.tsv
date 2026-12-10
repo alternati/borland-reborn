@@ -1,0 +1,2 @@
+# segment ovr115_EARGS base 0x47333 size 0x87 org 0x163
+EMIT_ARGS	EARGS same	0x0	0x87

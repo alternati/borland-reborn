@@ -1,0 +1,2 @@
+# segment seg002_R36F7 base 0x3CA8 size 0x27 org 0x2818
+HEAP_SPACE_BELOW_LIMIT	R36F7 same	0x0	0x27

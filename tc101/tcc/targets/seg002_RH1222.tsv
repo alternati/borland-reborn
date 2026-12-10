@@ -1,0 +1,2 @@
+# segment seg002_RH1222 base 0x243F size 0x98 org 0xFAF
+ALLOC_FIXED_LOW	RH1222 similar	0x0	0x98

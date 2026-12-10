@@ -1,0 +1,2 @@
+# segment seg002_RH2D67 base 0x3C58 size 0x41 org 0x27C8
+SHUTDOWN_HEAP_BANKS	RH2D67 same	0x0	0x41

@@ -1,0 +1,2 @@
+# segment seg027_RLSEEK base 0x74FA size 0x23 org 0xA
+RTL_LSEEK	RLSEEK same	0x0	0x23

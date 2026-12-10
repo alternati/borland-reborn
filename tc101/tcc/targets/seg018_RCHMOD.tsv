@@ -1,0 +1,2 @@
+# segment seg018_RCHMOD base 0x72F6 size 0x2A org 0x6
+__chmod	RCHMOD same	0x0	0x2A

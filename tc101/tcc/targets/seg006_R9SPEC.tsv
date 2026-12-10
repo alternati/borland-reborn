@@ -1,0 +1,2 @@
+# segment seg006_R9SPEC base 0x6280 size 0x43 org 0x20
+BCC_EXTENDED_HAS_PAYLOAD	R9SPEC same	0x0	0x43

@@ -1,0 +1,2 @@
+# segment ovr110_CODEMASK base 0x45100 size 0xF0 org 0x0
+CODE_MASK	CODEMASK similar	0x0	0xF0

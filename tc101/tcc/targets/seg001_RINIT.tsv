@@ -1,0 +1,2 @@
+# segment seg001_RINIT base 0x102E size 0x11 org 0x5E
+LINE_HOOK	RINIT same	0x0	0x11

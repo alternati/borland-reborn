@@ -1,0 +1,2 @@
+# segment seg005_C5CB base 0x61FD size 0x44 org 0x10D
+OUT_OF_MEMORY_HANDLER	C5CB same	0x0	0x44

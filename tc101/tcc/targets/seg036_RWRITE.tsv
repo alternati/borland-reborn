@@ -1,0 +1,2 @@
+# segment seg036_RWRITE base 0x76F7 size 0x20 org 0x7
+RTL_WRITE	RWRITE same	0x0	0x20

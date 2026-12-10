@@ -1,0 +1,2 @@
+# segment seg032_RSTRICMP base 0x7604 size 0x6A org 0x4
+STRING_COMPARE	RSTRICMP same	0x0	0x6A

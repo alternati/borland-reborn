@@ -22,8 +22,12 @@ From `exhume/tools/fingerprint.py` (2026-12-10):
 | Code shapes | 240 `push bp; mov bp,sp`, 19 `enter`, 194 far calls, 1021 `INT 3Fh` overlay thunks, 64 far returns | 251, 8, 474, 1042, 69 |
 | Banners | "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International"; no C0 copyright string | |
 
-Like BCC.EXE, TCC.EXE was linked with a newer TLINK than the one its own release shipped. The
-compiler and switches that built it are not yet proved.
+Like BCC.EXE, TCC.EXE was linked with a newer TLINK than the one its own release shipped.
+
+**The compiler is proved** ([docs/TOOLCHAIN.md](docs/TOOLCHAIN.md)): Turbo C++ 1.01's own TCC,
+`-mm -G -O -Z -p` with `-Y` in overlaid files; the run-time library and, it seems, the heap
+manager by Turbo C 2.01. bc20/bcc's sources carried unchanged give functions that match under
+TCC 1.01 and not under BCC 2.0.
 
 ## Carrying bc20/bcc back: the survey
 

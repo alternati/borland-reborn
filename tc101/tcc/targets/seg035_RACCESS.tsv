@@ -1,0 +1,2 @@
+# segment seg035_RACCESS base 0x76D1 size 0x26 org 0x1
+DELETE_FILE	RACCESS same	0x0	0x26

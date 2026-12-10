@@ -1,0 +1,2 @@
+# segment seg004_R5BED base 0x6080 size 0x70 org 0x180
+REPORT_WARNING	R5BED similar	0x0	0x70

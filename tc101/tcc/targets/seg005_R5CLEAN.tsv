@@ -1,0 +1,2 @@
+# segment seg005_R5CLEAN base 0x615B size 0x3E org 0x6B
+INIT_EMS_EXT_BANKS	R5CLEAN same	0x0	0x3E

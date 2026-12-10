@@ -1,0 +1,2 @@
+# segment seg002_RT2F09 base 0x3DF2 size 0x1A org 0x2962
+RESOLVE_HANDLE_FAR	RT2F09 same	0x0	0x1A

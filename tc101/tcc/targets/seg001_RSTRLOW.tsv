@@ -1,0 +1,2 @@
+# segment seg001_RSTRLOW base 0x1460 size 0x30 org 0x490
+RTL_STRUPR	RSTRLOW same	0x0	0x30

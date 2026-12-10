@@ -6,7 +6,7 @@ the recovered sources rebuild each program byte for byte.
 
 | Directory | Program | Status |
 |---|---|---|
-| [`tcc/`](tcc/) | `TCC.EXE`, the command-line compiler (465,680 bytes) | toolchain being identified |
+| [`tcc/`](tcc/) | `TCC.EXE`, the command-line compiler (465,680 bytes) | compiler proved (Turbo C++ 1.01 itself); 3 sources carried |
 
 The toolchains are the ones `bc20/` uses, installed by
 [`../scripts/setup-toolchains.py`](../scripts/setup-toolchains.py) with `--tc101`, `--tc201` and

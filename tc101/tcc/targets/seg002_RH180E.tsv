@@ -1,0 +1,2 @@
+# segment seg002_RH180E base 0x2906 size 0x65 org 0x1476
+EXTEND_HEAP	RH180E similar	0x0	0x65

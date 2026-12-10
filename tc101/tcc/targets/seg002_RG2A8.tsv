@@ -1,0 +1,3 @@
+# segment seg002_RG2A8 base 0x1FB2 size 0xC2 org 0xB22
+RING_PUSH_NODE	RG2A8 similar	0x0	0x93
+RING_ADVANCE_CURSOR	RG2A8 similar	0x93	0x2F

@@ -1,0 +1,2 @@
+# segment seg042_RMMOVE base 0x7C4D size 0x55 org 0xD
+RTL_MEMMOVE	RMMOVE same	0x0	0x55

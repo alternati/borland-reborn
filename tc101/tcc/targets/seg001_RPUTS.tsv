@@ -1,0 +1,2 @@
+# segment seg001_RPUTS base 0x1427 size 0x22 org 0x457
+WRITE_STDOUT_STRING	RPUTS same	0x0	0x22

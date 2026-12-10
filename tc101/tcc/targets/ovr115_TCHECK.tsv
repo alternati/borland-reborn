@@ -1,0 +1,2 @@
+# segment ovr115_TCHECK base 0x472E6 size 0x1E org 0x116
+REQUIRE_TOKEN_BODY	TCHECK same	0x0	0x1E

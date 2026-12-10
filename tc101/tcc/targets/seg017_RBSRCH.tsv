@@ -1,0 +1,2 @@
+# segment seg017_RBSRCH base 0x7283 size 0x73 org 0x3
+BCC_BINARY_SEARCH	RBSRCH same	0x0	0x73
