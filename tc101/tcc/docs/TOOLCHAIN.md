@@ -125,6 +125,16 @@ EXPRPOOL.C 14, STORAGE.C 25; base opts from bc20/bcc):
   without it the `inc bp` of the overlay frame is missing. Most functions do not show it (a
   plain `push bp; mov bp,sp`), so STMTBLK, SRCSEGS and CODEPASS match with or without `-Y`.
 - `-p` is needed for the names: every public is Pascal (upper case, no underscore).
+- `-k-` (standard stack frame off) is proved by OBJSYMS.C: the static EMIT_DEBUG_SYMBOLS_END
+  (no parameters, no stack locals, one register local) has no frame in TCC.EXE (`56 8B 1E ...
+  5E C3`); without `-k-` the build adds `inc bp; push bp; mov bp,sp ... pop bp; dec bp`. A
+  function with parameters or stack locals keeps its frame either way, which is why the table
+  above saw no effect. bc20's opts lines carry `-k-` where BCC needed it (CSYMTAB.C has it too);
+  a frameless small function in TCC.EXE means the file wants it.
+- Under `-Y` a near function in overlay code starts with `inc bp` (and ends `dec bp; ret`),
+  a far one does not: a quick way to tell them apart in TCC.EXE. PREPROC.C showed functions
+  that are far public in 2.0 (TOKEN_TRIM) but near static in 1.01, and calls that 1.01 makes
+  near (`E8`, no `push cs`) to functions of the next modules in the same overlay.
 
 ## Experiment 4: seg002, the heap manager
 
