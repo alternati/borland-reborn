@@ -113,6 +113,7 @@ BCC_DECL_CASE2	08C1:0034	provisional
 BCC_DECL_CASE3	08C1:002A	provisional
 BCC_DECL_CASE4	08C1:004D	provisional
 BCC_ENUM_LIMIT_LO	DS:35C2	provisional
+BCC_FORMAT_DIAGNOSTIC	0530:0030	provisional
 BCC_INPUT_BYTE	088B:0020	provisional
 BCC_INPUT_STRING	088B:0057	provisional
 BCC_INPUT_STRING_PTR	088B:004D	provisional
@@ -1820,6 +1821,7 @@ STR_ENUM_2	DS:10EE	provisional
 STR_EQL	DS:0E85	provisional
 STR_EQU	DS:347F	provisional
 STR_EQU_S	DS:3476	provisional
+STR_ERROR	DS:108C	provisional
 STR_ERRORS_IN_COMPILE	DS:1050	provisional
 STR_EXTRN	DS:3460	provisional
 STR_EXTRN_DGROUP_WORD	DS:543E	provisional
@@ -1831,6 +1833,7 @@ STR_FAR_5	DS:5580	provisional
 STR_FAR_DATA	DS:27A1	provisional
 STR_FAR_FUNC	DS:0D32	provisional
 STR_FAR_PTR	DS:50E4	provisional
+STR_FATAL	DS:106E	provisional
 STR_FCOMPP	DS:5533	provisional
 STR_FOR	DS:0712	provisional
 STR_FOR_2	DS:3238	provisional
