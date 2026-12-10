@@ -589,7 +589,10 @@ compile (STREAM_ENCODE_TOKEN's pad is missing under `-B` whatever the source or 
 the direct compile has it and matches whole). So: **a carried source without `asm` drops
 `-B -Tj... -Tm..`**. A source with real `asm` goes through TASM anyway; start with
 `-TjNOSMART`. TCC 1.01 passes every `-T` option straight to TASM (`-Tm2` gives two passes,
-`-Tzi` debug info, even `-Tzzqq` reaches TASM's command line). The 26 sources with real `asm`
-are mostly the heap manager (seg002, resident) plus INITPOOL, EXTDECL, DRVLINK, BYTEPOOL,
-NAMEPOOL, LEXER, CPPSCOPE, COMMENT, INLINEBD and inlasm/ASMCODE.
+`-Tzi` debug info, even `-Tzzqq` reaches TASM's command line). Counted with a grep that skips
+comments (`^\s*asm[\s{]`), the bc20 sources with real `asm` statements are the heap manager
+(heap/*, seg002, resident), the run-time library (rtl/*), NAMEPOOL.C, COMMENT.C, and three
+overlays: LEXER.C (ovr103), CPPSCOPE.C (ovr098) and BYTEPOOL.C (ovr146). INITPOOL, INLINEBD,
+EXTDECL, DRVLINK and inlasm/ASMCODE mention `asm` only in comments: they are plain C (INITPOOL
+and INLINEBD match without `-B`).
 - No data segment has been compared (`-d` shows only there), and verify.py has not been run.
