@@ -1,2 +1,3 @@
-# segment seg001_RPUTS base 0x1427 size 0x22 org 0x457
+# segment seg001_RPUTS base 0x1427 size 0x39 org 0x457
 WRITE_STDOUT_STRING	RPUTS same	0x0	0x22
+PRINT_USAGE_AND_EXIT	R4F8 similar	0x22	0x17
