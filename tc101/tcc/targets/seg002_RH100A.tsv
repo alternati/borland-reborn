@@ -1,0 +1,2 @@
+# segment seg002_RH100A base 0x22A4 size 0xC2 org 0xE14
+GATHER_FREE_AT_LOW_END	RH100A carried	0x0	0xC2
