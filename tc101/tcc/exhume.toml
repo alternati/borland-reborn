@@ -56,3 +56,7 @@ c_command = "BCC -c {opts} -IC:\\ {file}"
 "LDIV@" = "F_LDIV@"
 "LMOD@" = "F_LMOD@"
 "LXURSH@" = "F_LXURSH@"
+# errno is DGROUP:0000 (the run-time DOS-call functions store DOS error codes there).
+# The heap code names offset 0 of its own heap DS ACTIVE_HEAP; both are offset 0, and
+# symbols.tsv keeps one name per DS address (bc20 keeps the other one).
+ACTIVE_HEAP = "ERRNO"
