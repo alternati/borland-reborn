@@ -531,6 +531,11 @@ and a nested `if(c)` give `cmp byte [c],0`.
   the other cross-jumps (10 differences). `changed;` and `type=type;` work as well;
   `_SI=_SI;` changes the prologue.
 
+**The overlay stub order does not follow the public-name hash in TCC.EXE** (found carrying the
+small overlays): ovr148's stubs are LOWER_SWITCHES, BACKEND_NOOP_HOOK, GENERATE_FUNCTION_CODE,
+whose bssorder.py keys are 244, 1018, 231; ovr136 and ovr126 are out of order too, in files that
+match and verify. So the stub order cannot be used to choose or check names in TCC 1.01.
+
 ## Checked again
 
 The three kept sources were rebuilt from a clean shell (emu2): SRCSEGS.C 377/377 bytes and
