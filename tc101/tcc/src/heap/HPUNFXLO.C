@@ -1,0 +1,27 @@
+/* target: seg002_RH077F */
+/* opts: -mm -G -O -Z -p -B -a */
+/* 1.01: Turbo C++ 1.01 -B without -r-, code unchanged: no asm, but TASM's SMART mode gives the short and word [si+0Ah],imm8 (83 /4) that the direct compile writes long (81 /4); Turbo C 2.01 -B gives the same bytes */
+/* Role: far-memory heap: UNFIX_LOW_NODE releases a node that was fixed at the low end of
+   the heap. Entry points: UNFIX_LOW_NODE. Map of all sources: docs/SOURCE-MAP.md. */
+/* Overview: UNFIX_LOW_NODE clears a node's fixed-low flag (8).  When the
+   node is the innermost fixed-low block (its next is head), head moves down
+   over it and over any free or unfixed nodes below it, up to the next fixed
+   block or chain_head, and the free ones go on the free list; returns 1.
+   Otherwise the node stays where it is inside the fixed region; returns 0. */
+#include "RHHEAP.H"
+extern void near pascal ADD_FREE_NODE(HeapNode near *node);
+unsigned int near pascal UNFIX_LOW_NODE(HeapNode near *node)   /* Clears a node's fixed-low flag; returns 1 when head moved down over it, else 0. */
+{
+    node->flags &= ~8;
+    if(node->next==ACTIVE_HEAP.head) {
+        while(node!=ACTIVE_HEAP.chain_head
+            && !(node->flags & 0x18)) {
+            if(node->flags & 4)
+                ADD_FREE_NODE(node);
+            node=node->previous;
+        }
+        ACTIVE_HEAP.head=node->next;
+        return 1;
+    }
+    return 0;
+}
