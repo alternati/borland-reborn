@@ -462,6 +462,12 @@ class Obj:
         # an object of statics only (CROSSJMP.C): nothing public to start from, but a code
         # segment starts with a function
         if n and not starts: cand.add(0)
+        # a static reached only through a hook another object sets (ASMENC.C) has no
+        # reference here: a target-table row named after a function the source defines
+        # is a function
+        src_defs = {nm for nm, _ in source_functions(self.src)}
+        if self.table:
+            cand |= {off for c, _, off, _ in self.table[2] if c in src_defs and 0 <= off < n}
         # code reached from the publics and far calls; then from own-code words that lie
         # outside any instruction (switch table entries: code) and from immediates of own
         # code (a function's address taken: a function), until nothing new is reached; an
