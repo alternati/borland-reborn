@@ -817,6 +817,7 @@ POOL_E_UNIT	DS:80BC	provisional
 POOL_F	DS:80C8	provisional
 POOL_FREE_ITEM	08D6:0034	provisional
 POOL_INIT	0089:1739	provisional
+POOL_SET_USED	08D6:0020	provisional
 POOL_TRIM	08D6:002A	provisional
 POOLED_NODE_STACK	DS:8464	provisional
 POOLED_NODE_TOP	DS:4FE8	provisional
