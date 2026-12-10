@@ -485,7 +485,8 @@ the jumps come from the compiler.
 
 **Compiler facts the merged EXPRPARS.C found** (TCC 1.01):
 
-- `#pragma option -y` is ignored: a function built with it is the same as without it. Only the
+- `#pragma option -y` is ignored: a function built with it is the same as without it (but
+  `#pragma option -y-` is obeyed: LEXER.C's LEX_DEFINED cross-jumps its tails under it). Only the
   `-y` switch on the command line (the opts line) turns line numbers on and keeps identical
   call tails apart (TYPECHECK_OPERATOR's `lcall [NEW_EXPR_NODE_HOOK]; mov [bp-2],ax` tails,
   which BC 2.0 needs the pragma for). EXPRPARS.C has `-y` on its opts line; it changes no other
@@ -592,11 +593,12 @@ the direct compile has it and matches whole). So: **a carried source without `as
 `-TjNOSMART`. TCC 1.01 passes every `-T` option straight to TASM (`-Tm2` gives two passes,
 `-Tzi` debug info, even `-Tzzqq` reaches TASM's command line). Counted with a grep that skips
 comments (`^\s*asm[\s{]`), the bc20 sources with real `asm` statements are the heap manager
-(heap/*, seg002, resident), the run-time library (rtl/*), NAMEPOOL.C, COMMENT.C, LEXER.C
-(ovr103), CPPSCOPE.C and BYTEPOOL.C. In 1.01 the last two are plain C: BYTEPOOL's byte search
-is a C loop, and CPPSCOPE's asm functions are absent (FIND_EQUIVALENT_TYPE) or a C search with
-no cache (FIND_MEMBER_BY_NAME); its bytes use the long `81 /n` forms TASM would shorten. Both
-merged without `-B`, so LEXER.C is the only overlay that may keep real asm. Always check the
-bytes before assuming 2.0's asm is there. INITPOOL, INLINEBD, EXTDECL, DRVLINK and
+(heap/*, seg002, resident), the run-time library (rtl/*), COMMENT.C, and the overlays
+NAMEPOOL.C, LEXER.C, CPPSCOPE.C and BYTEPOOL.C. In 1.01 all four overlays are plain C:
+NAMEPOOL calls STRING_LENGTH/STRING_COPY, BYTEPOOL's byte search and LEXER's LEX_WHITESPACE are
+C loops, and CPPSCOPE's asm functions are absent (FIND_EQUIVALENT_TYPE) or a C search with no
+cache (FIND_MEMBER_BY_NAME); their bytes use the long `81 /n` forms TASM would shorten. All
+merged without `-B`: **no TCC overlay has inline asm**, and 2.0 added it in these places.
+Always check the bytes before assuming 2.0's asm is there. INITPOOL, INLINEBD, EXTDECL, DRVLINK and
 inlasm/ASMCODE mention `asm` only in comments.
 - No data segment has been compared (`-d` shows only there), and verify.py has not been run.
