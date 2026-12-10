@@ -4,6 +4,7 @@ __chmod	066F:0006	provisional
 _abort	0000:0257	provisional
 _CTYPE	DS:5784	provisional
 _OUT_OF_MEMORY_HANDLER	054F:010D	provisional
+_PSP	DS:0020	provisional
 _REPORT_AND_SKIP	08E0:0048	provisional
 _REPORT_ERROR	0530:010C	provisional
 _REPORT_FATAL	0530:00C7	provisional
@@ -1540,6 +1541,7 @@ RTL_ATOL	062A:0005	provisional
 RTL_CLOSE	0672:0000	provisional
 RTL_CREAT	0673:000E	provisional
 RTL_DOS_CALL_PTR	063B:0007	provisional
+RTL_EXEC	0675:000D	provisional
 RTL_INT64_TO_LDOUBLE	05F4:0002	provisional
 RTL_ITOA10	06D9:00D8	provisional
 RTL_LDOUBLE_ADD	0566:022B	provisional
@@ -1575,6 +1577,8 @@ RUNTIME_HELPER_FUNC_TYPE	DS:5FA2	provisional
 SAME_SIGNATURE	07D5:0039	provisional
 SAVE_EXPR_IN_TEMP	0836:0057	provisional
 SAVE_MALLOC_POOL_MARK	054F:00D1	provisional
+SAVE_SP	DS:856A	provisional
+SAVE_SS	DS:8568	provisional
 SAVE_WARNINGS_AS_DEFAULT	0876:0034	provisional
 SAVED_INT18_VECTOR	DS:589E	provisional
 SAVED_INT1B_VECTOR	DS:58A2	provisional
