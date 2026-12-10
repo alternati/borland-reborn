@@ -1,2 +1,0 @@
-# segment seg001_RDRV388 base 0x12D0 size 0x157 org 0x300
-RUN_PROGRAM	RDRV388 similar	0x0	0x157
