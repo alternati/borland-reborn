@@ -38,7 +38,7 @@ REQUIRED = {'BC20/BIN/BCC.EXE', 'BC20/BIN/TASM.EXE', 'BC20/BIN/TLINK.EXE', 'BC20
             'TC201/BIN/TCC.EXE', 'TC201/BIN/CPP.EXE', 'TC201/BIN/TLINK.EXE',
             'TC101/BIN/TCC.EXE', 'TC101/BIN/TLINK.EXE', 'TC101/LIB/CS.LIB', 'TC101/STARTUP/C0.ASM'}
 # which projects need each product
-NEEDED_BY = {'BC20': 'every project', 'TC201': 'bc20/bcc, bc20/cpp, bc20/tlib, bc20/objxref', 'TC101': 'the Borland C++ 2.0 utilities (bc20/touch, bc20/tlib, bc20/make)'}
+NEEDED_BY = {'BC20': 'every project', 'TC201': 'bc20/bcc, bc20/cpp, bc20/tlib, bc20/objxref', 'TC101': 'tc101/tcc and the Borland C++ 2.0 utilities (bc20/touch, bc20/tlib, bc20/make)'}
 
 
 def die(msg):
@@ -134,11 +134,11 @@ EXAMPLES = [('EXAMPLES.ZIP', 'EXAMPLES'), ('WEXAMPLE.ZIP', 'EXAMPLES/WIN'),
             ('CLASSEXM.ZIP', 'CLASSLIB/EXAMPLES'), ('WINCLUDE.ZIP', 'INCLUDE')]
 
 
-def install_examples(disks, bc):
-    for name, sub in EXAMPLES:
+def install_examples(disks, bc, examples=EXAMPLES, product='Borland C++ 2.0'):
+    for name, sub in examples:
         z = find(disks, name)
         if not z:
-            die(f'{name} not found on the Borland C++ 2.0 disks')
+            die(f'{name} not found on the {product} disks')
         (bc / sub).mkdir(parents=True, exist_ok=True)
         unzip(z, bc / sub, ['*.C', '*.CPP', '*.H', '*.HPP'])
 
@@ -199,6 +199,14 @@ def setup_tc101(path, work):
             sub = 'INCLUDE/SYS'
         (tc / sub).mkdir(parents=True, exist_ok=True)
         shutil.copy(f, tc / sub / f.name.upper())
+    install_examples(disks, tc, TC101_EXAMPLES, 'Turbo C++ 1.01')
+
+
+# Turbo C++ 1.01's example programs and class library, laid out as Borland C++ 2.0's are:
+# source tc101/tcc/tools/modtest.py compiles (tc101/tcc/tests/modbuild/BORLAND.TSV)
+TC101_EXAMPLES = [('EXAMPLES.ZIP', 'EXAMPLES'), ('TCALC.ZIP', 'EXAMPLES/TCALC'),
+                  ('BGI.ZIP', 'EXAMPLES/BGI'), ('CLASSSRC.ZIP', 'CLASSLIB/SOURCE'),
+                  ('CLASSINC.ZIP', 'CLASSLIB/INCLUDE'), ('CLASSEXM.ZIP', 'CLASSLIB/EXAMPLES')]
 
 
 def verify():
