@@ -18,8 +18,9 @@
    class with virtual bases, then the argument. Most of them read the FORMAL record's
    name word as ES_W(x,SCOPE_NAMES): SCOPE_NAMES and FORMAL_NAME are both offset 4, and
    FORMAL_NAME is what is meant. The functions are written with register
-   pseudo-variables (_ES, _BX, _SI, _DI) as in the original; _SI=_SI in
-   BUILD_ASSIGN_BODY is a do-nothing statement kept for byte matching.
+   pseudo-variables (_ES, _BX, _SI, _DI) as in the original.
+   1.01: 2.0's do-nothing _SI=_SI in BUILD_ASSIGN_BODY is not needed: -y on the opts
+   line (its line-number op) keeps that else arm's tail apart (without -y it differs).
    Constructors and the assignment end in &this (token 0x1D), which C13INITIALIZE turns
    into the returned value. INIT_VECTOR_ELEMENTS, also used by CPPCTOR.C and CPPINIT.C,
    builds the run-time call that default constructs every element of an array. */
@@ -303,7 +304,7 @@ static unsigned int far pascal BUILD_ASSIGN_BODY(unsigned int type,unsigned int 
             _ES=TYPE_POOL;
             if (ES_B(_BX,TYPE_ATTRS)&0x10)
                 sum2=JOIN_COMMA_EXPR(sum2,COPY_VECTOR_ELEMENTS(0x0B,left,right,(_ES=MEMBER_SEGMENT,ES_W(_DI,MEMB_TYPE))));
-            else { sum=JOIN_COMMA_EXPR(sum,MAKE_BINARY_NODE(5,left,right)); _SI=_SI; }
+            else sum=JOIN_COMMA_EXPR(sum,MAKE_BINARY_NODE(5,left,right));
         } else {
             _ES=MEMBER_SEGMENT;
             _BX=ES_W(_DI,MEMB_TYPE);

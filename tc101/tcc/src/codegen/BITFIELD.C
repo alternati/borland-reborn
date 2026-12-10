@@ -3,7 +3,7 @@
    GENERATE_BITFIELD_OP_ASSIGN, GENERATE_BITFIELD_INC_DEC, NEW_SHIFT_NODE. Map of all
    sources: docs/SOURCE-MAP.md. */
 /* Original CO074 (ovr_1dd3_b1f8) as one source. */
-/* opts: -mm -G -O -Z -p -Y -a */
+/* opts: -mm -G -O -Z -p -Y -a -y */
 /* Overview: code for bit-field accesses, called from GENERATE_EXPRESSION (CGEXPR.C) when
    it meets a bit-field node (EXPR_OP 0x33: EXPR_LEFT the containing storage unit,
    EXPR_BIT_SHIFT the bit offset, EXPR_BIT_WIDTH the width). A field that fits in the low
@@ -61,8 +61,8 @@ static long far pascal GENERATE_BITFIELD_LOAD(unsigned int input)
         amount=16-width;
         if(amount) {
             LOW(value)=NEW_SHIFT_NODE(LOW(value),0x49,amount);
-            /* Preserve the separate result store without emitted code. */
-            amount=amount;
+            /* 1.01: -y on the opts line (a line-number op) keeps this store apart;
+               2.0's no-op amount=amount is not needed (without both, it is merged). */
         }
     } else {
         amount=(1<<width)-1;

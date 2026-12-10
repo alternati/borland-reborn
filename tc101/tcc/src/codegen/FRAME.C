@@ -3,7 +3,7 @@
    CLEAR_VARIABLE_TABLE, ASSIGN_LOCAL_OFFSETS, COMPUTE_PARAMS_SIZE.
    Map of all sources: docs/SOURCE-MAP.md. */
 /* Original CO063 (ovr_1d90_a8f5) as one source. */
-/* opts: -mm -G -O -Z -p -Y -a */
+/* opts: -mm -G -O -Z -p -Y -a -y */
 /* Overview: function entry and exit code and the stack frame layout, called from
    GENERATE_FUNCTION_CODE (CGDRIVER.C): ASSIGN_LOCAL_OFFSETS and COMPUTE_PARAMS_SIZE before
    the body, EMIT_PROLOGUE before EMIT_FUNCTION_BODY, EMIT_EPILOGUE after it, and
@@ -255,8 +255,8 @@ void far pascal EMIT_EPILOGUE(unsigned int first,unsigned int second)
             EMIT_INSN_REG_IMM(_DI,14,CODEGEN_PARAMS_SIZE);
         else {
             EMIT_INSN_NO_OPERANDS(_DI);
-            /* Keep AX live so this call retains its separate branch tail. */
-            _AX=_AX;
+            /* 1.01: -y on the opts line (a line-number op) keeps this call's tail
+               apart; 2.0's no-op _AX=_AX is not needed (without both, it is merged). */
         }
     } else {
         /* 1.01: the memory model is tested first */

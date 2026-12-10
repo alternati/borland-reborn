@@ -2,7 +2,7 @@
 /* Role: intrinsic calls, __emit__. Entry points: CHECK_EMIT_ARGUMENTS. Map of all sources:
    docs/SOURCE-MAP.md. */
 /* Original CO078 (ovr_1dea_b42c) as one source. */
-/* opts: -mm -G -O -Z -p -Y -a */
+/* opts: -mm -G -O -Z -p -Y -a -y */
 /* Overview: inline code for calls of intrinsic functions (symbols of kind 10, numbered by
    SYMBOL_INDEX_HOOK) and for __emit__. GENERATE_INTRINSIC_CALL checks the call against
    the intrinsic's INTRINSIC_TABLE entry (result kind, argument count and argument kinds;
@@ -237,8 +237,8 @@ static void near pascal EMIT_INLINE_ARGUMENTS(unsigned int value)
             break;
         default:
             REPORT_FATAL(MSG_BAD_CALL_INTRINSIC);
-            /* Keep this warning separate from the outer default. */
-            _SI=_SI;
+            /* 1.01: -y on the opts line (a line-number op) keeps this call apart from
+               the outer default's; 2.0's no-op _SI=_SI is not needed. */
         }
         break;
     case 2:

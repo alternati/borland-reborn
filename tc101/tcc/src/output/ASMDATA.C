@@ -4,7 +4,7 @@
    ADD_JUMP_18_NEXT_FRAGMENT, EMIT_ASM_LINE_MARK (+2 more). Map of all sources:
    docs/SOURCE-MAP.md. */
 /* Original CO077 (ovr_1de3_b3c8) as one source. */
-/* opts: -mm -G -O -Z -p -Y -a */
+/* opts: -mm -G -O -Z -p -Y -a -y */
 /* Overview: small writers of the assembly-text output (BCC's .asm file under -S or -B),
    reached mostly through the back end's hook table. They keep the segment records
    (SEGDEF_POOL_SEG, FIELDS.H SEGDEF_*) up to date while writing, so the assembly path
@@ -25,7 +25,9 @@
    Literal texts are addressed by DS offset; 0x7846 passed to PUT_FAR_STRING is
    probably the address of the string-pool segment word, so the name offsets that
    follow are read from STRING_POOL_SEG. Code with register pseudo-variables
-   (_SI, _DI, _ES, and the odd _SI=_SI) is kept as written for byte matching. */
+   (_SI, _DI, _ES) is kept as written for byte matching.
+   1.01: built with -y; its line-number ops keep EMIT_PROC_OR_LABEL's "near" arm apart,
+   so 2.0's odd _SI=_SI there is not needed (without -y and without it, it differs). */
 #include <dos.h>
 #include "DATA.H"
 #include "MSG.H"
@@ -183,7 +185,7 @@ void far pascal EMIT_PROC_OR_LABEL(unsigned int value)
             NAME_HOOK(_DI);
             PUT_CODE_STRING(TEXT(STR_PROC));
             if (FLAG_HOOK(TYPE_HOOK(_DI))&1) PUT_CODE_STRING(TEXT(STR_FAR_2));
-            else { PUT_CODE_STRING(TEXT(STR_NEAR_2)); _SI=_SI; }
+            else PUT_CODE_STRING(TEXT(STR_NEAR_2));
         } else {
             NAME_HOOK(_DI);
             PUT_CODE_STRING(TEXT(STR_LABEL));

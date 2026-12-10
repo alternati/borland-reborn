@@ -2,7 +2,7 @@
 /* Role: jump optimisation. Entry points: OPTIMIZE_JUMPS, IS_BLOCK_EMPTY,
    INVERT_JUMP_CONDITION, UNLINK_NODE. Map of all sources: docs/SOURCE-MAP.md. */
 /* Original CO06F (ovr_1dc1_b052) as one source. */
-/* opts: -mm -G -O -Z -p -Y -a */
+/* opts: -mm -G -O -Z -p -Y -a -y */
 /* Overview: jump optimisation on the flow-block list, run by GENERATE_FUNCTION_CODE first
    when OPTIMIZE_ENABLED is set (RESOLVE_JUMP_TARGETS through its stub, then
    OPTIMIZE_JUMPS), before any code is laid out. RESOLVE_JUMP_TARGETS points every jump
@@ -159,8 +159,8 @@ void far pascal OPTIMIZE_JUMPS(void)
                     _BX=ES_W(_SI,CNODE_TARGET);
                     ++ES_W(_BX,CNODE_JUMP_REFS);
                     JUMP_OPT_CHANGED=1;
-                    /* Preserve this store before the common step. */
-                    _AX=_AX;
+                    /* 1.01: -y on the opts line (a line-number op) keeps this store
+                       apart; 2.0's no-op _AX=_AX is not needed. */
                     goto step;
                 } else {
                     _ES=FLOW_BLOCK_POOL_SEG;

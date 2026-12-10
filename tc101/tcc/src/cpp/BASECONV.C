@@ -29,11 +29,12 @@
    unary '*', 0x1D unary address-of, 0x0B '=', 0x2F '.'; see CPPCTOR.C), and
    MAKE_CONDITIONAL_NODE(0x20, c, a, b) is c ? a : b. Expression operator 0x48 is a
    pointer-to-member constant (see MEMBPTR.C), 0x35 a cast.
-   Several functions use register pseudo-variables (_SI, _DI) for locals, and
-   CONVERT_DERIVED_TO_BASE and CONVERT_BASE_TO_DERIVED contain a do-nothing _SI=_SI
-   kept for byte matching (see the note at the first one). */
+   Several functions use register pseudo-variables (_SI, _DI) for locals.
+   1.01: built with -y (line numbers): its line-number ops keep the MAKE_REFERENCE
+   arms of CONVERT_DERIVED_TO_BASE and CONVERT_BASE_TO_DERIVED apart, so 2.0's
+   do-nothing _SI=_SI there is not needed (without -y and without it, both differ). */
 /* Original CO06A (ovr_1dad_add3) as one source. */
-/* opts: -mm -O -Z -p -Y -a */
+/* opts: -mm -O -Z -p -Y -a -y */
 #include <dos.h>
 #include "DATA.H"
 #include "MSG.H"
@@ -255,8 +256,7 @@ unsigned int far pascal CONVERT_DERIVED_TO_BASE(unsigned int node,unsigned int t
             }
             node=JOIN_COMMA_EXPR(temp,MAKE_CAST_NODE(MAKE_POINTER_TYPE(_SI,0,0),result));
             node=ANALYZE_EXPRESSION(node,0,0);
-            /* Keep the conversion result in the argument slot at the join. */
-            if (flag) { node=MAKE_REFERENCE(node); _SI=_SI; }
+            if (flag) node=MAKE_REFERENCE(node);
         } else {
             node=CHECK_CAST(MAKE_CAST_NODE(MAKE_POINTER_TYPE(_SI,0,flag),node));
         }
@@ -299,7 +299,7 @@ unsigned int far pascal CONVERT_BASE_TO_DERIVED(unsigned int node,unsigned int t
         }
         node=JOIN_COMMA_EXPR(temp,MAKE_CAST_NODE(MAKE_POINTER_TYPE(_DI,0,0),_SI));
         node=ANALYZE_EXPRESSION(node,0,0);
-        if (flag) { node=MAKE_REFERENCE(node); _SI=_SI; }
+        if (flag) node=MAKE_REFERENCE(node);
     } else {
         node=CHECK_CAST(MAKE_CAST_NODE(MAKE_POINTER_TYPE(_DI,0,flag),node));
     }

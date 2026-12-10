@@ -1,5 +1,5 @@
 /* target: ovr172_R7MAIN */
-/* opts: -mm -G -O -Z -p -Y -a */
+/* opts: -mm -G -O -Z -p -Y -a -y */
 /* Role: code generation: GENERATE_OPERATOR generates code for one operator node through the
    OPERATOR_RULES table, sending conversions to GENERATE_CONVERSION. Entry points:
    GENERATE_OPERATOR. Map of all sources: docs/SOURCE-MAP.md. */
@@ -70,10 +70,8 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
     } else if((int)EXPR_W(node,EXPR_OP)>0x2D && (int)EXPR_W(node,EXPR_OP)<=EOP_ADDR) {
         left.value=GENERATE_EXPRESSION(EXPR_W(node,EXPR_LEFT),1);
         /* 1.01: TCC.EXE keeps this call (0x0076..0x008C) instead of cross-jumping the
-           binary operators' identical last statement into it, as the plain source does:
-           the arm ended in a statement that leaves an op of no bytes (as LOWEREXP.C).
-           `-y` on the opts line matches as well, but bc20's file never had it. */
-        (void)0;
+           binary operators' identical last statement into it: built with -y, whose
+           line-number ops keep the two tails apart (without -y they are merged). */
     }
     result.words.low=result.words.high=0;
     switch(OPERATOR_RULES[EXPR_W(node,EXPR_OP)*21+EXPR_W(node,EXPR_KIND)]) {

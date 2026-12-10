@@ -23,7 +23,7 @@
      later by cpp/CPPFINAL.C).
    Finally every node gets EXPR_KIND set from its type and its flag bytes cleared. */
 /* Lower expression forms and their saved symbol argument streams. */
-/* opts: -mm -G- -O -Z -p -Y -a */
+/* opts: -mm -G- -O -Z -p -Y -a -y */
 #include <dos.h>
 #include "BUILD.H"
 #include "LOWEREXP.H"
@@ -159,9 +159,8 @@ static unsigned int far pascal LOWER_EXPR_TREE(unsigned int expression)
             }
             EXPR_W(result,EXPR_RIGHT)=node;
             /* 1.01: TCC.EXE keeps this store (ovr095 04A4..04AF) instead of
-               cross-jumping it into EOP_DEC's identical store, as the plain source
-               does: the block ended in a statement that leaves an op of no bytes */
-            (void)0;
+               cross-jumping it into EOP_DEC's identical store: built with -y, whose
+               line-number ops keep the two apart (without -y they are merged). */
         }
         break;
     /* an assignment of an array type is a block copy: mark it as a struct assignment */

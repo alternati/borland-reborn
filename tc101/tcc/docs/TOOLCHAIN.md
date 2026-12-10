@@ -531,6 +531,20 @@ and a nested `if(c)` give `cmp byte [c],0`.
   the other cross-jumps (10 differences). `changed;` and `type=type;` work as well;
   `_SI=_SI;` changes the prologue.
 
+**`-y` replaces most no-op blockers.** With `-y` on the opts line TCC 1.01 puts a line-number
+op at each statement, which keeps a statement's block from being cross-jumped into an identical
+tail elsewhere, as our no-op statements (`(void)0;`, `x=x;`, `_AX=_AX;`) do. Adding `-y`
+changes no other code in any merged file tested except ASMTEXT.C. Nine files match whole with
+`-y` and none of their blockers, and fail with neither: BITFIELD, CGOPER, FRAME, INTRINS,
+JUMPOPT, BASECONV, LOWEREXP, ASMDATA and SPECMEMB; they are built that way. DECLSPEC.C and
+CONVERT.C were carried straight with `-y`. So a blocker that only stops a tail merge is a sign
+the file was built with `-y`: try `-y` first. `-y` does not replace blockers right before a
+`goto` or `return` or at a label (PEEPHOLE's `_SI=_SI; goto failed`, OBJSYMS's `_AX=_AX;
+return`, CDECL's `_DI=_DI; goto language_*`, OBJPUBS's `tp;`, OPTIONS's and SIMPLIFY's
+`(void)0`, CODEOP, EMITINSN, REGALLOC, TLOOK), nor CLASSDEF's `loop_entry: (void)0;`. And not
+every file was built with `-y`: ASMTEXT.C stops matching under it (EMIT_ASM_INSTRUCTION, 513
+bytes), because TCC.EXE's cross-jumps there need line numbers off.
+
 **The overlay stub order does not follow the public-name hash in TCC.EXE** (found carrying the
 small overlays): ovr148's stubs are LOWER_SWITCHES, BACKEND_NOOP_HOOK, GENERATE_FUNCTION_CODE,
 whose bssorder.py keys are 244, 1018, 231; ovr136 and ovr126 are out of order too, in files that
