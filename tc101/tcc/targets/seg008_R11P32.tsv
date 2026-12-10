@@ -1,0 +1,2 @@
+# segment seg008_R11P32 base 0x69CC size 0x75 org 0x5C
+RTL_LDOUBLE_TO_FLOAT	R11P32 same	0x0	0x75
