@@ -24,3 +24,50 @@ From `exhume/tools/fingerprint.py` (2026-12-10):
 
 Like BCC.EXE, TCC.EXE was linked with a newer TLINK than the one its own release shipped. The
 compiler and switches that built it are not yet proved.
+
+## Carrying bc20/bcc back: the survey
+
+[tools/carrysurvey.py](tools/carrysurvey.py) finds each function of bc20/bcc's target tables in
+TCC.EXE, comparing instruction by instruction with addresses allowed for (relocated words,
+calls that reach the paired function, DS offsets explained by a data map), as Exhume's
+`skills/carry-forward` step 2 describes. It writes [map/carry.tsv](map/carry.tsv) (one row per
+BCC function) and [map/tcc-segments.tsv](map/tcc-segments.tsv) (TCC.EXE's 184 segments). Control:
+BCC.EXE against itself places 1971 of 1972 rows `same` (the miss is a 1-byte row).
+
+```sh
+cd ../..   # repository root
+.venv/bin/python tc101/tcc/tools/carrysurvey.py --quiet          # about 45 s
+.venv/bin/python tc101/tcc/tools/carrysurvey.py --self --quiet   # the control
+```
+
+Result (2026-12-10), of BCC.EXE's 1972 functions (413,550 bytes):
+
+| Status | Functions | BCC bytes |
+|---|---|---|
+| same (equal apart from addresses) | 480 | 34,061 |
+| similar (aligned, real differences) | 1204 | 344,181 |
+| absent | 288 | 35,308 |
+
+Same and similar cover 93.8% of TCC.EXE's code. 188 of the `same` rows differ in no operand
+at all; the others rely on the data map, which is the weak part (62 rows on interpolated DS
+addresses). Boundaries of about 875 rows were placed by alignment and are approximate.
+
+What it shows:
+
+- **The layout carried over.** BCC's ovrNNN is TCC's ovr(NNN-3), ovr(NNN-4) after BCC's ovr165
+  (precompiled headers), which TCC lacks; modules keep their order. Resident CODE_0..45 map to
+  seg000..043, except CODE_3 and CODE_8 (absent) and CODE_6, CODE_7 (overlaid in TCC).
+- **The same run-time library**: all 37 rows of the modules BCC built with Turbo C 2.01 are
+  `same`, and so are the TASM long-arithmetic modules.
+- **Absent, as 2.0's new features**: the built-in assembler (CODE_8, 136 functions), precompiled
+  headers (ovr165), Windows prologues, the EMS and C++-extension options, part of the heap
+  manager.
+- **Another code generator.** BCC.EXE has 179 `or byte ptr es:[..],imm`, TCC.EXE 1; in paired
+  functions BCC's byte read-modify-write is `mov al,es:[x]; or al,n; mov es:[x],al` in TCC 49
+  times and never the reverse. TCC.EXE was probably not built by BC 2.0's compiler. Both use the
+  `-Y` overlay frame (`inc bp; push bp; mov bp,sp`); the 19 `enter` byte patterns that
+  fingerprint.py counts are inside other instructions, so there is no evidence of `-1`.
+- **TCC's heap manager (seg002) looks like a different build**: 2-byte frames with
+  `sub sp,2` where the rest of both programs has `dec sp; dec sp`.
+- **TCC code with no BCC module**: ovr092 (0x30BA, the message table, BCC's ovr095), ovr101,
+  ovr137, ovr171 and seg003 (BCC's absent CODE_3 counterpart, probably).
