@@ -1,5 +1,6 @@
 # name	address	name source
 # address: DS:offset for near data, segment:offset for far code (load-relative paragraphs)
+__chmod	066F:0006	provisional
 _abort	0000:0257	provisional
 _CTYPE	DS:5784	provisional
 _OUT_OF_MEMORY_HANDLER	054F:010D	provisional
