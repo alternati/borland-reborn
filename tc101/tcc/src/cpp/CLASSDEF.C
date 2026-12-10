@@ -38,7 +38,7 @@
    for a symbol) as the original did; do-nothing statements such as _AX=_AX are kept
    for byte matching. */
 /* Original CO03F (ovr_1cd3_883b) as one source. */
-/* opts: -mm -G -O -Z -p -Y -rd -a */
+/* opts: -mm -G -O -Z -p -Y -rd -a -y */
 /* 1.01: -rd (only declared register variables): without it TCC 1.01 puts CACHE_ADD's
    key in DI, which TCC.EXE reads from [bp+6].
    1.01: Turbo C++ 1.01 has no DDVT ("= [n]" dispatch numbers: TYPE_SETUP and
@@ -271,7 +271,8 @@ static unsigned int far pascal TYPE_OPERATOR(unsigned int fallback,
     if (((int)((unsigned char far *)MK_FP(SYMBOL_POOL_SEG, node))[7] >> 3) == 11) {
         if (*(unsigned int far *)MK_FP(SYMBOL_POOL_SEG, node + SYM_TYPE) != scope) {
             REPORT_CURRENT_TOKEN(MSG_DESTRUCTOR_NAME_MUST);
-            _AX=_AX;
+            /* 1.01: -y on the opts line (a line-number op) keeps this call apart;
+               2.0's no-op _AX=_AX is not needed. */
         }
     } else {
         REPORT_CURRENT_TOKEN(MSG_TYPE_NAME_EXPECTED);

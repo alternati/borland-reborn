@@ -1,5 +1,5 @@
 /* target: ovr159_STAOV0F4 */
-/* opts: -mm -G -O -Z -p -Y -a */
+/* opts: -mm -G -O -Z -p -Y -a -y */
 /* Role: code generation: emits the x86 instructions for one block's code nodes, dispatching
    on code op and replaying register history. Map of all sources: docs/SOURCE-MAP.md. */
 /* Overview: the heart of the instruction emitter overlay (ovr162). EMIT_FUNCTION_BODY
@@ -248,7 +248,9 @@ static void near pascal EMIT_BLOCK_INSTRUCTIONS(unsigned int node)
             break;
         case 0xB2: /* 1.01: 2.0's 0xB3 */
             _ES=CODE_OP_POOL_SEG;
-            if ((ES_B(_SI,COP_FLAGS)&8)==0) { EMIT_INSN_NO_OPERANDS(0x8F); _AX=_AX; }
+            /* 1.01: -y on the opts line (a line-number op) keeps this call apart;
+               2.0's no-op _AX=_AX after it is not needed. */
+            if ((ES_B(_SI,COP_FLAGS)&8)==0) EMIT_INSN_NO_OPERANDS(0x8F);
             break;
         case 0x8F: case 0x90: /* 1.01: 2.0's 0x90, 0x91 */
             _SI=_SI;

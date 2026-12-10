@@ -173,7 +173,7 @@ unsigned int far pascal BCC_STMT_BUILD(void)
             if(kind) { kind=kind; goto stop; }
             node=BCC_STMT_SPECIAL_CHECK(TOKEN_CONST_VALUE);
             if(node) kind=-1;
-            else {TOKEN_PUSHED_BACK=1;done=1;node=node;}
+            else {TOKEN_PUSHED_BACK=1;done=1;} /* 1.01: -y keeps it apart; no node=node */
             break;
         default:
 stop:
@@ -348,8 +348,7 @@ reference_done:
                         if(bits) {
                             if(BCC_PACK_FLAG!=0) size+=BITFIELD_UNIT_BYTES;
                             else size+=1;
-                            bits=0;
-                            _AX=_AX;
+                            bits=0; /* 1.01: -y keeps it apart; no _AX=_AX */
                         }
                     } else if(bits+width>16) {
                         if(BCC_PACK_FLAG!=0) size+=BITFIELD_UNIT_BYTES;
@@ -406,7 +405,7 @@ reference_done:
                     field=ADD_STRUCT_MEMBER(name,head,type,0,0,(unsigned char)width,C_DECL_SYMBOL_FLAGS);
                     if(!head) head=field;
                     if(!width) {
-                        if(SIZE_OF_TYPE_CHECKED_HOOK(type)>size) {size=SIZE_OF_TYPE_CHECKED_HOOK(type);_AX=_AX;}
+                        if(SIZE_OF_TYPE_CHECKED_HOOK(type)>size) size=SIZE_OF_TYPE_CHECKED_HOOK(type); /* 1.01: -y keeps it apart; no _AX=_AX */
                     } else {
                         if(BITFIELD_UNIT_BYTES>size) size=BITFIELD_UNIT_BYTES;
                     }
@@ -1209,7 +1208,7 @@ unsigned int far pascal STINIT(unsigned int type,unsigned int fixed,unsigned int
             if(_SI>limit) {REPORT_ERROR(MSG_TOO_MANY_INITIALIZERS);limit=0xFFFF;}
             if(braces) {
                 if(TOKEN_TYPE!=6) FAIL(0xE5);
-                _AX=NEXT();_AX=_AX;
+                _AX=NEXT(); /* 1.01: -y keeps it apart; no _AX=_AX */
             }
             goto array_done;
         }
@@ -1269,7 +1268,7 @@ array_done:
             _ES=MEMBER_SEGMENT;_SI=SIZE_OF_TYPE_CHECKED_HOOK(ES_W(_DI,MEMB_C_TYPE));
             if(braces) {
                 if(TOKEN_TYPE!=6) FAIL(0xE5);
-                _AX=NEXT();_AX=_AX;
+                _AX=NEXT(); /* 1.01: -y keeps it apart; no _AX=_AX */
             }
             goto struct_done;
         }

@@ -27,7 +27,7 @@
    target, 9 parameters, 12 function flags; tag body 2 members, 6 tag symbol, 24 class
    flags; member 0 next, 2 name, 4 flags, 6 value. */
 /* Original CO03E (ovr_1cce_8758) as one source. */
-/* opts: -mm -G -O -Z -p -Y -a */
+/* opts: -mm -G -O -Z -p -Y -a -y */
 #include <dos.h>
 #include "DATA.H"
 #include "MSG.H"
@@ -377,7 +377,9 @@ mode_one:
         mode=1;break;
     case 8:case 12:case 13:case 14:case 15:case 16:case 17:case 18:case 19:case 20:case 21:case 25:case 26:case 28:case 29:case 30:case 31:case 34:case 35:case 36:case 37:case 38:case 39:case 40:case 41:case 102:
 mode_two:
-        mode=2;_DI=_DI;break;
+        /* 1.01: -y on the opts line (a line-number op) keeps this arm apart; 2.0's
+           _DI=_DI here is not needed (the one before goto qualify still is). */
+        mode=2;break;
     case 22:case 23:case 24:case 27:case 42:
         if((has_result!=0 && count==0) || count==1 || (!has_result && count==2)) mode=count;
         else mode=2;

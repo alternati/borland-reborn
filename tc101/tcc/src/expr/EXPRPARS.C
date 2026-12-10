@@ -372,7 +372,7 @@ postfix:
                     _BX=ES_W(_SI,EXPR_RIGHT);_AX=ES_W(_BX,EXPR_TYPE);ES_W(_SI,EXPR_TYPE)=_AX;
                 } else {
                     _SI=NEW_EXPR_NODE_HOOK(0x32,NEW_POINTER_TYPE((_ES=EXPR_POOL_SEG,ES_W(_SI,EXPR_TYPE)),13,0,0,3),_SI,0);
-                    _SI=_SI;
+                    /* 1.01: -y keeps this tail apart; 2.0's _SI=_SI is not needed. */
                 }
             } else _SI=TYPECHECK_OPERATOR(0x32,_SI,0);
             _SI=STCVT9(_SI,LOW,C_DECL_SCOPE);
@@ -668,8 +668,8 @@ unsigned int far pascal STASSIGN(register unsigned int expression,unsigned int t
             if(kind!=15 && (oldKind==7 || oldKind==8)) REPORT_ERROR(MSG_NONPORTABLE_POINTER);
             else {
                 REPORT_WARNING(MSG_NONPORTABLE_POINTER_375);
-                /* Preserve the separate original diagnostic call. */
-                expression=expression;
+                /* 1.01: -y keeps this call apart; 2.0's expression=expression is not
+                   needed. */
             }
         } else if(EXPR_FLAGS[oldKind]&0x14) {
             _BX=oldType; _ES=TYPE_POOL;

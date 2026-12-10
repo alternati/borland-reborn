@@ -2,7 +2,7 @@
 /* Role: peephole pass over the code-node list: tracks register contents, drops redundant
    loads. Entry points: ELIMINATE_REDUNDANT_LOADS. Map of all sources: docs/SOURCE-MAP.md. */
 /* Original CO071 (ovr_1dc8_b159) as one source. */
-/* opts: -mm -G -O -Z -p -Y -a */
+/* opts: -mm -G -O -Z -p -Y -a -y */
 /* Overview: the redundant-load pass, run by GENERATE_FUNCTION_CODE after register
    allocation when optimising. It walks the function's code ops in block order and keeps,
    for each of the 16 registers, a slot (struct Slot at DS:8762, 4 bytes each: the op
@@ -245,8 +245,8 @@ void far pascal ELIMINATE_REDUNDANT_LOADS(void)
                         _BX=(unsigned int)slot;
                         *((unsigned int near *)_BX)=value;
                         ((unsigned int near *)_BX)[1]=PEEPHOLE_STORE_STAMP;
-                        /* Keep this slot update distinct from the alternate path. */
-                        _AX=_AX;
+                        /* 1.01: -y on the opts line (a line-number op) keeps this slot
+                           update apart; 2.0's no-op _AX=_AX is not needed. */
                     }
                 /* Table flag 0x100: the op leaves its own value in its left operand's register. */
                 } else if (entry->flags&0x100L) {
@@ -315,8 +315,9 @@ void far pascal ELIMINATE_REDUNDANT_LOADS(void)
                     if (rightIndex) {
                         _BX=right;
                         _ES=CODE_OP_POOL_SEG;
-                        /* Preserve the call here before the alternate descriptor path. */
-                        if (ES_B(_BX,COP_FLAGS)&1) { MARK_REDUNDANT_OPERAND(rightIndex,(unsigned int)entry->tail[3]); _AX=_AX; }
+                        /* 1.01: -y on the opts line keeps this call apart from the
+                           alternate descriptor path; 2.0's no-op _AX=_AX is not needed. */
+                        if (ES_B(_BX,COP_FLAGS)&1) MARK_REDUNDANT_OPERAND(rightIndex,(unsigned int)entry->tail[3]);
                     }
                 /* An ordinary operation (not a leaf, constant, raw-word op or 0x400 op, and not a
                    register copy): replace folded memory operands by registers holding the same value. */

@@ -29,7 +29,7 @@
    is the alignment, byte 3 the size (the same byte TYPESIZE.C reads as KIND_SIZE_TABLE,
    DS:392B). BCC_INTEGER_COERCE is a copy of CODE_MASK in expr/TRUNCVAL.C. */
 /* Original CO04F (ovr_1d22_9b84) as one source. */
-/* opts: -mm -G -O -Z -p -Y -a */
+/* opts: -mm -G -O -Z -p -Y -a -y */
 /* 1.01: built with -a, so the C type record's words are word-aligned (FIELDS.H's TYPE_C_
    offsets: kind 0, size/target 4, parameters 6, element 8, flags 9, byte 0x0A) and the
    record is 12 bytes (TCC.EXE allocates and clears 0Ch); the kind byte is TYPE_C_KIND. */
@@ -63,9 +63,9 @@ unsigned int far pascal NEW_ARRAY_TYPE(long extent,unsigned int type,unsigned in
        stack) */
     size=SIZE_OF_TYPE_CHECKED_HOOK(type);
     if(flag) {
-        /* 1.01: a no-op statement (2.0: child=child, a register copy 1.01 does not have)
-           keeps the two REPORT_ERROR calls apart: TCC.EXE has both copies */
-        if(size*extent>0xFFFFFFL) { REPORT_ERROR(MSG_ARRAY_SIZE_TOO_LARGE); (void)0; }
+        /* 1.01: TCC.EXE has both REPORT_ERROR calls: -y on the opts line (a line-number
+           op) keeps them apart (2.0 had child=child, a register copy 1.01 does not have) */
+        if(size*extent>0xFFFFFFL) REPORT_ERROR(MSG_ARRAY_SIZE_TOO_LARGE);
     } else {
         if(size*extent>0xFFFFL) REPORT_ERROR(MSG_ARRAY_SIZE_TOO_LARGE);
     }
@@ -532,7 +532,6 @@ int far pascal COUNT_PARAMETERS(unsigned int node)
     count=0;
     item=TYPE_W(node,TYPE_C_PARAMS);
     while(item) {
-        item=item;
         item=*(unsigned int far *)MK_FP(C_PARAM_POOL_SEG,item+CPARM_NEXT);
         count++;
     }

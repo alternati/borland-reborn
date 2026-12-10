@@ -3,7 +3,7 @@
    EMIT_OBJ_SYMBOLS, WRITE_LINKER_NAME, BCC_DEBUG_VALUE_MARK, EMIT_SCOPE_DEBUG_INFO,
    EMIT_LOCALS_DEBUG_INFO, EMIT_GLOBALS_DEBUG_INFO. Map of all sources: docs/SOURCE-MAP.md. */
 /* Original CO050 (ovr_1d2b_9c35) as one source. */
-/* opts: -mm -G -O -Z -p -Y -a -k- */
+/* opts: -mm -G -O -Z -p -Y -a -k- -y */
 /* 1.01: -k-: EMIT_DEBUG_SYMBOLS_END (no parameters, its local in SI) has no frame in
    TCC.EXE (56 8B 1E ... 5E C3); without -k- it gets inc bp; push bp; mov bp,sp. */
 /* Overview: symbol and Turbo Debugger records of the object file for C compiles; the
@@ -154,10 +154,9 @@ void far pascal EMIT_OBJ_SYMBOLS(unsigned int offset)
                 OBJ_PUT_BYTE((TYPE_B(type,TYPE_C_KIND)==18 && (CSYM_W(record,CSYM_FLAGS)&0x20))?
                     (TYPE_B(type,TYPE_C_CALL_CONV)==4?0x98:0x18):0);
                 OBJ_WRITE_RECORD(0x88);
-                /* 1.01: keeps this call apart from the LPUBDEF arm's OBJ_WRITE_RECORD
-                   tail (TCC.EXE has push ax; call; jmp here); in 2.0 it sat after the
-                   export block. */
-                record=record;
+                /* 1.01: this call is kept apart from the LPUBDEF arm's OBJ_WRITE_RECORD
+                   tail (TCC.EXE has push ax; call; jmp here) by -y on the opts line (a
+                   line-number op); in 2.0 it sat after the export block. */
             }
             /* 1.01: no export COMENT (A000h) for _export functions here; 2.0 added it
                with Windows support (TCC.EXE goes from OBJ_WRITE_RECORD(88h) straight to
@@ -302,7 +301,8 @@ static void near pascal EMIT_TYPE_DEBUG_INFO(register unsigned int node)
             OBJ_PUT_NAME(BCC_DEBUG_NAME);
         } else {
             OBJ_PUT_BYTE(TYPE_B(node,TYPE_C_FUNC_FLAGS));
-            node=node;
+            /* 1.01: -y on the opts line keeps this tail apart; 2.0's node=node is not
+               needed. */
         }
         break;
     case 14:
