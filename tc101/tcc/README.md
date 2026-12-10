@@ -73,6 +73,7 @@ What it shows:
   fingerprint.py counts are inside other instructions, so there is no evidence of `-1`.
 - **TCC's heap manager (seg002) looks like a different build**: 2-byte frames with
   `sub sp,2` where the rest of both programs has `dec sp; dec sp`.
-- **TCC code with no BCC module**: seg003 (BCC's absent CODE_3 counterpart, probably). The
-  survey also listed ovr092, ovr101, ovr137 and ovr171, but they are bc20's MESSAGES.C (the
-  message table, data only), NAMEPOOL.C, OUTINIT.C and INITDATA.C, and are merged.
+- **TCC code with no BCC module**: none. The survey listed seg003, ovr092, ovr101, ovr137 and
+  ovr171, but they are bc20's overlay/OVRLOAD.ASM (CODE_3_R3OVR, less one `xor dl,HOST_MODE`:
+  1.01 has no DOS extender), MESSAGES.C (the message table, data only), NAMEPOOL.C, OUTINIT.C
+  and INITDATA.C, and are merged.
