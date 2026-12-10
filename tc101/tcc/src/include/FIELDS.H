@@ -7,10 +7,13 @@
    layout word alignment changes are 1.01's, written by tools/fields101.py --write
    (src/include/README.md); the comments describe 2.0's layouts and record sizes.
    The C++ type record's head is 1.01's own: 0 debug id (of every kind), 2 kind, 4
-   attribute byte, 6 member class, 8 target. 1.01 has no tag body: a struct, union
-   or enum record holds its body itself, and TYPE_TAG_BODY, kept so that 2.0 sources
-   compile, is the debug id's field, which 2.0 shares with it. The C layout's kind
-   byte is TYPE_C_KIND (0), not TYPE_KIND. */
+   attribute byte, 6 member class, 8 target. 1.01 has no tag body pool: the body of
+   a struct, union or enum is in its type record, which TYPE_TAG_BODY (0x0C) names
+   (itself when made), so the TAG_ names are type record offsets (8 members, 0x0A
+   size or enum base, 0x0E tag symbol, 0x10 debug class index, 0x14 bases, ...,
+   0x20 class flags, a byte) and POOL.H's TAG_W reads TYPE_POOL. 1.01 has no
+   DDVT count: TAG_DDVT_COUNT keeps 2.0's value and must not be used. The C
+   layout's kind byte is TYPE_C_KIND (0), not TYPE_KIND. */
 #ifndef FIELDS_H
 #define FIELDS_H
 #include "EXPROP.H"
@@ -59,13 +62,12 @@
 #define TYPE_C_PARAMS                0x06   /* C layout: function parameter list (C_PARAM_POOL_SEG) */
 #define TYPE_C_PTR_BASE              0x06   /* based pointer's base name (C layout, a POOL_HASH string) */
 #define TYPE_DEBUG_ID                0x00   /* debug type id of a pointer, array or function type */
-#define TYPE_TAG_BODY                0x00   /* struct/union/enum: its body record (LINK pool) */
+#define TYPE_TAG_BODY                0x0C   /* struct/union/enum: its body record (LINK pool) */
 #define TYPE_C_CALL_CONV             0x08   /* calling convention byte of a function (C layout) */
 #define TYPE_C_PTR_QUALS             0x08   /* C layout: pointer cv-qualifier byte (1 const, 2 volatile) */
 #define TYPE_C_FUNC_FLAGS            0x09   /* C layout: function flags (1 far, 4, 8 no prototype); near pointer segment mode */
 #define TYPE_ARRAY_COUNT             0x0A   /* array element count (long) */
 #define TYPE_C_BYTE9                 0x0A   /* C layout byte 9: array huge flag; struct/union byte */
-#define TYPE_ENUM_BASE               0x0A   /* enum: its underlying integer type (1.01 keeps it in the type record; 2.0 in the tag body, TAG_ENUM_BASE) */
 #define TYPE_PARAMS                  0x0A   /* function parameter list (FORMAL/SYM2 records) */
 #define TYPE_PTR_BASE                0x0A   /* based pointer's base name */
 #define TYPE_CALL_CONV               0x0C   /* function calling-convention byte */
@@ -126,16 +128,16 @@
    (CPPSCOPE.C ALLOC_STRUCT_LINK/ALLOC_ENUM_LINK): debug id, member list, size, tag symbol,
    base list, vtable data, class flags. Prefix TAG_. */
 #define TAG_DEBUG_ID                 0x00   /* debug type id of the struct/union/enum */
-#define TAG_MEMBERS                  0x02   /* first member (MEMBER list) */
-#define TAG_ENUM_BASE                0x04   /* enum: its underlying integer type */
-#define TAG_SIZE                     0x04   /* struct/union size in bytes */
-#define TAG_SYMBOL                   0x06   /* the tag's symbol (TSEG) */
-#define TAG_BASES                    0x0C   /* first base class (PARAM/BASE list) */
-#define TAG_VTABLE_SIZE              0x10   /* virtual table size (>0 when the class has virtual functions) */
-#define TAG_VTABLE_SYMBOL            0x12   /* the class's virtual table symbol */
-#define TAG_THIS_TYPE                0x14   /* pointer-to-class type used for `this` parameters */
-#define TAG_OWN_SIZE                 0x16   /* size without virtual bases */
-#define TAG_CLASS_FLAGS              0x18   /* class flag word: TAGF_* bits below */
+#define TAG_MEMBERS                  0x08   /* first member (MEMBER list) */
+#define TAG_ENUM_BASE                0x0A   /* enum: its underlying integer type */
+#define TAG_SIZE                     0x0A   /* struct/union size in bytes */
+#define TAG_SYMBOL                   0x0E   /* the tag's symbol (TSEG) */
+#define TAG_BASES                    0x14   /* first base class (PARAM/BASE list) */
+#define TAG_VTABLE_SIZE              0x18   /* virtual table size (>0 when the class has virtual functions) */
+#define TAG_VTABLE_SYMBOL            0x1A   /* the class's virtual table symbol */
+#define TAG_THIS_TYPE                0x1C   /* pointer-to-class type used for `this` parameters */
+#define TAG_OWN_SIZE                 0x1E   /* size without virtual bases */
+#define TAG_CLASS_FLAGS              0x20   /* class flag word: TAGF_* bits below */
 #define TAG_DDVT_COUNT                  0x1A   /* number of DDVT functions of the class */
 /* TAG_CLASS_FLAGS bits */
 #define TAGF_SIMPLE_BASES            0x0002 /* no bases or one non-virtual chain: constructors may assign to this */
@@ -410,8 +412,8 @@
 #define HLINK_MACRO                  0x02   /* macro definition of the name (POOL_E/POOL_F offset, 0 none) */
 /* LINK records: struct/union body (existing prefix TAG_): 0x08 debug class index, 0x0E
    access-declaration list. */
-#define TAG_DEBUG_CLASS_INDEX        0x08   /* debug class index (bit 15 flag) */
-#define TAG_ACCESS_DECLS             0x0E   /* list of access-declared members (LIST_CELL_POOL_SEG) */
+#define TAG_DEBUG_CLASS_INDEX        0x10   /* debug class index (bit 15 flag) */
+#define TAG_ACCESS_DECLS             0x16   /* list of access-declared members (LIST_CELL_POOL_SEG) */
 /* LIST_CELL_POOL_SEG records: 4-byte list cell made by CPPSCOPE.C
    LIST_CONS_ALT(next,value): next, value. Prefix LCELL_. */
 #define LCELL_NEXT                   0x00   /* next cell */

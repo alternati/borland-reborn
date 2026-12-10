@@ -17,7 +17,7 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
     comment at the end of MSG.H. A carried source that reports one fails to compile: that is
     the signal that 2.0 added the code around it.
   - 1.01 has no message that 2.0 lacks.
-- **FIELDS.H**: the record field offsets of nine records are 1.01's. TCC.EXE was built with
+- **FIELDS.H**: the record field offsets of ten records are 1.01's. TCC.EXE was built with
   `-a`, which puts every record field wider than a byte at an even offset (docs/TOOLCHAIN.md,
   "-a and the record offsets"). Written by `tools/fields101.py --write`, not edited by hand:
   the tool lays out each record from 2.0's field order and sizes, byte-packed (checked against
@@ -29,7 +29,8 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
 
   | Record | Names | 2.0 -> 1.01 |
   |---|---|---|
-  | type (C++), head | TYPE_KIND; TYPE_ATTRS; TYPE_MEMBER_CLASS, TYPE_FREE_NEXT; TYPE_DEBUG_ID, TYPE_TAG_BODY | 0, 2, 3, 5 -> 2, 4, 6, 0 |
+  | type (C++), head | TYPE_KIND; TYPE_ATTRS; TYPE_MEMBER_CLASS, TYPE_FREE_NEXT; TYPE_DEBUG_ID | 0, 2, 3, 5 -> 2, 4, 6, 0 |
+  | tag body (TAG_), in 1.01 the struct/union/enum type record | TAG_DEBUG_ID; TAG_MEMBERS; TAG_SIZE, TAG_ENUM_BASE; TYPE_TAG_BODY; TAG_SYMBOL; TAG_DEBUG_CLASS_INDEX; TAG_BASES; TAG_ACCESS_DECLS; TAG_VTABLE_SIZE; TAG_VTABLE_SYMBOL; TAG_THIS_TYPE; TAG_OWN_SIZE; TAG_CLASS_FLAGS (a byte) | 0, 2, 4, (type 5), 6, 8, 0x0C, 0x0E, 0x10, 0x12, 0x14, 0x16, 0x18 -> 0, 8, 0x0A, 0x0C, 0x0E, 0x10, 0x14, 0x16, 0x18, 0x1A, 0x1C, 0x1E, 0x20 |
   | type (C++), rest | TYPE_TARGET; TYPE_PARAMS, TYPE_PTR_BASE, TYPE_ARRAY_COUNT; TYPE_CALL_CONV, TYPE_PTR_WORD_B; TYPE_FUNC_FLAGS; TYPE_PTR_MODE, TYPE_DIM_EXPR | 7, 9, 0x0B, 0x0C, 0x0D -> 8, 0x0A, 0x0C, 0x0D, 0x0E |
   | type (C front end) | TYPE_C_DEBUG_INDEX; TYPE_C_SIZE, TYPE_C_TARGET; TYPE_C_PARAMS, TYPE_C_PTR_BASE, TYPE_C_MEMBERS; TYPE_C_CALL_CONV, TYPE_C_PTR_QUALS, TYPE_C_TAG_SYMBOL; TYPE_C_FUNC_FLAGS; TYPE_C_BYTE9 | 1, 3, 5, 7, 8, 9 -> 2, 4, 6, 8, 9, 0x0A |
   | symbol (SYM_) | SYM_INLINE_ACCESS; SYM_INLINE_POS, SYM_INTRINSIC_NUM, SYM_SPECIAL_KIND; SYM_FUNC_KIND; SYM_LINKAGE; SYM_NEXT_OVERLOAD; SYM_VIRTUAL_INDEX | 0x0C, 0x0D, 0x0F, 0x11, 0x13, 0x15 -> 0x0B, 0x0C, 0x0E, 0x10, 0x12, 0x14 |
@@ -41,21 +42,46 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
   | declarator node (DCLR_) | DCLR_PARAMS, DCLR_PTR_BASE; DCLR_CHILD | 9, 0x0B -> 0x0A, 0x0C |
 
   - The C++ type record's head is not 2.0's laid out under `-a`: 1.01 has the debug id first
-    (0 debug id of every kind, 2 kind word, 4 attribute byte, 6 member class, 8 target). 1.01
-    has no tag body: a struct, union or enum record holds its body itself (an enum's
-    underlying type at 0x0A). TYPE_TAG_BODY stays with the debug id, the field 2.0 shares it
-    with, so that sources using it compile; a carried source that reaches a tag body through
-    it must be rewritten.
+    (0 debug id of every kind, 2 kind word, 4 attribute byte, 6 member class, 8 target).
+  - 1.01 has no tag body pool (no ALLOC_STRUCT_LINK/ALLOC_ENUM_LINK): the body of a struct,
+    union or enum is in its type record (22h bytes in C++ mode, DS:1454; an enum's 10h),
+    after the head, in 2.0's body order, with **TYPE_TAG_BODY at 0x0C**: a word naming the
+    record that holds the body, the record itself when made (TCC.EXE's struct, union and
+    enum constructors, ovr062/ovr069/ovr118, `mov [es:si+0Ch],si`). TYPE_SIZE (ovr063)
+    reads a struct's size as `[[t+0Ch]+0Ah]`, the type comparison compares two structs'
+    +0Ch words, EMIT_DEBUG_TYPE (DEBUGREC.C) follows +0Ch: 2.0's uses of TYPE_TAG_BODY.
+    So the TAG_ names are type record offsets (the table; the tool's TAG record, with
+    `layout101` the 1.01 record), and 2.0's `TAG_W(TYPE_W(t,TYPE_TAG_BODY),TAG_x)` reads
+    the right field in 1.01 once TAG_W reads TYPE_POOL (POOL.H, below): carried sources
+    compile unchanged. A 1.01 source that reads the record itself (1.01 often does:
+    DEBUGREC.C's class writer, STORAGE.C's enum base, ACCESS_MODE_VIA_BASES) writes
+    `TYPE_W(t,TAG_x)`. Checked in TCC.EXE: every TAG_ name but TAG_DEBUG_ID's (the debug id,
+    word 0) has a read or store at its offset (EVIDENCE in the tool). The class flags are a
+    byte in 1.01 (`test byte [es:bx+20h],...`), so TAGF_ bits above 0x80 (TAGF_HUGE_CLASS,
+    TAGF_DDVT_CLASS) have no 1.01 meaning, and a carried `TAG_W(...,TAG_CLASS_FLAGS)` reads a
+    word where 1.01 reads a byte. The unnamed word at 0x12 (2.0 body +0x0A) is the friend
+    list (IS_FRIEND). 1.01 has no DDVT count: **TAG_DDVT_COUNT** keeps 2.0's value (0x1A,
+    TAG_VTABLE_SYMBOL's offset in 1.01) because undefining it stops CPPCTOR.C compiling
+    (11 functions in the sweep); a source must not use it.
   - The symbol record's flag field SYM_FUNC_FLAGS is a byte in 1.01 (2.0 widened it for
     SYMF_DDVT 0x100), so the fields after it are one lower than 2.0's.
-  - Two names bc20/bcc's FIELDS.H does not have: **TYPE_C_KIND** (0), the C front end type
+  - One name bc20/bcc's FIELDS.H does not have: **TYPE_C_KIND** (0), the C front end type
     record's kind byte, which 2.0's sources read as TYPE_KIND (0 in both of 2.0's layouts; in
-    1.01 TYPE_KIND is the C++ record's, at 2); and **TYPE_ENUM_BASE** (0x0A), an enum's
-    underlying type, in the type record in 1.01 (2.0: TAG_ENUM_BASE of the tag body). A
-    carried source that reads the C layout uses the TYPE_C_ names (TYPE_C_KIND for the kind,
-    TYPE_C_MEMBERS or TYPE_C_PTR_BASE where 2.0 says TYPE_TAG_BODY, TYPE_C_SIZE or
-    TYPE_C_TARGET where it says TYPE_MEMBER_CLASS), since the C++ names no longer have the
-    C layout's offsets.
+    1.01 TYPE_KIND is the C++ record's, at 2). A carried source that reads the C layout uses
+    the TYPE_C_ names (TYPE_C_KIND for the kind, TYPE_C_MEMBERS or TYPE_C_PTR_BASE where
+    2.0 says TYPE_TAG_BODY, TYPE_C_SIZE or TYPE_C_TARGET where it says TYPE_MEMBER_CLASS),
+    since the C++ names no longer have the C layout's offsets. (TYPE_ENUM_BASE, 0x0A, was a
+    second one until the tag body was found in the type record: TAG_ENUM_BASE is now that
+    offset, and the tool removed TYPE_ENUM_BASE.)
+  - The C layout is 2.0's under `-a` for every kind, read from TCC.EXE's builders (ovr133,
+    all allocate 0Ch): kind byte 0, debug index 2; array: count (long) 4, **element 8**
+    (TYPE_TARGET, as in 2.0 where it is 7 in both layouts), huge flag 0x0A; function: return
+    type 4 (TYPE_C_TARGET), parameters 6, calling convention 8, flags 9; pointer: target 4,
+    base 6, qualifiers 8, flags 9; struct: size 4, members 6, tag symbol 8, byte 0x0A; enum:
+    size 4, its word 6. An array's element is not TYPE_C_TARGET (STMTC.C reads it at 8).
+    DS:1454's C column (6 for scalars, 0Eh for arrays and functions, 10h for pointers,
+    structs, enums) does not describe this layout: it sizes the C++ layout's records (kind
+    word at 2) when CPP_MODE is 0, without the member class word and the C++-only fields.
 
   The other records have no word at an odd offset (the tool checks that every other name at
   an odd offset is a byte), so `-a` leaves them alone. Record sizes are not in the headers:
@@ -74,8 +100,11 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
   - COP_OPCODE's comment says 1.01's entries of CODE_OP_INFO_TABLE are 20 bytes (below, "Code
     ops"); a hand edit of a comment, which `--write` keeps.
   - RECORDS.H (the same layouts as structs, for reading) is unchanged: no source includes it.
-- **DATA.H**: bc20/bcc's (2.0's addresses in the comments, address order), with two changes,
-  both listed in a comment at its end:
+- **POOL.H**: TAG_W reads TYPE_POOL, not TAG_BODY_POOL_SEG: in 1.01 the tag body is a type
+  record (FIELDS.H above). In the sweep this gains SYMBOL_ACCESSIBLE (ACCESS.C) and loses
+  nothing.
+- **DATA.H**: bc20/bcc's (2.0's addresses in the comments, address order), with these
+  changes, listed in a comment at its end:
   - **Absent**: the data 2.0 added for code 1.01 does not have, so that a carried source that
     uses it fails to compile, as with MSG.H's undefined names: OPTION_SS_EQUALS_DS (DS:177A,
     the SS==DS test of near pointer modes 3 and 4) and POOL_HASH (DS:789C, 2.0's bank of
@@ -95,6 +124,25 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
     `-a` pad come before the table). The declaration is the same `unsigned int []`; it moved
     after LEVEL_ASSOCIATIVITY, to DS:3545's place in the address order, with a comment that
     says this. The end comment lists it.
+  - **BCC_TREE_LINK** is `#define`d as STMT_SCOPE_BLOCK: in 1.01 both are the word at
+    DS:5CE0 (2.0: DS:5EE2 and DS:5EE1, overlapping words). Neither 2.0 name is a mislabel:
+    the C front end (STMTC.C, CDECL.C: the scope-enter block) and the C++ front end
+    (FUNCDEF.C `BCC_TREE_LINK=CURRENT_SCOPE`, CPPSCOPE.C, CTORBODY.C, DEBUGREC.C: the
+    function's outermost scope) keep their per-function state in the same bytes, the C one
+    as char RETURN_FORM_SEEN, int STMT_SCOPE_BLOCK, int STRUCT_RETURN_PARAM, the C++ one as
+    int RETURN_FORM_SEEN, int BCC_TREE_LINK, char CODE_UNREACHABLE, char
+    STMT_NO_GOTO_OR_LABEL_FLAG, int LOOP_NEST_FACTOR. BCC.EXE reads the bytes both ways
+    (`cmp byte [5EE0h],1` in STMTC, `mov [5EE0h],ax` in FUNCDEF; words at 5EE1 only from the
+    C parser, at 5EE2 only from C++ modules). 2.0 packs bytes, so the C words sit one byte
+    below the C++ ones; under `-a` the char is padded and they coincide: TCC.EXE's FUNCDEF
+    writes `[5CE0h]` from CURRENT_SCOPE (ovr080), STMTC (ovr129) and CDECL (ovr124) save and
+    set it, CPPSCOPE (ovr098) compares with it, DEBUGREC (ovr119) reads it; and FUNCDEF's
+    `STMT_NO_GOTO_OR_LABEL_FLAG=1; LOOP_NEST_FACTOR=1` is `mov byte [5CE3h],1; mov word
+    [5CE4h],1`. The sweep is unchanged by the alias (match.py does not compare the fixup's
+    name); DEBUGREC.C uses BCC_TREE_LINK again, as 2.0 did.
+  - **TAG_BODY_POOL_SEG** (DS:5F3E) is 2.0-only too, but stays declared: removing it stops
+    13 of the 18 carried sources that name it from compiling (19 functions in the sweep). A
+    source must not use it (POOL.H's TAG_W no longer does).
   - **CODE_OP_INFO_TABLE**, **OPCODE_DESC_BYTE8**: comments only, with 1.01's entry offsets
     (+4 and +9 of a 20-byte entry, DS:3BAA and DS:3BAF; 2.0's +3 and +8 of 19 bytes).
 - **TOKEN.H**: 1.01's token codes. Generated by `tools/codes101.py --write`, not edited by

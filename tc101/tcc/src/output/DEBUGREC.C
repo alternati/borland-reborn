@@ -65,11 +65,12 @@ extern void far pascal OBJ_PUT_BYTE(unsigned char);
 extern void far pascal OBJ_PUT_INDEX(unsigned int);
 extern void far pascal OBJ_PUT_NAME(char far *);
 /* 1.01: no GET/SET_TYPE_DEBUG_ID: the debug id is word 0 of the type record, read and
-   written in place (cmp word [es:bx],0 with ES = TYPE_POOL). No tag body either: a
-   struct's body is in its type record, so LINK takes 1.01's offsets in the record
-   (8 members; the class flags are a byte at 20h). The symbol record's offsets after the
-   flag byte are one lower (12h next overload, 0Ah its flag byte, where bit 2 is 2.0's
-   inline kind 1). The do-while walks do not test for typedefs (2.0: TAG(item)!=8). */
+   written in place (cmp word [es:bx],0 with ES = TYPE_POOL). No tag body pool either: a
+   struct's body is in its type record, so LINK reads the record itself at 1.01's
+   offsets (FIELDS.H's TAG_ names: 8 members, 20h the class flag byte). The symbol
+   record's offsets after the flag byte are one lower (12h next overload, 0Ah its flag
+   byte, where bit 2 is 2.0's inline kind 1). The do-while walks do not test for
+   typedefs (2.0: TAG(item)!=8). */
 #define TAG(n) (AT_B(SYMBOL_POOL_SEG,(n)+7)>>3)
 #define LINK(t,n) AT_W(TYPE_POOL,(t)+(n))
 /* End-of-module debug information for a C++ compile (called from
@@ -209,8 +210,9 @@ extern long far pascal TYPE_SIZE(unsigned int);
 void far pascal EMIT_DEBUG_MEMBER_PTR_TYPE(unsigned int node,unsigned int mode);
 static void near pascal EMIT_DEBUG_ENUM_MEMBERS(unsigned int type);
 static void near pascal EMIT_DEBUG_CLASS(unsigned int type,unsigned int unused,unsigned int count);
-/* 1.01: the body of a struct, union or enum is in its type record: 8 members, 0Ah
-   size (long), 0Eh tag symbol, 10h debug class index, 14h bases, 20h class flag byte. */
+/* 1.01: the body of a struct, union or enum is in its type record (FIELDS.H's TAG_
+   offsets): 8 members, 0Ah size, 0Ch the record holding the body (TYPE_TAG_BODY), 0Eh
+   tag symbol, 10h debug class index, 14h bases, 20h class flag byte. */
 #define LINK(n) AT_W(TYPE_POOL,node+(n))
 
 /* Writes the E3h record of C++ type node if it has no debug id yet (see the overview):
@@ -220,7 +222,8 @@ static void near pascal EMIT_DEBUG_CLASS(unsigned int type,unsigned int unused,u
    (EMIT_DEBUG_CLASS). A struct without body takes id 1. Pointers to members and
    based pointers take two ids. Scalars have fixed ids and are not written.
    1.01: a struct, union or enum type is first replaced by the record its word 0Ch
-   names, and the id is copied back to the type given (type). */
+   (TYPE_TAG_BODY) names, and the id is copied back to the type given (type). The
+   "no body" test reads 0Ah as a long, so it takes in that word too. */
 void far pascal EMIT_DEBUG_TYPE(register unsigned int node,unsigned int mode)
 {
     unsigned int flags;
@@ -471,14 +474,15 @@ extern char far * far pascal MANGLE_MEMBER_NAME(unsigned int);
 /* Writes the E4h member list of enum type: name and value per enumerator, 80h on the
    last. With TYPE_ATTRS 0x40 the members are member records (mangled names, last one
    marked by MEMB_FLAGS 0x20); otherwise enumerator symbols chained through word 10,
-   with the value in SYM_STORAGE. 1.01: the first member is word 8 of the type record. */
+   with the value in SYM_STORAGE. 1.01: the members are read from type itself, not
+   through TYPE_TAG_BODY. */
 static void near pascal EMIT_DEBUG_ENUM_MEMBERS(register unsigned int type)
 {
     register unsigned int m;
 
     OBJ_RESET_RECORD();OBJ_PUT_WORD(0xE400);
     if(TYPE_B(type,TYPE_ATTRS)&0x40) {
-        for(m=TYPE_W(type,8);m;
+        for(m=TYPE_W(type,TAG_MEMBERS);m;
             m=(MEMBER_B(m,MEMB_FLAGS)&0x20)?0:MEMBER_W(m,MEMB_NEXT)) {
             TYPE_MEMCHECK(0xE400);
             OBJ_PUT_BYTE((MEMBER_B(m,MEMB_FLAGS)&0x20)?0x80:0);
@@ -486,7 +490,7 @@ static void near pascal EMIT_DEBUG_ENUM_MEMBERS(register unsigned int type)
             OBJ_PUT_WORD(MEMBER_W(m,MEMB_VALUE));
         }
     } else {
-        for(m=TYPE_W(type,8);m;m=SYM_W(m,SYM_FUNC_FLAGS)) {
+        for(m=TYPE_W(type,TAG_MEMBERS);m;m=SYM_W(m,SYM_FUNC_FLAGS)) {
             TYPE_MEMCHECK(0xE400);
             OBJ_PUT_BYTE(SYM_W(m,SYM_FUNC_FLAGS)==0?0x80:0);
             OBJ_PUT_NAME(STRING_COPY(BCC_DEBUG_NAME,
@@ -513,23 +517,23 @@ static unsigned int near pascal BCC_TYPE_PARAM0(unsigned int value)
    number of base classes and one word per base (its class index, bit 15 for a virtual
    base). The caller writes the record. unused is not read.
    1.01: no flag 2 for far virtual tables (huge model, OPTION_FLAG, tag flag 100h); the
-   class index (10h), flags (20h) and bases (14h) are in the type record; type is not a
-   register (DI, param SI). */
+   class index, flags (a byte) and bases are read from the type records themselves, not
+   through TYPE_TAG_BODY; type is not a register (DI, param SI). */
 static void near pascal EMIT_DEBUG_CLASS(unsigned int type,unsigned int unused,unsigned int count)
 {
     unsigned int param;
     unsigned int flags;
 
     OBJ_PUT_BYTE(0x2E);
-    OBJ_PUT_INDEX(TYPE_W(type,0x10)&0x7FFF);
+    OBJ_PUT_INDEX(TYPE_W(type,TAG_DEBUG_CLASS_INDEX)&0x7FFF);
     OBJ_WRITE_RECORD(0x88);OBJ_RESET_RECORD();OBJ_PUT_WORD(0xED00);OBJ_PUT_BYTE(0);
-    OBJ_PUT_INDEX(TYPE_W(type,0x10)&0x7FFF);
+    OBJ_PUT_INDEX(TYPE_W(type,TAG_DEBUG_CLASS_INDEX)&0x7FFF);
     OBJ_PUT_WORD(BCC_TYPE_PARAM0(type));
-    flags=(TYPE_B(type,0x20)&0x20)?0:1;
+    flags=(TYPE_B(type,TAG_CLASS_FLAGS)&0x20)?0:1;
     OBJ_PUT_BYTE((unsigned char)flags);
     OBJ_PUT_INDEX(count);
-    for(param=TYPE_W(type,0x14);param;param=BASE_W(param,BASE_NEXT)) {
-        flags=TYPE_W(BASE_W(param,BASE_TYPE),0x10)&0x7FFF;
+    for(param=TYPE_W(type,TAG_BASES);param;param=BASE_W(param,BASE_NEXT)) {
+        flags=TYPE_W(BASE_W(param,BASE_TYPE),TAG_DEBUG_CLASS_INDEX)&0x7FFF;
         if(BASE_B(param,BASE_VIRTUAL)!=0) flags|=0x8000;
         OBJ_PUT_WORD(flags);
     }
@@ -868,9 +872,8 @@ extern unsigned int far pascal FIND_NAME_IN_LIST(unsigned int,unsigned int);
    (the recursion goes to the end of the list first), and returns count plus their
    number. A float parameter without prototype gets type id 15 (probably double); "this"
    gets storage 2, others 10; the frame offset comes from the parameter's symbol in the
-   function's scope (STMT_SCOPE_BLOCK).
-   1.01: 2.0's BCC_TREE_LINK (DS:5EE2) and STMT_SCOPE_BLOCK (DS:5EE1) are one word here,
-   DS:5CE0, which symbols.tsv (from STMTC.C) calls STMT_SCOPE_BLOCK. */
+   function's scope (BCC_TREE_LINK; in 1.01 the same word, DS:5CE0, as STMT_SCOPE_BLOCK:
+   DATA.H). */
 static int near pascal EMIT_DEBUG_PARAM_LIST(register unsigned int node,register int count)
 {
     unsigned int handle;
@@ -886,7 +889,7 @@ static int near pascal EMIT_DEBUG_PARAM_LIST(register unsigned int node,register
         OBJ_PUT_BYTE(15);
     else OBJ_PUT_INDEX(TYPE_W(FORMAL_W(node,FORMAL_TYPE),TYPE_DEBUG_ID));
     OBJ_PUT_BYTE(CPP_MODE && FORMAL_W(node,FORMAL_NAME)==THIS_NAME ? 2 : 10);
-    handle=FIND_NAME_IN_LIST(FORMAL_W(node,FORMAL_NAME),SCOPE_W(STMT_SCOPE_BLOCK,SCOPE_NAMES));
+    handle=FIND_NAME_IN_LIST(FORMAL_W(node,FORMAL_NAME),SCOPE_W(BCC_TREE_LINK,SCOPE_NAMES));
     OBJ_PUT_WORD(SYMBOL_INDEX_HOOK(PREPARE_SYMBOL(handle)));
     return count+1;
 }

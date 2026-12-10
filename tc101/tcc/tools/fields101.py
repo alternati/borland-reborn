@@ -20,9 +20,13 @@ result against every offset found by hand in TCC.EXE (EVIDENCE). Every other FIE
 an odd offset must be a byte (ODD_BYTES), so `-a` moves nothing in those records. A field
 whose width 1.01 has otherwise (`sizes101`, with its evidence) is laid out at 1.01's width; a
 record whose fields 1.01 orders otherwise (`head101`: the same fields, 1.01's order) is laid
-out in that order. Where 1.01 needs a name bc20/bcc's FIELDS.H lacks (NEW101: the C type
-record's kind, which 2.0 read through the C++ name; a field 1.01 has and 2.0 moved out of the
-record), the name is laid out (or given) here and --write adds its #define.
+out in that order. A record 1.01 lays out otherwise altogether (`layout101`: the tag body,
+which 1.01 keeps in the type record) gives 1.01's whole layout, which may hold other records'
+names (`foreign101`, checked against their own 1.01 offsets) and a name another record moves
+there (`moved101`: TYPE_TAG_BODY); a 2.0 field 1.01 lacks is `gone101` (its #define keeps
+2.0's value). Where 1.01 needs a name bc20/bcc's FIELDS.H lacks (NEW101: the C type record's
+kind, which 2.0 read through the C++ name), the name is laid out here and --write adds its
+#define; --write removes a #define that is neither bc20/bcc's nor in NEW101.
 
 It prints 2.0 and 1.01 offsets per record. --write rewrites src/include/FIELDS.H: the records
 named by --records (default: all but those in KEEP_20) take 1.01's offsets, every other name
@@ -53,14 +57,54 @@ RECORDS = {
         # the kind word at +2 (`mov [es:si+2],ax`); COPY_TYPE_RECORD reads it there; the C++
         # debug record writer (ovr119, 2.0 DEBUGREC.C) tests and sets the debug id at +0 of
         # every type (`cmp word [es:si],0` ... `mov [es:si],ax` from its counter), where 2.0
-        # calls GET/SET_TYPE_DEBUG_ID. 1.01 has no tag body: a struct, union or enum record
-        # holds its body itself (an enum's base type at +0Ah, STORAGE.C), so TYPE_TAG_BODY
-        # has no 1.01 field; it stays with the debug id, the field 2.0 shares it with.
-        'head101': 'TYPE_DEBUG_ID|TYPE_TAG_BODY:W TYPE_KIND:W TYPE_ATTRS:B '
-                   'TYPE_MEMBER_CLASS|TYPE_FREE_NEXT:W TYPE_TARGET:W'},
+        # calls GET/SET_TYPE_DEBUG_ID. TYPE_TAG_BODY, which 2.0 keeps in the head (sharing
+        # the debug id's field), is in 1.01 a field of the struct/union/enum record, laid out
+        # with the tag body below (TAG: moved101).
+        'head101': 'TYPE_DEBUG_ID:W TYPE_KIND:W TYPE_ATTRS:B '
+                   'TYPE_MEMBER_CLASS|TYPE_FREE_NEXT:W TYPE_TARGET:W',
+        'moved101': {'TYPE_TAG_BODY': 'TAG'}},
+    'TAG': {  # struct/union/enum tag body (2.0 CPPSCOPE.C ALLOC_STRUCT_LINK, TAG_BODY_POOL_SEG)
+        # 2.0 keeps the body in a record of its own, reached through TYPE_TAG_BODY (5). 1.01
+        # has no body pool and no ALLOC_STRUCT/ENUM_LINK: the body is in the type record of
+        # the struct, union or enum (TYPE_POOL), after the head, and TYPE_TAG_BODY (0Ch) is a
+        # word of that record naming the record that holds the body, itself when made
+        # (TCC.EXE ovr062, ovr069, ovr118: `call` the type constructor with kind 13h/14h/15h,
+        # then `mov [es:si+0Ch],si`). TYPE_SIZE (ovr063) reads a struct's size as
+        # [[t+0Ch]+0Ah] (`mov bx,[es:si+0Ch]; mov ax,[es:bx+0Ah]; xor dx,dx`), the type
+        # comparison compares two structs' +0Ch words, as 2.0 compares their TYPE_TAG_BODY.
+        # So the TAG_ names are offsets in the type record, and 2.0's
+        # TAG_W(TYPE_W(t,TYPE_TAG_BODY),TAG_x) reads the same field in 1.01 through TYPE_POOL
+        # (POOL.H's TAG_W). 1.01's order is 2.0's body order with the debug id in the head
+        # and the body word after the size; the class flags are a byte (TCC.EXE `test byte
+        # [es:bx+20h],...`), and there is no DDVT count (gone101). The record is 22h bytes in
+        # C++ mode (DS:1454, kinds 13h/14h); an enum's (10h) and a C-mode struct's (10h) end
+        # after TAG_SYMBOL. The unnamed word (2.0 +0Ah, 1.01 +12h) is the friend list (2.0
+        # ACCESS.C, TCC.EXE IS_FRIEND `mov si,[es:bx+12h]`).
+        'head': 'TAG_DEBUG_ID:W TAG_MEMBERS:W TAG_SIZE|TAG_ENUM_BASE:W TAG_SYMBOL:W '
+                'TAG_DEBUG_CLASS_INDEX:W _:W TAG_BASES:W TAG_ACCESS_DECLS:W TAG_VTABLE_SIZE:W '
+                'TAG_VTABLE_SYMBOL:W TAG_THIS_TYPE:W TAG_OWN_SIZE:W TAG_CLASS_FLAGS:W '
+                'TAG_DDVT_COUNT:W',
+        'variants': {},
+        'layout101': 'TAG_DEBUG_ID|TYPE_DEBUG_ID:W TYPE_KIND:W TYPE_ATTRS:B TYPE_MEMBER_CLASS:W '
+                     'TAG_MEMBERS:W TAG_SIZE|TAG_ENUM_BASE:W TYPE_TAG_BODY:W TAG_SYMBOL:W '
+                     'TAG_DEBUG_CLASS_INDEX:W _:W TAG_BASES:W TAG_ACCESS_DECLS:W '
+                     'TAG_VTABLE_SIZE:W TAG_VTABLE_SYMBOL:W TAG_THIS_TYPE:W TAG_OWN_SIZE:W '
+                     'TAG_CLASS_FLAGS:B',
+        'foreign101': ('TYPE_DEBUG_ID', 'TYPE_KIND', 'TYPE_ATTRS', 'TYPE_MEMBER_CLASS'),
+        'gone101': {'TAG_DDVT_COUNT': 'DDVT (dynamically dispatched virtual tables) is 2.0\'s'}},
     'TYPE_C': {  # C front end type record (types/TYPEREC.C, 10 bytes in 2.0)
         # The kind is a byte at 0, as in 2.0, where it shares TYPE_KIND with the C++
         # record; in 1.01 the two differ, so the C layout's kind is TYPE_C_KIND (NEW101).
+        # Every C builder of TCC.EXE (ovr133) allocates 0Ch bytes and stores the -a layout:
+        # NEW_ARRAY_TYPE kind 11h at 0, the count (long) at 4, the element at 8 (2.0's
+        # TYPE_TARGET, 7: the array's element is not TYPE_C_TARGET, the pointer's and
+        # function's target, 4), the huge flag at 0Ah; NEW_FUNCTION_TYPE return type 4,
+        # parameters 6, calling convention 8, flags 9; NEW_POINTER_TYPE target 4, base 6,
+        # qualifiers 8, flags 9; NEW_STRUCT_TYPE byte 0Ah; MAKE_ENUM_TYPE size 2 at 4, its
+        # word at 6; SIZE_OF_TYPE_CHECKED size 4, tag symbol 8. DS:1454's C column (6 for
+        # scalars, 0Eh for arrays and functions, 10h for pointers, structs, enums) is not
+        # this layout: it sizes the C++ layout's records (kind word at 2) in C mode, without
+        # the member class word (6) and the C++-only fields.
         'head': 'TYPE_C_KIND:B TYPE_C_DEBUG_INDEX:W',
         'variants': {
             'array': 'TYPE_C_SIZE:L TYPE_TARGET:W TYPE_C_BYTE9:B',
@@ -132,17 +176,39 @@ EVIDENCE = {
     'TYPE_KIND': (0x02, 'codegen/STORAGE.C, expr/EXPRPOOL.C; TCC.EXE ovr098 type constructor'),
     'TYPE_ATTRS': (0x04, 'codegen/STORAGE.C, expr/EXPRPOOL.C'),
     'TYPE_MEMBER_CLASS': (0x06, 'expr/EXPRPOOL.C'),
-    'TYPE_TARGET': (0x08, 'codegen/STMTBLK.C, types/CSYMTAB.C'),
+    'TYPE_TARGET': (0x08, 'codegen/STMTBLK.C, types/CSYMTAB.C; the C layout\'s array element: '
+                    'parser/STMTC.C, TCC.EXE ovr133 NEW_ARRAY_TYPE'),
     'TYPE_PARAMS': (0x0A, 'codegen/STMTBLK.C'),
     'TYPE_PTR_BASE': (0x0A, 'expr/EXPRPOOL.C'),
     'TYPE_CALL_CONV': (0x0C, 'codegen/STMTBLK.C'),
     'TYPE_FUNC_FLAGS': (0x0D, 'codegen/STMTBLK.C'),
     'TYPE_PTR_MODE': (0x0E, 'expr/EXPRPOOL.C, codegen/STORAGE.C'),
-    'TYPE_ENUM_BASE': (0x0A, 'codegen/STORAGE.C'),
+    'TYPE_TAG_BODY': (0x0C, 'TCC.EXE struct/union/enum constructors (ovr062, ovr069, ovr118: '
+                      'mov [es:si+0Ch],si); TYPE_SIZE (ovr063); output/DEBUGREC.C'),
+    'TAG_DEBUG_ID': (0x00, 'output/DEBUGREC.C (the id of the record +0Ch names)'),
+    'TAG_MEMBERS': (0x08, 'output/DEBUGREC.C'),
+    'TAG_SIZE': (0x0A, 'TCC.EXE TYPE_SIZE (ovr063): [[t+0Ch]+0Ah], a word'),
+    'TAG_ENUM_BASE': (0x0A, 'codegen/STORAGE.C; TCC.EXE TYPE_SIZE'),
+    'TAG_SYMBOL': (0x0E, 'output/DEBUGREC.C'),
+    'TAG_DEBUG_CLASS_INDEX': (0x10, 'output/DEBUGREC.C'),
+    'TAG_BASES': (0x14, 'output/DEBUGREC.C; TCC.EXE ACCESS_MODE_VIA_BASES (ovr164)'),
+    'TAG_ACCESS_DECLS': (0x16, 'TCC.EXE ACCESS_MODE_VIA_BASES (ovr164)'),
+    'TAG_VTABLE_SIZE': (0x18, 'TCC.EXE BUILD_VPTR_INITS_REC (ovr068)'),
+    'TAG_VTABLE_SYMBOL': (0x1A, 'TCC.EXE BUILD_VPTR_INITS (ovr068)'),
+    'TAG_THIS_TYPE': (0x1C, 'TCC.EXE CREATE_PARAM_RECORD (ovr068)'),
+    'TAG_OWN_SIZE': (0x1E, 'TCC.EXE MERGE_VBASE_LIST, COLLECT_VBASES_REC (ovr068)'),
+    'TAG_CLASS_FLAGS': (0x20, 'output/DEBUGREC.C; TCC.EXE struct constructors (ovr062, ovr069)'),
     'TYPE_C_KIND': (0x00, 'types/CSYMTAB.C, output/OBJSYMS.C; TCC.EXE ovr133 NEW_ARRAY_TYPE'),
-    'TYPE_C_SIZE': (0x04, 'types/CSYMTAB.C, expr/EXPRMAKE.C'),
-    'TYPE_C_PARAMS': (0x06, 'types/CSYMTAB.C'),
+    'TYPE_C_SIZE': (0x04, 'types/CSYMTAB.C, expr/EXPRMAKE.C; TCC.EXE ovr133 NEW_ARRAY_TYPE'),
+    'TYPE_C_TARGET': (0x04, 'TCC.EXE ovr133 NEW_FUNCTION_TYPE, NEW_POINTER_TYPE'),
+    'TYPE_C_PARAMS': (0x06, 'types/CSYMTAB.C; TCC.EXE ovr133 NEW_FUNCTION_TYPE'),
     'TYPE_C_MEMBERS': (0x06, 'types/CSYMTAB.C'),
+    'TYPE_C_PTR_BASE': (0x06, 'TCC.EXE ovr133 NEW_POINTER_TYPE'),
+    'TYPE_C_CALL_CONV': (0x08, 'TCC.EXE ovr133 NEW_FUNCTION_TYPE'),
+    'TYPE_C_PTR_QUALS': (0x08, 'TCC.EXE ovr133 NEW_POINTER_TYPE'),
+    'TYPE_C_TAG_SYMBOL': (0x08, 'TCC.EXE ovr133 SIZE_OF_TYPE_CHECKED'),
+    'TYPE_C_FUNC_FLAGS': (0x09, 'TCC.EXE ovr133 NEW_FUNCTION_TYPE, NEW_POINTER_TYPE'),
+    'TYPE_C_BYTE9': (0x0A, 'TCC.EXE ovr133 NEW_ARRAY_TYPE, NEW_STRUCT_TYPE'),
     'SEGDEF_NAME': (0x12, 'output/OBJSEGS.C'),
     'SEGDEF_BUFFER_HANDLE': (0x14, 'output/OBJSEGS.C'),
     'SEGDEF_BUFFER_BASE': (0x18, 'output/OBJSEGS.C (inferred)'),
@@ -166,7 +232,9 @@ SIZE_EVIDENCE = {
     # TYPE_RECORD_SIZE[kind][CPP_MODE] at DS:1454, C++ column: function (12h) 0Eh, near
     # pointer (0Dh) and array (11h) 10h
     'TYPE': ({'function': 0x0E, 'pointer': 0x10, 'array': 0x10}, 'TCC.EXE DS:1454'),
-    'TYPE_C': (0x0C, 'TCC.EXE ovr133 NEW_ARRAY/FUNCTION_TYPE allocate 0Ch'),
+    'TYPE_C': (0x0C, 'TCC.EXE ovr133 NEW_ARRAY/FUNCTION/POINTER/STRUCT_TYPE allocate 0Ch'),
+    # DS:1454, C++ column, struct (13h) and union (14h): 22h
+    'TAG': (0x22, 'TCC.EXE DS:1454'),
     'SEGDEF': (0x1C, 'output/OBJSEGS.C POOL_ALLOC 1Ch'),
     'MEMB_C': (0x0C, 'types/CSYMTAB.C ADD_STRUCT_MEMBER 0Ch'),
     'RHIST': (0x0A, 'codegen/SAVEREGS.C SPILL_EVAL_STACK_TO_TEMPS allocates 0Ah'),
@@ -197,10 +265,10 @@ NEW101 = {
     'TYPE_C_KIND': {'as20': 'TYPE_KIND', 'before': 'TYPE_ATTRS',
                     'comment': 'kind byte (C layout); 2.0 reads it as TYPE_KIND, which is the C++ '
                                'record\'s kind (at 2 in 1.01)'},
-    'TYPE_ENUM_BASE': {'value': 0x0A, 'before': 'TYPE_PARAMS',
-                       'comment': 'enum: its underlying integer type (1.01 keeps it in the type '
-                                  'record; 2.0 in the tag body, TAG_ENUM_BASE)'},
 }
+# (TYPE_ENUM_BASE, 0x0A, was a NEW101 name until the tag body was found in the type record:
+# TAG_ENUM_BASE is that offset now, and --write removes a #define that is neither bc20/bcc's
+# nor in NEW101.)
 
 
 def parse(spec):
@@ -230,32 +298,42 @@ def read_defines(path):
 
 def compute(f20):
     """per record: {name: (2.0, 1.01)}, sizes, errors"""
-    out, sizes, errors = {}, {}, []
+    out, sizes, errors, foreign = {}, {}, [], []
     for rec, r in RECORDS.items():
         variants = r['variants'] or {'': ''}
         names, sz = {}, {}
+        gone, moved_out = set(r.get('gone101', ())), set(r.get('moved101', ()))
+        moved_in = {n for o in RECORDS.values() for n, to in o.get('moved101', {}).items()
+                    if to == rec}
         for vn, vs in variants.items():
             fields = parse(r['head'] + ' ' + vs)
             w101 = r.get('sizes101', {})
+            spec101 = r['layout101'] if 'layout101' in r else r.get('head101', r['head']) + ' ' + vs
             fields101 = [(ns, next((SIZES[w101[n]] for n in ns if n in w101), size))
-                         for ns, size in parse(r.get('head101', r['head']) + ' ' + vs)]
-            if sorted(map(sorted, (ns for ns, _ in fields))) != \
-                    sorted(map(sorted, (ns for ns, _ in fields101))):
-                errors.append(f'{rec}/{vn}: head101 has other fields than head')
+                         for ns, size in parse(spec101)]
+            # 1.01's fields are 2.0's, less those 1.01 lacks or lays out in another record,
+            # plus those another record's layout moved here and other records' names (head)
+            want = ({n for ns, _ in fields for n in ns} - gone - moved_out) | moved_in \
+                | set(r.get('foreign101', ()))
+            if {n for ns, _ in fields101 for n in ns} != want:
+                errors.append(f'{rec}/{vn}: the 1.01 layout has other fields than 2.0\'s')
             packed, s20 = layout(fields, False)
             aligned, s101 = layout(fields101, True)
             sz[vn] = (s20, s101)
             at101 = {n: o for ns, o, _ in aligned for n in ns}
             for ns, o20, _ in packed:
                 for n in ns:
-                    o101 = at101[n]
                     n20 = NEW101.get(n, {}).get('as20', n)
                     if n20 not in f20: errors.append(f'{rec}: {n20} not in bc20 FIELDS.H')
                     elif f20[n20] != o20:
                         errors.append(f'{rec}/{vn}: {n} at {o20:#x} packed, FIELDS.H {f20[n20]:#x}')
+                    if n in gone or n in moved_out: continue
+                    o101 = at101[n]
                     if n in names and names[n][1] != o101:
                         errors.append(f'{rec}: {n} at {names[n][1]:#x} and {o101:#x} under -a')
                     names[n] = (o20, o101)
+            for n in moved_in: names[n] = (f20[n], at101[n])
+            foreign += [(rec, n, at101[n]) for n in r.get('foreign101', ())]
         out[rec], sizes[rec] = names, sz
     seen = {}
     for rec, names in out.items():
@@ -263,6 +341,12 @@ def compute(f20):
             if n in seen and seen[n][1] != v:
                 errors.append(f'{n}: {seen[n][0]} gives {v[1]:#x}, {rec} {seen[n][1][1]:#x}')
             seen[n] = (rec, v)
+    for rec, n, o in foreign:
+        if n not in seen or seen[n][1][1] != o:
+            errors.append(f'{rec}: {n} at {o:#x}, its own record gives '
+                          f'{seen[n][1][1] if n in seen else None}')
+    for r in RECORDS.values():
+        for n in r.get('gone101', ()): seen[n] = None
     for n, o in f20.items():
         if n in seen or not o & 1 or n.startswith(('SYMF_', 'TAGF_')): continue
         if n not in ODD_BYTES: errors.append(f'{n} at odd {o:#x} in no record described here')
@@ -282,6 +366,8 @@ def main(argv):
         print(f'\n{rec}  (size {ss})' + (f'  KEPT AS 2.0: {KEEP_20[rec]}' if rec in KEEP_20 else ''))
         for n, (o20, o101) in sorted(names.items(), key=lambda x: (x[1][0], x[0])):
             print(f'  {n:28} {o20:#04x} -> {o101:#04x}{"  *" if o20 != o101 else ""}')
+        for n, why in RECORDS[rec].get('gone101', {}).items():
+            print(f'  {n:28} {f20[n]:#04x} -> none  ({why})')
     print('\nEvidence (offsets found by hand in TCC.EXE):')
     bad = 0
     all101 = {n: v[1] for names in recs.values() for n, v in names.items()}
@@ -333,6 +419,14 @@ def main(argv):
         changed.append(n)
         return m.group(1) + n + m.group(3) + f'0x{want[n]:0{len(old) - 2}X}'
     data = re.sub(r'^(#define[ \t]+)(\w+)([ \t]+)(0x[0-9A-Fa-f]+)', repl, data, flags=re.M)
+    # a #define neither bc20/bcc's nor NEW101's (a name dropped from NEW101) goes
+    for n in re.findall(r'^#define[ \t]+(\w+)[ \t]+0x', data, re.M):
+        if n not in f20 and n not in NEW101:
+            data = re.sub(rf'^#define[ \t]+{n}\b.*(\r?\n)', '', data, flags=re.M)
+            changed.append(n)
+    # A field 1.01 lacks (gone101) keeps bc20/bcc's #define and 2.0's value: leaving it
+    # undefined stops CPPCTOR.C, which uses TAG_DDVT_COUNT, from compiling and loses its
+    # 11 functions in the sweep (docs/TOOLCHAIN.md). A source must not use it.
     for n, d in NEW101.items():
         if re.search(rf'^#define[ \t]+{n}\b', data, re.M): continue
         m = re.search(rf'^#define[ \t]+{d["before"]}\b.*$', data, re.M)
@@ -343,10 +437,13 @@ def main(argv):
             '   layout word alignment changes are 1.01\'s, written by tools/fields101.py --write\n'
             '   (src/include/README.md); the comments describe 2.0\'s layouts and record sizes.\n'
             '   The C++ type record\'s head is 1.01\'s own: 0 debug id (of every kind), 2 kind, 4\n'
-            '   attribute byte, 6 member class, 8 target. 1.01 has no tag body: a struct, union\n'
-            '   or enum record holds its body itself, and TYPE_TAG_BODY, kept so that 2.0 sources\n'
-            '   compile, is the debug id\'s field, which 2.0 shares with it. The C layout\'s kind\n'
-            '   byte is TYPE_C_KIND (0), not TYPE_KIND. */')
+            '   attribute byte, 6 member class, 8 target. 1.01 has no tag body pool: the body of\n'
+            '   a struct, union or enum is in its type record, which TYPE_TAG_BODY (0x0C) names\n'
+            '   (itself when made), so the TAG_ names are type record offsets (8 members, 0x0A\n'
+            '   size or enum base, 0x0E tag symbol, 0x10 debug class index, 0x14 bases, ...,\n'
+            '   0x20 class flags, a byte) and POOL.H\'s TAG_W reads TYPE_POOL. 1.01 has no\n'
+            '   DDVT count: TAG_DDVT_COUNT keeps 2.0\'s value and must not be used. The C\n'
+            '   layout\'s kind byte is TYPE_C_KIND (0), not TYPE_KIND. */')
     first = data.index('*/')
     old = data.find('   Turbo C++ 1.01:')
     start = old if 0 <= old < first else len(data[:first].rstrip(' '))

@@ -31,7 +31,9 @@
 #define FAR_L(s,r,o) (*(long far *)MK_FP((s),(r)+(o)))
 #define FAR_SC(s,r,o) (*(signed char far *)MK_FP((s),(r)+(o)))
 #define FAR_W(s,r,o) (*(unsigned int far *)MK_FP((s),(r)+(o)))
-#define TAG_W(r,o) (*(unsigned int far *)MK_FP(TAG_BODY_POOL_SEG,(r)+(o)))
+/* Turbo C++ 1.01: no tag body pool; a struct's body is in its type record, which
+   TYPE_TAG_BODY names (FIELDS.H), so TAG_W reads TYPE_POOL (bc20/bcc: TAG_BODY_POOL_SEG). */
+#define TAG_W(r,o) (*(unsigned int far *)MK_FP(TYPE_POOL,(r)+(o)))
 #define MEMBER_B(r,o) (*(unsigned char far *)MK_FP(MEMBER_SEGMENT,(r)+(o)))
 #define MEMBER_W(r,o) (*(unsigned int far *)MK_FP(MEMBER_SEGMENT,(r)+(o)))
 #define MINIT_W(r,o) (*(unsigned int far *)MK_FP(INIT_RECORD_POOL_SEG,(r)+(o)))

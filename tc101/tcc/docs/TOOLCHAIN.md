@@ -313,6 +313,8 @@ DS:1454's C++ column gives 8 for scalars, 0Eh for a function, 10h for pointers a
 enum keeps its underlying type at +0Ah (STORAGE.C). TYPE_TAG_BODY therefore has no 1.01 field;
 the tool keeps it with the debug id (0), the field 2.0 shares it with, because leaving it
 undefined stops 23 of the sweep's sources from compiling (46 functions MATCH among them).
+(Corrected in the fourth pass, below: TYPE_TAG_BODY is the word at 0Ch, and the body is in
+the type record.)
 
 The C front end's type record still has its kind byte at 0 (ovr133 NEW_ARRAY_TYPE: `push 0Ch`
 to POOL_ALLOC, `mov byte [es:si],11h`), so the two layouts no longer share TYPE_KIND: 2.0's
@@ -393,6 +395,68 @@ headers). By the rule (gain and lose none, or a merged file proves it) they are 
 merged files prove the token code, the stack floor and the register history entry, and the
 declarator node's layout is read whole from TCC.EXE. All 18 merged files still match their whole segments and verify; EXPRMAKE.C
 stays at 961/3980 bytes.
+
+**Fourth pass: the tag body, the C layout, DS:5CE0** (2026-12-10). The merged DEBUGREC.C
+wrote the struct record's body fields as literals (08h members, 0Ah size, 0Ch a word it
+follows, 0Eh tag symbol, 10h debug class index, 14h bases, 20h class flag byte), STMTC.C read
+a C array's element at 8 where TYPE_C_TARGET is 4, and DEBUGREC.C found one word at DS:5CE0
+for 2.0's STMT_SCOPE_BLOCK and BCC_TREE_LINK. From TCC.EXE (src/include/README.md has the
+details):
+
+- **The tag body is a type record.** The struct, union and enum constructors (ovr062,
+  ovr069, ovr118) make the type record and store `mov [es:si+0Ch],si`; TYPE_SIZE (ovr063)
+  reads a struct's size as `[[t+0Ch]+0Ah]`, the type comparison compares two structs' +0Ch
+  words: 2.0's TYPE_TAG_BODY, pointing into TYPE_POOL, at a record that is itself a struct
+  record. 1.01's record (22h, DS:1454) is the head, then 2.0's body fields in 2.0's order with
+  TYPE_TAG_BODY after the size and the class flags a byte, no DDVT count. Each offset is
+  checked by a read or store in TCC.EXE (ACCESS_MODE_VIA_BASES +14h/+16h, BUILD_VPTR_INITS_REC
+  +18h, BUILD_VPTR_INITS +1Ah, CREATE_PARAM_RECORD +1Ch, MERGE_VBASE_LIST +1Eh, IS_FRIEND +12h,
+  the constructors' `or byte [es:si+20h]`). FIELDS.H: TYPE_TAG_BODY 0x0C and the TAG_ names
+  as type record offsets (`tools/fields101.py`, record TAG); POOL.H: TAG_W reads TYPE_POOL.
+  So 2.0's `TAG_W(TYPE_W(t,TYPE_TAG_BODY),TAG_x)` compiles unchanged and reads the right
+  field (TCC.EXE's TYPE_SIZE has exactly that shape); 1.01 sources that read the record
+  directly write `TYPE_W(t,TAG_x)`. The other choice, TAG_ names with an identity
+  TYPE_TAG_BODY, cannot be written as an offset and would need every carried source edited.
+- **The C layout** in FIELDS.H was right: ovr133's builders all allocate 0Ch and store 2.0's
+  layout under `-a`; an array's element is a field of its own at 8 after the long count
+  (2.0's TYPE_TARGET, 7), not TYPE_C_TARGET (the pointer's or function's target, 4).
+  DS:1454's C column sizes the C++ layout's records with CPP_MODE 0, not the C front end's.
+  EVIDENCE now lists every TYPE_C_ offset.
+- **DS:5CE0**: the C and C++ front ends lay their per-function state over the same bytes
+  (C: char RETURN_FORM_SEEN, int STMT_SCOPE_BLOCK, int STRUCT_RETURN_PARAM; C++: int
+  RETURN_FORM_SEEN, int BCC_TREE_LINK, char CODE_UNREACHABLE, char
+  STMT_NO_GOTO_OR_LABEL_FLAG, int LOOP_NEST_FACTOR). 2.0 packs bytes, so the two views' words
+  are one byte apart (5EE1/5EE2); `-a` pads the char and both are DS:5CE0. No 2.0 name is a
+  mislabel; DATA.H defines BCC_TREE_LINK as STMT_SCOPE_BLOCK.
+
+The sweep (199 sources, own opts + `-a`, TCC 1.01, the headers as they are, no stubs), one
+change at a time, each on top of the one before:
+
+| Step | functions MATCH | whole segments | built | |
+|---|---|---|---|---|
+| before | 238 | 38 | 173 | |
+| FIELDS.H: TYPE_TAG_BODY 0x0C, TAG_ in the type record | 236 | 38 | 173 | -2 by chance (below); 21 functions closer, 12 farther |
+| POOL.H: TAG_W reads TYPE_POOL | 237 | 38 | 173 | +SYMBOL_ACCESSIBLE (ACCESS.C) |
+| TAG_DDVT_COUNT undefined | 226 | 38 | 172 | CPPCTOR.C fails to compile (-11): rejected, kept at 2.0's value |
+| DATA.H without TAG_BODY_POOL_SEG | 207 | 38 | 159 | 13 sources fail to compile (-19): rejected, kept declared |
+| DATA.H: BCC_TREE_LINK is STMT_SCOPE_BLOCK | 207 | 38 | 159 | no change (match.py does not compare the fixup's name) |
+| **accepted** (rows 2, 3, 6) | **237** | **38** | 173 | +1, -2 by chance; 23 functions closer, 9 farther |
+
+Lost: IS_OBJECT_RVALUE and REWRITE_FOR_REFERENCE_BIND (BASECONV.C), the two that the second
+pass already found matching by chance: they read no type field, but GET_BASE_OFFSET before
+them is 0x10 bytes too long and their `-a` jump-table pad parity follows its length, which
+TYPE_TAG_BODY's displacement changes (bytes matched in BASECONV.C fall from 915 to 349 for
+that reason alone). All 21 merged files still match their whole segments and verify, with
+DEBUGREC.C, STORAGE.C and STMTC.C now using the names (TAG_MEMBERS, TAG_DEBUG_CLASS_INDEX,
+TAG_CLASS_FLAGS, TAG_BASES, TAG_ENUM_BASE, BCC_TREE_LINK) where 2.0 did; EXPRMAKE.C stays at
+961/3980 bytes.
+
+**A compiler fact the merged DEBUGREC.C found** (TCC 1.01): identical tails are cross-jumped.
+Identical switch-case bodies, and if/else-if arms that end the same way, become a `jmp` to
+one shared copy, sometimes a zero-length `jmp short +0` (`EB 00`) where the shared copy
+follows directly (EMIT_DEBUG_TYPE, `eb00` at ovr119 0x828, before the shared tail of its
+identical cases). So a source keeps both copies as 2.0's source has them; the shared copy and
+the jumps come from the compiler.
 
 **Compiler facts the merged EXPRPARS.C found** (TCC 1.01):
 

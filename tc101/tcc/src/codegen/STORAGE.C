@@ -24,7 +24,7 @@
 
 /* 1.01: the C++ type record's kind is at +2 and its attribute byte at +4 (TYPE_CLASS_BYTE,
    PARAMETER_COUNT), an enum keeps its underlying type in the type record (+0Ah,
-   TYPE_ENUM_BASE), and the symbol record's linkage is at +10h (DECLARE_RUNTIME_SYMBOL):
+   TAG_ENUM_BASE), and the symbol record's linkage is at +10h (DECLARE_RUNTIME_SYMBOL):
    FIELDS.H has 1.01's offsets (tools/fields101.py). */
 
 /* 0000: tagged storage argument count. */
@@ -58,8 +58,9 @@ unsigned char far pascal TYPE_CLASS_BYTE(register unsigned int type)
     if(CPP_MODE && TYPE_W(type,TYPE_KIND)==TK_NEAR_PTR && TYPE_B(type,TYPE_PTR_MODE)==0x0B &&
        (EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&0x14) && TYPE_W(TYPE_W(type,TYPE_TARGET),TYPE_KIND)==TK_FUNCTION)
         return 0x13;
-    /* 1.01: the enum's base type is in the type record (TCC.EXE: [es:si+0Ah], no TAG pool). */
-    if(TYPE_W(type,TYPE_KIND)==TK_ENUM) return TYPE_B(TYPE_W(type,TYPE_ENUM_BASE),TYPE_KIND);
+    /* 1.01: the enum's base type is read from the type record itself (TCC.EXE:
+       [es:si+0Ah]), not through TYPE_TAG_BODY. */
+    if(TYPE_W(type,TYPE_KIND)==TK_ENUM) return TYPE_B(TYPE_W(type,TAG_ENUM_BASE),TYPE_KIND);
     return TYPE_B(type,TYPE_KIND);
 }
 
@@ -74,7 +75,7 @@ unsigned char far pascal STORAGE_TYPE_CLASS(unsigned int storage)
     if(CPP_MODE && TYPE_W(type,TYPE_KIND)==TK_NEAR_PTR && TYPE_B(type,TYPE_PTR_MODE)==0x0B &&
        (EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&0x14) && TYPE_W(TYPE_W(type,TYPE_TARGET),TYPE_KIND)==TK_FUNCTION)
         return 0x13;
-    if(TYPE_W(type,TYPE_KIND)==TK_ENUM) return TYPE_B(TYPE_W(type,TYPE_ENUM_BASE),TYPE_KIND);
+    if(TYPE_W(type,TYPE_KIND)==TK_ENUM) return TYPE_B(TYPE_W(type,TAG_ENUM_BASE),TYPE_KIND);
     return TYPE_B(type,TYPE_KIND);
 }
 
