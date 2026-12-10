@@ -591,8 +591,9 @@ the direct compile has it and matches whole). So: **a carried source without `as
 `-TjNOSMART`. TCC 1.01 passes every `-T` option straight to TASM (`-Tm2` gives two passes,
 `-Tzi` debug info, even `-Tzzqq` reaches TASM's command line). Counted with a grep that skips
 comments (`^\s*asm[\s{]`), the bc20 sources with real `asm` statements are the heap manager
-(heap/*, seg002, resident), the run-time library (rtl/*), NAMEPOOL.C, COMMENT.C, and three
-overlays: LEXER.C (ovr103), CPPSCOPE.C (ovr098) and BYTEPOOL.C (ovr146). INITPOOL, INLINEBD,
+(heap/*, seg002, resident), the run-time library (rtl/*), NAMEPOOL.C, COMMENT.C, and two
+overlays: LEXER.C (ovr103) and CPPSCOPE.C (ovr098). BYTEPOOL.C's asm search is 2.0's only:
+1.01 does it in C (merged without `-B`). INITPOOL, INLINEBD,
 EXTDECL, DRVLINK and inlasm/ASMCODE mention `asm` only in comments: they are plain C (INITPOOL
 and INLINEBD match without `-B`).
 - No data segment has been compared (`-d` shows only there), and verify.py has not been run.
