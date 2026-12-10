@@ -1,6 +1,7 @@
 # name	address	name source
 # address: DS:offset for near data, segment:offset for far code (load-relative paragraphs)
 __chmod	066F:0006	provisional
+__OVRGROUP	0089:3F3B	provisional
 __OVRINIT	0089:3F46	provisional
 __OvrPrepare	0089:4314	provisional
 _abort	0000:0257	provisional
@@ -354,6 +355,7 @@ CALL_KIND_HOOK	DS:7C20	provisional
 CALL_SELF_FOREVER	0089:2619	provisional
 CALL_SELF_FOREVER_RG2BEND	0089:330C	provisional
 CALLBACK_TABLE_PTR_SEG	0089:3DBF	provisional
+CALLBACK_TABLE_SEG	0089:3DBD	provisional
 CANNOT_CONVERT_TYPES	07D5:00D4	provisional
 CASE_ENTRY_POOL_SEG	DS:80B0	provisional
 CASE_ENTRY_POOL_UNIT	DS:80B4	provisional
