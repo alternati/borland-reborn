@@ -1,0 +1,30 @@
+# name	address	name source
+# address: DS:offset for near data, segment:offset for far code (load-relative paragraphs)
+_REPORT_FATAL	0001:00C7	provisional
+ASM_OUTPUT_PATH	DS:807E	provisional
+BCC_OUTPUT_STRING	092E:0034	provisional
+CLONE_NODE_KEEP_SERIAL	0983:0020	provisional
+CLONE_NODE_NEW_SERIAL	0983:0025	provisional
+CLOSE_OUTPUT_FILE	092E:002F	provisional
+CODE_SEGMENT_ID	DS:8094	provisional
+CREATE_OUTPUT_FILE	092E:0020	provisional
+CURRENT_OWNER_TAG	DS:8078	provisional
+DELETE_FILE	0001:0001	provisional
+DISCARD_OUTPUT_FILE	092E:0025	provisional
+FIND_NODE_BY_SERIAL	0983:002F	provisional
+FREE_HANDLE_BLOCK	0001:184B	provisional
+GET_DEFAULT_OWNER_TAG	0001:2632	provisional
+NEW_SERIAL_NODE	0983:002A	provisional
+NODE_SERIAL_COUNTER	DS:80EA	provisional
+OUTPUT_BUFFER_FILL	DS:8076	provisional
+OUTPUT_BUFFER_SEG	DS:807A	provisional
+OUTPUT_CHAR	092E:002A	provisional
+OUTPUT_FILE_HANDLE	DS:3518	provisional
+POOL_ALLOC	0003:002F	provisional
+POOL_INIT	0001:1739	provisional
+RTL_CLOSE	0001:0000	provisional
+RTL_CREAT	0001:000E	provisional
+RTL_WRITE	0001:0007	provisional
+SET_DEFAULT_OWNER_TAG	0001:261E	provisional
+SRCFILE_POOL_SEG	DS:7CB2	provisional
+STRING_POOL_SEG	DS:7372	provisional
