@@ -2,7 +2,8 @@
 /* opts: -mm -O -Z -p -Y -y -a */
 /* Role: preprocessor directives and #pragma handlers (PRAGMA_*). Entry points:
    REPORT_PRAGMA_ERROR, DIRECTIVE_START, SCAN_TOKEN, SCAN_WRITE, SCAN_EMIT_FAR,
-   SCAN_NEXT (1.01: TOKEN_TRIM is a near static here). */
+   SCAN_NEXT, COMMENT_BLOCK, COMMENT_LINE, SCAN_EMPTY (1.01: TOKEN_TRIM is a near static
+   here; the file also holds bc20's DIRTAIL.C, SKIPLINE.C and COMMENT.C, at its end). */
 /* Overview: the preprocessor directives.  The lexer calls DIRECTIVE_START
    when a line starts with '#' (LEX_HASH in LEXER.C).  DIRECTIVE_START reads
    the directive name, looks it up in DIRECTIVE_TABLE (12 entries: name,
@@ -57,7 +58,7 @@ extern unsigned int INPUT_INDEX; extern unsigned int INPUT_LIMIT;
 extern int far pascal SCAN_NEXT(volatile int);
 /* 1.01: SCAN_FINISH is near (a plain E8 call to the function after
    CHECK_DIRECTIVE_END in this overlay, no push cs). */
-extern void near pascal SCAN_FINISH(int);
+static void near pascal SCAN_FINISH(int);
 extern unsigned char far pascal INPUT_REFILL(void);
 #define GETBYTE (INPUT_INDEX>=INPUT_LIMIT ? INPUT_REFILL() : ((unsigned char far *)MK_FP(*(unsigned int near *)INPUT_BUFFER,0))[INPUT_INDEX++])
 /* Reads a directive name after '#'.  With process nonzero the directive is
@@ -449,7 +450,7 @@ static void near pascal PARSE_ERROR_DIRECTIVE(int value)
 /* ---- LEXFILE (listing D3CA) ---- */
 #include <dos.h>
 extern char far *INCLUDE_OPTION_TEXT_PTR;
-extern void near pascal CHECK_DIRECTIVE_END(int);
+static void near pascal CHECK_DIRECTIVE_END(int);
 extern void far pascal LEX_READ(int,int);
 static char * near pascal TOKEN_TRIM(void);
 extern unsigned int far pascal OPEN_SOURCE_FILE(char far *);
@@ -954,8 +955,8 @@ void far pascal SCAN_EMIT_FAR(char value)
 /* ---- LEXNEXT (listing DD97) ---- */
 #include <dos.h>
 
-extern void far pascal COMMENT_BLOCK_BODY(void);
-extern void far pascal COMMENT_LINE_BODY(void);
+void far pascal COMMENT_BLOCK(void);
+void far pascal COMMENT_LINE(void);
 
 /* Skips blanks, comments and line splices starting at character value and
    returns the first other character (it has been consumed).  A '/' or a
@@ -967,10 +968,10 @@ int far pascal SCAN_NEXT(volatile int value)
             value = INPUT_INDEX >= INPUT_LIMIT ? INPUT_REFILL() :
                 ((unsigned char far *)MK_FP(*(unsigned int near *)INPUT_BUFFER, 0))[INPUT_INDEX++];
             if (value == 42) {
-                COMMENT_BLOCK_BODY();
+                COMMENT_BLOCK();
             } else {
                 if (LANGUAGE_MODE != 1 && value == 47) {
-                    COMMENT_LINE_BODY();
+                    COMMENT_LINE();
                 } else {
                     INPUT_INDEX--;
                     return 47;
@@ -993,4 +994,172 @@ int far pascal SCAN_NEXT(volatile int value)
     }
 return_character:
     return value;
+}
+
+/* ---- bc20's preproc/DIRTAIL.C (ovr105_C137UNIT) ---- */
+extern unsigned int INPUT_INDEX; extern unsigned int INPUT_LIMIT;
+extern signed char  LANGUAGE_MODE;
+extern unsigned char far pascal INPUT_REFILL(void);
+/* 1.01: bc20's DIRTAIL.C, SKIPLINE.C and COMMENT.C are the end of this file, not files of
+   their own. The -a jump-table pads show it: TCC.EXE has none after CHECK_DIRECTIVE_END
+   (+11CD, odd) and one after COMMENT_BLOCK (+13FB, odd), as only an object in which they
+   start at those odd offsets gives (each built alone, starting at 0, has the opposite);
+   and verify finds no stub entry for CHECK_DIRECTIVE_END or SCAN_FINISH (both static).
+   COMMENT_BLOCK and COMMENT_LINE are called by their own names (2.0 called the bodies
+   behind a link-group stub), and SCAN_FINISH is near. */
+void far pascal COMMENT_BLOCK(void);
+void far pascal COMMENT_LINE(void);
+extern void far pascal LEX_NEWLINE(char);
+static void near pascal SCAN_FINISH(int);
+#define GETBYTE (INPUT_INDEX>=INPUT_LIMIT ? INPUT_REFILL() : ((unsigned char far *)MK_FP(*(unsigned int near *)INPUT_BUFFER,0))[INPUT_INDEX++])
+/* value is the first character after the directive's arguments. */
+static void near pascal CHECK_DIRECTIVE_END(int value)
+{
+    for(;;) {
+        switch(value) {
+        case 10:case 13:
+            --INPUT_INDEX;
+            return;
+        case 26:
+            return;
+        case '/':
+            value=GETBYTE;
+            if(value=='*') COMMENT_BLOCK();
+            else if(LANGUAGE_MODE!=1 && value=='/') COMMENT_LINE();
+            else --INPUT_INDEX;
+            break;
+        case '\\':
+            value=GETBYTE;
+            if(value==10 || value==13) LEX_NEWLINE((char)value);
+            break;
+        case 9:case 32:
+            break;
+        default:
+            if(LANGUAGE_MODE==1) REPORT_ERROR(MSG_ILLEGAL_CHARACTER_0X,value,value);
+            SCAN_FINISH(value);
+            return;
+        }
+        value=GETBYTE;
+    }
+}
+#undef GETBYTE
+
+/* ---- bc20's preproc/SKIPLINE.C (ovr105_C139UNIT) ---- */
+extern unsigned int INPUT_INDEX; extern unsigned int INPUT_LIMIT;
+extern signed char  LANGUAGE_MODE;
+extern unsigned char far pascal INPUT_REFILL(void);
+void far pascal COMMENT_BLOCK(void);
+void far pascal COMMENT_LINE(void);
+extern void far pascal LEX_NEWLINE(char);
+
+/* ---- LEXFIN (listing DF9B) ---- */
+extern void (far pascal *DISCARD_CHAR_EMIT_FN)(signed char);
+extern int far pascal COPY_STRING_LITERAL(signed char,void (far pascal *)(signed char),unsigned int);
+#define GETBYTE (INPUT_INDEX>=INPUT_LIMIT ? INPUT_REFILL() : ((unsigned char far *)MK_FP(*(unsigned int near *)INPUT_BUFFER,0))[INPUT_INDEX++])
+/* value: the first character of the rest of the line. */
+/* 1.01: this is SCAN_FINISH itself, a near function (inc bp ... dec bp; ret 2 at
+   ovr102:12E8) called by PREPROC.C and CHECK_DIRECTIVE_END; 2.0 has a far copy,
+   BCC_SCAN_FINISH_FAR, for PCH.C (1.01 has no precompiled headers). */
+static void near pascal SCAN_FINISH(int value)
+{
+    for(;;) {
+        switch(value) {
+        case 10:case 13:
+            --INPUT_INDEX;
+            return;
+        case '/':
+            value=GETBYTE;
+            if(value=='*') COMMENT_BLOCK();
+            else if(LANGUAGE_MODE!=1 && value=='/') COMMENT_LINE();
+            else --INPUT_INDEX;
+            break;
+        case '\\':
+            value=GETBYTE;
+            if(value==10 || value==13) LEX_NEWLINE((char)value);
+            break;
+        case '"':case '\'':
+            if(!COPY_STRING_LITERAL((signed char)value,DISCARD_CHAR_EMIT_FN,0)) return;
+            break;
+        case 26:
+            return;
+        }
+        value=GETBYTE;
+    }
+}
+#undef GETBYTE
+
+/* ---- bc20's lexer/COMMENT.C (ovr105_C138UNIT) ---- */
+extern unsigned char far pascal INPUT_REFILL(void);
+extern void far pascal LEX_NEWLINE(char);
+extern unsigned int  INPUT_INDEX;
+extern unsigned int  INPUT_LIMIT;
+
+
+/* 1.01: COMMENT_BLOCK and COMMENT_LINE are C, compiled directly (no -B): TCC.EXE's bodies
+   read each byte through the GETBYTE test (cmp INPUT_INDEX,INPUT_LIMIT; INPUT_REFILL or
+   the buffer byte) and switch on it, where 2.0 has hand-written lodsb loops. Error 40 is
+   1.01's number for 2.0's 41 ("Unexpected end of file in comment started on line %d";
+   MSG.H has no name for it). */
+#define GETBYTE (INPUT_INDEX>=INPUT_LIMIT ? INPUT_REFILL() : ((unsigned char far *)MK_FP(*(unsigned int near *)INPUT_BUFFER,0))[INPUT_INDEX++])
+
+/* Skips a block comment.  Called after the opening delimiter; returns with
+   INPUT_INDEX just past the closing one.  A "/" followed by "*" inside the
+   comment raises the nesting count only if COMMENT_NESTED is set; each
+   closing delimiter lowers it, and the comment ends when it goes below
+   zero. */
+void far pascal COMMENT_BLOCK(void)
+{
+    int c;
+    int line;
+    register int depth;
+
+    line=CURRENT_LINE;
+    depth=0;
+    for(;;) {
+        switch(c=GETBYTE) {
+        case 26:
+            REPORT_ERROR(40,line);
+            return;
+        case 10:case 13:
+            LEX_NEWLINE(c);
+            break;
+        case '/':
+            if(!COMMENT_NESTED) break;
+            if(GETBYTE=='*') depth++;
+            else --INPUT_INDEX;
+            break;
+        case '*':
+            if(GETBYTE=='/') {
+                depth--;
+                if(depth<0) return;
+            } else --INPUT_INDEX;
+            break;
+        }
+    }
+}
+
+/* Skips a line comment (two slashes) up to, but not including, the line end. */
+void far pascal COMMENT_LINE(void)
+{
+    register int line;
+
+    line=CURRENT_LINE;
+    for(;;) {
+        switch(GETBYTE) {
+        case 26:
+            REPORT_ERROR(40,line);
+            return;
+        case 10:case 13:
+            /* leave the newline in the buffer for the caller */
+            --INPUT_INDEX;
+            return;
+        }
+    }
+}
+
+/* ---- LEXNONE (listing E1CC) ---- */
+/* Does nothing; value is ignored.  Probably installed where a scanner
+   hook must be called but no work is needed. */
+void far pascal SCAN_EMPTY(int value)
+{
 }
