@@ -219,6 +219,7 @@ BUILD_VPTR_INITS	07D5:00DE	provisional
 BYTE_HOOK	DS:8200	provisional
 BYTE_POOL_LENGTH	0953:0025	provisional
 BYTE_REGISTERS_MASK	0968:004D	provisional
+C0FIND	0866:00B1	provisional
 C0MARK	0866:008E	provisional
 C11_EXPECT	08B7:0020	provisional
 C13_BIND_BANK	DS:6090	provisional
@@ -1635,6 +1636,8 @@ STR_C_3	DS:119D	provisional
 STR_C_4	DS:11A1	provisional
 STR_C_5	DS:564B	provisional
 STR_C_6	DS:548A	provisional
+STR_C_7	DS:06BF	provisional
+STR_C_8	DS:06C3	provisional
 STR_CALL	DS:0E9E	provisional
 STR_CMP	DS:0E3C	provisional
 STR_CODE	DS:26EC	provisional
