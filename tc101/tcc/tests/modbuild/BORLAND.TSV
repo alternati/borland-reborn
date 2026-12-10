@@ -1,0 +1,126 @@
+# Borland's own example programs and class library, from the Turbo C++ 1.01 disks (installed by
+# scripts/setup-toolchains.py; not in this repository).  tools/modtest.py compiles each one
+# that is installed, with these switches, as -c and -S (or the steps given), with the file's
+# own folder and CLASSLIB/INCLUDE on the include path.  Switches follow Borland's own build
+# files where there are any: CLASSLIB/SOURCE/BUILD.BAT (tcc -P -c -m%1; TCLASSS.LIB, the small
+# model, is the one on the disks) and the .PRJ project files, read with Turbo C++'s own
+# PRJ2MAK (a file in several projects takes the first one's; -I and -L left out: modtest
+# gives the include path).  The other files have none and take -ml -O, as bc20/bcc's do.
+# Turbo C++ 1.01 has no Windows switches (-W) and no Windows examples.
+# path under toolchain/TC101	switches	steps
+CLASSLIB/SOURCE/ABSTARRY.CPP	-ms -P
+CLASSLIB/SOURCE/ARRAY.CPP	-ms -P
+CLASSLIB/SOURCE/ASSOC.CPP	-ms -P
+CLASSLIB/SOURCE/BAG.CPP	-ms -P
+CLASSLIB/SOURCE/COLLECT.CPP	-ms -P
+CLASSLIB/SOURCE/CONTAIN.CPP	-ms -P
+CLASSLIB/SOURCE/DBLLIST.CPP	-ms -P
+CLASSLIB/SOURCE/DEQUE.CPP	-ms -P
+CLASSLIB/SOURCE/DICT.CPP	-ms -P
+CLASSLIB/SOURCE/HASHTBL.CPP	-ms -P
+CLASSLIB/SOURCE/LDATE.CPP	-ms -P
+CLASSLIB/SOURCE/LIST.CPP	-ms -P
+CLASSLIB/SOURCE/LTIME.CPP	-ms -P
+CLASSLIB/SOURCE/OBJECT.CPP	-ms -P
+CLASSLIB/SOURCE/QUEUE.CPP	-ms -P
+CLASSLIB/SOURCE/SET.CPP	-ms -P
+CLASSLIB/SOURCE/SORTABLE.CPP	-ms -P
+CLASSLIB/SOURCE/SORTARRY.CPP	-ms -P
+CLASSLIB/SOURCE/STACK.CPP	-ms -P
+CLASSLIB/SOURCE/STRNG.CPP	-ms -P
+CLASSLIB/EXAMPLES/DIRECTRY.CPP	-v -V -vi- -wbbf -wpin -wamb -wamp -wasm -wpro -wcln -wdef -wsig -wnod -wstv -wucp -wuse
+CLASSLIB/EXAMPLES/FILEDATA.CPP	-v -V -vi- -wbbf -wpin -wamb -wamp -wasm -wpro -wcln -wdef -wsig -wnod -wstv -wucp -wuse
+CLASSLIB/EXAMPLES/LOOKUP.CPP	-v -V -vi- -wbbf -wpin -wcln -wdef -wsig -wucp
+CLASSLIB/EXAMPLES/QUEUETST.CPP	-v -V -vi- -wbbf -wpin -wamb -wamp -wasm -wpro -wcln -wdef -wsig -wnod -wstv -wucp -wuse
+CLASSLIB/EXAMPLES/REVERSE.CPP	-v -V -vi- -wbbf -wpin -wcln -wdef -wsig -wucp
+CLASSLIB/EXAMPLES/STRNGMAX.CPP	-v -V -vi- -wbbf -wpin -wcln -wdef -wsig -wucp
+CLASSLIB/EXAMPLES/TESTDIR.CPP	-v -V -vi- -wbbf -wpin -wamb -wamp -wasm -wpro -wcln -wdef -wsig -wnod -wstv -wucp -wuse
+EXAMPLES/BARCHART.C	-ml -O
+EXAMPLES/CPASDEMO.C	-ml -v -p -k- -r- -u- -V -vi- -w-rvl -zCCODE -zP -zA -zRCONST -zS -zT -zDDATA -zG -zB
+EXAMPLES/GAME.C	-ml -O
+EXAMPLES/GETOPT.C	-ml -O
+EXAMPLES/GREP2MSG.C	-ml -O
+EXAMPLES/HELLO.C	-ml -O
+EXAMPLES/INTRO1.C	-ml -O
+EXAMPLES/INTRO10.C	-ml -O
+EXAMPLES/INTRO11.C	-ml -O
+EXAMPLES/INTRO12.C	-ml -O
+EXAMPLES/INTRO13.C	-ml -O
+EXAMPLES/INTRO14.C	-ml -O
+EXAMPLES/INTRO15.C	-ml -O
+EXAMPLES/INTRO16.C	-ml -O
+EXAMPLES/INTRO17.C	-ml -O
+EXAMPLES/INTRO18.C	-ml -O
+EXAMPLES/INTRO19.C	-ml -O
+EXAMPLES/INTRO2.C	-ml -O
+EXAMPLES/INTRO20.C	-ml -O
+EXAMPLES/INTRO21.C	-ml -O
+EXAMPLES/INTRO22.C	-ml -O
+EXAMPLES/INTRO23.C	-ml -O
+EXAMPLES/INTRO24.C	-ml -O
+EXAMPLES/INTRO25.C	-ml -O
+EXAMPLES/INTRO26.C	-ml -O
+EXAMPLES/INTRO27.C	-ml -O
+EXAMPLES/INTRO28.C	-ml -O
+EXAMPLES/INTRO29.C	-ml -O
+EXAMPLES/INTRO3.C	-ml -O
+EXAMPLES/INTRO30.C	-ml -O
+EXAMPLES/INTRO31.C	-ml -O
+EXAMPLES/INTRO32.C	-ml -O
+EXAMPLES/INTRO33.C	-ml -O
+EXAMPLES/INTRO34.C	-ml -O
+EXAMPLES/INTRO4.C	-ml -O
+EXAMPLES/INTRO5.C	-ml -O
+EXAMPLES/INTRO6.C	-ml -O
+EXAMPLES/INTRO7.C	-ml -O
+EXAMPLES/INTRO8.C	-ml -O
+EXAMPLES/INTRO9.C	-ml -O
+EXAMPLES/MATHERR.C	-ml -O
+EXAMPLES/PLANETS.C	-ml -O
+EXAMPLES/PLOTEMP.C	-ml -O
+EXAMPLES/PLOTEMP1.C	-ml -O
+EXAMPLES/PLOTEMP2.C	-ml -O
+EXAMPLES/PLOTEMP3.C	-ml -O
+EXAMPLES/PLOTEMP4.C	-ml -O
+EXAMPLES/PLOTEMP5.C	-ml -O
+EXAMPLES/PLOTEMP6.C	-ml -O
+EXAMPLES/SALESTAG.C	-ml -O
+EXAMPLES/SOLAR.C	-ml -O
+EXAMPLES/TASM2MSG.C	-ml -O
+EXAMPLES/CIRCLE.CPP	-v -V -vi- -wdef
+EXAMPLES/DCOPY.CPP	-ml -O
+EXAMPLES/DEF.CPP	-v -vi-
+EXAMPLES/DEF2.CPP	-ml -O
+EXAMPLES/DICTION.CPP	-v -vi-
+EXAMPLES/DYNPOINT.CPP	-v -V -vi-
+EXAMPLES/EX1.CPP	-ml -O
+EXAMPLES/EX2.CPP	-ml -O
+EXAMPLES/EX3.CPP	-ml -O
+EXAMPLES/EX4.CPP	-ml -O
+EXAMPLES/EX5.CPP	-v -vi-
+EXAMPLES/EX6.CPP	-v -vi-
+EXAMPLES/EX7.CPP	-v -vi-
+EXAMPLES/EX8.CPP	-v -vi-
+EXAMPLES/EX9.CPP	-v -vi-
+EXAMPLES/FIGDEMO.CPP	-v -V -vi- -wdef
+EXAMPLES/FIGURES.CPP	-v -V -vi-
+EXAMPLES/LIST.CPP	-v -vi-
+EXAMPLES/LIST2.CPP	-v -vi-
+EXAMPLES/LISTDEMO.CPP	-v -V -vi- -wdef
+EXAMPLES/MCIRCLE.CPP	-v -V -vi- -wdef
+EXAMPLES/PIXEL.CPP	-v -V -vi- -wdef
+EXAMPLES/POINT.CPP	-ml -O
+EXAMPLES/POINT2.CPP	-v -V -vi- -wdef
+EXAMPLES/STACK.CPP	-v -vi-
+EXAMPLES/STACK2.CPP	-v -vi-
+EXAMPLES/STRING.CPP	-ml -O
+EXAMPLES/VCIRC.CPP	-v -V -vi-
+EXAMPLES/VPOINT.CPP	-v -V -vi-
+EXAMPLES/XSTRING.CPP	-ml -O
+EXAMPLES/TCALC/TCALC.C	-v -V -vi-
+EXAMPLES/TCALC/TCDISPLY.C	-v -V -vi-
+EXAMPLES/TCALC/TCINPUT.C	-v -V -vi-
+EXAMPLES/TCALC/TCOMMAND.C	-v -V -vi-
+EXAMPLES/TCALC/TCPARSER.C	-v -V -vi-
+EXAMPLES/TCALC/TCUTIL.C	-v -V -vi-
+EXAMPLES/BGI/BGIDEMO.C	-ml -O

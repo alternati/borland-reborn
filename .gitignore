@@ -20,6 +20,7 @@ __pycache__/
 .DS_Store
 ._*
 bc20/bcc/testsuites
+tc101/tcc/testsuites
 # the port: build output and recorded calls (made from your own BCC.EXE)
 bc20/port/build/
 bc20/port/records/

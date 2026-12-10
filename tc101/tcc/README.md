@@ -117,3 +117,48 @@ empty branch (3857; 4.0 has the same at 42A3). link.py runs a copy of 3.01 that 
 side of both, 18 bytes (`EARLY_TLINK`); the toolchain's file is not changed. The build that
 linked TCC.EXE on 18 September 1990 was presumably an internal one. `link.py --released` links
 with 3.01 as shipped.
+
+## It runs: the compile test
+
+[tools/modtest.py](tools/modtest.py), carried from bc20/bcc's, runs a linked TCC.EXE and
+Borland's on the same files with the same switches, each compile in its own directory under
+emu2, and compares every file written (object or `-S` assembly) byte for byte, the exit code
+and the console text. It takes the EXE to test (default: the exact link's
+`build-source/LINK/run/TCC.EXE`), so the modding build can be tested the same way.
+
+```sh
+cd tc101/tcc
+../../.venv/bin/python tools/fetch-testsuites.py      # optional: GCC's and cfront's suites
+../../.venv/bin/python tools/modtest.py [EXE] [--corpus-dir DIR]
+```
+
+The corpus (2026-12-10, 1716 compiles of 858 files, each as `-c` and as `-S`):
+
+| Part | Files | Compiles | Clean in Borland's TCC |
+|---|---|---|---|
+| this project's sources (every one TCC 1.01 builds, its `/* opts: */` switches; DIAGFMT.C with its context source in front, as the build does) | 183 | 366 | all |
+| Borland's examples and class library from the Turbo C++ 1.01 disks ([tests/modbuild/BORLAND.TSV](tests/modbuild/BORLAND.TSV)) | 116 | 232 | 228 (INTRO23.C and PLOTEMP1.C are the manual's error examples) |
+| GCC's torture tests and g++.old-deja, cfront 3.0.3's demos ([tests/modbuild/EXTERNAL.TSV](tests/modbuild/EXTERNAL.TSV), bc20/bcc's list) | 545 | 1090 | 308 (the rest stop with errors, alike) |
+| an external TC++ 1.01 program corpus (optional, `--corpus-dir` or `$TC101_PROGRAM_CORPUS`; not in this repository) | 14 | 28 | all |
+
+Result: **1716/1716 compiles identical**, in about a minute on 12 cores. 20 of the compiles run
+TASM through TCC (inline assembly and `-B`).
+
+What the environment needs, found on the way:
+
+- **Borland's examples** are installed by `scripts/setup-toolchains.py --tc101` (EXAMPLES,
+  TCALC, BGI, CLASSSRC, CLASSINC, CLASSEXM, as for Borland C++ 2.0). Their switches come
+  from Borland's own build files: the class library's BUILD.BAT, and each `.PRJ` project
+  read with Turbo C++'s own PRJ2MAK; files in no project take `-ml -O`, as bc20/bcc's do.
+- **The include path is in TURBOC.CFG** in the run directory, which TCC reads from its own
+  directory: DOS passes at most 126 characters of command line, and the class library
+  examples' project switches and the path do not fit together (Borland's own projects keep
+  them in a `.CFG` too). modtest stops on a command line that would be cut.
+- **TASM is in the run directory** (Borland C++ 2.0's 2.51, the one the build uses), so a
+  source with inline assembly compiles to its object; bc20/bcc's modtest drops `-B` instead.
+- **emu2 runs under `stdbuf -o0`**: it buffers console text written to a pipe and forks a
+  child program (TASM) without flushing, so TCC's warnings came before or after TASM's lines
+  by chance (2 of 1688 in one run). Unbuffered, they come in DOS's order (1200 runs, none
+  differing).
+- The source is pinned to TCC.EXE's date (28 February 1991) before each compile: the object
+  records it. "Available memory" is taken out of the console text, as in bc20/bcc.
