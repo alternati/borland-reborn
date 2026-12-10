@@ -239,7 +239,6 @@ static unsigned int near pascal PARSE_DECLARATOR_TREE(unsigned int input,int lev
 /* ---- STOVR88 (listing B0A6) ---- */
 #include <dos.h>
 extern unsigned int C_DECL_SYMBOL_FLAGS; extern unsigned int C_DECL_STORAGE_CLASS;
-extern unsigned int SCOPE_POOL_SEG;
 extern unsigned int far pascal CREATE_SCOPE(unsigned int);
 extern int far pascal TOKEN_STARTS_TYPE(unsigned int);
 extern unsigned int far pascal BCC_STMT_BUILD(void);

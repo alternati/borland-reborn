@@ -451,6 +451,21 @@ DEBUGREC.C, STORAGE.C and STMTC.C now using the names (TAG_MEMBERS, TAG_DEBUG_CL
 TAG_CLASS_FLAGS, TAG_BASES, TAG_ENUM_BASE, BCC_TREE_LINK) where 2.0 did; EXPRMAKE.C stays at
 961/3980 bytes.
 
+**Fifth pass: DATA.H's operand fields, SCOPE_POOL_SEG, the helper tables** (2026-12-10).
+Three more merged files had local fixes for DATA.H: EMITINSN.C named the asm operand
+records' fields itself (1.01's records are 10 bytes, value at +6), CDECLR.C declared
+SCOPE_POOL_SEG, and CGEXPR.C reached 1.01's helper-name and jump-kind tables as +0Dh, +1Fh
+and +19h from the provisional OPERATOR_HELPER_NAME_TABLE (DS:4EFB, which FLOWBLK.C's
+`OPERATOR_HELPER_NAME_TABLE - 1` had placed). DATA.H now has FIRST_/SECOND_OPERAND_* as
+macros on the records, declares SCOPE_POOL_SEG, and names OPERATOR_CLASS_TABLE (DS:4EFB),
+OPERATOR_HELPER_NAME_TABLE (DS:4F08), UNSIGNED_COMPARE_JUMP_KIND (DS:4F14) and
+SIGNED_COMPARE_JUMP_KIND (DS:4F1A): in 2.0 the class table, the name table and the jump
+kinds are reached from one address, DS:5235, but 1.01 stores them in another order
+(src/include/README.md). The sweep (199 sources, own opts + `-a`, the headers as they are)
+is identical before and after: 237 functions, 38 whole segments, 173 built, no source's
+bytes changed. All 24 merged files match their whole segments and verify; EXPRMAKE.C stays
+at 961/3980 bytes; symbols.tsv, rebuilt, differs only in the four table names.
+
 **A compiler fact the merged DEBUGREC.C found** (TCC 1.01): identical tails are cross-jumped.
 Identical switch-case bodies, and if/else-if arms that end the same way, become a `jmp` to
 one shared copy, sometimes a zero-length `jmp short +0` (`EB 00`) where the shared copy
@@ -469,6 +484,23 @@ the jumps come from the compiler.
   ax,[es:si+4]; and ax,0FFFCh; mov [es:si+4],ax`), an `unsigned` one to `and word
   [es:si+4],0FFFCh`. So the lvalue's signedness, not only the constant's spelling (ADD_JUMP
   above), picks the shape.
+
+**Compiler facts the merged CGEXPR.C found** (TCC 1.01):
+
+- `#pragma option -O-` and `#pragma option -r-` are obeyed (unlike `-y`, above): CGEXPR.C
+  builds STAOV051 and STAOV062..064 without `-O` and STAOV066 without register variables
+  between such pragmas, and switches back with `#pragma option -O` / `-r` after them.
+- Cross-jumping shares whole identical statements at the ends of branches, not raw
+  instructions: two arms that end in the same statement get one copy and a jump, and arms
+  whose last instructions are the same but come from different statements are not merged.
+  So the way a source splits its statements decides what is shared: `_AX = f(); x = _AX;`
+  makes the store a statement of its own, different from `x = f();`.
+- In a switch, `default: goto label;` is threaded into the jump table (the table entry is the
+  label itself); `default: return x;` leaves `jmp` stubs that the table entries point to.
+
+**A compiler fact the merged EMITINSN.C found** (TCC 1.01): the test of a `signed char`
+variable on its own, `if(!c)`, compiles to `mov al,[c]; cbw; or ax,ax`, while `if(c && ...)`
+and a nested `if(c)` give `cmp byte [c],0`.
 
 ## Checked again
 

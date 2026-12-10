@@ -773,11 +773,12 @@ extern unsigned int EXPR_POOL_SEG;
 
 /* EXPR_REGISTER_NEED: returns the register need of node 'node' from a
    table at DS:51DF indexed by the operator's class (byte table at DS:5234 by EXPR_OP)
-   times 21 plus the value kind. */
+   times 21 plus the value kind. 1.01: the class table is OPERATOR_CLASS_TABLE (DS:4EFB),
+   which 2.0 wrote as OPERATOR_HELPER_NAME_TABLE, the address both have in 2.0 (DATA.H). */
 static int near pascal EXPR_REGISTER_NEED(register unsigned int node)
 {
     return ((signed char near *)REGISTER_NEED_TABLE)[
-        *((signed char near *)(*(unsigned int far *)MK_FP(EXPR_POOL_SEG, node) + (unsigned)((char near *)OPERATOR_HELPER_NAME_TABLE - 1))) * 21 +
+        *((signed char near *)(*(unsigned int far *)MK_FP(EXPR_POOL_SEG, node) + (unsigned)((char near *)OPERATOR_CLASS_TABLE - 1))) * 21 +
         ((unsigned int far *)MK_FP(EXPR_POOL_SEG, node))[1]];
 }
 

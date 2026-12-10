@@ -438,7 +438,10 @@ extern unsigned int REGISTER_MASK_TABLE[];                   /* DS:4FDD */
 extern unsigned char OPERAND_BASE_BY_KIND[];                  /* DS:4FE9 */
 extern unsigned char LEAF_OPCODE_KIND_OFFSET[];                  /* DS:5020 */
 extern unsigned char OPER_OPCODE_KIND_OFFSET[];                  /* DS:5036 */
-extern unsigned int near OPERATOR_HELPER_NAME_TABLE[];              /* DS:5235 */
+extern signed char near OPERATOR_CLASS_TABLE[];      /* DS:5235 (2.0's OPERATOR_HELPER_NAME_TABLE); 1.01 DS:4EFB */
+extern unsigned int near OPERATOR_HELPER_NAME_TABLE[];              /* DS:5235; 1.01 DS:4F08 */
+extern signed char near UNSIGNED_COMPARE_JUMP_KIND[];  /* DS:5262 (2.0: OPERATOR_HELPER_NAME_TABLE+45); 1.01 DS:4F14 */
+extern signed char near SIGNED_COMPARE_JUMP_KIND[];    /* DS:5268 (2.0: OPERATOR_HELPER_NAME_TABLE+51); 1.01 DS:4F1A */
 extern char near STR_PCMP[];                       /* DS:52C2 */
 extern char near STR_OVERFLOW[];                       /* DS:52DF */
 extern char near STR_SPUSH[];                       /* DS:52E9 */
@@ -728,6 +731,7 @@ extern unsigned int BITFIELD_INIT_OFFSET;                     /* DS:780D */
 extern unsigned char C_FUNC_DEF_SET_ONLY_FLAG;                    /* DS:7810 */
 extern unsigned int C_STRING_LITERAL_SYMBOL;                     /* DS:781F */
 extern long HEAP_RESERVE_BYTES;                             /* DS:7822 */
+extern unsigned int SCOPE_POOL_SEG;                       /* DS:782A; 1.01 DS:7356 */
 extern unsigned int PARAM_SCOPE_MARK;                     /* DS:782E */
 extern unsigned int PARAM_SCOPE_MARK_AUX;                     /* DS:7830 */
 extern unsigned int NAME_TABLE_END;                     /* DS:7836 */
@@ -981,14 +985,18 @@ extern unsigned int OUTER_SCOPE_EXIT_VALUE;                     /* DS:8B16 */
 extern unsigned int REGISTER_HISTORY_CURSOR;                     /* DS:8B18 */
 extern unsigned int SWITCH_TABLE_LIST;                     /* DS:8B1A */
 extern unsigned int CURRENT_CODE_FRAGMENT;                     /* DS:8B1C */
-extern unsigned char FIRST_OPERAND_SEG_REG;                    /* DS:8B2A */
-extern unsigned char FIRST_OPERAND_INDEX_REG;                    /* DS:8B2B */
-extern unsigned char FIRST_OPERAND_REG;                    /* DS:8B2C */
-extern unsigned int FIRST_OPERAND_VALUE;                     /* DS:8B2D */
-extern unsigned char SECOND_OPERAND_SEG_REG;                    /* DS:8B33 */
-extern unsigned char SECOND_OPERAND_INDEX_REG;                    /* DS:8B34 */
-extern unsigned char SECOND_OPERAND_REG;                    /* DS:8B35 */
-extern unsigned int SECOND_OPERAND_VALUE;                     /* DS:8B36 */
+/* 1.01: fields of the asm operand records FIRST_ASM_OPERAND (DS:8544; 2.0 DS:8B28) and
+   SECOND_ASM_OPERAND (DS:854E; 2.0 DS:8B31), which the sources that use these names
+   declare; 10 bytes under -a (end comment). */
+#define OPERAND_FIELD(r,t,o) (*(t near *)((char near *)&(r)+(o)))
+#define FIRST_OPERAND_SEG_REG    OPERAND_FIELD(FIRST_ASM_OPERAND,unsigned char,2)  /* DS:8B2A; 1.01 DS:8546 */
+#define FIRST_OPERAND_INDEX_REG  OPERAND_FIELD(FIRST_ASM_OPERAND,unsigned char,3)  /* DS:8B2B; 1.01 DS:8547 */
+#define FIRST_OPERAND_REG        OPERAND_FIELD(FIRST_ASM_OPERAND,unsigned char,4)  /* DS:8B2C; 1.01 DS:8548 */
+#define FIRST_OPERAND_VALUE      OPERAND_FIELD(FIRST_ASM_OPERAND,unsigned int,6)   /* DS:8B2D; 1.01 DS:854A */
+#define SECOND_OPERAND_SEG_REG   OPERAND_FIELD(SECOND_ASM_OPERAND,unsigned char,2) /* DS:8B33; 1.01 DS:8550 */
+#define SECOND_OPERAND_INDEX_REG OPERAND_FIELD(SECOND_ASM_OPERAND,unsigned char,3) /* DS:8B34; 1.01 DS:8551 */
+#define SECOND_OPERAND_REG       OPERAND_FIELD(SECOND_ASM_OPERAND,unsigned char,4) /* DS:8B35; 1.01 DS:8552 */
+#define SECOND_OPERAND_VALUE     OPERAND_FIELD(SECOND_ASM_OPERAND,unsigned int,6)  /* DS:8B36; 1.01 DS:8554 */
 extern unsigned char near *OBJ_RECORD_CURSOR;              /* DS:8B44 */
 extern unsigned int OBJ_RECORD_CHECKSUM;                     /* DS:8B46 */
 extern unsigned int LINE_MARK_LAST_FILE;                     /* DS:8B48 */
@@ -1146,6 +1154,26 @@ extern char STR_END_CRLF_EOF[];                     /* DS:57E2 "\tend\r\n\x1a" *
    is a mislabel.
    TAG_BODY_POOL_SEG (DS:5F3E) is 2.0's too (1.01 keeps tag bodies in TYPE_POOL; POOL.H's
    TAG_W reads that), but stays declared: 18 carried sources name it, and removing it
-   stops 13 of them from compiling (docs/TOOLCHAIN.md). A source must not use it. */
+   stops 13 of them from compiling (docs/TOOLCHAIN.md). A source must not use it.
+   FIRST_OPERAND_* and SECOND_OPERAND_* are #defines, not externs: they name fields of
+   FIRST_ASM_OPERAND and SECOND_ASM_OPERAND, which 2.0 packs into 9 bytes (kind word 0,
+   segment override 2, index 3, register 4, value 5, symbol 7) and 1.01's -a lays out in
+   10 (value 6, symbol 8; TCC.EXE clears 0Ah bytes and copies the records with cx=0Ah).
+   bc20/bcc declared each field as a variable at 2.0's address; the macros give 1.01's
+   offsets from the record, which each source that uses them declares (EMITINSN.C as a
+   struct Operand, EMITBLK.C as a word), so carried sources compile unchanged.
+   SCOPE_POOL_SEG is declared here (bc20/bcc left it to the sources and module headers,
+   since INITPOOL.H declares it as a struct C31Bank, as with STRING_POOL_SEG).
+   OPERATOR_HELPER_NAME_TABLE is the address EMIT_OPERATOR_HELPER (CGEXPR.C) indexes by
+   operator*4 + value kind*2: 2.0's DS:5235, 1.01's DS:4F08, 36h before the first name
+   pointer in both. In 2.0 that is also where EXPR_REGISTER_NEED's operator class table
+   starts (FLOWBLK.C reads it [op-1]), and COMPARE_OP_TO_JUMP's two jump kind tables are
+   +45 and +51 from it (indexed by compare ops 1Dh..22h); 2.0's sources write them so.
+   1.01 orders the data differently (class table at DS:4EFB, then the jump kinds, a pad
+   byte, the name pointers at DS:4F3E), so the class table and the jump kind tables have
+   names of their own: OPERATOR_CLASS_TABLE (DS:4EFB), UNSIGNED_COMPARE_JUMP_KIND
+   (DS:4F14) and SIGNED_COMPARE_JUMP_KIND (DS:4F1A), given 2.0's addresses in the
+   comments. The two jump kind names, like OPERATOR_HELPER_NAME_TABLE, are the biased
+   bases the code indexes, not the first byte of their data. */
 
 #endif

@@ -12,7 +12,7 @@
    last-moment rewrites and calls EMIT_INSTRUCTION_HOOK (object bytes or assembly text,
    chosen by the output layer). Callers: EMITBLK.C, EMITBIN.C, EMITHIST.C, EMITHELP.C,
    EMITFPU.C, FRAME.C, SAVEREGS.C and others.
-   An operand record is 9 bytes in 2.0 (10 in 1.01, value +6 and symbol +8: below): kind word (0 none, 1 register, 2 offset of a symbol plus
+   An operand record is 9 bytes in 2.0 (10 in 1.01, value +6 and symbol +8: DATA.H): kind word (0 none, 1 register, 2 offset of a symbol plus
    displacement, 3 segment of a symbol (both immediates the output layer fixes up, probably;
    CGCALL.C pushes op 12 then op 13 for a far address), 4 immediate, 5 memory), segment
    override register (+2, FIRST_OPERAND_SEG_REG), index register (+3), base or plain
@@ -39,18 +39,6 @@ struct Operand {
     unsigned int symbol;
 };
 extern struct Operand FIRST_ASM_OPERAND,SECOND_ASM_OPERAND;
-/* 1.01: under -a the operand record is 10 bytes (TCC.EXE clears 0Ah bytes and copies
-   records with cx=0Ah): kind 0, segment override 2, index 3, register 4, value 6, symbol 8.
-   DATA.H's FIRST_OPERAND_* and SECOND_OPERAND_* names are 2.0's packed addresses (value at
-   +5), so this file names the members of the two records instead. */
-#define FIRST_OPERAND_SEG_REG    FIRST_ASM_OPERAND.byte2
-#define FIRST_OPERAND_INDEX_REG  FIRST_ASM_OPERAND.byte3
-#define FIRST_OPERAND_REG        FIRST_ASM_OPERAND.byte4
-#define FIRST_OPERAND_VALUE      FIRST_ASM_OPERAND.number
-#define SECOND_OPERAND_SEG_REG   SECOND_ASM_OPERAND.byte2
-#define SECOND_OPERAND_INDEX_REG SECOND_ASM_OPERAND.byte3
-#define SECOND_OPERAND_REG       SECOND_ASM_OPERAND.byte4
-#define SECOND_OPERAND_VALUE     SECOND_ASM_OPERAND.number
 
 
 

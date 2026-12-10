@@ -759,8 +759,9 @@ static int near pascal IS_IMMEDIATE_OPERAND(register unsigned int value)
 /* ---- STAOV054 (listing ovr_1d5e_a195:2C9F) ---- */
 /* COMPARE_OP_TO_JUMP: the jump kind for comparison operator 'index' on value kind 'kind':
    from the table at DS:5268 for signed kinds (char, short, int, long, enum), else from
-   DS:5262 (unsigned comparisons). 1.01: the tables are at DS:4F1A and DS:4F14, 1Fh and
-   19h past the provisional OPERATOR_HELPER_NAME_TABLE (symbols.tsv DS:4EFB). */
+   DS:5262 (unsigned comparisons). 2.0 wrote them as OPERATOR_HELPER_NAME_TABLE+51 and +45,
+   which follows them there; 1.01 puts them before the helper names (DS:4F1A and DS:4F14),
+   so they have names of their own (DATA.H). */
 static int near pascal COMPARE_OP_TO_JUMP(register unsigned int index, int kind)
 {
     switch (kind) {
@@ -769,9 +770,9 @@ static int near pascal COMPARE_OP_TO_JUMP(register unsigned int index, int kind)
     case 5:
     case 7:
     case 21:
-        return ((signed char near *)((char near *)&OPERATOR_HELPER_NAME_TABLE+0x1F))[index];
+        return SIGNED_COMPARE_JUMP_KIND[index];
     default:
-        return ((signed char near *)((char near *)&OPERATOR_HELPER_NAME_TABLE+0x19))[index];
+        return UNSIGNED_COMPARE_JUMP_KIND[index];
     }
 }
 
@@ -981,9 +982,7 @@ void far pascal EMIT_HELPER_CALL(char near *text,unsigned int value)
 extern unsigned int EXPR_POOL_SEG;
 
 /* EMIT_OPERATOR_HELPER: calls the helper for operator node 'value' from
-   OPERATOR_HELPER_NAME_TABLE, indexed by operator*4 + value kind*2 bytes. 1.01: the names
-   are at DS:4F08, 0Dh past the provisional OPERATOR_HELPER_NAME_TABLE (symbols.tsv
-   DS:4EFB, placed by FLOWBLK.C's 'OPERATOR_HELPER_NAME_TABLE - 1'). */
+   OPERATOR_HELPER_NAME_TABLE, indexed by operator*4 + value kind*2 bytes. */
 void far pascal EMIT_OPERATOR_HELPER(unsigned int value)
 {
     _SI = value;
@@ -992,7 +991,7 @@ void far pascal EMIT_OPERATOR_HELPER(unsigned int value)
     _AX = ((unsigned int far *)MK_FP(EXPR_POOL_SEG, _SI))[1];
     _AX <<= 1;
     _BX += _AX;
-    EMIT_HELPER_CALL((char near *)*(unsigned int near *)((char near *)OPERATOR_HELPER_NAME_TABLE + 0x0D + _BX), 0x55);
+    EMIT_HELPER_CALL((char near *)*(unsigned int near *)((char near *)OPERATOR_HELPER_NAME_TABLE + _BX), 0x55);
 }
 
 /* ---- STAOV061 (listing ovr_1d5e_a195:31AC) ---- */
