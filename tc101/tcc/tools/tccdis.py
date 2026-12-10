@@ -635,14 +635,42 @@ def cmd_diff(cfg, a):
     base, size, rows, org = ob.table
     hi = org + max(size, len(ob.code))
     if hi > s.hi: hi = s.hi
-    E = s.decode(org, hi); O = ob.ins
+    E = s.decode(org, hi)
+
+    def same_bytes(es, os_, ob):
+        """The same bytes at the same offsets; where the object has a fixup (its value is
+        the link's) any byte is accepted."""
+        if not es or not os_ or es[0].off != os_[0].off: return False
+        eb = b''.join(bytes(x.raw) for x in es); obb = b''.join(bytes(x.raw) for x in os_)
+        if len(eb) != len(obb): return False
+        o0 = os_[0].off - ob.org
+        return all(x == y or (ob.mask is not None and o0 + k < len(ob.mask) and ob.mask[o0 + k])
+                   for k, (x, y) in enumerate(zip(eb, obb)))
+    # code that only another object reaches (an .ASM module's entry stubs, OVREXMEM.ASM):
+    # the exe side starts from symbols.tsv's names in the range, so the object starts there too
+    extra = {o for o in img.labels(s.k) if org <= o < hi and o - org < len(ob.code)} - set(ob.seen)
+    if extra:
+        ob.seen, _ = reach(ob.code, ob.org, set(ob.seen) | extra, mask=ob.mask)
+        ob.ins = listing(ob.code, ob.org, ob.seen)
+    O = ob.ins
     sm = difflib.SequenceMatcher(None, [x.key for x in E], [x.key for x in O], autojunk=False)
     pairs = []                         # [mark, exe Ins | None, obj Ins | None]
-    for tag, a1, a2, b1, b2 in sm.get_opcodes():
+    ops = []                           # consecutive differences as one block
+    for op in sm.get_opcodes():
+        if op[0] != 'equal' and ops and ops[-1][0] != 'equal':
+            ops[-1] = ('replace', ops[-1][1], op[2], ops[-1][3], op[4])
+        else: ops.append(op)
+    for tag, a1, a2, b1, b2 in ops:
         if tag == 'equal':
             for k in range(a2 - a1):
                 e, o = E[a1 + k], O[b1 + k]
                 pairs.append([' ' if equal(e, o, ob) else '!', e, o])
+        elif same_bytes(E[a1:a2], O[b1:b2], ob) and \
+                any(x.i is None for x in E[a1:a2] + O[b1:b2]):
+            # the same bytes, data on one side and decoded as code on the other (a string
+            # the walk runs into: OVREXMEM.ASM's "EMMXXXX0", OVRMGR.ASM's "PATH="): equal
+            for k in range(max(a2 - a1, b2 - b1)):
+                pairs.append([' ', E[a1 + k] if a1 + k < a2 else None, O[b1 + k] if b1 + k < b2 else None])
         else:
             for k in range(max(a2 - a1, b2 - b1)):
                 e = E[a1 + k] if a1 + k < a2 else None
