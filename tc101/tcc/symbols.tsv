@@ -1,6 +1,7 @@
 # name	address	name source
 # address: DS:offset for near data, segment:offset for far code (load-relative paragraphs)
 __chmod	066F:0006	provisional
+__OVRINIT	0089:3F46	provisional
 _abort	0000:0257	provisional
 _CTYPE	DS:5784	provisional
 _OUT_OF_MEMORY_HANDLER	054F:010D	provisional
@@ -943,6 +944,7 @@ HASH_CHAIN_LINK_SEG	DS:7366	provisional
 HEAP_ALLOC_HANDLE	0089:17B1	provisional
 HEAP_ALLOC_ITEM	0089:032A	provisional
 HEAP_ALLOC_NODE	0089:0ED6	provisional
+HEAP_CPU_TYPE	DS:06A6	provisional
 HEAP_DEFAULT_OWNER_TAG	DS:5AAE	provisional
 HEAP_DESCRIPTOR_SEGMENTS	DS:0676	provisional
 HEAP_FREE_ITEM	0089:0395	provisional
@@ -979,6 +981,8 @@ INIT_FUNCTION_STATE	0940:0020	provisional
 INIT_HEAP	0089:2719	provisional
 INIT_LEXER_POOLS	0884:002A	provisional
 INIT_LEXER_STATE	0884:0066	provisional
+INIT_MAIN_HEAP	0089:2D12	provisional
+INIT_NULL_BANK	0089:32D0	provisional
 INIT_OBJECT	0844:002F	provisional
 INIT_OPTION	DS:62CC	provisional
 INIT_PARSER	07C1:0020	provisional
@@ -986,6 +990,7 @@ INIT_RECORD_POOL_SEG	DS:5AC2	provisional
 INIT_REFERENCE	081C:003E	provisional
 INIT_SCALAR	0844:002A	provisional
 INIT_SEGMENT_NAMES	089A:002F	provisional
+INIT_SWAP_BANK	0089:315F	provisional
 INIT_VECTOR_ELEMENTS	099C:0020	provisional
 INITIAL_TYPE_POOL_IMAGE	DS:3332	provisional
 INLINE_BODY_QUEUE	DS:5E5E	provisional
