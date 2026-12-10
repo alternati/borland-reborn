@@ -1,2 +1,2 @@
-# segment ovr131_STOVR95 base 0x593F2 size 0xB4 org 0xBF2
-PTR_TYPE_FOR_MODIFIER	STOVR95 similar	0x0	0xB4
+# segment ovr131_STOVR95 base 0x593F2 size 0xCB org 0xBF2
+PTR_TYPE_FOR_MODIFIER	STOVR95 similar	0x0	0xCB
