@@ -1,0 +1,2 @@
+# segment seg000_RLSHL base 0xF28 size 0x1F org 0x328
+F_LXLSH@	RLSHL same	0x0	0x1F
