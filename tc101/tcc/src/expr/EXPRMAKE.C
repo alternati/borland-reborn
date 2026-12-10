@@ -218,14 +218,12 @@ extern int far pascal LEX_COMPARE(char far *);
    error node (operator 0) is returned unchanged; enums convert as their int or char
    type. Constant operands are converted at compile time, using the run-time long double
    helpers for floating values. */
-/* 1.01, NOT YET MATCHED: TCC.EXE has a 00 pad byte after this function's retf (at +70Fh)
-   before its three switch tables, which this source (whose code is otherwise byte for
-   byte TCC.EXE's) does not get; everything after it is one byte later than ours. Under -a
-   TCC 1.01 puts that pad before a function's jump tables depending on the parity of its
-   own pre-jump-shortening offset (probes: always 1 byte, never word alignment of the
-   table), so the 1.01 source differs here in something that leaves the final
-   instructions alone; not found yet (tried: goto convert for the merged returns, breaks
-   added or dropped, default: cases, else ;, no register copy of node). */
+/* 1.01: the enum test reads the C type record's kind byte at 0 (TYPE_C_KIND: TCC.EXE
+   cmp byte [es:bx],15h). The based-pointer constant case returns the cast node itself
+   where 2.0 has goto convert: the final bytes are the same (the arm is cross-jumped to
+   the shared tail, je +3; jmp near at +10Ah), but only this form gives the -a pad byte
+   that TCC.EXE has at +466h, after the retf and before the switch tables (TOOLCHAIN.md, "The
+   -a jump-table pad"). */
 unsigned int far pascal CONVERT_EXPRESSION_TYPE(unsigned int node,unsigned int type)
 {
     unsigned int oldkind,size,oldsize;
@@ -234,7 +232,7 @@ unsigned int far pascal CONVERT_EXPRESSION_TYPE(unsigned int node,unsigned int t
     register unsigned int kind;
     if(EXPR_W(current,EXPR_OP)==0) return current;
     current=FOLD_EXPRESSION(current);
-    if(TYPE_B(type,TYPE_KIND)==TK_ENUM) type=TYPE_W(type,TYPE_C_SIZE)==1 ? MODE_HOOK(1) : PLAIN_INT_TYPE;
+    if(TYPE_B(type,TYPE_C_KIND)==TK_ENUM) type=TYPE_W(type,TYPE_C_SIZE)==1 ? MODE_HOOK(1) : PLAIN_INT_TYPE;
     if(EXPR_W(current,EXPR_TYPE)==type) return current;
     oldkind=EXPR_W(current,EXPR_KIND);
     kind=GET_TYPE_KIND_HOOK(type);
@@ -253,7 +251,7 @@ unsigned int far pascal CONVERT_EXPRESSION_TYPE(unsigned int node,unsigned int t
     case 13: case 14: case 15: case 16:
         if(EXPR_FLAGS[kind]&2) return 0;
         if(IS_BASED_POINTER_HOOK(EXPR_W(current,EXPR_TYPE)) && kind==15) current=APPLY_BASED_POINTER_C(current);
-        if(EXPR_W(current,EXPR_OP)==EOP_CONST && kind==15 && oldkind!=15) goto convert;
+        if(EXPR_W(current,EXPR_OP)==EOP_CONST && kind==15 && oldkind!=15) return NEW_EXPR_NODE_HOOK(0x35,type,current,0); /* 1.01: not goto convert */
         if(LANGUAGE_MODE!=1 && kind==oldkind && GET_TYPE_FLAGS_ALT_HOOK(EXPR_W(current,EXPR_TYPE))==GET_TYPE_FLAGS_ALT_HOOK(type)) {
             EXPR_W(current,EXPR_TYPE)=type;return current;
         }
@@ -555,7 +553,9 @@ extern unsigned int (far pascal *NEW_BITFIELD_NODE_HOOK)(unsigned int,unsigned i
    bitfield node (operator 51, 0x33). Creates a temporary t for p, changes node in place
    to read *t, and returns a new tree *(t = p) (with the same bitfield wrapper). Using
    the new tree once and node afterwards evaluates p only once. */
-static unsigned int near pascal HOIST_LVALUE_ADDR_TO_TEMP(register unsigned int node)
+/* 1.01: node is a plain parameter, not register: TCC.EXE keeps it in DI and child in SI
+   (2.0's register node gets SI). */
+static unsigned int near pascal HOIST_LVALUE_ADDR_TO_TEMP(unsigned int node)
 {
     unsigned int root,first,binary,result,classification;
     register unsigned int child;
