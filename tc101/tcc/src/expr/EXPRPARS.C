@@ -39,11 +39,9 @@
      says what it does.
    - LANGUAGE_MODE is the language mode (1 = strict ANSI); MACRO_MODE is set while
      parsing a #if expression. */
-/* 1.01: STEVALN's stack check is `cmp sp,892Ch` (2.0 BCC.EXE 8F0Ch, BUILD.H's default) */
 /* 1.01: the type records read here are the C front end's, whose kind byte is at 0
    (TYPE_C_KIND) where 2.0's sources say TYPE_KIND (0 in 2.0, the C++ kind word at 2 in
    1.01). */
-#define STACK_FLOOR 0x892C
 #include <dos.h>
 #include "BUILD.H"
 #include "DATA.H"

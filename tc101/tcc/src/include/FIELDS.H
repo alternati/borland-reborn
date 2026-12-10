@@ -283,7 +283,7 @@
    record here and one in CODE_OPERAND_POOL_SEG for each op): opcode, flag byte, assigned
    register, register class. Its two operands are in CODE_OPERAND_POOL_SEG at the same
    offset. Prefix COP_. */
-#define COP_OPCODE                   0x00   /* operation number (index into CODE_OP_INFO_TABLE, 19-byte entries) */
+#define COP_OPCODE                   0x00   /* operation number (index into CODE_OP_INFO_TABLE, 19-byte entries; 20 in 1.01, whose ops above 0x74 are 2.0's minus 1: tools/codes101.py) */
 #define COP_FLAGS                    0x01   /* flag byte (2 operand, 4, 8 result used, 0x40 dead/no code) */
 #define COP_REGISTER                 0x02   /* register holding the result (0xFF none) */
 #define COP_REG_CLASS                0x03   /* register class wanted (low 6 bits index REG_CLASS_MASK_TABLE; 0x80 flag) */
@@ -319,9 +319,9 @@
 #define RHIST_ACTION                 0x00   /* action: 1 push, 2 pop, 3 move, 4 spill to temp, 5 reload, 6 exchange */
 #define RHIST_IS_WORD                0x01   /* 1 when the moved value is a word (else byte) */
 #define RHIST_REGISTER               0x02   /* register the value goes to (0xFF none); reload: swap flag */
-#define RHIST_INSN_INDEX             0x03   /* number of the code op before which the action happens */
-#define RHIST_VALUE_OP               0x05   /* the op whose value is moved */
-#define RHIST_PARTNER                0x07   /* second word: exchange partner op, or the temp of a spill/reload */
+#define RHIST_INSN_INDEX             0x04   /* number of the code op before which the action happens */
+#define RHIST_VALUE_OP               0x06   /* the op whose value is moved */
+#define RHIST_PARTNER                0x08   /* second word: exchange partner op, or the temp of a spill/reload */
 /* RELOCATION_POOL_SEG records (reached through ES): 8-byte relocation (OBJSEGS.C
    ADD_RELOCATION; OMFWRITE.C reads it for fixups): next, offset in the block, target
    symbol, kind. Prefix RELOC_. */
@@ -545,9 +545,9 @@
 #define DCLR_CALL_CONV               0x06   /* modifier byte 1: calling convention */
 #define DCLR_DISTANCE                0x07   /* modifier byte 2: distance (8 near, 9 far, 10 huge) */
 #define DCLR_EXTRA_MODS              0x08   /* modifier byte 3 (ORed into the function flags) */
-#define DCLR_PARAMS                  0x09   /* function declarator: parameter list */
-#define DCLR_PTR_BASE                0x09   /* pointer declarator: based-pointer name (POOL_HASH string) */
-#define DCLR_CHILD                   0x0B   /* inner declarator node */
+#define DCLR_PARAMS                  0x0A   /* function declarator: parameter list */
+#define DCLR_PTR_BASE                0x0A   /* pointer declarator: based-pointer name (POOL_HASH string) */
+#define DCLR_CHILD                   0x0C   /* inner declarator node */
 /* HASH_CHAIN_LINK_SEG records: per-name companion record (existing prefix HLINK_): 4
    keyword token value. */
 #define HLINK_TOKEN                  0x04   /* keyword token value of the name (0 plain identifier) */

@@ -385,8 +385,8 @@ extern char STR_C_2[];                            /* DS:34DF */
 extern signed char BINARY_PRIORITY_BY_TOKEN[];                    /* DS:34E2 */
 extern signed char TERNARY_ELSE_LEVEL;                      /* DS:3502 */
 extern signed char OPERATOR_BY_TOKEN[];                    /* DS:350C */
-extern unsigned int TYPECHECK_OP_FLAGS[];                   /* DS:3535 */
 extern signed char LEVEL_ASSOCIATIVITY[];                    /* DS:3536 */
+extern unsigned int TYPECHECK_OP_FLAGS[];                   /* DS:3545: flags of ops 8..0x33, indexed [op-8]; 1.01: DS:3164, the -a pad after LEVEL_ASSOCIATIVITY's 15 bytes before it (2.0 named DS:3535, 16 bytes lower, and indexed [op]) */
 extern unsigned char OPERAND_KIND_MASK[];                  /* DS:3594 */
 extern unsigned int OPERAND_KIND_MESSAGE[];                   /* DS:3598 */
 extern signed char near POST_TO_ASSIGN_OP[];               /* DS:35B9 */
@@ -430,8 +430,8 @@ extern long MASK_B;                                 /* DS:399C */
 extern unsigned long LONG_MAX_VALUE;                    /* DS:39B4 */
 extern unsigned char near OPERATOR_RULES[];         /* DS:39B8 */
 extern unsigned char near CONVERSION_RULES[];       /* DS:3E3B */
-extern unsigned char CODE_OP_INFO_TABLE[];                  /* DS:3F9B */
-extern unsigned char OPCODE_DESC_BYTE8[];                  /* DS:3FA0 */
+extern unsigned char CODE_OP_INFO_TABLE[];                  /* DS:3F9B: entry + 3 of OPCODE_DESCRIPTOR_TABLE (DS:3F98, 19-byte entries); 1.01: entry + 4 (DS:3BAA; table DS:3BA6, 20-byte entries under -a; tools/codes101.py) */
+extern unsigned char OPCODE_DESC_BYTE8[];                  /* DS:3FA0: entry + 8; 1.01: entry + 9 (DS:3BAF) */
 extern unsigned int REG_CLASS_MASK_TABLE[];                   /* DS:4F7A */
 extern unsigned char near REG_CLASS_IS_WORD[];             /* DS:4FBC */
 extern unsigned int REGISTER_MASK_TABLE[];                   /* DS:4FDD */
@@ -1129,6 +1129,10 @@ extern char STR_END_CRLF_EOF[];                     /* DS:57E2 "\tend\r\n\x1a" *
      POOL_HASH            DS:789C  the bank of based-pointer base names (1.01 keeps
                                    them in STRING_POOL_SEG, declared above)
    OPTION_WINDOWS_MODE (DS:1776) is 2.0-only too, but module headers and sources
-   declare it, not this file. */
+   declare it, not this file.
+   TYPECHECK_OP_FLAGS names the flag table itself (2.0's DS:3545, 1.01's DS:3164), indexed
+   [op-8] as TCC.EXE does (expr/EXPRPARS.C), where bc20/bcc named the biased base DS:3535
+   that 2.0's code indexes [op]; CODE_OP_INFO_TABLE's and OPCODE_DESC_BYTE8's comments give
+   1.01's entry offsets too. */
 
 #endif

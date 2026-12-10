@@ -33,18 +33,11 @@
 #include "DATA.H"
 #include "POOL.H"
 /* 1.01: the register history entry is 0Ah bytes (SPILL_EVAL_STACK_TO_TEMPS: push 0Ah to
-   POOL_ALLOC) with its words at +4, +6, +8 (mov [es:si+4],ax ...), 2.0's 9 bytes and +3, +5,
-   +7 laid out under -a (tools/fields101.py). */
-#undef RHIST_INSN_INDEX
-#undef RHIST_VALUE_OP
-#undef RHIST_PARTNER
-#define RHIST_INSN_INDEX 0x04
-#define RHIST_VALUE_OP   0x06
-#define RHIST_PARTNER    0x08
+   POOL_ALLOC), 2.0's 9 laid out under -a; FIELDS.H has its 1.01 offsets (+4, +6, +8). */
 /* 1.01: the code ops above 0x73 are numbered one lower than 2.0's (TCC.EXE pushes 83h for
    2.0's 84h compare, 89h/8Ah/8Bh for FLDZ/FLD1/FLD ST(i), 8Eh FSTSW, 8Fh discard, 0A8h,
    0ACh, 0B1h, 0B6h, and RESOLVE_STACK_BALANCE compares 7Eh, 92h, 93h, 0ACh, 0ADh, 0B1h);
-   2.0 inserted an op between 0x73 and 0x7F. 0x57, 0x61, 0x67, 0x6C and 0x73 are the same.
+   2.0 inserted op 0x74, popf (tools/codes101.py). 0x57, 0x61, 0x67, 0x6C and 0x73 are the same.
    CODE_OP_INFO_TABLE's entries are 20 bytes, not 19 (mov dx,14h; imul dx), as -a lays
    them out. The comments below keep 2.0's numbers. */
 

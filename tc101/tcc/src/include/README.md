@@ -17,7 +17,7 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
     comment at the end of MSG.H. A carried source that reports one fails to compile: that is
     the signal that 2.0 added the code around it.
   - 1.01 has no message that 2.0 lacks.
-- **FIELDS.H**: the record field offsets of seven records are 1.01's. TCC.EXE was built with
+- **FIELDS.H**: the record field offsets of nine records are 1.01's. TCC.EXE was built with
   `-a`, which puts every record field wider than a byte at an even offset (docs/TOOLCHAIN.md,
   "-a and the record offsets"). Written by `tools/fields101.py --write`, not edited by hand:
   the tool lays out each record from 2.0's field order and sizes, byte-packed (checked against
@@ -37,6 +37,8 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
   | segment (SEGDEF_) | SEGDEF_NAME, SEGDEF_BUFFER_HANDLE, SEGDEF_BUFFER_BASE, SEGDEF_PARENT_ID | 0x11, 0x13, 0x17, 0x19 -> 0x12, 0x14, 0x18, 0x1A |
   | variable table (VAR_) | VAR_SEGMENT, VAR_TYPE, VAR_SYMBOL_KIND, VAR_FLAGS, VAR_FRAME_OFFSET, VAR_USE_COUNT, VAR_ES_CLASS_WEIGHT, VAR_INDEX_WEIGHT, VAR_SHIFT_COUNT_USES, VAR_STORE_STAMP, VAR_EXCLUDED_REGS | 9, 0x0B, 0x0D, 0x0E, 0x0F, ..., 0x1B -> 0x0A, 0x0C, 0x0E, 0x0F, 0x10, ..., 0x1C |
   | goto label (LABEL_) | LABEL_TEMPS | 0x0B -> 0x0C |
+  | register history entry (RHIST_) | RHIST_INSN_INDEX, RHIST_VALUE_OP, RHIST_PARTNER | 3, 5, 7 -> 4, 6, 8 |
+  | declarator node (DCLR_) | DCLR_PARAMS, DCLR_PTR_BASE; DCLR_CHILD | 9, 0x0B -> 0x0A, 0x0C |
 
   - The C++ type record's head is not 2.0's laid out under `-a`: 1.01 has the debug id first
     (0 debug id of every kind, 2 kind word, 4 attribute byte, 6 member class, 8 target). 1.01
@@ -58,13 +60,19 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
   The other records have no word at an odd offset (the tool checks that every other name at
   an odd offset is a byte), so `-a` leaves them alone. Record sizes are not in the headers:
   a carried source writes 1.01's as a literal (segment record 0x1C, C field record 0x0C,
-  variable table entry 0x1E where 2.0 has 29, register history entry 0x0A).
-  - Kept as 2.0's, because compiling with their 1.01 offsets gains no function in the sweep
-    (though the bytes agree): the register history entry (RHIST_INSN_INDEX, RHIST_VALUE_OP,
-    RHIST_PARTNER 4, 6, 8) and the declarator node (DCLR_PARAMS, DCLR_PTR_BASE 0x0A,
-    DCLR_CHILD 0x0C). A carried source that needs them `#undef`s and `#define`s them after
-    its includes, with a `/* 1.01: */` comment, as before; the values are the tool's.
-    `tools/fields101.py --write --records all` would put them in.
+  variable table entry 0x1E where 2.0 has 29, register history entry 0x0A, declarator node
+  0x0E where 2.0 has 13).
+  - The register history entry and the declarator node were kept as 2.0's until now, because
+    their 1.01 offsets gained no function in the sweep. They are 1.01's now (KEEP_20 in the
+    tool is empty): the merged codegen/SAVEREGS.C proves the register history entry
+    (SPILL_EVAL_STACK_TO_TEMPS, in its whole-segment match, allocates 0Ah bytes and writes +4,
+    +6, +8; the file no longer redefines the names), and TCC.EXE's NEW_DECLARATOR_NODE (ovr131)
+    shows the declarator node's whole layout: `push 0Eh` to POOL_ALLOC, kind +0, flags +1, the
+    array size (long) +2, the three modifier bytes as one 4-byte struct at +6 (`-a` rounds
+    its size up to even), parameters +0Ah, child +0Ch. In the sweep both gain and lose no
+    function; four functions come closer, none farther (docs/TOOLCHAIN.md).
+  - COP_OPCODE's comment says 1.01's entries of CODE_OP_INFO_TABLE are 20 bytes (below, "Code
+    ops"); a hand edit of a comment, which `--write` keeps.
   - RECORDS.H (the same layouts as structs, for reading) is unchanged: no source includes it.
 - **DATA.H**: bc20/bcc's (2.0's addresses in the comments, address order), with two changes,
   both listed in a comment at its end:
@@ -80,6 +88,30 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
     1.01 reads where 2.0 reads POOL_HASH. bc20/bcc left it out because SEGNAMES.H and
     INITPOOL.H declare it as a `struct C31Bank`; SEGNAMES.H includes DATA.H, so SEGNAMES.C
     (which also needs a 2.0-only message) no longer compiles with it either.
+  - **TYPECHECK_OP_FLAGS** names the flag table itself, indexed `[op-8]` (ops 8..0x33): 1.01's
+    is at DS:3164 and TCC.EXE indexes it so (the merged expr/EXPRPARS.C). bc20/bcc declared
+    2.0's biased base, DS:3535, 16 bytes before the table (DS:3545), which 2.0's code indexes
+    `[op]`; in 1.01 that address would be LEVEL_ASSOCIATIVITY's (DS:3154: its 15 bytes and the
+    `-a` pad come before the table). The declaration is the same `unsigned int []`; it moved
+    after LEVEL_ASSOCIATIVITY, to DS:3545's place in the address order, with a comment that
+    says this. The end comment lists it.
+  - **CODE_OP_INFO_TABLE**, **OPCODE_DESC_BYTE8**: comments only, with 1.01's entry offsets
+    (+4 and +9 of a 20-byte entry, DS:3BAA and DS:3BAF; 2.0's +3 and +8 of 19 bytes).
+- **TOKEN.H**: 1.01's token codes. Generated by `tools/codes101.py --write`, not edited by
+  hand: names, order and comments are bc20/bcc's, the numbers TCC.EXE's, found by pairing the
+  two compilers' token tables (below, "Where 2.0 inserted a token"). Only one name changes:
+  **TOK_NONE** 0x82 -> 0x81 (the merged parser/OPPREC.C found it as `mov ax,81h`, `cmp
+  [bp-6],81h` and a switch table ending at 81h); every other name is below 0x75 and keeps its
+  number. A note at the head of the file gives the shift.
+- **BUILD.H**: STACK_FLOOR's default is 1.01's, 0x892C: TCC.EXE has seven stack checks
+  (`81 FC 2C 89`, `cmp sp,892Ch`: ANALYZE_EXPRESSION, SUBSTITUTE_PARAMETERS, LOWER_EXPR_TREE,
+  SIMPLIFY_NODE, STEVALN, FOLD_EXPRESSION, GENERATE_EXPRESSION) and no other value; BCC.EXE
+  has eight with 8F0Ch, the eighth in PARSE_DECLARATOR_TREE (CDECLR.C), which has none in
+  1.01. expr/EXPRPARS.C no longer defines it before its includes.
+- **Code ops**: no header names them (bc20/bcc's sources write code op numbers as literals),
+  so none changes. `tools/codes101.py` pairs the two op tables and checks the numbers the
+  merged codegen/SAVEREGS.C found (below, "Where 2.0 inserted a code op"); a carried source
+  writes 1.01's numbers as literals, as SAVEREGS.C does.
 
 ## Where 2.0 inserted messages (the shift)
 
@@ -98,3 +130,43 @@ MESSAGES.C: 393 numbers, 13406 bytes). Against 2.0:
 In all: 9 numbers the same, 338 messages and 21 unused numbers renumbered, 1 text changed, 20
 messages and 4 unused numbers only in 2.0, none only in 1.01. Of MSG.H's 340 names, 324 are
 defined and 16 are not (2.0's 9, 302..307, 312..319, 392).
+
+## Where 2.0 inserted a code op
+
+`python3 tools/codes101.py` prints the pairing. The op table, OPCODE_DESCRIPTOR_TABLE, has an
+entry per op: a word pointing to the mnemonic, a byte, a word (CODE_OP_INFO_TABLE is its
+address), the rest. BCC.EXE: DS:3F98, 214 entries of 19 bytes. TCC.EXE: DS:3BA6, 213 entries
+of 20 bytes (`-a` puts the word at +4 after a pad byte; the code indexes `op*14h`). Paired by
+mnemonic and bytes:
+
+| 2.0 ops | 1.01 ops | shift | |
+|---|---|---|---|
+| 0x00..0x73 | 0x00..0x73 | 0 | pushf is 0x73 in both |
+| 0x74 | - | | 2.0 inserted **popf** |
+| 0x75..0xD5 | 0x74..0xD4 | -1 | call, dw, db, leave, pop, cmp, fcomp, ... fabs |
+
+Eleven paired ops differ in one byte of the entry (2.0's entry +5, CODE_OP_INFO_TABLE+2: 3 in
+2.0, 0 in 1.01): fild (0x5C..0x5E), fst (0x68, 0x69), fstp (0x6A..0x6C), and 2.0's fstsw
+0x8F, `fstp st` 0x90 and `fxch st(1)` 0x91 (1.01's 0x8E..0x90); 1.01 writes the 8087
+mnemonics in capitals. All 19 op numbers of SAVEREGS.C (2.0 -> 1.01: 0x84 -> 0x83, 0x8F ->
+0x8E, ..., 0x57, 0x61, 0x67, 0x6C, 0x73 the same) agree with the pairing.
+
+## Where 2.0 inserted a token
+
+Token codes 1..0x73 are the C keyword table's (C31_KEYWORD_GROUPS: BCC.EXE DS:16CA, TCC.EXE
+DS:165A); they are all the same in 1.01 (1.01 has the plain `near`, `far`, `huge`, `asm`,
+`pascal`, `cdecl`, `interrupt`; 2.0 also registers the underscored forms for the same codes).
+The codes above are the inline assembler's (SCAN_ASM_TOKEN, bc20/bcc parser/ASMSTMT.C): the
+keyword classes of ASM_KEYWORD_TABLE (BCC.EXE DS:2AAE, 245 entries; TCC.EXE DS:2872, 243:
+1.01 has no `arpl` and no `nop`), the scanner's own codes for any other character and end of
+line, then the "no token" code, the length of the three precedence tables indexed by token
+(BCC.EXE 0x83 bytes each from DS:1216; TCC.EXE 0x82 from DS:11BA).
+
+| 2.0 codes | 1.01 codes | shift | |
+|---|---|---|---|
+| 0x00..0x74 | 0x00..0x74 | 0 | C tokens; 0x74 the asm mnemonics |
+| 0x75 | - | | 2.0 inserted a class for the asm keyword **call** (ASMSTMT.C marks registers 0x1055 used for it); 1.01 lists `call` with the mnemonics, 0x74 |
+| 0x76..0x82 | 0x75..0x81 | -1 | rep, string ops, jumps, word/dword, registers, other character (2.0 0x7B), end of line (0x7C), lock, far, near, short, ptr, and the "no token" code (TOK_NONE) |
+
+The three precedence tables agree for every paired code. bc20/bcc's sources write the asm
+codes and the "no token" code as literals (OPPREC.C's 0x82, now 0x81, stays a literal).

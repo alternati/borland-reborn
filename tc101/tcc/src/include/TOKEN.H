@@ -2,6 +2,13 @@
    table (C31_KEYWORD_GROUPS, DS:16CA: the text BCC registers for each code, which
    follows on each line); TOK_IDENT is inferred from use.  The current token is
    CURRENT_TOKEN.  Generated during the readability pass. */
+/* Turbo C++ 1.01: the numbers are 1.01's, written by tools/codes101.py --write from
+   bc20/bcc's TOKEN.H (names, comments: 2.0's keyword table) and the token tables of TCC.EXE
+   and BCC.EXE; do not edit them by hand.  Against 2.0: 2.0's 0x00..0x74 are 1.01's
+   0x00..0x74 (the same); 2.0's 0x76..0x82 are 1.01's 0x75..0x81 (1 lower).  Only 2.0 has
+   0x75, the class of the asm keyword call, which 1.01 puts in its class 0x74 (1.01 has no
+   code 2.0 lacks).  The codes above 0x74 are the inline assembler's keyword classes and
+   scanner codes, and the "no token" code, TOK_NONE. */
 #ifndef TOKEN_H
 #define TOKEN_H
 #define TOK_LPAREN 0x01         /* '()' */
@@ -91,5 +98,5 @@
 #define TOK_REGISTER 0x38       /* register */
 #define TOK_AUTO 0x39           /* auto */
 #define TOK_CHAR_CONST 0x65     /* character constant */
-#define TOK_NONE 0x82           /* no token */
+#define TOK_NONE 0x81           /* no token */
 #endif

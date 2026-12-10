@@ -117,12 +117,13 @@ RECORDS = {
 # agree with the 1.01 offsets printed here (EVIDENCE), so a carried source may #define them.
 # (The symbol record was kept as 2.0's too, until the C++ type record's head was right: then
 # its 1.01 offsets gained RESOLVE_SYMBOL_NODE and OBJ_PUT_SYMBOL_NAME and lost none.)
-KEEP_20 = {
-    'RHIST': 'no function gained or lost; TCC.EXE agrees (SPILL_EVAL_STACK_TO_TEMPS), 3 '
-             'functions closer, none farther',
-    'DCLR': 'no function gained or lost; TCC.EXE agrees (BCC_STMT_BIND_TYPE), 1 function '
-            'closer, none farther',
-}
+KEEP_20 = {}
+# (The register history entry and the declarator node were kept as 2.0's too, as they gained
+# no function, until the merged codegen/SAVEREGS.C proved the register history entry's 1.01
+# offsets (SPILL_EVAL_STACK_TO_TEMPS, in its whole-segment match, allocates 0Ah bytes and
+# writes +4, +6, +8) and TCC.EXE's NEW_DECLARATOR_NODE showed the declarator node's whole
+# 1.01 layout (0Eh bytes; SIZE_EVIDENCE). With both, the sweep gains and loses no function;
+# 4 functions come closer, none farther.)
 
 # 1.01 offsets found by hand in TCC.EXE: first the merged files' (they redefined them locally
 # until FIELDS.H had them; their comments give the instructions read), then the sweep's.
@@ -153,11 +154,13 @@ EVIDENCE = {
     'SYM_LINKAGE': (0x10, 'TCC.EXE DECLARE_GLOBAL_SYMBOL, DECLARE_RUNTIME_SYMBOL; '
                     'OBJPUBS.C OBJ_PUT_SYMBOL_NAME MATCH'),
     'SYM_NEXT_OVERLOAD': (0x12, 'CPPCAST.C RESOLVE_SYMBOL_NODE MATCH'),
-    'RHIST_INSN_INDEX': (0x04, 'TCC.EXE SPILL_EVAL_STACK_TO_TEMPS'),
-    'RHIST_VALUE_OP': (0x06, 'TCC.EXE SPILL_EVAL_STACK_TO_TEMPS'),
-    'RHIST_PARTNER': (0x08, 'TCC.EXE SPILL_EVAL_STACK_TO_TEMPS'),
-    'DCLR_PARAMS': (0x0A, 'TCC.EXE BCC_STMT_BIND_TYPE'),
-    'DCLR_CHILD': (0x0C, 'TCC.EXE BCC_STMT_BIND_TYPE'),
+    'RHIST_INSN_INDEX': (0x04, 'codegen/SAVEREGS.C SPILL_EVAL_STACK_TO_TEMPS'),
+    'RHIST_VALUE_OP': (0x06, 'codegen/SAVEREGS.C SPILL_EVAL_STACK_TO_TEMPS'),
+    'RHIST_PARTNER': (0x08, 'codegen/SAVEREGS.C SPILL_EVAL_STACK_TO_TEMPS'),
+    'DCLR_PARAMS': (0x0A, 'TCC.EXE BCC_STMT_BIND_TYPE, NEW_DECLARATOR_NODE'),
+    'DCLR_CHILD': (0x0C, 'TCC.EXE BCC_STMT_BIND_TYPE, NEW_DECLARATOR_NODE'),
+    'DCLR_ARRAY_SIZE': (0x02, 'TCC.EXE NEW_DECLARATOR_NODE'),
+    'DCLR_CALL_CONV': (0x06, 'TCC.EXE NEW_DECLARATOR_NODE (the modifier struct)'),
 }
 SIZE_EVIDENCE = {
     # TYPE_RECORD_SIZE[kind][CPP_MODE] at DS:1454, C++ column: function (12h) 0Eh, near
@@ -166,8 +169,12 @@ SIZE_EVIDENCE = {
     'TYPE_C': (0x0C, 'TCC.EXE ovr133 NEW_ARRAY/FUNCTION_TYPE allocate 0Ch'),
     'SEGDEF': (0x1C, 'output/OBJSEGS.C POOL_ALLOC 1Ch'),
     'MEMB_C': (0x0C, 'types/CSYMTAB.C ADD_STRUCT_MEMBER 0Ch'),
-    'RHIST': (0x0A, 'TCC.EXE SPILL_EVAL_STACK_TO_TEMPS allocates 0Ah'),
+    'RHIST': (0x0A, 'codegen/SAVEREGS.C SPILL_EVAL_STACK_TO_TEMPS allocates 0Ah'),
     'VAR': (0x1E, 'TCC.EXE FIND_OR_ADD_VARIABLE allocates 1Eh'),
+    # TCC.EXE ovr131 NEW_DECLARATOR_NODE: push 0Eh to POOL_ALLOC, kind +0, flags +1, the
+    # array size +2 (long), the three modifier bytes as one 4-byte struct at +6 (-a rounds
+    # its size 3 up to 4), parameters/base +0Ah, child +0Ch
+    'DCLR': (0x0E, 'TCC.EXE NEW_DECLARATOR_NODE allocates 0Eh'),
 }
 # A struct the compiler lays out itself (codegen/JUMPOPT.C): 2.0 0x13 bytes, long at 3; TCC.EXE
 # 0x14 bytes, long at 4. Checks the -a rule, not FIELDS.H.
