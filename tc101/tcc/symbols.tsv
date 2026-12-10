@@ -143,6 +143,7 @@ BCC_LINE_OFFSET	DS:7E1A	provisional
 BCC_LINE_SEGMENT	DS:7E1C	provisional
 BCC_MEMBER_LOOKUP	07D5:00E8	provisional
 BCC_MESSAGE_IMAGE	084E:0000	provisional
+BCC_MESSAGE_TEXT_BODY	0530:0004	provisional
 BCC_NAME_COMPARE	08B3:0034	provisional
 BCC_NODE_BINARY	08AE:0034	provisional
 BCC_NODE_CONVERT	08AE:002F	provisional
@@ -1931,6 +1932,7 @@ STR_COLON_2	DS:3516	provisional
 STR_COLON_COLON	DS:1100	provisional
 STR_COLON_CR_NL	DS:50C0	provisional
 STR_COLON_CRLF	DS:2413	provisional
+STR_COLON_SPACE	DS:109D	provisional
 STR_COMA	DS:0EB6	provisional
 STR_COMMENT_INDENT	DS:2248	provisional
 STR_CONST	DS:10D7	provisional
@@ -1980,6 +1982,7 @@ STR_DELETE	DS:0CE0	provisional
 STR_DELTA	DS:0D45	provisional
 STR_DGROUP	DS:26F7	provisional
 STR_DGROUP_2	DS:5195	provisional
+STR_DIAG_NEWLINE	DS:10A0	provisional
 STR_DIV	DS:0E2C	provisional
 STR_DO_WHILE	DS:0709	provisional
 STR_DO_WHILE_2	DS:323C	provisional
@@ -2024,6 +2027,8 @@ STR_FAR_FUNC	DS:0D32	provisional
 STR_FAR_PTR	DS:50E4	provisional
 STR_FATAL	DS:106E	provisional
 STR_FCOMPP	DS:5533	provisional
+STR_FMT_SPACE_LONG	DS:1098	provisional
+STR_FMT_SPACE_STRING	DS:1094	provisional
 STR_FOR	DS:0712	provisional
 STR_FOR_2	DS:3238	provisional
 STR_FP87_LIB	DS:2511	provisional
@@ -2040,6 +2045,7 @@ STR_IF	DS:06F9	provisional
 STR_IF_2	DS:13DE	provisional
 STR_IF_4	DS:3235	provisional
 STR_IFNDEF_VERSION_DEBUG_MACRO_E	DS:52E5	provisional
+STR_IN_FUNCTION	DS:1074	provisional
 STR_INC	DS:0ECC	provisional
 STR_INCLUDE_GIVEN_MARK	DS:1BF3	provisional
 STR_IND	DS:0EC0	provisional
