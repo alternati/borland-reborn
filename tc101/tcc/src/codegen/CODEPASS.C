@@ -833,9 +833,11 @@ static void near pascal MARK_ADDRESS_REGISTERS(unsigned int node)
     switch((int)ES_B(cursor,COP_OPCODE)) {
     case 8:
         _ES=CODE_OPERAND_POOL_SEG;
-        _AX=ES_W(cursor,OPND_REGISTER); /* 1.01: TCC.EXE has mov ax,[es:si]; sub ax,4; mov bx,ax (not found) */
+        /* 1.01: TCC.EXE subtracts the first case in AX (mov ax,[es:si]; sub ax,4;
+           mov bx,ax): the selector was AX less 4, and the cases count from 0 */
+        _AX=ES_W(cursor,OPND_REGISTER)-4;
         switch(_AX) {
-        case 4: case 8: case 9: case 10:
+        case 4-4: case 8-4: case 9-4: case 10-4:
             _ES=CODE_OP_POOL_SEG;
             ES_B(cursor,COP_FLAGS)|=1;
             _ES=CODE_OPERAND_POOL_SEG;
