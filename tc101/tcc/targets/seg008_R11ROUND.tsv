@@ -1,0 +1,2 @@
+# segment seg008_R11ROUND base 0x6A41 size 0x56 org 0xD1
+RTL_LDOUBLE_ROUND_TO_DOUBLE	R11ROUND same	0x0	0x56
