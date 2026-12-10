@@ -537,4 +537,20 @@ carried unchanged and compiled under each:
   in BCC.EXE.
 - Inline assembly under TCC 1.01 was assembled by TASM 2.51, not the TASM of 1990;
   `ALLOCATE_OWNER_TAG` (seg002) comes out `mov dx,offset` where TCC.EXE has `lea dx,[..]`.
+  TASM's default SMART mode does that (and shortens same-segment far calls to
+  `push cs; call near`); `-TjNOSMART` keeps `lea` and `9A` and is the first thing to try.
+
+## `-B` and inline assembly
+
+bc20's opts lines carry `-B -TjNOSMART -Tm2` on 63 sources, but 37 of them have no `asm`
+statement at all (a grep of bc20/bcc/src: TOKSTRM.C, LOOKAHD.C, INITTYPE.C, CONVERT.C,
+DECLSPEC.C, ...). TOKSTRM.C proves 1.01 compiled such a file directly: under `-B` TCC writes
+assembly and its assembly writer decides the `-a` jump-table pad differently from a direct
+compile (STREAM_ENCODE_TOKEN's pad is missing under `-B` whatever the source or TASM switches;
+the direct compile has it and matches whole). So: **a carried source without `asm` drops
+`-B -Tj... -Tm..`**. A source with real `asm` goes through TASM anyway; start with
+`-TjNOSMART`. TCC 1.01 passes every `-T` option straight to TASM (`-Tm2` gives two passes,
+`-Tzi` debug info, even `-Tzzqq` reaches TASM's command line). The 26 sources with real `asm`
+are mostly the heap manager (seg002, resident) plus INITPOOL, EXTDECL, DRVLINK, BYTEPOOL,
+NAMEPOOL, LEXER, CPPSCOPE, COMMENT, INLINEBD and inlasm/ASMCODE.
 - No data segment has been compared (`-d` shows only there), and verify.py has not been run.
