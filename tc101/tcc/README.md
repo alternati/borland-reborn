@@ -1,6 +1,7 @@
 # tc101/tcc: Turbo C++ 1.01's TCC.EXE, as source
 
-Work in progress.
+Every byte of TCC.EXE comes from this tree: the sources compile to its code and link to it
+byte for byte ("The exact link" below). Readability is to come.
 
 ## The original
 
@@ -17,12 +18,12 @@ From `exhume/tools/fingerprint.py` (2026-12-10):
 | MZ header | 0xC00 bytes, 697 relocations | 0x1000 bytes, 994 relocations |
 | Resident load module | 0x13C00 bytes | 0x17CE0 bytes |
 | VROOMM overlays (`FBOV`) | 0x5D310 bytes; segment table at file 0x7EF0, 184 entries, 126 overlay stubs (entries 53..178) | 0x61DC0 bytes; segment table at file 0xC390, 188 entries, 127 overlay stubs (entries 56..182) |
-| Linker marker at 1Eh | `FB 30`: Borland C++ 2.0's TLINK 4.0, not Turbo C++ 1.01's own TLINK 3.01 | `FB 30` |
+| Linker marker at 1Eh | `FB 30`, as TLINK 3.0, 3.01, 4.0 and 4.01 all write | `FB 30` |
 | Entry, stack | 0000:0000, SS:SP 09D9:9E70 | 0000:0000, SS:SP 16B4:1194 |
 | Code shapes | 240 `push bp; mov bp,sp`, 19 `enter`, 194 far calls, 1021 `INT 3Fh` overlay thunks, 64 far returns | 251, 8, 474, 1042, 69 |
 | Banners | "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International"; no C0 copyright string | |
 
-Like BCC.EXE, TCC.EXE was linked with a newer TLINK than the one its own release shipped.
+TCC.EXE was linked by a TLINK build that no release has (see "The exact link" below).
 
 **The compiler is proved** ([docs/TOOLCHAIN.md](docs/TOOLCHAIN.md)): Turbo C++ 1.01's own TCC,
 `-mm -G -O -Z -p` with `-Y` in overlaid files; the run-time library and, it seems, the heap
@@ -77,3 +78,42 @@ What it shows:
   ovr171, but they are bc20's overlay/OVRLOAD.ASM (CODE_3_R3OVR, less one `xor dl,HOST_MODE`:
   1.01 has no DOS extender), MESSAGES.C (the message table, data only), NAMEPOOL.C, OUTINIT.C
   and INITDATA.C, and are merged.
+
+## The exact link
+
+Every byte of TCC.EXE's code comes from a source: [tools/link.py](tools/link.py) links the 282
+compiled objects with no byte taken from the original, and the result is TCC.EXE, byte for byte
+(SHA-1 `a841d05c6f50155b60039e4431ba18588890c5bc`). `gate.py check --all` runs it as its exact
+link ([gate] in [exhume.toml](exhume.toml)).
+
+```sh
+.venv/bin/python exhume/tools/gate.py --config tc101/tcc/exhume.toml check --all
+```
+
+It does not link with a TLINK as shipped. Every TLINK that can link TCC.EXE was tried
+unpatched (2026-12-10), each from its own release's disks:
+
+| TLINK | From | Bytes that differ from TCC.EXE |
+|---|---|---|
+| 1.0, 1.1, 2.0 | Turbo C 1.0, 1.5, 2.0, 2.01 | none linked: no overlays (`/o`) |
+| 3.0 | Turbo C++ 1.00 | 7277 |
+| 3.01 | Turbo C++ 1.01 | 7277 |
+| 4.0, 4.01 | Borland C++ 2.0 (two builds) | 7277 |
+| 5.0, 5.1 | Borland C++ 3.0, 3.1, Turbo C++ 3.0 | 148,055 |
+| 6.00, 7.00 | Borland C++ 4.0, 4.5, 4.52 | 148,057 |
+| 7.1 | Borland C++ 5.02, TASM 5 | none linked |
+
+The 7277 bytes are two things, both the linker's:
+
+- **The header's SS:SP**: 09D9:9E70 in TCC.EXE, 1240:1800 from them (the same address). TCC.EXE
+  has DGROUP : DGROUP's length; they move SS up to the first stack piece. Turbo C++ 1.01's
+  CPP.EXE also has SS = DGROUP.
+- **Bit 2 of the segment word of every far call in overlay code** (7273 words: the segment
+  table index ×8 + 4). The overlay manager masks the low bits, so it never mattered. Segment
+  words loaded by `mov` have no +4: the bit marks a pointer (LOCAT 3) fixup.
+
+TLINK 3.01 still has the code for both, behind a flag nothing sets (load image 5F81) and an
+empty branch (3857; 4.0 has the same at 42A3). link.py runs a copy of 3.01 that takes the other
+side of both, 18 bytes (`EARLY_TLINK`); the toolchain's file is not changed. The build that
+linked TCC.EXE on 18 September 1990 was presumably an internal one. `link.py --released` links
+with 3.01 as shipped.

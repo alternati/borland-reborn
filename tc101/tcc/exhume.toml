@@ -49,6 +49,12 @@ c_command = "TCC -c {opts} -IC:\\ {file}"
 stage = ["toolchain/BC20/BIN", "toolchain/BC20/INCLUDE"]
 c_command = "BCC -c {opts} -IC:\\ {file}"
 
+# The exact link: every compiled object, linked by TLINK as the build that linked TCC.EXE did
+# (tools/link.py: a copy of TC++ 1.01's TLINK 3.01 with two dead tests taken), byte-identical.
+[gate]
+link = "{python} {root}/tools/link.py"
+exact_exe = "LINK/run/TCC.EXE"
+
 # Two spellings of one helper, as in bc20/bcc/exhume.toml; addresses remain fully verified.
 [names.extern_aliases]
 # Turbo C 2.01 names the long helpers without the F_ prefix (RATOL.C, DVPRINTF.C).

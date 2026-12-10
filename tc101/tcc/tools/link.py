@@ -1,21 +1,21 @@
 """The exact link: TCC.EXE from the matched objects, linked by TLINK, compared with the original.
 
     ../../.venv/bin/python tools/gendata.py      (src/data/DGROUP.ASM, when symbols change)
-    ../../.venv/bin/python tools/link.py [--tlink TC101|BC20] [--early] [--raw] [--flag4] [--no-run]
+    ../../.venv/bin/python tools/link.py [--tlink TC101|BC20] [--released] [--raw] [--no-run]
         build-source/LINK/run/TCC.EXE (TCC-TLINK.EXE: TLINK's own output), then exhume's
-        tools/exediff.py against toolchain/TC101/BIN/TCC.EXE
+        tools/exediff.py against toolchain/TC101/BIN/TCC.EXE.  gate.py's exact link ([gate]).
 
-Result (TLINK 3.01, the one in Turbo C++ 1.01; 4.0 links the same): TCC.EXE but for
-- the header's SS:SP, 1240:1800 for 09D9:9E70 (the same address): every TLINK here takes SS
-  from the stack segment's own paragraph, group or no group;
-- bit 2 of the 7273 segment words of far pointers in overlay code (idx*8+4 in TCC.EXE, idx*8
-  here; the overlay manager masks the low bits).  TLINK adds what the object holds there:
-  --flag4 stores 4 in those words of the overlay objects' copies and they come out equal.
-Both are the linker's doing, not the objects': TCC.EXE (linked 18 September 1990) was linked
-by a TLINK build that is not the 3.01 shipped with it.  3.01's code still has the test for each
-(a never-set flag before the stack piece adjustment; an empty branch for a far pointer where
-the segment word's low bits are set), and --early links with a copy of 3.01 that takes the
-other side of both (early_tlink(), EARLY_TLINK): the result is TCC.EXE, byte for byte.
+Result: TCC.EXE, byte for byte.  TCC.EXE (linked 18 September 1990) was linked by a TLINK
+build no release has: every TLINK that links it (3.0 of Turbo C++ 1.00, 3.01 of 1.01, 4.0 and
+4.01 of Borland C++ 2.0) gives the same 7277 bytes wrong (--released shows them), 5.0 to 7.00
+far more, and 1.0 to 2.0 have no overlays:
+- the header's SS:SP, 1240:1800 for 09D9:9E70 (the same address): a released TLINK takes SS
+  from the first stack piece's paragraph;
+- bit 2 of the 7273 segment words of far calls in overlay code (idx*8+4 in TCC.EXE, idx*8
+  in theirs; the overlay manager masks the low bits).
+3.01's code still has the test for each (a never-set flag before the stack piece adjustment;
+an empty branch for a far pointer fixup), so the link runs a copy of 3.01 that takes the other
+side of both (early_tlink(), EARLY_TLINK; never with --released or another --tlink).
 TLINK's own output also differs in the relocation table's order and the overlay stream's
 (see reorder()).
 
@@ -392,12 +392,9 @@ def main():
     ap.add_argument("--tlink", default="TC101", help="whose TLINK.EXE: TC101 (3.01, default) or BC20 (4.0)")
     ap.add_argument("--no-run", action="store_true", help="write the inputs only")
     ap.add_argument("--raw", action="store_true", help="compare TLINK's output itself (no reorder())")
-    ap.add_argument("--flag4", action="store_true", help="experiment: see pointer_flag()")
-    ap.add_argument("--early", action="store_true",
-                    help="link with a copy of TLINK 3.01 whose two dead branches are taken: see early_tlink()")
+    ap.add_argument("--released", action="store_true",
+                    help="link with the TLINK as shipped, not early_tlink()'s copy (7277 bytes differ)")
     args = ap.parse_args()
-    global FLAG4
-    FLAG4 = args.flag4
     if OUT.exists():
         shutil.rmtree(OUT)
     for d in ("src", "obj", "run"):
@@ -597,14 +594,7 @@ def main():
     tasm = [s.stem for s in (OUT / "src").glob("*.ASM")]
     assemble(tasm)
     entry_publics(entry_names)
-    if FLAG4:
-        for m in gaps:
-            if m.overlay:
-                path = OUT / "obj" / f"{m.stem}.OBJ"
-                r = omfedit.read(path)
-                ci = next(k for k, s in enumerate(omfedit.segments(r), 1) if s[0] == m.segname)
-                omfedit.write(pointer_flag(r, ci), path)
-    link(args.tlink, args.early)
+    link(args.tlink, args.tlink == "TC101" and not args.released)
     out = OUT / "run" / "TCC.EXE"
     if out.exists() and not args.raw:
         shutil.copyfile(out, OUT / "run" / "TCC-TLINK.EXE")
@@ -925,34 +915,12 @@ def prepare_objects(modules, objects, defines, entry_names, place):
             if count:
                 print(f"  {m.stem}: {count} reference(s) to {', '.join(sorted(near))} made segment-relative")
             records = [r for r in records if r[0] not in (0x90, 0xB6)]
-            if FLAG4:
-                records = pointer_flag(records, ci)
             omfedit.write(records, OUT / "obj" / f"{m.stem}.OBJ")
             continue
         pubs = [(n, s, o) for n, s, o in omfedit.publics(records)] + [(n, ci, o) for n, o in defines.get(m.stem, ())]
         records = [r for r in records if r[0] not in (0x90, 0xB6)]
         records = omfedit.add_publics(records, [(n, s, o) for n, s, o in pubs if s == ci])
         omfedit.write(records, OUT / "obj" / f"{m.stem}.OBJ")
-
-
-FLAG4 = False
-
-
-def pointer_flag(records, ci):
-    """Experiment (--flag4): store 4 in the segment half of every far pointer fixup of the
-    code segment, to see whether TLINK adds it to the segment word it writes in overlay code."""
-    places, last = [], None
-    for kind, body in records:
-        if kind == 0xA0:
-            seg, j = omfedit.index(body, 0)
-            last = (seg, body[j] | body[j + 1] << 8)
-        elif kind == 0x9C and last and last[0] == ci:
-            for start, end, locat, method, span in omfedit._fixups(body):
-                if body[start] & 0x80 and (locat >> 10) & 0x0F == 3:
-                    places.append(last[1] + (locat & 0x3FF) + 2)
-    for at in places:
-        records = omfedit.patch_word(records, ci, at, 4)
-    return records
 
 
 def segment_relative(records, ci, near):
@@ -1128,13 +1096,13 @@ EARLY_TLINK = [(0x5F81, "741d", "eb1d"),
 
 def early_tlink(tlink):
     """A copy of TLINK 3.01 (in build-source/LINK/tlink, never committed) that links as the
-    build that linked TCC.EXE did: EARLY_TLINK."""
+    build that linked TCC.EXE did: EARLY_TLINK.  The toolchain's file is never changed."""
     data = bytearray(tlink.read_bytes())
     header = w16(data, 8) * 16
     for at, old, new in EARLY_TLINK:
         old, new = bytes.fromhex(old), bytes.fromhex(new)
         if data[header + at:header + at + len(old)] != old or len(old) != len(new):
-            raise SystemExit(f"--early: {tlink} is not TLINK 3.01 at {at:04X}")
+            raise SystemExit(f"early_tlink: {tlink} is not TLINK 3.01 at {at:04X} (--released links with it as it is)")
         data[header + at:header + at + len(new)] = new
     out = OUT / "tlink" / tlink.name
     out.parent.mkdir(exist_ok=True)

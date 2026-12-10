@@ -16,7 +16,10 @@ masks the bytes fixups write (addresses of globals, call targets, segment values
   under Turbo C 2.01's TCC).
 - **The heap manager (seg002) was compiled by Turbo C 2.01** (its `sub sp,2` frames), not by
   either C++ compiler: four of its files match only under Turbo C 2.01.
-- The linker is Borland C++ 2.0's TLINK 4.0 (marker `FB 30`, README).
+- The linker is a TLINK build no release has: Turbo C++ 1.01's TLINK 3.01 with two dead tests
+  taken links TCC.EXE byte-identical; 3.0, 3.01, 4.0 and 4.01 as shipped all leave the same
+  7277 bytes (the header's SS:SP, bit 2 of overlay far-call segment words). README, "The
+  exact link".
 
 ## Set-up
 
