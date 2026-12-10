@@ -2,8 +2,9 @@
 name = "Turbo C++ 1.01 TCC.EXE (borland-reborn)"
 root = "."
 src = "src"
-# the carried sources include bc20/bcc's headers unchanged
-include = "../../bc20/bcc/src/include"
+# TCC's own headers (src/include/README.md): they started as bc20/bcc's; MSG.H has 1.01's
+# message numbers (tools/msgtable.py --write). Set explicitly; it is also Exhume's default.
+include = "src/include"
 targets = "targets"
 symbols = "symbols.tsv"
 matched = "matched.txt"

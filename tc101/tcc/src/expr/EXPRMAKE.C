@@ -40,10 +40,7 @@
    CONVERT_EXPRESSION_TYPE: cmp word [es:bx+4],1), as in codegen/STMTBLK.C. */
 #undef TYPE_C_SIZE
 #define TYPE_C_SIZE 0x04
-/* 1.01: "Numeric constant too large" is message 74 where 2.0 has 75 (TCC.EXE,
-   CONVERT_EXPRESSION_TYPE: mov ax,4Ah; push ax). */
-#undef MSG_NUMERIC_CONSTANT_TOO
-#define MSG_NUMERIC_CONSTANT_TOO 74
+/* 1.01: the message number is 1.01's, from MSG.H. */
 
 /* ---- STOVR58 (listing ovr_1d13_99b3:9B30) ---- */
 /* EXPR_POOL_IS_RESET: 1 when nothing has been allocated in the expression pool since

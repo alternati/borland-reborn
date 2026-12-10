@@ -45,24 +45,7 @@
 #define TYPE_C_MEMBERS 0x06
 #undef MEMB_C_TYPE
 #define MEMB_C_TYPE    0x0A
-/* 1.01: the messages are numbered lower than 2.0's (TCC.EXE pushes 0Fh, 40h, 0ACh, 14Ch,
-   154h, 15Ch, 165h, 168h). */
-#undef MSG_IMPROPER_USE_TYPEDEF
-#define MSG_IMPROPER_USE_TYPEDEF 15
-#undef MSG_TYPE_MISMATCH
-#define MSG_TYPE_MISMATCH 64
-#undef MSG_MULTIPLE_DECLARATION
-#define MSG_MULTIPLE_DECLARATION 172
-#undef MSG_PARAMETER_NEVER_USED
-#define MSG_PARAMETER_NEVER_USED 332
-#undef MSG_POSSIBLE_USE_BEFORE
-#define MSG_POSSIBLE_USE_BEFORE 340
-#undef MSG_ASSIGNED_VALUE_THAT
-#define MSG_ASSIGNED_VALUE_THAT 348
-#undef MSG_DECLARED_BUT_NEVER
-#define MSG_DECLARED_BUT_NEVER 357
-#undef MSG_UNDEFINED_STRUCTURE_383
-#define MSG_UNDEFINED_STRUCTURE_383 360
+/* 1.01: the message numbers are 1.01's, from MSG.H. */
 
 /* CREATE_SCOPE: makes a new, empty C scope cell as the first child of "owner" and
    returns it. The ListCell fields are SCOPE_C_CHILD, SCOPE_C_SIBLING, SCOPE_C_PARENT and

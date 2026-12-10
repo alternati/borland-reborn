@@ -40,9 +40,7 @@
 #define SEGDEF_BUFFER_BASE           0x18
 #undef SEGDEF_PARENT_ID
 #define SEGDEF_PARENT_ID             0x1A
-/* 1.01: the message is one number lower (push 20h in RESERVE_BYTES; 2.0 has 21h). */
-#undef MSG_TOO_MUCH_GLOBAL_DATA
-#define MSG_TOO_MUCH_GLOBAL_DATA     32
+/* 1.01: the message number is 1.01's, from MSG.H. */
 
 
 

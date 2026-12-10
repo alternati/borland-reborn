@@ -42,18 +42,7 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
-/* 1.01: "Unexpected end of file in conditional" is message 41 where 2.0 has 42
-   (TCC.EXE, POP_INPUT_CONTEXT: mov ax,29h; push ax). */
-#undef MSG_UNEXPECTED_END_FILE_42
-#define MSG_UNEXPECTED_END_FILE_42 41
-/* 1.01: "# operator not followed by macro argument name" is 84 where 2.0 has 85
-   (TCC.EXE, INPUT_REFILL: mov ax,54h; push ax). */
-#undef MSG_OPERATOR_NOT_FOLLOWED
-#define MSG_OPERATOR_NOT_FOLLOWED 84
-/* 1.01: "Unterminated string or character constant" is 85 where 2.0 has 86
-   (TCC.EXE, COPY_STRING_LITERAL: mov ax,55h; push ax). */
-#undef MSG_UNTERMINATED_STRING
-#define MSG_UNTERMINATED_STRING 85
+/* 1.01: the message numbers are 1.01's, from MSG.H. */
 
 /* ---- INPOP (listing 2460) ---- */
 #include <dos.h>
