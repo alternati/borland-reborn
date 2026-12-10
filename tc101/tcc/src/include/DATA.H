@@ -205,7 +205,6 @@ extern unsigned char OPTION_LINK_OVERLAY;                    /* DS:1774 */
 extern unsigned char OPTION_EXPAND_INLINES;                    /* DS:1775 */
 extern unsigned char OPTION_FLAG;                   /* DS:1778 */
 extern signed char OPTION_COMDEFS;                      /* DS:1779 */
-extern unsigned char OPTION_SS_EQUALS_DS;                    /* DS:177A */
 extern unsigned int FAR_DATA_THRESHOLD;                     /* DS:177C */
 extern char near STR_EMPTY_MACRO_VALUE[];                       /* DS:1D00 */
 extern char STR_INCLUDE_GIVEN_MARK[];                           /* DS:1DD5 */
@@ -732,8 +731,8 @@ extern long HEAP_RESERVE_BYTES;                             /* DS:7822 */
 extern unsigned int PARAM_SCOPE_MARK;                     /* DS:782E */
 extern unsigned int PARAM_SCOPE_MARK_AUX;                     /* DS:7830 */
 extern unsigned int NAME_TABLE_END;                     /* DS:7836 */
+extern unsigned int STRING_POOL_SEG;                      /* DS:7846; 1.01 DS:7372 */
 extern unsigned int STRING_POOL_USED;                     /* DS:784A */
-extern unsigned int POOL_HASH;                      /* DS:789C */
 extern unsigned int MEMBER_SEGMENT;                 /* DS:78A4 */
 extern unsigned int CONTEXT_PTR;                    /* DS:817C */
 extern unsigned int DECLARATOR_NODE_POOL_SEG;                     /* DS:817E */
@@ -1121,5 +1120,15 @@ extern char STR_NEAR_6[];                           /* DS:58F9 "near" */
 
 extern signed char REGISTER_NEED_TABLE[];           /* DS:51DF: register need by operator class (x21) and value kind */
 extern char STR_END_CRLF_EOF[];                     /* DS:57E2 "\tend\r\n\x1a" */
+
+/* Turbo C++ 1.01: this is bc20/bcc's DATA.H (2.0's addresses) without the data 2.0
+   added for code 1.01 does not have, so that a carried source that uses it fails to
+   compile: the sign that 1.01 lacks that code path (src/include/README.md).
+     OPTION_SS_EQUALS_DS  DS:177A  the SS==DS test of near pointer modes 3 and 4 (1.01
+                                   tests OPTION_DS_NOT_SS and MODEL_FAR_DATA only)
+     POOL_HASH            DS:789C  the bank of based-pointer base names (1.01 keeps
+                                   them in STRING_POOL_SEG, declared above)
+   OPTION_WINDOWS_MODE (DS:1776) is 2.0-only too, but module headers and sources
+   declare it, not this file. */
 
 #endif

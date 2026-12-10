@@ -8,9 +8,10 @@
    TCC.EXE (56 8B 1E ... 5E C3); without -k- it gets inc bp; push bp; mov bp,sp. */
 /* Overview: symbol and Turbo Debugger records of the object file for C compiles; the
    C front end's twin of OBJPUBS.C and DEBUGREC.C. It reads the C symbol records
-   (CSYM_POOL_SEG, the C global scope's list SCOPE_C_SYMBOLS) and C-layout types; note
-   that the code reads the C layout's offset 3 (pointee, or array count as a long)
-   through the C++ field name TYPE_MEMBER_CLASS.
+   (CSYM_POOL_SEG, the C global scope's list SCOPE_C_SYMBOLS) and C-layout types. 2.0's
+   source reads some C-layout fields through C++ names with the same 2.0 offset
+   (TYPE_KIND, TYPE_TAG_BODY); 1.01's C++ type record has another head, so this file
+   uses the C-layout names (TYPE_C_KIND, TYPE_C_MEMBERS, TYPE_C_PTR_BASE; FIELDS.H).
    - EMIT_OBJ_SYMBOLS (end of module): EXTDEF/COMDEF records for used externals, the
      extra "__turboFloat" external when floating point was used, PUBDEF for publics,
      LPUBDEF for far static functions (overlay code; 1.01 has no Windows mode and no
@@ -87,7 +88,7 @@ void far pascal EMIT_OBJ_SYMBOLS(unsigned int offset)
                 if(CSYM_W(record,CSYM_SEGMENT)!=BSS_SEGMENT_ID) {
                     OBJ_PUT_BYTE(0x61);
                     extent=1UL;
-                    while(TYPE_B(item,TYPE_KIND)==17) {
+                    while(TYPE_B(item,TYPE_C_KIND)==17) {
                         extent*=*(unsigned long far *)MK_FP(TYPE_POOL,item+TYPE_C_SIZE);
                         item=TYPE_W(item,TYPE_TARGET);
                     }
@@ -150,7 +151,7 @@ void far pascal EMIT_OBJ_SYMBOLS(unsigned int offset)
                 OBJ_RESET_RECORD();
                 OBJ_PUT_WORD(0xE100);
                 OBJ_PUT_INDEX(TYPE_W(type,TYPE_C_DEBUG_INDEX));
-                OBJ_PUT_BYTE((TYPE_B(type,TYPE_KIND)==18 && (CSYM_W(record,CSYM_FLAGS)&0x20))?
+                OBJ_PUT_BYTE((TYPE_B(type,TYPE_C_KIND)==18 && (CSYM_W(record,CSYM_FLAGS)&0x20))?
                     (TYPE_B(type,TYPE_C_CALL_CONV)==4?0x98:0x18):0);
                 OBJ_WRITE_RECORD(0x88);
                 /* 1.01: keeps this call apart from the LPUBDEF arm's OBJ_WRITE_RECORD
@@ -166,7 +167,7 @@ void far pascal EMIT_OBJ_SYMBOLS(unsigned int offset)
             /* 1.01: overlay code only (cmp byte OPTION_OVERLAY_CODE,0); 2.0 also tests
                OPTION_WINDOWS_MODE. */
             if(OPTION_OVERLAY_CODE) {
-                if(TYPE_B(TYPE(record),TYPE_KIND)==18 && (TYPE_B(TYPE(record),TYPE_C_FUNC_FLAGS)&1) && (CSYM_W(record,CSYM_FLAGS)&0x100)) {
+                if(TYPE_B(TYPE(record),TYPE_C_KIND)==18 && (TYPE_B(TYPE(record),TYPE_C_FUNC_FLAGS)&1) && (CSYM_W(record,CSYM_FLAGS)&0x100)) {
                     OBJ_RESET_RECORD();
                     value=CSYM_W(record,CSYM_SEGMENT);
                     handle=FIND_SEGMENT(value);
@@ -223,7 +224,6 @@ void far pascal EMIT_OBJ_SYMBOLS(unsigned int offset)
 static void near pascal EMIT_ENUM_DEBUG_INFO(unsigned int node);
 static void near pascal EMIT_STRUCT_DEBUG_INFO(unsigned int node,unsigned int kind);
 extern unsigned int NAME_POOL_SEG;
-extern unsigned int STRING_POOL_SEG;
 extern unsigned int (far pascal *SIZE_OF_TYPE_CHECKED_HOOK)(unsigned int);
 extern void far pascal OBJ_PUT_NAME(char far *);
 extern void far pascal OBJ_RESET_RECORD(void);
@@ -231,7 +231,7 @@ extern void far pascal OBJ_PUT_BYTE(unsigned char);
 extern void far pascal OBJ_WRITE_RECORD(unsigned char);
 extern void far pascal OBJ_PUT_INDEX(unsigned int);
 extern void far pascal OBJ_PUT_WORD(unsigned int);
-#define K(n) TYPE_B(n,TYPE_KIND)
+#define K(n) TYPE_B(n,TYPE_C_KIND)
 #define NODE_NAME(n) ((char far *)MK_FP(*(unsigned int near *)FAR_W(NAME_POOL_SEG,FAR_W(CSYM_POOL_SEG,FAR_W(TYPE_POOL,n,TYPE_C_TAG_SYMBOL),CSYM_NAME),NAME_TEXT_BANK),FAR_W(NAME_POOL_SEG,FAR_W(CSYM_POOL_SEG,FAR_W(TYPE_POOL,n,TYPE_C_TAG_SYMBOL),CSYM_NAME),NAME_TEXT_OFFSET)))
 /* Writes the debug record (COMENT E3h) of C type node once, giving it the next debug
    index; types it refers to are written first (recursively). Record: index, name (the
@@ -255,7 +255,7 @@ static void near pascal EMIT_TYPE_DEBUG_INFO(register unsigned int node)
         if(TYPE_W(node,TYPE_C_TAG_SYMBOL)) name=NODE_NAME(node);
         break;
     case 19:case 20:
-        if(!TYPE_W(node,TYPE_TAG_BODY)) {
+        if(!TYPE_W(node,TYPE_C_MEMBERS)) {
             TYPE_W(node,TYPE_C_DEBUG_INDEX)=1;
             --DEBUG_TYPE_COUNTER;
             return;
@@ -268,7 +268,7 @@ static void near pascal EMIT_TYPE_DEBUG_INFO(register unsigned int node)
         EMIT_TYPE_DEBUG_INFO(TYPE_W(node,TYPE_TARGET));
         break;
     case 13:
-        if(TYPE_W(node,TYPE_TAG_BODY)) ++DEBUG_TYPE_COUNTER;
+        if(TYPE_W(node,TYPE_C_PTR_BASE)) ++DEBUG_TYPE_COUNTER;
     case 14:case 15:case 16:case 18:
         EMIT_TYPE_DEBUG_INFO(TYPE_W(node,TYPE_C_TARGET));
         break;
@@ -294,11 +294,11 @@ static void near pascal EMIT_TYPE_DEBUG_INFO(register unsigned int node)
         OBJ_PUT_INDEX(TYPE_W(TYPE_W(node,TYPE_TARGET),TYPE_C_DEBUG_INDEX));
         break;
     case 13:
-        OBJ_PUT_BYTE(TYPE_W(node,TYPE_TAG_BODY) ? 0x30 : 0x15);
+        OBJ_PUT_BYTE(TYPE_W(node,TYPE_C_PTR_BASE) ? 0x30 : 0x15);
         OBJ_PUT_INDEX(TYPE_W(TYPE_W(node,TYPE_C_TARGET),TYPE_C_DEBUG_INDEX));
-        if(TYPE_W(node,TYPE_TAG_BODY)) {
+        if(TYPE_W(node,TYPE_C_PTR_BASE)) {
             /* 1.01: no POOL_HASH bank; the base name is in STRING_POOL_SEG (DS:7372). */
-            STRING_COPY(BCC_DEBUG_NAME,MK_FP(STRING_POOL_SEG,TYPE_W(node,TYPE_TAG_BODY)));
+            STRING_COPY(BCC_DEBUG_NAME,MK_FP(STRING_POOL_SEG,TYPE_W(node,TYPE_C_PTR_BASE)));
             OBJ_PUT_NAME(BCC_DEBUG_NAME);
         } else {
             OBJ_PUT_BYTE(TYPE_B(node,TYPE_C_FUNC_FLAGS));
@@ -349,7 +349,7 @@ static void near pascal EMIT_ENUM_DEBUG_INFO(unsigned int node)
     OBJ_RESET_RECORD();
     OBJ_PUT_WORD(0xE400);
     _BX=node;
-    item=TYPE_W(_BX,TYPE_TAG_BODY);
+    item=TYPE_W(_BX,TYPE_C_MEMBERS);
     while(item) {
         if(OBJ_RECORD_LENGTH()>210) {
             OBJ_WRITE_RECORD(0x88);
@@ -384,14 +384,14 @@ static void near pascal EMIT_STRUCT_DEBUG_INFO(unsigned int node,unsigned int ki
     register unsigned int item;
     register unsigned int position=0;
     bits=0;
-    item=TYPE_W(node,TYPE_TAG_BODY);
+    item=TYPE_W(node,TYPE_C_MEMBERS);
     while(item) {
         EMIT_TYPE_DEBUG_INFO(MEMBER_W(item,MEMB_C_TYPE));
         item=MEMBER_W(item,MEMB_NEXT);
     }
     OBJ_RESET_RECORD();
     OBJ_PUT_WORD(0xE200);
-    item=TYPE_W(node,TYPE_TAG_BODY);
+    item=TYPE_W(node,TYPE_C_MEMBERS);
     while(item) {
         if(kind==30 && MEMBER_W(item,MEMB_FLAGS)!=position) {
             delta=MEMBER_W(item,MEMB_FLAGS)-position;
@@ -441,7 +441,7 @@ static void near pascal EMIT_DEBUG_SYMBOL_ENTRY(register unsigned int node)
 {
     unsigned char flags=0;
     register unsigned int item;
-    if(TYPE_B(TYPE(node),TYPE_KIND)==TK_FUNCTION) {
+    if(TYPE_B(TYPE(node),TYPE_C_KIND)==TK_FUNCTION) {
         if(COMPILER_MODE) return;
         if(CSYM_W(node,CSYM_FLAGS)&0x20)
             flags|=TYPE_B(TYPE(node),TYPE_C_CALL_CONV)==4 ? 0x98 : 0x18;
@@ -629,7 +629,7 @@ void far pascal EMIT_LOCALS_DEBUG_INFO(void)
         }
         count++;
         WRITE_DEBUG_NAME(CSYM_W(VAR_W(item,VAR_SYMBOL),CSYM_NAME));
-        if(TYPE_B(VAR_W(item,VAR_TYPE),TYPE_KIND)==9 && !CODEGEN_PARAM_LIST) OBJ_PUT_BYTE(15);
+        if(TYPE_B(VAR_W(item,VAR_TYPE),TYPE_C_KIND)==9 && !CODEGEN_PARAM_LIST) OBJ_PUT_BYTE(15);
         else OBJ_PUT_INDEX(TYPE_W(VAR_W(item,VAR_TYPE),TYPE_C_DEBUG_INDEX));
         OBJ_PUT_BYTE(10);
         OBJ_PUT_WORD(VAR_W(item,VAR_FRAME_OFFSET));
@@ -683,7 +683,7 @@ void far pascal EMIT_GLOBALS_DEBUG_INFO(void)
             OBJ_RESET_RECORD(); OBJ_PUT_WORD(0xec00);
             WRITE_LINKER_NAME(record);
             OBJ_PUT_INDEX(TYPE_W(TYPE(record),TYPE_C_DEBUG_INDEX));
-            OBJ_PUT_BYTE((TYPE_B(TYPE(record),TYPE_KIND)==18 && (CSYM_W(record,CSYM_FLAGS)&0x20)) ?
+            OBJ_PUT_BYTE((TYPE_B(TYPE(record),TYPE_C_KIND)==18 && (CSYM_W(record,CSYM_FLAGS)&0x20)) ?
                 (TYPE_B(TYPE(record),TYPE_C_CALL_CONV)==4 ? 0x98 : 0x18) : 0);
             OBJ_WRITE_RECORD(0x88);
         } else if(KIND(record)==3) EMIT_TYPE_DEBUG_INFO(TYPE(record));

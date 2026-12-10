@@ -5,7 +5,12 @@
    the readability pass.
    Turbo C++ 1.01: TCC.EXE was built with -a, and the offsets of the records whose
    layout word alignment changes are 1.01's, written by tools/fields101.py --write
-   (src/include/README.md); record sizes in the comments are 2.0's. */
+   (src/include/README.md); the comments describe 2.0's layouts and record sizes.
+   The C++ type record's head is 1.01's own: 0 debug id (of every kind), 2 kind, 4
+   attribute byte, 6 member class, 8 target. 1.01 has no tag body: a struct, union
+   or enum record holds its body itself, and TYPE_TAG_BODY, kept so that 2.0 sources
+   compile, is the debug id's field, which 2.0 shares with it. The C layout's kind
+   byte is TYPE_C_KIND (0), not TYPE_KIND. */
 #ifndef FIELDS_H
 #define FIELDS_H
 #include "EXPROP.H"
@@ -19,7 +24,7 @@
 #define EXPR_VALUE      0x0A   /* a constant node's long value, at the same offset */
 #define EXPR_RIGHT      0x0C   /* right operand (a node) */
 /* type (TYPE_x) */
-#define TYPE_KIND       0x00   /* kind */
+#define TYPE_KIND       0x02   /* kind */
 #define TYPE_TARGET     0x08   /* pointed-to or element type (a TYPE_POOL record) */
 /* EXPR_x records: (EXPR_POOL_SEG): expression node, 0x1A bytes (EXPRPOOL.C
    ALLOC_EXPR_NODE). Prefix EXPR_. */
@@ -45,20 +50,22 @@
    items 4 bytes lower: 3 target, return type or size, 5 params or based-pointer name, 7
    qualifier or call convention, 8 flags, 9 array flag. Names for the C layout start
    TYPE_C_. Prefix TYPE_. */
-#define TYPE_ATTRS                   0x02   /* attribute byte: 1 const, 2 volatile, 4/8/0x10 class has ctor/dtor/assign, 0x20 reference, 0x40 far array */
+#define TYPE_C_KIND                  0x00   /* kind byte (C layout); 2.0 reads it as TYPE_KIND, which is the C++ record's kind (at 2 in 1.01) */
+#define TYPE_ATTRS                   0x04   /* attribute byte: 1 const, 2 volatile, 4/8/0x10 class has ctor/dtor/assign, 0x20 reference, 0x40 far array */
 #define TYPE_C_SIZE                  0x04   /* size or array extent (C layout) */
 #define TYPE_C_TARGET                0x04   /* pointee or return type (C layout) */
-#define TYPE_FREE_NEXT               0x04   /* next record on the free list of duplicate pointer types */
-#define TYPE_MEMBER_CLASS            0x04   /* class a member function, or a member pointer's target, belongs to */
+#define TYPE_FREE_NEXT               0x06   /* next record on the free list of duplicate pointer types */
+#define TYPE_MEMBER_CLASS            0x06   /* class a member function, or a member pointer's target, belongs to */
 #define TYPE_C_PARAMS                0x06   /* C layout: function parameter list (C_PARAM_POOL_SEG) */
 #define TYPE_C_PTR_BASE              0x06   /* based pointer's base name (C layout, a POOL_HASH string) */
-#define TYPE_DEBUG_ID                0x06   /* debug type id of a pointer, array or function type */
-#define TYPE_TAG_BODY                0x06   /* struct/union/enum: its body record (LINK pool) */
+#define TYPE_DEBUG_ID                0x00   /* debug type id of a pointer, array or function type */
+#define TYPE_TAG_BODY                0x00   /* struct/union/enum: its body record (LINK pool) */
 #define TYPE_C_CALL_CONV             0x08   /* calling convention byte of a function (C layout) */
 #define TYPE_C_PTR_QUALS             0x08   /* C layout: pointer cv-qualifier byte (1 const, 2 volatile) */
 #define TYPE_C_FUNC_FLAGS            0x09   /* C layout: function flags (1 far, 4, 8 no prototype); near pointer segment mode */
 #define TYPE_ARRAY_COUNT             0x0A   /* array element count (long) */
 #define TYPE_C_BYTE9                 0x0A   /* C layout byte 9: array huge flag; struct/union byte */
+#define TYPE_ENUM_BASE               0x0A   /* enum: its underlying integer type (1.01 keeps it in the type record; 2.0 in the tag body, TAG_ENUM_BASE) */
 #define TYPE_PARAMS                  0x0A   /* function parameter list (FORMAL/SYM2 records) */
 #define TYPE_PTR_BASE                0x0A   /* based pointer's base name */
 #define TYPE_CALL_CONV               0x0C   /* function calling-convention byte */
@@ -89,14 +96,14 @@
 #define SYMF_STATIC_MEMBER           0x0040 /* static member function */
 #define SYMF_DDVT                    0x0100 /* dynamically dispatched virtual (DDVT) function */
 #define SYM_GLOBAL_FLAGS             0x0A   /* flag word stored by DECLARE_GLOBAL_SYMBOL */
-#define SYM_INLINE_ACCESS            0x0C   /* bits 0-1 inline kind (1 inline keyword, 2 implicit inline, 3 intrinsic), bits 2-4 access */
-#define SYM_INLINE_POS               0x0D   /* inline function: token-stream position of its body */
-#define SYM_INTRINSIC_NUM            0x0D   /* intrinsic function number */
-#define SYM_SPECIAL_KIND             0x0D   /* implicit special member: which (0 assign, 1 copy ctor, 2 default ctor, 3 dtor) */
-#define SYM_FUNC_KIND                0x0F   /* function kind: 0 ordinary, 1 operator function, 2 conversion operator, 3 constructor, 4 destructor (MANGLE_FUNCTION_PREFIX, TYPESPEL.C) */
-#define SYM_LINKAGE                  0x11   /* linkage (1 default, 2 for main and runtime helpers) */
-#define SYM_NEXT_OVERLOAD            0x13   /* next overloaded function of the same name */
-#define SYM_VIRTUAL_INDEX            0x15   /* virtual function slot (0 = not virtual) */
+#define SYM_INLINE_ACCESS            0x0B   /* bits 0-1 inline kind (1 inline keyword, 2 implicit inline, 3 intrinsic), bits 2-4 access */
+#define SYM_INLINE_POS               0x0C   /* inline function: token-stream position of its body */
+#define SYM_INTRINSIC_NUM            0x0C   /* intrinsic function number */
+#define SYM_SPECIAL_KIND             0x0C   /* implicit special member: which (0 assign, 1 copy ctor, 2 default ctor, 3 dtor) */
+#define SYM_FUNC_KIND                0x0E   /* function kind: 0 ordinary, 1 operator function, 2 conversion operator, 3 constructor, 4 destructor (MANGLE_FUNCTION_PREFIX, TYPESPEL.C) */
+#define SYM_LINKAGE                  0x10   /* linkage (1 default, 2 for main and runtime helpers) */
+#define SYM_NEXT_OVERLOAD            0x12   /* next overloaded function of the same name */
+#define SYM_VIRTUAL_INDEX            0x14   /* virtual function slot (0 = not virtual) */
 /* CSYM_x records: (CSYM_POOL_SEG): In C mode a 16-byte C symbol record
    (CSYMTAB.C DECLARE_SYMBOL allocates 0x10: next, name, namespace, class, flags, type, var
    entry, segment, offset). In C++ mode the same pool holds 10-byte prepared storage

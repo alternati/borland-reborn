@@ -298,10 +298,8 @@ void far pascal REGISTER_SYMBOL_VARIABLE(unsigned int symbol)
     unsigned int storage;
 
     storage=PREPARE_SYMBOL(symbol);
-    /* 1.01: passes the type's attribute byte (offset 2) where 2.0 passes its kind
-       (TCC.EXE: mov al,[es:bx+2], 2.0 mov al,[es:bx]). */
     SET_SYMBOL_VARIABLE_HOOK(storage,NO_ERRORS_YET ?
-        FIND_OR_ADD_VARIABLE(storage,TYPE_B(SYM_W(symbol,SYM_TYPE),TYPE_ATTRS),STORAGE_FLAGS(storage)) : 0);
+        FIND_OR_ADD_VARIABLE(storage,TYPE_B(SYM_W(symbol,SYM_TYPE),TYPE_KIND),STORAGE_FLAGS(storage)) : 0);
 }
 
 /* 0548: return the previous stream after all output-side effects. */

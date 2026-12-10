@@ -18,12 +18,17 @@ offsets": a member that is not a char or char array goes to an even offset; the 
 rounded up to even), checks that a name shared by variants gets one offset, and checks the
 result against every offset found by hand in TCC.EXE (EVIDENCE). Every other FIELDS.H name at
 an odd offset must be a byte (ODD_BYTES), so `-a` moves nothing in those records. A field
-whose width 1.01 has otherwise (`sizes101`, with its evidence) is laid out at 1.01's width.
+whose width 1.01 has otherwise (`sizes101`, with its evidence) is laid out at 1.01's width; a
+record whose fields 1.01 orders otherwise (`head101`: the same fields, 1.01's order) is laid
+out in that order. Where 1.01 needs a name bc20/bcc's FIELDS.H lacks (NEW101: the C type
+record's kind, which 2.0 read through the C++ name; a field 1.01 has and 2.0 moved out of the
+record), the name is laid out (or given) here and --write adds its #define.
 
 It prints 2.0 and 1.01 offsets per record. --write rewrites src/include/FIELDS.H: the records
 named by --records (default: all but those in KEEP_20) take 1.01's offsets, every other name
 2.0's (bc20/bcc's value), so the file is a function of the arguments; names, comments, spacing
-and line endings are kept.
+and line endings are kept, and the comments still describe 2.0 (the note at the head of the
+file says what differs).
 """
 import argparse, os, re, sys
 
@@ -42,9 +47,21 @@ RECORDS = {
             'function': 'TYPE_PARAMS:W TYPE_CALL_CONV:B TYPE_FUNC_FLAGS:B',
             'pointer': 'TYPE_PTR_BASE:W TYPE_PTR_WORD_B:W TYPE_PTR_MODE:B',
             'array': 'TYPE_ARRAY_COUNT:L TYPE_DIM_EXPR:W',
-        }},
+        },
+        # 1.01 puts the debug id first: TCC.EXE ovr098's type constructor (2.0 CREATE_TYPE)
+        # allocates TYPE_RECORD_SIZE[kind][CPP_MODE] (DS:1454) bytes, zeroes them and stores
+        # the kind word at +2 (`mov [es:si+2],ax`); COPY_TYPE_RECORD reads it there; the C++
+        # debug record writer (ovr119, 2.0 DEBUGREC.C) tests and sets the debug id at +0 of
+        # every type (`cmp word [es:si],0` ... `mov [es:si],ax` from its counter), where 2.0
+        # calls GET/SET_TYPE_DEBUG_ID. 1.01 has no tag body: a struct, union or enum record
+        # holds its body itself (an enum's base type at +0Ah, STORAGE.C), so TYPE_TAG_BODY
+        # has no 1.01 field; it stays with the debug id, the field 2.0 shares it with.
+        'head101': 'TYPE_DEBUG_ID|TYPE_TAG_BODY:W TYPE_KIND:W TYPE_ATTRS:B '
+                   'TYPE_MEMBER_CLASS|TYPE_FREE_NEXT:W TYPE_TARGET:W'},
     'TYPE_C': {  # C front end type record (types/TYPEREC.C, 10 bytes in 2.0)
-        'head': 'TYPE_KIND:B TYPE_C_DEBUG_INDEX:W',
+        # The kind is a byte at 0, as in 2.0, where it shares TYPE_KIND with the C++
+        # record; in 1.01 the two differ, so the C layout's kind is TYPE_C_KIND (NEW101).
+        'head': 'TYPE_C_KIND:B TYPE_C_DEBUG_INDEX:W',
         'variants': {
             'array': 'TYPE_C_SIZE:L TYPE_TARGET:W TYPE_C_BYTE9:B',
             'struct': 'TYPE_C_SIZE:W TYPE_C_MEMBERS:W TYPE_C_TAG_SYMBOL:W TYPE_C_BYTE9:B',
@@ -96,11 +113,11 @@ RECORDS = {
 # Records whose numbered offsets stay 2.0's in FIELDS.H, with the reason. A record's 1.01
 # offsets go into FIELDS.H only if, compiled with them, the bc20/bcc sources carried to TCC
 # (199, own opts + -a) gain function MATCHes and lose none, or a merged file proves them
-# (docs/TOOLCHAIN.md, "-a and the record offsets"). These three gain no function; the bytes
+# (docs/TOOLCHAIN.md, "-a and the record offsets"). These two gain no function; the bytes
 # agree with the 1.01 offsets printed here (EVIDENCE), so a carried source may #define them.
+# (The symbol record was kept as 2.0's too, until the C++ type record's head was right: then
+# its 1.01 offsets gained RESOLVE_SYMBOL_NODE and OBJ_PUT_SYMBOL_NAME and lost none.)
 KEEP_20 = {
-    'SYM': 'no function gained or lost; TCC.EXE agrees with the 1.01 layout printed (flag '
-           'field a byte), 9 functions closer, none farther',
     'RHIST': 'no function gained or lost; TCC.EXE agrees (SPILL_EVAL_STACK_TO_TEMPS), 3 '
              'functions closer, none farther',
     'DCLR': 'no function gained or lost; TCC.EXE agrees (BCC_STMT_BIND_TYPE), 1 function '
@@ -110,10 +127,18 @@ KEEP_20 = {
 # 1.01 offsets found by hand in TCC.EXE: first the merged files' (they redefined them locally
 # until FIELDS.H had them; their comments give the instructions read), then the sweep's.
 EVIDENCE = {
+    'TYPE_DEBUG_ID': (0x00, 'TCC.EXE ovr119 (2.0 DEBUGREC.C EMIT_DEBUG_TYPE)'),
+    'TYPE_KIND': (0x02, 'codegen/STORAGE.C, expr/EXPRPOOL.C; TCC.EXE ovr098 type constructor'),
+    'TYPE_ATTRS': (0x04, 'codegen/STORAGE.C, expr/EXPRPOOL.C'),
+    'TYPE_MEMBER_CLASS': (0x06, 'expr/EXPRPOOL.C'),
     'TYPE_TARGET': (0x08, 'codegen/STMTBLK.C, types/CSYMTAB.C'),
     'TYPE_PARAMS': (0x0A, 'codegen/STMTBLK.C'),
+    'TYPE_PTR_BASE': (0x0A, 'expr/EXPRPOOL.C'),
     'TYPE_CALL_CONV': (0x0C, 'codegen/STMTBLK.C'),
     'TYPE_FUNC_FLAGS': (0x0D, 'codegen/STMTBLK.C'),
+    'TYPE_PTR_MODE': (0x0E, 'expr/EXPRPOOL.C, codegen/STORAGE.C'),
+    'TYPE_ENUM_BASE': (0x0A, 'codegen/STORAGE.C'),
+    'TYPE_C_KIND': (0x00, 'types/CSYMTAB.C, output/OBJSYMS.C; TCC.EXE ovr133 NEW_ARRAY_TYPE'),
     'TYPE_C_SIZE': (0x04, 'types/CSYMTAB.C, expr/EXPRMAKE.C'),
     'TYPE_C_PARAMS': (0x06, 'types/CSYMTAB.C'),
     'TYPE_C_MEMBERS': (0x06, 'types/CSYMTAB.C'),
@@ -125,7 +150,9 @@ EVIDENCE = {
     # read from TCC.EXE in the field sweep (docs/TOOLCHAIN.md, "-a and the record offsets")
     'SYM_INLINE_ACCESS': (0x0B, 'TCC.EXE DECLARE_GLOBAL_SYMBOL'),
     'SYM_FUNC_KIND': (0x0E, 'TCC.EXE DECLARE_GLOBAL_SYMBOL'),
-    'SYM_LINKAGE': (0x10, 'TCC.EXE DECLARE_GLOBAL_SYMBOL, DECLARE_RUNTIME_SYMBOL'),
+    'SYM_LINKAGE': (0x10, 'TCC.EXE DECLARE_GLOBAL_SYMBOL, DECLARE_RUNTIME_SYMBOL; '
+                    'OBJPUBS.C OBJ_PUT_SYMBOL_NAME MATCH'),
+    'SYM_NEXT_OVERLOAD': (0x12, 'CPPCAST.C RESOLVE_SYMBOL_NODE MATCH'),
     'RHIST_INSN_INDEX': (0x04, 'TCC.EXE SPILL_EVAL_STACK_TO_TEMPS'),
     'RHIST_VALUE_OP': (0x06, 'TCC.EXE SPILL_EVAL_STACK_TO_TEMPS'),
     'RHIST_PARTNER': (0x08, 'TCC.EXE SPILL_EVAL_STACK_TO_TEMPS'),
@@ -133,6 +160,10 @@ EVIDENCE = {
     'DCLR_CHILD': (0x0C, 'TCC.EXE BCC_STMT_BIND_TYPE'),
 }
 SIZE_EVIDENCE = {
+    # TYPE_RECORD_SIZE[kind][CPP_MODE] at DS:1454, C++ column: function (12h) 0Eh, near
+    # pointer (0Dh) and array (11h) 10h
+    'TYPE': ({'function': 0x0E, 'pointer': 0x10, 'array': 0x10}, 'TCC.EXE DS:1454'),
+    'TYPE_C': (0x0C, 'TCC.EXE ovr133 NEW_ARRAY/FUNCTION_TYPE allocate 0Ch'),
     'SEGDEF': (0x1C, 'output/OBJSEGS.C POOL_ALLOC 1Ch'),
     'MEMB_C': (0x0C, 'types/CSYMTAB.C ADD_STRUCT_MEMBER 0Ch'),
     'RHIST': (0x0A, 'TCC.EXE SPILL_EVAL_STACK_TO_TEMPS allocates 0Ah'),
@@ -150,6 +181,18 @@ ODD_BYTES = {
     'BASE_VIRTUAL', 'FORMAL_IMPLICIT', 'COP_FLAGS', 'COP_REG_CLASS', 'CPARM_BYTE1',
     'CTX_PREV_WORD_INDEX',  # a word index (5 = byte 0x0A), not an offset
     'MACDEF_TEXT', 'TOKPOOL_NEXT_CHAR',  # text after a byte, not record fields
+}
+
+# Names 1.01 needs that bc20/bcc's FIELDS.H lacks; --write adds each before the #define of
+# `before`. `as20`: the 2.0 name of the same field (the packed layout is checked against it);
+# `value`: a field that is in no 2.0 layout here, at its 1.01 offset whatever --records says.
+NEW101 = {
+    'TYPE_C_KIND': {'as20': 'TYPE_KIND', 'before': 'TYPE_ATTRS',
+                    'comment': 'kind byte (C layout); 2.0 reads it as TYPE_KIND, which is the C++ '
+                               'record\'s kind (at 2 in 1.01)'},
+    'TYPE_ENUM_BASE': {'value': 0x0A, 'before': 'TYPE_PARAMS',
+                       'comment': 'enum: its underlying integer type (1.01 keeps it in the type '
+                                  'record; 2.0 in the tag body, TAG_ENUM_BASE)'},
 }
 
 
@@ -188,15 +231,21 @@ def compute(f20):
             fields = parse(r['head'] + ' ' + vs)
             w101 = r.get('sizes101', {})
             fields101 = [(ns, next((SIZES[w101[n]] for n in ns if n in w101), size))
-                         for ns, size in fields]
+                         for ns, size in parse(r.get('head101', r['head']) + ' ' + vs)]
+            if sorted(map(sorted, (ns for ns, _ in fields))) != \
+                    sorted(map(sorted, (ns for ns, _ in fields101))):
+                errors.append(f'{rec}/{vn}: head101 has other fields than head')
             packed, s20 = layout(fields, False)
             aligned, s101 = layout(fields101, True)
             sz[vn] = (s20, s101)
-            for (ns, o20, _), (_, o101, _) in zip(packed, aligned):
+            at101 = {n: o for ns, o, _ in aligned for n in ns}
+            for ns, o20, _ in packed:
                 for n in ns:
-                    if n not in f20: errors.append(f'{rec}: {n} not in bc20 FIELDS.H')
-                    elif f20[n] != o20:
-                        errors.append(f'{rec}/{vn}: {n} at {o20:#x} packed, FIELDS.H {f20[n]:#x}')
+                    o101 = at101[n]
+                    n20 = NEW101.get(n, {}).get('as20', n)
+                    if n20 not in f20: errors.append(f'{rec}: {n20} not in bc20 FIELDS.H')
+                    elif f20[n20] != o20:
+                        errors.append(f'{rec}/{vn}: {n} at {o20:#x} packed, FIELDS.H {f20[n20]:#x}')
                     if n in names and names[n][1] != o101:
                         errors.append(f'{rec}: {n} at {names[n][1]:#x} and {o101:#x} under -a')
                     names[n] = (o20, o101)
@@ -229,14 +278,23 @@ def main(argv):
     print('\nEvidence (offsets found by hand in TCC.EXE):')
     bad = 0
     all101 = {n: v[1] for names in recs.values() for n, v in names.items()}
+    all101.update({n: d['value'] for n, d in NEW101.items() if 'value' in d})
     for n, (want, where) in EVIDENCE.items():
         got = all101.get(n)
         ok = got == want; bad += not ok
         print(f'  {n:28} {want:#04x}  computed {got:#04x}  {"ok" if ok else "DIFFERS"}  ({where})')
     for rec, (want, where) in SIZE_EVIDENCE.items():
-        got = {s101 for _, s101 in sizes[rec].values()}
-        ok = got == {want}; bad += not ok
-        print(f'  {rec + " size":28} {want:#04x}  computed {"/".join(map(hex, got))}  '
+        if isinstance(want, dict):
+            got = {v: sizes[rec][v][1] for v in want}
+            ok = got == want
+            shown = ', '.join(f'{v} {s:#x}' for v, s in want.items())
+            shown_got = ', '.join(f'{v} {s:#x}' for v, s in got.items())
+        else:
+            got = {s101 for _, s101 in sizes[rec].values()}
+            ok = got == {want}
+            shown, shown_got = f'{want:#04x}', '/'.join(map(hex, got))
+        bad += not ok
+        print(f'  {rec + " size":28} {shown}  computed {shown_got}  '
               f'{"ok" if ok else "DIFFERS"}  ({where})')
     what, spec, offs, size = STRUCT_EVIDENCE
     lay, s = layout(parse(spec), True)
@@ -255,9 +313,11 @@ def main(argv):
         for r in chosen:
             if r not in RECORDS: sys.exit(f'no record {r}')
     want = dict(f20)
+    want.update({n: d['value'] if 'value' in d else f20[d['as20']] for n, d in NEW101.items()})
     for r in chosen:
         for n, (_, o101) in recs[r].items(): want[n] = o101
     data = open(TCC_FIELDS, 'rb').read().decode('latin1')
+    nl = '\r\n' if '\r\n' in data[:data.index('*/') + 4] else '\n'
     changed = []
 
     def repl(m):
@@ -266,13 +326,25 @@ def main(argv):
         changed.append(n)
         return m.group(1) + n + m.group(3) + f'0x{want[n]:0{len(old) - 2}X}'
     data = re.sub(r'^(#define[ \t]+)(\w+)([ \t]+)(0x[0-9A-Fa-f]+)', repl, data, flags=re.M)
+    for n, d in NEW101.items():
+        if re.search(rf'^#define[ \t]+{n}\b', data, re.M): continue
+        m = re.search(rf'^#define[ \t]+{d["before"]}\b.*$', data, re.M)
+        data = (data[:m.start()] + f'#define {n:28} 0x{want[n]:02X}   /* {d["comment"]} */' + nl
+                + data[m.start():])
+        changed.append(n)
     note = ('   Turbo C++ 1.01: TCC.EXE was built with -a, and the offsets of the records whose\n'
             '   layout word alignment changes are 1.01\'s, written by tools/fields101.py --write\n'
-            '   (src/include/README.md); record sizes in the comments are 2.0\'s. */')
-    if 'tools/fields101.py' not in data:
-        first = data.index('*/')
-        nl = '\r\n' if '\r\n' in data[:first + 4] else '\n'
-        data = data[:first].rstrip(' ') + nl + note.replace('\n', nl) + data[first + 2:]
+            '   (src/include/README.md); the comments describe 2.0\'s layouts and record sizes.\n'
+            '   The C++ type record\'s head is 1.01\'s own: 0 debug id (of every kind), 2 kind, 4\n'
+            '   attribute byte, 6 member class, 8 target. 1.01 has no tag body: a struct, union\n'
+            '   or enum record holds its body itself, and TYPE_TAG_BODY, kept so that 2.0 sources\n'
+            '   compile, is the debug id\'s field, which 2.0 shares with it. The C layout\'s kind\n'
+            '   byte is TYPE_C_KIND (0), not TYPE_KIND. */')
+    first = data.index('*/')
+    old = data.find('   Turbo C++ 1.01:')
+    start = old if 0 <= old < first else len(data[:first].rstrip(' '))
+    data = (data[:start] + ('' if 0 <= old < first else nl) + note.replace('\n', nl)
+            + data[first + 2:])
     open(TCC_FIELDS, 'wb').write(data.encode('latin1'))
     print(f'\nwrote {TCC_FIELDS}: 1.01 offsets for {",".join(chosen) or "no record"}; '
           f'{len(changed)} values changed')

@@ -247,7 +247,7 @@ undefined, so those nine no longer build unstubbed.)
 | segment | 4 | 19 -> 20 | 5 / 0 | in FIELDS.H |
 | variable table | 18 | 26 -> 28 | 13 / 0 | in FIELDS.H |
 | goto label | 3 | 14 -> 15 | 1 / 0 | in FIELDS.H |
-| symbol | 24 | 38 -> 38 | 9 / 0 | kept as 2.0's |
+| symbol | 24 | 38 -> 38 | 9 / 0 | kept as 2.0's; in FIELDS.H since the second pass (below) |
 | register history | 5 | 5 -> 5 | 3 / 0 | kept as 2.0's |
 | declarator node | 1 | 3 -> 3 | 1 / 0 | kept as 2.0's |
 
@@ -287,6 +287,76 @@ byte the tool's layout gives +0Bh, +0Ch, +0Eh, +10h, +12h, +14h for the fields a
 Record sizes are literals in the sources, so a carried source changes them by hand: the
 segment record 1Ch (2.0 1Bh), C field record 0Ch (0Bh), variable table entry 1Eh
 (FIND_OR_ADD_VARIABLE `mov ax,1Eh`; 2.0 29), register history entry 0Ah (9).
+
+**Second pass: the C++ type record's head, the symbol record, DATA.H** (2026-12-10). Two later
+merged files (STORAGE.C, EXPRPOOL.C) showed that the first pass had the C++ type record's head
+wrong: the kind is a word at +2 (`cmp word [es:si+2],0Dh`), the attribute byte at +4 (`test
+byte [es:di+4],4`), the member class at +6 (`push word [es:bx+6]`), where `-a` alone gives 0,
+2, 4. The bytes give the whole head:
+
+| Offset | Field | Evidence in TCC.EXE |
+|---|---|---|
+| 0 | TYPE_DEBUG_ID (every kind) | ovr119 (2.0 DEBUGREC.C EMIT_DEBUG_TYPE): `cmp word [es:si],0` / `mov ax,[es:si]`, and when 0 `mov ax,[6048h]; mov [es:si],ax; inc word [6048h]`, for every kind; 2.0 calls GET/SET_TYPE_DEBUG_ID, which go to the tag body for struct, union and enum |
+| 2 | TYPE_KIND (word) | ovr098 (2.0 CPPSCOPE.C): the constructor allocates TYPE_RECORD_SIZE[kind][CPP_MODE] (DS:1454) bytes, zeroes them and stores `mov [es:si+2],ax`; COPY_TYPE_RECORD reads `[es:di+2]` for the size; STORAGE.C, EXPRPOOL.C |
+| 4 | TYPE_ATTRS (byte; 5 is the -a pad) | STORAGE.C PARAMETER_COUNT, EXPRPOOL.C C7_TYPE_COMPAT |
+| 6 | TYPE_MEMBER_CLASS (TYPE_FREE_NEXT) | EXPRPOOL.C; 1.01's allocator has no free list of duplicate types, so TYPE_FREE_NEXT is unchecked |
+| 8 | TYPE_TARGET | STMTBLK.C, CSYMTAB.C (as before) |
+| 0x0A, 0x0C, 0x0D, 0x0E | params / base name / array count; call conv / word B; function flags; pointer mode / dimension | STMTBLK.C, EXPRPOOL.C, STORAGE.C (as before); TYPE_ARRAY_COUNT, TYPE_PTR_WORD_B, TYPE_DIM_EXPR not seen yet |
+
+So 1.01's head is 2.0's with the debug id first, and the record sizes agree with that layout:
+DS:1454's C++ column gives 8 for scalars, 0Eh for a function, 10h for pointers and arrays
+(the tool's 1.01 layouts give 0Eh, 10h, 10h; 2.0's table at DS:14B6 is one-dimensional).
+1.01 has no tag body: a struct or union record is 22h bytes in C++ mode and holds its body
+(the debug writer reads +0Ah/+0Ch for "has a body", a flag word at +10h, flags at +20h), and an
+enum keeps its underlying type at +0Ah (STORAGE.C). TYPE_TAG_BODY therefore has no 1.01 field;
+the tool keeps it with the debug id (0), the field 2.0 shares it with, because leaving it
+undefined stops 23 of the sweep's sources from compiling (46 functions MATCH among them).
+
+The C front end's type record still has its kind byte at 0 (ovr133 NEW_ARRAY_TYPE: `push 0Ch`
+to POOL_ALLOC, `mov byte [es:si],11h`), so the two layouts no longer share TYPE_KIND: 2.0's
+sources read the C layout through C++ names that had the same 2.0 offset (TYPE_KIND 0,
+TYPE_MEMBER_CLASS 3, TYPE_TAG_BODY 5). FIELDS.H gets TYPE_C_KIND (0) for the C layout's kind,
+and a carried source that reads the C layout says TYPE_C_KIND, TYPE_C_SIZE/TYPE_C_TARGET,
+TYPE_C_MEMBERS/TYPE_C_PTR_BASE. FIELDS.H also gets TYPE_ENUM_BASE (0x0A). The merged
+CSYMTAB.C, SYMSCANC.C and OBJSYMS.C now use the C names; STMTBLK.C's REGISTER_SYMBOL_VARIABLE,
+whose `mov al,[es:bx+2]` had been written as TYPE_ATTRS (offset 2 then), is TYPE_KIND again as
+in 2.0.
+
+The sweep (199 sources, own opts + `-a`, TCC 1.01; the nine with 2.0-only messages stubbed as
+before, in brackets), against FIELDS.H and DATA.H as they were before this pass:
+
+| Step | functions MATCH | whole segments | |
+|---|---|---|---|
+| before | 244 [19] | 39 | |
+| C++ head (debug id 0, kind 2, attrs 4, member class 6) | 254 [18] | 38 | +13, -5: the five read the C layout through TYPE_KIND |
+| same, C-layout sources (the 13 that use TYPE_C_ names, and SYMSCANC.C) with the C names | 256 [20] | 39 | +13 (+1 stubbed), -1 by chance |
+| TYPE_TAG_BODY at 0 rather than 6 | 258 [20] | 39 | +2 by chance |
+| TYPE_TAG_BODY undefined | 211 [19] | 39 | 23 sources fail to compile: rejected |
+| symbol record 1.01's (FIELDS.H) | **260** [20] | **39** | +2 (RESOLVE_SYMBOL_NODE: SYM_NEXT_OVERLOAD 0x12; OBJ_PUT_SYMBOL_NAME: SYM_LINKAGE 0x10), none lost, 13 functions closer, none farther |
+| DATA.H without POOL_HASH, OPTION_SS_EQUALS_DS | 239 [17] | 39 | 10 sources fail to compile (21 functions), SEGNAMES.C too (stubbed: 3) |
+
+Gained by the head: REGISTER_SYMBOL_VARIABLE (STMTBLK.C), IS_BASED_NEAR_PTR and
+NEAR_PTR_SUBKIND (STORAGE.C), MAKE_REFERENCE (BASECONV.C), CONVERT_CLASS_TO_INTEGRAL and
+CONVERT_CLASS_TO_SCALAR (CPPCAST.C), BCC_TYPE_PRED, BUILD_THIS_NODE and CANNOT_CONVERT_TYPES
+(CPPCTOR.C), RESOLVE_SYMBOL_REFERENCE (EXPRDISP.C), IS_LINK_TIME_CONSTANT and
+NULL_CONSTANT_TO_POINTER (EXPRPOOL.C), DEFINE_HUGE_DATA_SEGMENTS (HUGEDATA.C), and stubbed
+CHECK_CPP_ASSIGNMENT (CPPEXPCK.C). Lost, unchanged sources: MARK_SYMBOLS_REFERENCED (STMTC.C),
+FIND_NAMED_FUNCTION (CPRAGFN.C, its whole segment), BCC_STMT_ADD_FIELD and BCC_STMT_BIND_FIELD
+(CDECL.C), all C-layout reads of TYPE_KIND, back with TYPE_C_KIND; and IS_OBJECT_RVALUE
+(BASECONV.C), which reads no type field: GET_BASE_OFFSET before it is still 0x10 bytes too
+long, and its jump table's `-a` pad came right only at the old, wrong position (it is MATCH
+again with TYPE_TAG_BODY at 0, which moves GET_BASE_OFFSET by two bytes; REWRITE_FOR_REFERENCE_
+BIND, after it, likewise). Those two TYPE_TAG_BODY gains are such chances too; 0 is kept
+because it is where the tool's model puts the field. The symbol record, kept as 2.0's in the
+first pass because it gained nothing, gains now that the type record's head is right.
+
+DATA.H: the sources that fail use POOL_HASH (CONVERT, EXPRPARS, EXPRPOOL, LEXER, DEBUGREC,
+OBJSYMS, SYMSCANC, TYPESIZE) or OPTION_SS_EQUALS_DS (CONSTFLD, CONVERT, EXPRPOOL, UNARYOP): the
+functions concerned must be rewritten for 1.01 anyway, as the merged EXPRPOOL.C and OBJSYMS.C
+were. SEGNAMES.C fails because DATA.H now declares STRING_POOL_SEG, which SEGNAMES.H declares
+as a `struct C31Bank`. With those two names declared in the ten sources and the C names in the
+C-layout sources, the final headers give 260 [17: the 20 less SEGNAMES.C's 3] functions and
+39 whole segments (bytes matched, summed: 18216 -> 22659), identical to the last row but one.
 
 ## Checked again
 

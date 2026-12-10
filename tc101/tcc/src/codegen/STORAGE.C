@@ -22,20 +22,10 @@
 #include "STORAGE.H"
 #include "POOL.H"
 
-/* 1.01: the C++ type record has its kind word at +2 and the attribute byte at +4 (TCC.EXE:
-   'cmp word [es:si+2],0Dh' in TYPE_CLASS_BYTE, IS_BASED_NEAR_PTR, NEAR_PTR_SUBKIND;
-   'test byte [es:di+4],4' in PARAMETER_COUNT; also BUILD_SYMBOL_EXPR, EXPRPOOL.C), and an
-   enum type keeps its underlying type at +0Ah itself ('mov bx,[es:si+0Ah]; mov al,[es:bx+2]'),
-   not in its tag body. */
-#undef TYPE_KIND
-#define TYPE_KIND       0x02
-#undef TYPE_ATTRS
-#define TYPE_ATTRS      0x04
-#define TYPE_ENUM_BASE  0x0A
-/* 1.01: the symbol record's linkage is one byte lower (TCC.EXE: 'mov word [es:si+10h],2'
-   in DECLARE_RUNTIME_SYMBOL). */
-#undef SYM_LINKAGE
-#define SYM_LINKAGE     0x10
+/* 1.01: the C++ type record's kind is at +2 and its attribute byte at +4 (TYPE_CLASS_BYTE,
+   PARAMETER_COUNT), an enum keeps its underlying type in the type record (+0Ah,
+   TYPE_ENUM_BASE), and the symbol record's linkage is at +10h (DECLARE_RUNTIME_SYMBOL):
+   FIELDS.H has 1.01's offsets (tools/fields101.py). */
 
 /* 0000: tagged storage argument count. */
 unsigned int far pascal STORAGE_INTRINSIC_NUMBER(register unsigned int storage)

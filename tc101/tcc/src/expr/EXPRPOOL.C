@@ -33,16 +33,8 @@
 #include "RTL.H"
 #include "DATA.H"
 #include "POOL.H"
-/* 1.01: the C++ type record has its kind word at +2, the attribute byte at +4 and the
-   member class at +6 (C7_TYPE_COMPAT: cmp word [es:di+2],0Dh; test byte [es:di+4],20h;
-   push word [es:bx+6]; PICK_WIDER_TYPE: mov ax,[es:di+2]); target, base name and
-   pointer mode stay at +8, +0Ah, +0Eh. */
-#undef TYPE_KIND
-#define TYPE_KIND 0x02
-#undef TYPE_ATTRS
-#define TYPE_ATTRS 0x04
-#undef TYPE_MEMBER_CLASS
-#define TYPE_MEMBER_CLASS 0x06
+/* 1.01: the C++ type record's head is kind +2, attribute byte +4, member class +6
+   (C7_TYPE_COMPAT, PICK_WIDER_TYPE); FIELDS.H has 1.01's offsets (tools/fields101.py). */
 
 /* ---- TOKEN_TO_OPERATOR (listing E050) ---- */
 /* row TOKEN_TO_OPERATOR (offset 0x0): stub none (static) = TOKEN_TO_OPERATOR */
@@ -604,8 +596,6 @@ unsigned int far pascal JOIN_COMMA_EXPR(unsigned int left,unsigned int right)
    near pointers need the same TYPE_PTR_MODE (modes 3 and 4 are accepted together
    depending on the DS/SS options, probably when SS equals DS) and the same base name
    for based pointers. */
-extern unsigned int STRING_POOL_SEG;
-
 static unsigned char far pascal NEAR_PTR_BASES_MATCH(register unsigned int left,register unsigned int right)
 {
     int lsize,rsize;
