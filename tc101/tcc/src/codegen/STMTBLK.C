@@ -1,5 +1,4 @@
 /* target: ovr055_C77UNIT */
-/* compiler: TC101 */
 /* opts: -mm -G -O -Z -p -Y */
 /* Role: code generation: parser-to-back-end interface; appends function, scope, jump,
    return and expression blocks to the flow graph only while code generation is enabled.

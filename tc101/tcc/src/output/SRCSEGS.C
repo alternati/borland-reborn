@@ -1,5 +1,4 @@
 /* target: ovr157_C82UNIT */
-/* compiler: TC101 */
 /* Role: object output: numbered records tying source files to code segments (new, clone on
    segment change, find by serial); probably for line-number debug records. Entry points:
    NEW_SERIAL_NODE, CLONE_NODE_KEEP_SERIAL, CLONE_NODE_NEW_SERIAL, FIND_NODE_BY_SERIAL. Map

@@ -23,28 +23,27 @@ dgroup_para = 0x09D9
 overlay_segment = "ovr(\\d{3})(?:_[A-Z0-9]+)?"
 
 [toolchain]
-# Pascal names (-p), as BCC: the borland-bc20 profile's naming (no underscore) fits both
-# compilers. The default compiler is Borland C++ 2.0's BCC; a source picks Turbo C++ 1.01's
-# TCC or Turbo C 2.01's TCC with /* compiler: TC101 */ or /* compiler: TC201 */.
-profile = "borland-bc20"
-home = "toolchain/BC20"
-stage = ["toolchain/BC20/BIN", "toolchain/BC20/INCLUDE"]
-c_opts = "-mm -G -O -Z -p -Y"
-asm_opts = "/ml"
-dos = "dosbox-x"
-sessions = 4
-
+# The compiler is Turbo C++ 1.01's own TCC (docs/TOOLCHAIN.md), with Pascal names (-p). The
+# profile is this project's own (profile/ beside this file; the path is from exhume/profiles).
 # Turbo C++ 1.01 has no TASM of its own here; a source with inline assembly (which restarts
 # the compile through TASM, -B or not) borrows Borland C++ 2.0's TASM 2.51, as TC201 does.
-[toolchain.compilers.TC101]
+# A source picks Turbo C 2.01 (run-time library, heap manager) with /* compiler: TC201 */, or
+# Borland C++ 2.0's BCC, for comparisons only, with /* compiler: BC20 */.
+profile = "../../tc101/tcc/profile"
+home = "toolchain/TC101"
 stage = ["toolchain/TC101/BIN", "toolchain/TC101/INCLUDE", "toolchain/BC20/BIN/TASM.EXE"]
-c_command = "TCC -c {opts} -IC:\\ {file}"
+c_opts = "-mm -G -O -Z -p -Y"
+asm_opts = "/ml"
+# DOSBox-X: TCC runs TASM itself for inline assembly, which emu2 cannot (Exhume's
+# fingerprint-toolchain, "Traps"). EXHUME_DOS=emu2 is faster for files without inline assembly.
+dos = "dosbox-x"
+sessions = 4
 
 [toolchain.compilers.TC201]
 stage = ["toolchain/TC201/BIN", "toolchain/TC201/INCLUDE", "toolchain/BC20/BIN/TASM.EXE"]
 c_command = "TCC -c {opts} -IC:\\ {file}"
 
-# explicit name for the default, so an experiment's sources all carry a compiler line
+# Borland C++ 2.0's BCC, for comparisons (docs/TOOLCHAIN.md); no TCC.EXE source uses it
 [toolchain.compilers.BC20]
 stage = ["toolchain/BC20/BIN", "toolchain/BC20/INCLUDE"]
 c_command = "BCC -c {opts} -IC:\\ {file}"

@@ -1,5 +1,4 @@
 /* target: ovr140_RFILEIO */
-/* compiler: TC101 */
 /* opts: -mm -G -O -Z -p */
 /* Role: run-time library. Entry points: CREATE_OUTPUT_FILE, BCC_OUTPUT_STRING, OUTPUT_CHAR,
    CLOSE_OUTPUT_FILE, DISCARD_OUTPUT_FILE. Map of all sources: docs/SOURCE-MAP.md. */

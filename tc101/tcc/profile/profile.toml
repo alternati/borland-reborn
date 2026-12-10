@@ -1,0 +1,36 @@
+# Toolchain profile for TCC.EXE of Turbo C++ 1.01: Turbo C++ 1.01 compiling with Pascal names.
+# Exhume's borland-tc101 profile is the same compiler with C names (a leading underscore), and
+# its borland-bc20 profile has Pascal names but runs BCC; this project needs TCC with Pascal
+# names, so it keeps its own profile here (exhume.toml names it by a path from exhume/profiles).
+# What the compiler does is in exhume/profiles/borland-tc101/compiler.md; what was proved for
+# TCC.EXE is in ../docs/TOOLCHAIN.md.
+
+name = "Borland Turbo C++ 1.01 (Pascal names) / TASM 2.51 / TLINK 4.0"
+
+[c]
+command = "TCC -c {opts} -IC:\\ {file}"
+default_opts = "-mm -G -O -Z -p -Y"
+code_class = "CODE"
+# -p: Pascal names, upper case and no leading underscore
+public_prefix = ""
+name_limit = 32
+
+[asm]
+command = "TASM {opts} {file}"
+default_opts = "/ml"
+
+[log]
+problem = "(Error|Warning|Fatal)"
+benign = "messages:\\s+None"
+fatal = "(Error|Fatal)"
+
+[link]
+overlay_call_rewrite = true
+library_name_patterns = ["^F_", "^N_", "@$"]
+far_return = 0xCB
+
+[fingerprint]
+# TCC.EXE has no C0 copyright string (docs/TOOLCHAIN.md: DGROUP from the banner main prints)
+strings = ["Turbo C++  Version 1.01 Copyright (c) 1990 Borland International",
+           "Runtime overlay error"]
+c_prologue = "55 8B EC"
