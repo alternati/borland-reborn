@@ -1,0 +1,3 @@
+# segment seg038_RAHELP base 0x79CA size 0x56 org 0x3A
+RTL_ULTOA_CORE	RAHELP same	0x0	0x41
+RTL_LTOA_CORE	RAHELP same	0x41	0x15
