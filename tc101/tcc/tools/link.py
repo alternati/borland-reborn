@@ -2,8 +2,11 @@
 
     ../../.venv/bin/python tools/gendata.py      (src/data/DGROUP.ASM, when symbols change)
     ../../.venv/bin/python tools/link.py [--tlink TC101|BC20] [--released] [--raw] [--no-run]
+                                         [--obj STEM=PATH ...] [--out DIR]
         build-source/LINK/run/TCC.EXE (TCC-TLINK.EXE: TLINK's own output), then exhume's
         tools/exediff.py against toolchain/TC101/BIN/TCC.EXE.  gate.py's exact link ([gate]).
+        --obj links another object in a module's place and --out writes elsewhere: the
+        liveness test (README, "It is live"), for a change that keeps every length.
 
 Result: TCC.EXE, byte for byte.  TCC.EXE (linked 18 September 1990) was linked by a TLINK
 build no release has: every TLINK that links it (3.0 of Turbo C++ 1.00, 3.01 of 1.01, 4.0 and
@@ -74,6 +77,7 @@ import config      # noqa: E402
 import omfedit     # noqa: E402
 
 OUT = ROOT / "build-source" / "LINK"
+REPLACED = {}   # --obj: stem -> object linked in place of the matched one
 CFG = config.load(str(ROOT / "exhume.toml"))
 
 # The region markers: one-byte overlays whose segments the driver passes to the heap
@@ -394,7 +398,18 @@ def main():
     ap.add_argument("--raw", action="store_true", help="compare TLINK's output itself (no reorder())")
     ap.add_argument("--released", action="store_true",
                     help="link with the TLINK as shipped, not early_tlink()'s copy (7277 bytes differ)")
+    ap.add_argument("--obj", action="append", default=[], metavar="STEM=PATH",
+                    help="link PATH in place of STEM's matched object (liveness: a same-length change)")
+    ap.add_argument("--out", help="output directory instead of build-source/LINK")
     args = ap.parse_args()
+    global OUT
+    if args.out:
+        OUT = Path(args.out).resolve()
+    for spec in args.obj:
+        stem, _, path = spec.partition("=")
+        if not path or not Path(path).is_file():
+            raise SystemExit(f"--obj {spec}: want STEM=PATH of an object file")
+        REPLACED[stem.upper()] = Path(path).resolve()
     if OUT.exists():
         shutil.rmtree(OUT)
     for d in ("src", "obj", "run"):
@@ -449,7 +464,7 @@ def main():
     for m in modules:
         if m.gap:
             continue
-        r = omfedit.read(CFG.obj(m.stem))
+        r = omfedit.read(REPLACED.get(m.stem.upper(), CFG.obj(m.stem)))
         objects[m.stem] = r
         for n, _, _ in omfedit.publics(r):
             publics[n] = m.stem

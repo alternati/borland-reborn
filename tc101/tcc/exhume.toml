@@ -9,7 +9,8 @@ targets = "targets"
 symbols = "symbols.tsv"
 matched = "matched.txt"
 map = "map"
-build = "build-source"
+# EXHUME_BUILD puts a scratch build elsewhere (liveness: skills/link-and-diff step 5)
+build = "${EXHUME_BUILD:-build-source}"
 queue = "queue"
 
 [binary]

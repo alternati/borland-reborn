@@ -162,3 +162,31 @@ What the environment needs, found on the way:
   differing).
 - The source is pinned to TCC.EXE's date (28 February 1991) before each compile: the object
   records it. "Available memory" is taken out of the console text, as in bc20/bcc.
+
+## It is live
+
+The linked TCC.EXE comes from the sources, not from a stale object or the original's bytes
+(Exhume's stage 7, `skills/link-and-diff` step 5). One message was changed in a copy of
+MESSAGES.C, keeping its length, built into a scratch directory, and linked in that module's
+place:
+
+```sh
+cd tc101/tcc
+mkdir -p build-source/LIVE/copy
+sed 's/"Declaration syntax error"/"Declaration syntax ERROR"/' src/diag/MESSAGES.C \
+    > build-source/LIVE/copy/MESSAGES.C
+EXHUME_BUILD=$PWD/build-source/LIVE/obj ../../.venv/bin/python ../../exhume/tools/build.py \
+    --config exhume.toml build-source/LIVE/copy/MESSAGES.C
+../../.venv/bin/python tools/link.py --obj MESSAGES=build-source/LIVE/obj/MESSAGES/MESSAGES.OBJ \
+    --out build-source/LIVE/out
+```
+
+Result (2026-12-10): the link differs from TCC.EXE in exactly the 5 changed bytes (file
+14BE1..14BE5, `error` -> `ERROR`, in the message overlay), and compiling `int x y;` with it
+prints `Error bad.c 1: Declaration syntax ERROR` where Borland's prints `error`.
+`EXHUME_BUILD` works because exhume.toml's `build` is `${EXHUME_BUILD:-build-source}`; without
+it a scratch build overwrites the matched object (rebuild it, then run the gate).
+
+The banner itself is not a source's: it is in DGROUP, which `tools/gendata.py` writes from
+TCC.EXE (src/data/DGROUP.ASM). A change of any length, and DGROUP made from sources, are the
+modding build's (stage 8).
