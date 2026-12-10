@@ -201,10 +201,19 @@ up at odd offsets as often as even. From five probe functions and checked on TCC
 TREE_HAS_SIDE_EFFECTS and RETYPE_EXPR_TREE (EXPRMAKE.C): the pad appears when the table's final
 offset, plus 1 for each short `jmp` and 3 for each short conditional jump before it (a
 `jcc +3; jmp near` pair counting 0), is odd; that is, the pad is decided on the offsets before
-jumps are shortened. It predicts no pad in CONVERT_EXPRESSION_TYPE, where TCC.EXE has one, so
-1.01's source of that function differs in a way that leaves the final instructions the same
-(a `jne +2; jmp short` at +0x6B9 looks like a long jump shortened afterwards). Not yet tested
-beyond these functions; not in Exhume's compiler.md.
+jumps are shortened. The table offset counted is the function's final absolute start plus
+its own expansion (earlier functions' jumps do not count); a `push cs; call` to a same-file
+far function and a `break` to the next instruction do not change it (two more probe files, 16
+functions, agree).
+
+The rule is computed on the code **before** the compiler merges identical returns, so two
+sources with the same final bytes can differ in the pad. CONVERT_EXPRESSION_TYPE (EXPRMAKE.C)
+settled it: 2.0's `if(...) goto convert;` and 1.01's `if(...) return NEW_EXPR_NODE_HOOK(...);`
+(the same return as at `convert`) both end as `je +3; jmp near` to one shared copy, but only
+the `return` form gives TCC.EXE's pad. A pad that will not appear with every instruction right
+means the source has a statement the compiler merged away. `TCC -S` (run directly; build.py
+keeps only the .OBJ) shows the jump sizes it chose, but not the pad. Not in Exhume's
+compiler.md.
 
 ## `-a` and the record offsets
 
