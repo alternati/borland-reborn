@@ -501,7 +501,7 @@ extern unsigned int CURRENT_FUNCTION_TYPE;                 /* DS:5EDE */
 extern unsigned int STMT_SCOPE_BLOCK;                     /* DS:5EE1; 1.01: DS:5CE0, the same word as BCC_TREE_LINK */
 #define BCC_TREE_LINK STMT_SCOPE_BLOCK              /* DS:5EE2; 1.01: one word with STMT_SCOPE_BLOCK (end of file) */
 extern unsigned int STRUCT_RETURN_PARAM;                     /* DS:5EE3 */
-extern unsigned char CODE_UNREACHABLE;                    /* DS:5EE4 */
+#define CODE_UNREACHABLE (*(unsigned char *)&STRUCT_RETURN_PARAM) /* DS:5EE4; 1.01: DS:5CE2, the low byte of STRUCT_RETURN_PARAM (end of file) */
 extern unsigned char STMT_NO_GOTO_OR_LABEL_FLAG;                    /* DS:5EE5 */
 extern unsigned int LOOP_NEST_FACTOR;                     /* DS:5EE6 */
 extern unsigned int ENCLOSING_STATEMENT_KIND;                     /* DS:5EE8 */
@@ -1152,6 +1152,8 @@ extern char STR_END_CRLF_EOF[];                     /* DS:57E2 "\tend\r\n\x1a" *
    names land on DS:5CE0 (TCC.EXE: FUNCDEF writes [5CE0] from CURRENT_SCOPE, STMTC and
    CDECL save and set it, CPPSCOPE compares with it, DEBUGREC reads it). Neither 2.0 name
    is a mislabel.
+   CODE_UNREACHABLE is the low byte of STRUCT_RETURN_PARAM (#define), the same overlay one
+   word on: 1.01's C++ char at DS:5CE2 is the C word's first byte (STMTCPP.C).
    TAG_BODY_POOL_SEG (DS:5F3E) is 2.0's too (1.01 keeps tag bodies in TYPE_POOL; POOL.H's
    TAG_W reads that), but stays declared: 18 carried sources name it, and removing it
    stops 13 of them from compiling (docs/TOOLCHAIN.md). A source must not use it.

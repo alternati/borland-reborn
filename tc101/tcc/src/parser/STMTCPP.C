@@ -35,12 +35,7 @@
 #include "TOKEN.H"
 #include "POOL.H"
 /* 1.01: CODE_UNREACHABLE is the byte at DS:5CE2, the first byte of the C
-   front end's STRUCT_RETURN_PARAM (the two front ends lay their
-   per-function state over the same bytes; DATA.H's note on BCC_TREE_LINK).
-   symbols.tsv names the address STRUCT_RETURN_PARAM, so the C++ name is
-   an alias of it here, as BCC_TREE_LINK is of STMT_SCOPE_BLOCK. */
-#undef CODE_UNREACHABLE
-#define CODE_UNREACHABLE (*(unsigned char *)&STRUCT_RETURN_PARAM)
+   front end's STRUCT_RETURN_PARAM (DATA.H aliases it). */
 /* 17-byte switch context at DS:5EEC (saved and restored whole). */
 struct SwitchState {
     unsigned int depth;          /* 5EEC */
