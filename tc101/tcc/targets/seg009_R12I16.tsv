@@ -1,0 +1,2 @@
+# segment seg009_R12I16 base 0x6C49 size 0x34 org 0x109
+RTL_LDOUBLE_TO_LONG	R12I16 same	0x0	0x34
