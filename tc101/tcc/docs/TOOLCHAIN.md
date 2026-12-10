@@ -511,6 +511,26 @@ the jumps come from the compiler.
 variable on its own, `if(!c)`, compiles to `mov al,[c]; cbw; or ax,ax`, while `if(c && ...)`
 and a nested `if(c)` give `cmp byte [c],0`.
 
+**How TCC 1.01 picks what to cross-jump, read from its own merged JUMPOPT.C and CROSSJMP.C
+(CLASSDEF.C's TYPE_PATH needed it):**
+
+- Jump optimisation (OPTIMIZE_JUMPS) runs first. A jump to a block that only jumps is sent
+  to the final target (IS_JUMP_ONLY_BLOCK / IS_BLOCK_EMPTY: no ops, only dead ops, or one
+  unreferenced op with zero flags), and a block that falls into an empty jump block (op count
+  0) takes its jump over.
+- Cross-jumping (CROSS_JUMP_PASS) then lists, for each block, the blocks that continue into
+  it, the fall-through one first. Under `-G` it stops at the first jumping block: only the
+  fall-through block is compared with the jumpers, so **two blocks that both jump to the
+  same place are never merged** (a while's entry `jmp test` and a `continue`).
+- So where TCC.EXE shares a tail between the code before a loop (which falls into the
+  loop's `jmp test`) and a later jump, the source had a **label on a no-op expression
+  statement** in front of the loop, and the jump was `goto` that label: `loop_entry:
+  (void)0; while(...) { ... goto loop_entry; }`. The no-op statement leaves one op of no
+  bytes, so the block is neither threaded through nor taken over, and the pre-loop copy
+  falls into it. A bare label or an empty `;` leaves no op and nothing merges. `-O-` loses
+  the other cross-jumps (10 differences). `changed;` and `type=type;` work as well;
+  `_SI=_SI;` changes the prologue.
+
 ## Checked again
 
 The three kept sources were rebuilt from a clean shell (emu2): SRCSEGS.C 377/377 bytes and
