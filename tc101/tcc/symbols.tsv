@@ -1997,6 +1997,7 @@ STR_VOLATILE_2	DS:110E	provisional
 STR_VOLATILE_3	DS:113A	provisional
 STR_VSF	DS:0D70	provisional
 STR_VSN	DS:0D75	provisional
+STR_WARNING	DS:1084	provisional
 STR_WHILE	DS:0703	provisional
 STR_WHILE_2	DS:3245	provisional
 STR_WORD	DS:55BB	provisional
