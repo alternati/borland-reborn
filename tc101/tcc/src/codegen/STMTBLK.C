@@ -1,5 +1,5 @@
 /* target: ovr055_C77UNIT */
-/* opts: -mm -G -O -Z -p -Y */
+/* opts: -mm -G -O -Z -p -Y -a */
 /* Role: code generation: parser-to-back-end interface; appends function, scope, jump,
    return and expression blocks to the flow graph only while code generation is enabled.
    Entry points: NEW_LABEL_IF_ENABLED, START_FUNCTION_STATE, FINISH_FUNCTION_STATE,
@@ -25,6 +25,17 @@
 #include "STMTBLK.H"
 #include "POOL.H"
 #define STORAGE_FLAGS(n) (*(unsigned char far *)MK_FP(STORAGE_POOL_SEG,((n)&0xFFFE)+8))
+/* 1.01: the type record's words are word-aligned: target 8, parameters 0x0A, calling
+   convention 0x0C and function flags 0x0D where 2.0 has 7, 9, 0x0B and 0x0C (TCC.EXE,
+   START_FUNCTION_STATE: push word [es:si+8], [es:si+0Ah]; mov al,[es:si+0Ch], [es:si+0Dh]). */
+#undef TYPE_TARGET
+#define TYPE_TARGET     0x08
+#undef TYPE_PARAMS
+#define TYPE_PARAMS     0x0A
+#undef TYPE_CALL_CONV
+#define TYPE_CALL_CONV  0x0C
+#undef TYPE_FUNC_FLAGS
+#define TYPE_FUNC_FLAGS 0x0D
 
 /* 0000: a new label block (NEW_LABEL), or zero while code generation is off. (Corrected:
    this used to say 'current output position'; the function returns a flow block.) */
@@ -242,6 +253,10 @@ void far pascal APPEND_RETURN_JUMP_BLOCK(unsigned int node,struct C77Record6 rec
 {
     unsigned int result;
 
+    /* 1.01: analyses and simplifies 'node' here too, as MAKE_RETURN_JUMP_BLOCK does
+       (TCC.EXE: ANALYZE_AND_DECAY(node,VOID_TYPE), SIMPLIFY_EXPRESSION(..,0) into DI
+       before the NO_ERRORS_YET test); 2.0's caller does it first. */
+    node=SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(node,VOID_TYPE),(unsigned char)0);
     if(NO_ERRORS_YET) {
         result=NEW_RETURN_JUMP_BLOCK(LOWER_EXPRESSION(node),record.first,record.second,
             CURRENT_TOKEN_FILE,CURRENT_TOKEN_LINE);
@@ -290,8 +305,10 @@ void far pascal REGISTER_SYMBOL_VARIABLE(unsigned int symbol)
     unsigned int storage;
 
     storage=PREPARE_SYMBOL(symbol);
+    /* 1.01: passes the type's attribute byte (offset 2) where 2.0 passes its kind
+       (TCC.EXE: mov al,[es:bx+2], 2.0 mov al,[es:bx]). */
     SET_SYMBOL_VARIABLE_HOOK(storage,NO_ERRORS_YET ?
-        FIND_OR_ADD_VARIABLE(storage,TYPE_B(SYM_W(symbol,SYM_TYPE),TYPE_KIND),STORAGE_FLAGS(storage)) : 0);
+        FIND_OR_ADD_VARIABLE(storage,TYPE_B(SYM_W(symbol,SYM_TYPE),TYPE_ATTRS),STORAGE_FLAGS(storage)) : 0);
 }
 
 /* 0548: return the previous stream after all output-side effects. */
@@ -299,10 +316,13 @@ void far pascal REGISTER_SYMBOL_VARIABLE(unsigned int symbol)
    output to the symbol's segment (STREAM_HOOK), word-aligns when the object is bigger
    than a byte and BCC_PACK_FLAG is set, and defines the symbol at the current position.
    Returns the previous segment for SET_STREAM to restore. */
-unsigned int far pascal SELECT_SYMBOL_STREAM(register unsigned int symbol)
+/* 1.01: neither 'symbol' nor 'previous' is declared register (TCC.EXE: no frame, 'storage'
+   in SI and 'previous' in DI, 'symbol' read from [bp+6]); declared 'previous' first, the
+   other order swaps SI and DI. */
+unsigned int far pascal SELECT_SYMBOL_STREAM(unsigned int symbol)
 {
+    unsigned int previous;
     unsigned int storage;
-    register unsigned int previous;
 
     if(NO_ERRORS_YET) {
         storage=PREPARE_SYMBOL(symbol);
@@ -323,17 +343,14 @@ void far pascal SET_STREAM(unsigned int value)
 /* 05C1: emit exactly count zero bytes, using an unsigned WORD index. */
 /* EMIT_ZERO_BYTES: emits 'count' zero bytes to the current output (as
    the existing comment says); cpp/CPPINIT.C uses it to fill uninitialised parts of data. */
+/* 1.01: one call to RESERVE_BYTES_HOOK where 2.0 loops over BYTE_HOOK (TCC.EXE: push word
+   [bp+6]; call far [81FCh], the hook between STREAM_HOOK 81F8h and BYTE_HOOK 8200h, as
+   RESERVE_BYTES_HOOK is in 2.0's table). */
+extern void (far pascal *RESERVE_BYTES_HOOK)(unsigned int);
+
 void far pascal EMIT_ZERO_BYTES(unsigned int count)
 {
-    unsigned int index;
-
-    if(NO_ERRORS_YET) {
-        index=0;
-        while(index<count) {
-            BYTE_HOOK((unsigned char)0);
-            ++index;
-        }
-    }
+    if(NO_ERRORS_YET) RESERVE_BYTES_HOOK(count);
 }
 
 /* 05E2: emit the converted nonzero node, otherwise perform the real fallback. */

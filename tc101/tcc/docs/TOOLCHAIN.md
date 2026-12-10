@@ -179,6 +179,19 @@ OPPREC.C), none loses one. That fits `-a` for the whole program, but most code d
 on alignment, so it is not proved for every file; sources carried from now on start with `-a`
 added, and a file whose bytes refuse it says so.
 
+## The `-a` jump-table pad
+
+With `-a`, TCC 1.01 may put one `00` byte between a function's code and its switch jump
+tables (JUMPOPT.C, FLOWBLK.C and EXPRMAKE.C need it). It does not align the tables: they end
+up at odd offsets as often as even. From five probe functions and checked on TCC.EXE's
+TREE_HAS_SIDE_EFFECTS and RETYPE_EXPR_TREE (EXPRMAKE.C): the pad appears when the table's final
+offset, plus 1 for each short `jmp` and 3 for each short conditional jump before it (a
+`jcc +3; jmp near` pair counting 0), is odd; that is, the pad is decided on the offsets before
+jumps are shortened. It predicts no pad in CONVERT_EXPRESSION_TYPE, where TCC.EXE has one, so
+1.01's source of that function differs in a way that leaves the final instructions the same
+(a `jne +2; jmp short` at +0x6B9 looks like a long jump shortened afterwards). Not yet tested
+beyond these functions; not in Exhume's compiler.md.
+
 ## Checked again
 
 The three kept sources were rebuilt from a clean shell (emu2): SRCSEGS.C 377/377 bytes and
