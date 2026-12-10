@@ -34,17 +34,8 @@
 /* 1.01: built with -a, so the C type record's words are word-aligned: size (a long) at 4
    and parameter/member list at 6 where 2.0 has 3 and 5 (TCC.EXE: cmp word [es:si+6],0 in
    MERGE_DECLARED_TYPES, mov si,[es:bx+6] in LOOKUP_MEMBER); a member record is 12 bytes
-   with its type at 0x0A (ADD_STRUCT_MEMBER: mov ax,0Ch; mov [es:di+0Ah],ax). */
-#undef TYPE_TARGET
-#define TYPE_TARGET    0x08
-#undef TYPE_C_SIZE
-#define TYPE_C_SIZE    0x04
-#undef TYPE_C_PARAMS
-#define TYPE_C_PARAMS  0x06
-#undef TYPE_C_MEMBERS
-#define TYPE_C_MEMBERS 0x06
-#undef MEMB_C_TYPE
-#define MEMB_C_TYPE    0x0A
+   with its type at 0x0A (ADD_STRUCT_MEMBER: mov ax,0Ch; mov [es:di+0Ah],ax). FIELDS.H
+   has these offsets (tools/fields101.py); the record sizes are the literals below. */
 /* 1.01: the message numbers are 1.01's, from MSG.H. */
 
 /* CREATE_SCOPE: makes a new, empty C scope cell as the first child of "owner" and

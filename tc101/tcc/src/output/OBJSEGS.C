@@ -31,15 +31,8 @@
 /* 1.01: built with -a (word alignment): the segment record's word after the alignment
    byte moves up one byte, so SEGDEF_NAME is +12h (push es:[si+12h] in DEFINE_SEGMENT),
    SEGDEF_PARENT_ID +1Ah, the buffer handle +14h, and the record is 1Ch bytes long
-   (POOL_ALLOC/RTL_MEMSET 1Ch), where 2.0's unaligned layout has 11h, 19h, 13h and 1Bh. */
-#undef SEGDEF_NAME
-#define SEGDEF_NAME                  0x12
-#undef SEGDEF_BUFFER_HANDLE
-#define SEGDEF_BUFFER_HANDLE         0x14
-#undef SEGDEF_BUFFER_BASE
-#define SEGDEF_BUFFER_BASE           0x18
-#undef SEGDEF_PARENT_ID
-#define SEGDEF_PARENT_ID             0x1A
+   (POOL_ALLOC/RTL_MEMSET 1Ch), where 2.0's unaligned layout has 11h, 19h, 13h and 1Bh.
+   FIELDS.H has these offsets (tools/fields101.py); the record size is the literal below. */
 /* 1.01: the message number is 1.01's, from MSG.H. */
 
 

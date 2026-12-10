@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""Turbo C++ 1.01's record field offsets, from Borland C++ 2.0's, under `-a` (word alignment).
+
+    python3 tc101/tcc/tools/fields101.py [--write] [--records NAME,NAME|all|none]
+
+The pool records of the compiler are reached through numbered offsets: FIELDS.H's
+`#define NAME 0xNN`, read with POOL.H's accessors (TYPE_W(t, TYPE_TARGET)); RECORDS.H's
+structs are documentation that no source includes. bc20/bcc's FIELDS.H has 2.0's offsets,
+byte-packed. TCC.EXE was built with `-a` (docs/TOOLCHAIN.md), and every 1.01 field offset found
+so far by hand is 2.0's with each field wider than a byte moved to an even offset.
+
+Each record that `-a` changes is described below as 2.0 laid it out: a common head and its
+variants (the layouts that share the pool record), each a list of fields in order with their
+size (B byte, W word, L long, P far pointer; `_` an unnamed field). The tool lays each variant
+out byte-packed, checks that this gives bc20/bcc's FIELDS.H value for every name, lays it out
+again under `-a` as Turbo C++ 1.01 does (probe compiles, docs/TOOLCHAIN.md "-a and the record
+offsets": a member that is not a char or char array goes to an even offset; the size is
+rounded up to even), checks that a name shared by variants gets one offset, and checks the
+result against every offset found by hand in TCC.EXE (EVIDENCE). Every other FIELDS.H name at
+an odd offset must be a byte (ODD_BYTES), so `-a` moves nothing in those records. A field
+whose width 1.01 has otherwise (`sizes101`, with its evidence) is laid out at 1.01's width.
+
+It prints 2.0 and 1.01 offsets per record. --write rewrites src/include/FIELDS.H: the records
+named by --records (default: all but those in KEEP_20) take 1.01's offsets, every other name
+2.0's (bc20/bcc's value), so the file is a function of the arguments; names, comments, spacing
+and line endings are kept.
+"""
+import argparse, os, re, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TCC = os.path.dirname(HERE)
+BC20_FIELDS = os.path.join(TCC, '..', '..', 'bc20', 'bcc', 'src', 'include', 'FIELDS.H')
+TCC_FIELDS = os.path.join(TCC, 'src', 'include', 'FIELDS.H')
+SIZES = {'B': 1, 'W': 2, 'L': 4, 'P': 4}
+
+# 2.0's layouts. A field is NAME[|NAME...]:SIZE; names sharing a field are one field.
+RECORDS = {
+    'TYPE': {  # C++ type record (CPPSCOPE.C ALLOC_TYPE_RECORD)
+        'head': 'TYPE_KIND:W TYPE_ATTRS:B TYPE_MEMBER_CLASS|TYPE_FREE_NEXT:W '
+                'TYPE_TAG_BODY|TYPE_DEBUG_ID:W TYPE_TARGET:W',
+        'variants': {
+            'function': 'TYPE_PARAMS:W TYPE_CALL_CONV:B TYPE_FUNC_FLAGS:B',
+            'pointer': 'TYPE_PTR_BASE:W TYPE_PTR_WORD_B:W TYPE_PTR_MODE:B',
+            'array': 'TYPE_ARRAY_COUNT:L TYPE_DIM_EXPR:W',
+        }},
+    'TYPE_C': {  # C front end type record (types/TYPEREC.C, 10 bytes in 2.0)
+        'head': 'TYPE_KIND:B TYPE_C_DEBUG_INDEX:W',
+        'variants': {
+            'array': 'TYPE_C_SIZE:L TYPE_TARGET:W TYPE_C_BYTE9:B',
+            'struct': 'TYPE_C_SIZE:W TYPE_C_MEMBERS:W TYPE_C_TAG_SYMBOL:W TYPE_C_BYTE9:B',
+            'function': 'TYPE_C_TARGET:W TYPE_C_PARAMS:W TYPE_C_CALL_CONV:B TYPE_C_FUNC_FLAGS:B '
+                        'TYPE_C_BYTE9:B',
+            'pointer': 'TYPE_C_TARGET:W TYPE_C_PTR_BASE:W TYPE_C_PTR_QUALS:B TYPE_C_FUNC_FLAGS:B '
+                       'TYPE_C_BYTE9:B',
+        }},
+    'SYM': {  # C++ symbol record (CPPSCOPE.C ALLOC_SYMBOL_ENTRY), 0x17 bytes in 2.0
+        'head': 'SYM_NEXT|SYM_OWNER_CLASS:W SYM_NAME:W SYM_TYPE:W SYM_FLAGS:B SYM_STORAGE_CLASS:B '
+                'SYM_STORAGE|SYM_CONST_VALUE|SYM_ALIAS_MEMBER:W '
+                'SYM_FUNC_FLAGS|SYM_ALIAS_OBJECT|SYM_GLOBAL_FLAGS:W SYM_INLINE_ACCESS:B '
+                'SYM_INLINE_POS|SYM_INTRINSIC_NUM|SYM_SPECIAL_KIND:W SYM_FUNC_KIND:W SYM_LINKAGE:W '
+                'SYM_NEXT_OVERLOAD:W SYM_VIRTUAL_INDEX:W',
+        'variants': {},
+        # 1.01's flag field is a byte (TCC.EXE DECLARE_GLOBAL_SYMBOL: mov [es:si+0Ah],al;
+        # inline/access byte +0Bh, function kind +0Eh, linkage +10h; DECLARE_RUNTIME_SYMBOL
+        # mov word [es:si+10h],2): 2.0 widened it, for SYMF_DDVT 0x100.
+        'sizes101': {'SYM_FUNC_FLAGS': 'B'}},
+    'MEMB_C': {  # C front end field record (CSYMTAB.C ADD_STRUCT_MEMBER), 11 bytes in 2.0
+        'head': 'MEMB_NEXT:W MEMB_NAME:W MEMB_C_OFFSET:W MEMB_C_BIT_OFFSET:B MEMB_C_BIT_WIDTH:B '
+                'MEMB_C_FLAGS:B MEMB_C_TYPE:W',
+        'variants': {}},
+    'SEGDEF': {  # object segment record (OBJSEGS.C DEFINE_SEGMENT), 0x1B bytes in 2.0
+        'head': 'SEGDEF_NEXT:W SEGDEF_GROUP:W SEGDEF_INDEX:W SEGDEF_FIRST_BLOCK:W '
+                'SEGDEF_LAST_BLOCK:W SEGDEF_CLASS_NAME:W SEGDEF_SIZE:L SEGDEF_ALIGN:B SEGDEF_NAME:W '
+                'SEGDEF_BUFFER_HANDLE:P SEGDEF_BUFFER_BASE:W SEGDEF_PARENT_ID:W',
+        'variants': {}},
+    'RHIST': {  # register history entry (REGALLOC.C RECORD_REGISTER_MOVE), 9 bytes in 2.0
+        'head': 'RHIST_ACTION:B RHIST_IS_WORD:B RHIST_REGISTER:B RHIST_INSN_INDEX:W '
+                'RHIST_VALUE_OP:W RHIST_PARTNER:W',
+        'variants': {}},
+    'VAR': {  # code generator variable table entry (REGVARS.C), 0x1D bytes in 2.0
+        'head': 'VAR_SYMBOL:W VAR_SCOPE_BLOCK:W _:W VAR_TYPE_KIND:B VAR_REGISTER:B '
+                'VAR_PREFERRED_REG:B VAR_SEGMENT:W VAR_TYPE:W VAR_SYMBOL_KIND:B VAR_FLAGS:B '
+                'VAR_FRAME_OFFSET:W VAR_USE_COUNT:W VAR_ES_CLASS_WEIGHT:W VAR_INDEX_WEIGHT:W '
+                'VAR_SHIFT_COUNT_USES:W VAR_STORE_STAMP:W VAR_EXCLUDED_REGS:W',
+        'variants': {}},
+    'LABEL': {  # goto label record (CPPSCOPE.C ALLOC_LABEL_RECORD), 13 bytes in 2.0
+        'head': 'LABEL_NEXT:W LABEL_NAME:W LABEL_BLOCK:W LABEL_SERIAL_LOW:W LABEL_SERIAL_HIGH:W '
+                'LABEL_DEFINED:B LABEL_TEMPS:W',
+        'variants': {}},
+    'DCLR': {  # C declarator node (CDECLR.C NEW_DECLARATOR_NODE), 13 bytes in 2.0
+        'head': 'DCLR_KIND:B DCLR_FLAGS:B DCLR_ARRAY_SIZE:L DCLR_CALL_CONV:B DCLR_DISTANCE:B '
+                'DCLR_EXTRA_MODS:B DCLR_PARAMS|DCLR_PTR_BASE:W DCLR_CHILD:W',
+        'variants': {}},
+}
+
+# Records whose numbered offsets stay 2.0's in FIELDS.H, with the reason. A record's 1.01
+# offsets go into FIELDS.H only if, compiled with them, the bc20/bcc sources carried to TCC
+# (199, own opts + -a) gain function MATCHes and lose none, or a merged file proves them
+# (docs/TOOLCHAIN.md, "-a and the record offsets"). These three gain no function; the bytes
+# agree with the 1.01 offsets printed here (EVIDENCE), so a carried source may #define them.
+KEEP_20 = {
+    'SYM': 'no function gained or lost; TCC.EXE agrees with the 1.01 layout printed (flag '
+           'field a byte), 9 functions closer, none farther',
+    'RHIST': 'no function gained or lost; TCC.EXE agrees (SPILL_EVAL_STACK_TO_TEMPS), 3 '
+             'functions closer, none farther',
+    'DCLR': 'no function gained or lost; TCC.EXE agrees (BCC_STMT_BIND_TYPE), 1 function '
+            'closer, none farther',
+}
+
+# 1.01 offsets found by hand in TCC.EXE: first the merged files' (they redefined them locally
+# until FIELDS.H had them; their comments give the instructions read), then the sweep's.
+EVIDENCE = {
+    'TYPE_TARGET': (0x08, 'codegen/STMTBLK.C, types/CSYMTAB.C'),
+    'TYPE_PARAMS': (0x0A, 'codegen/STMTBLK.C'),
+    'TYPE_CALL_CONV': (0x0C, 'codegen/STMTBLK.C'),
+    'TYPE_FUNC_FLAGS': (0x0D, 'codegen/STMTBLK.C'),
+    'TYPE_C_SIZE': (0x04, 'types/CSYMTAB.C, expr/EXPRMAKE.C'),
+    'TYPE_C_PARAMS': (0x06, 'types/CSYMTAB.C'),
+    'TYPE_C_MEMBERS': (0x06, 'types/CSYMTAB.C'),
+    'SEGDEF_NAME': (0x12, 'output/OBJSEGS.C'),
+    'SEGDEF_BUFFER_HANDLE': (0x14, 'output/OBJSEGS.C'),
+    'SEGDEF_BUFFER_BASE': (0x18, 'output/OBJSEGS.C (inferred)'),
+    'SEGDEF_PARENT_ID': (0x1A, 'output/OBJSEGS.C'),
+    'MEMB_C_TYPE': (0x0A, 'types/CSYMTAB.C'),
+    # read from TCC.EXE in the field sweep (docs/TOOLCHAIN.md, "-a and the record offsets")
+    'SYM_INLINE_ACCESS': (0x0B, 'TCC.EXE DECLARE_GLOBAL_SYMBOL'),
+    'SYM_FUNC_KIND': (0x0E, 'TCC.EXE DECLARE_GLOBAL_SYMBOL'),
+    'SYM_LINKAGE': (0x10, 'TCC.EXE DECLARE_GLOBAL_SYMBOL, DECLARE_RUNTIME_SYMBOL'),
+    'RHIST_INSN_INDEX': (0x04, 'TCC.EXE SPILL_EVAL_STACK_TO_TEMPS'),
+    'RHIST_VALUE_OP': (0x06, 'TCC.EXE SPILL_EVAL_STACK_TO_TEMPS'),
+    'RHIST_PARTNER': (0x08, 'TCC.EXE SPILL_EVAL_STACK_TO_TEMPS'),
+    'DCLR_PARAMS': (0x0A, 'TCC.EXE BCC_STMT_BIND_TYPE'),
+    'DCLR_CHILD': (0x0C, 'TCC.EXE BCC_STMT_BIND_TYPE'),
+}
+SIZE_EVIDENCE = {
+    'SEGDEF': (0x1C, 'output/OBJSEGS.C POOL_ALLOC 1Ch'),
+    'MEMB_C': (0x0C, 'types/CSYMTAB.C ADD_STRUCT_MEMBER 0Ch'),
+    'RHIST': (0x0A, 'TCC.EXE SPILL_EVAL_STACK_TO_TEMPS allocates 0Ah'),
+    'VAR': (0x1E, 'TCC.EXE FIND_OR_ADD_VARIABLE allocates 1Eh'),
+}
+# A struct the compiler lays out itself (codegen/JUMPOPT.C): 2.0 0x13 bytes, long at 3; TCC.EXE
+# 0x14 bytes, long at 4. Checks the -a rule, not FIELDS.H.
+STRUCT_EVIDENCE = ('JUMPOPT.C struct Descriptor', '_:B _:B _:B flags:L ' + ' '.join(['_:B'] * 12),
+                   {'flags': 4}, 0x14)
+
+# FIELDS.H names at odd offsets in records not described above: all bytes (POOL.H accessors
+# _B/_SC at every site, or not a record offset), so -a does not move them.
+ODD_BYTES = {
+    'EXPR_NODE_FLAGS2', 'EXPR_BIT_SHIFT', 'EXPR_MEMB_BIT_WIDTH', 'CSYM_CLASS', 'MEMB_BITFIELD',
+    'BASE_VIRTUAL', 'FORMAL_IMPLICIT', 'COP_FLAGS', 'COP_REG_CLASS', 'CPARM_BYTE1',
+    'CTX_PREV_WORD_INDEX',  # a word index (5 = byte 0x0A), not an offset
+    'MACDEF_TEXT', 'TOKPOOL_NEXT_CHAR',  # text after a byte, not record fields
+}
+
+
+def parse(spec):
+    out = []
+    for item in spec.split():
+        names, size = item.rsplit(':', 1)
+        out.append(([] if names == '_' else names.split('|'), SIZES[size]))
+    return out
+
+
+def layout(fields, aligned):
+    off, res = 0, []
+    for names, size in fields:
+        if aligned and size > 1 and off & 1: off += 1
+        res.append((names, off, size)); off += size
+    if aligned and off & 1: off += 1
+    return res, off
+
+
+def read_defines(path):
+    d = {}
+    for line in open(path, encoding='latin1'):
+        m = re.match(r'#define\s+(\w+)\s+(0x[0-9A-Fa-f]+)', line)
+        if m: d[m.group(1)] = int(m.group(2), 16)
+    return d
+
+
+def compute(f20):
+    """per record: {name: (2.0, 1.01)}, sizes, errors"""
+    out, sizes, errors = {}, {}, []
+    for rec, r in RECORDS.items():
+        variants = r['variants'] or {'': ''}
+        names, sz = {}, {}
+        for vn, vs in variants.items():
+            fields = parse(r['head'] + ' ' + vs)
+            w101 = r.get('sizes101', {})
+            fields101 = [(ns, next((SIZES[w101[n]] for n in ns if n in w101), size))
+                         for ns, size in fields]
+            packed, s20 = layout(fields, False)
+            aligned, s101 = layout(fields101, True)
+            sz[vn] = (s20, s101)
+            for (ns, o20, _), (_, o101, _) in zip(packed, aligned):
+                for n in ns:
+                    if n not in f20: errors.append(f'{rec}: {n} not in bc20 FIELDS.H')
+                    elif f20[n] != o20:
+                        errors.append(f'{rec}/{vn}: {n} at {o20:#x} packed, FIELDS.H {f20[n]:#x}')
+                    if n in names and names[n][1] != o101:
+                        errors.append(f'{rec}: {n} at {names[n][1]:#x} and {o101:#x} under -a')
+                    names[n] = (o20, o101)
+        out[rec], sizes[rec] = names, sz
+    seen = {}
+    for rec, names in out.items():
+        for n, v in names.items():
+            if n in seen and seen[n][1] != v:
+                errors.append(f'{n}: {seen[n][0]} gives {v[1]:#x}, {rec} {seen[n][1][1]:#x}')
+            seen[n] = (rec, v)
+    for n, o in f20.items():
+        if n in seen or not o & 1 or n.startswith(('SYMF_', 'TAGF_')): continue
+        if n not in ODD_BYTES: errors.append(f'{n} at odd {o:#x} in no record described here')
+    return out, sizes, errors
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('--write', action='store_true', help='rewrite src/include/FIELDS.H')
+    ap.add_argument('--records', help='records to give 1.01 offsets (comma list, all, none)')
+    a = ap.parse_args(argv)
+    f20 = read_defines(BC20_FIELDS)
+    recs, sizes, errors = compute(f20)
+    print('-a and the 2.0 layouts: offsets 2.0 -> 1.01 (* moved)')
+    for rec, names in recs.items():
+        ss = ', '.join(f'{v or rec}: {s20:#x} -> {s101:#x}' for v, (s20, s101) in sizes[rec].items())
+        print(f'\n{rec}  (size {ss})' + (f'  KEPT AS 2.0: {KEEP_20[rec]}' if rec in KEEP_20 else ''))
+        for n, (o20, o101) in sorted(names.items(), key=lambda x: (x[1][0], x[0])):
+            print(f'  {n:28} {o20:#04x} -> {o101:#04x}{"  *" if o20 != o101 else ""}')
+    print('\nEvidence (offsets found by hand in TCC.EXE):')
+    bad = 0
+    all101 = {n: v[1] for names in recs.values() for n, v in names.items()}
+    for n, (want, where) in EVIDENCE.items():
+        got = all101.get(n)
+        ok = got == want; bad += not ok
+        print(f'  {n:28} {want:#04x}  computed {got:#04x}  {"ok" if ok else "DIFFERS"}  ({where})')
+    for rec, (want, where) in SIZE_EVIDENCE.items():
+        got = {s101 for _, s101 in sizes[rec].values()}
+        ok = got == {want}; bad += not ok
+        print(f'  {rec + " size":28} {want:#04x}  computed {"/".join(map(hex, got))}  '
+              f'{"ok" if ok else "DIFFERS"}  ({where})')
+    what, spec, offs, size = STRUCT_EVIDENCE
+    lay, s = layout(parse(spec), True)
+    got = {n: o for ns, o, _ in lay for n in ns}
+    ok = s == size and all(got[n] == o for n, o in offs.items()); bad += not ok
+    print(f'  {what:28} size {size:#x}, long at {offs["flags"]}  computed {s:#x}, {got["flags"]}  '
+          f'{"ok" if ok else "DIFFERS"}')
+    for e in errors: print('ERROR:', e)
+    if errors or bad: sys.exit(1)
+    if not a.write: return
+    if a.records in (None, ''): chosen = [r for r in RECORDS if r not in KEEP_20]
+    elif a.records == 'all': chosen = list(RECORDS)
+    elif a.records == 'none': chosen = []
+    else:
+        chosen = a.records.split(',')
+        for r in chosen:
+            if r not in RECORDS: sys.exit(f'no record {r}')
+    want = dict(f20)
+    for r in chosen:
+        for n, (_, o101) in recs[r].items(): want[n] = o101
+    data = open(TCC_FIELDS, 'rb').read().decode('latin1')
+    changed = []
+
+    def repl(m):
+        n, old = m.group(2), m.group(4)
+        if n not in want or int(old, 16) == want[n]: return m.group(0)
+        changed.append(n)
+        return m.group(1) + n + m.group(3) + f'0x{want[n]:0{len(old) - 2}X}'
+    data = re.sub(r'^(#define[ \t]+)(\w+)([ \t]+)(0x[0-9A-Fa-f]+)', repl, data, flags=re.M)
+    note = ('   Turbo C++ 1.01: TCC.EXE was built with -a, and the offsets of the records whose\n'
+            '   layout word alignment changes are 1.01\'s, written by tools/fields101.py --write\n'
+            '   (src/include/README.md); record sizes in the comments are 2.0\'s. */')
+    if 'tools/fields101.py' not in data:
+        first = data.index('*/')
+        nl = '\r\n' if '\r\n' in data[:first + 4] else '\n'
+        data = data[:first].rstrip(' ') + nl + note.replace('\n', nl) + data[first + 2:]
+    open(TCC_FIELDS, 'wb').write(data.encode('latin1'))
+    print(f'\nwrote {TCC_FIELDS}: 1.01 offsets for {",".join(chosen) or "no record"}; '
+          f'{len(changed)} values changed')
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

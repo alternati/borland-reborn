@@ -37,9 +37,8 @@
 #include "MSG.H"
 #include "POOL.H"
 /* 1.01: the type record's size word is word-aligned at 4 where 2.0 has 3 (TCC.EXE,
-   CONVERT_EXPRESSION_TYPE: cmp word [es:bx+4],1), as in codegen/STMTBLK.C. */
-#undef TYPE_C_SIZE
-#define TYPE_C_SIZE 0x04
+   CONVERT_EXPRESSION_TYPE: cmp word [es:bx+4],1), as in codegen/STMTBLK.C; FIELDS.H has
+   it (tools/fields101.py). */
 /* 1.01: the message number is 1.01's, from MSG.H. */
 
 /* ---- STOVR58 (listing ovr_1d13_99b3:9B30) ---- */

@@ -27,15 +27,8 @@
 #define STORAGE_FLAGS(n) (*(unsigned char far *)MK_FP(STORAGE_POOL_SEG,((n)&0xFFFE)+8))
 /* 1.01: the type record's words are word-aligned: target 8, parameters 0x0A, calling
    convention 0x0C and function flags 0x0D where 2.0 has 7, 9, 0x0B and 0x0C (TCC.EXE,
-   START_FUNCTION_STATE: push word [es:si+8], [es:si+0Ah]; mov al,[es:si+0Ch], [es:si+0Dh]). */
-#undef TYPE_TARGET
-#define TYPE_TARGET     0x08
-#undef TYPE_PARAMS
-#define TYPE_PARAMS     0x0A
-#undef TYPE_CALL_CONV
-#define TYPE_CALL_CONV  0x0C
-#undef TYPE_FUNC_FLAGS
-#define TYPE_FUNC_FLAGS 0x0D
+   START_FUNCTION_STATE: push word [es:si+8], [es:si+0Ah]; mov al,[es:si+0Ch], [es:si+0Dh]);
+   FIELDS.H has these offsets (tools/fields101.py). */
 
 /* 0000: a new label block (NEW_LABEL), or zero while code generation is off. (Corrected:
    this used to say 'current output position'; the function returns a flow block.) */

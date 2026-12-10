@@ -194,6 +194,90 @@ jumps are shortened. It predicts no pad in CONVERT_EXPRESSION_TYPE, where TCC.EX
 (a `jne +2; jmp short` at +0x6B9 looks like a long jump shortened afterwards). Not yet tested
 beyond these functions; not in Exhume's compiler.md.
 
+## `-a` and the record offsets
+
+**Structs under `-a`** (probe compiles under TCC 1.01, `-S`, sizes and `&((T *)0)->m` read
+from the data; 2026-12-10). Without `-a` everything is byte-packed. With `-a`:
+
+| struct | size | offsets |
+|---|---|---|
+| `{char a; int b; char c;}` | 6 (4) | b 2, c 4 |
+| `{int a; char b;}` | 4 (3) | |
+| `{char a; char b[2];}`, `{char a, b, c;}` | 4 (3) | |
+| `{char a; char b[4]; int c;}` | 8 (7) | b 1, c 6 |
+| `{char a; long b; char c, d;}` | 8 (7) | b 2 |
+| `{char a; int b[2]; char c;}` | 8 (6) | b 2 |
+| `{char a; struct {char a; char b[2];} s; char z;}` | 8 (5) | s 2, z 6 |
+| `{char a; union {char c;} u; char z;}` | 6 (3) | u 2 |
+
+So a member that is not a `char` or `char` array goes to an even offset (an `int` array, a
+nested struct or union even when it holds only chars), and every struct's size is rounded up
+to even, even one of chars only. JUMPOPT.C's `struct Descriptor` (char[3], long, char[12]:
+0x13 bytes, long at 3, in 2.0; 0x14 and 4 in TCC.EXE) fits.
+
+**The records.** The compiler's pool records are reached through FIELDS.H's numbered offsets,
+not structs, so `-a` does not move them by itself: the headers must. `tools/fields101.py`
+describes each record whose 2.0 layout has a word at an odd offset (C++ and C type records,
+the symbol record, the C field record, the segment record, the register history entry, the
+variable table entry, the goto label record, the declarator node), lays it out as 1.01 would
+and checks it against every offset read from TCC.EXE by hand (all agree; the list is in the
+tool). Each record was then tried in a sweep like the one above: every BC20-origin source that
+carries to one TCC segment (199; 183 build, 16 do not: seven need bc20/bcc's compile-context
+helpers, nine report a message only 2.0 has), own opts plus `-a`, compiled with bc20/bcc's
+offsets and again with the record's 1.01 offsets. The nine that use a 2.0-only message were
+also built with those names defined as 999, which changes nothing but those pushes. (The
+base, 232 functions, is below the 241 of the `-a` sweep because MSG.H now leaves those names
+undefined, so those nine no longer build unstubbed.)
+
+| Record | sources using its moved names | functions MATCH, 2.0 -> 1.01 offsets | functions closer / farther | |
+|---|---|---|---|---|
+| type, C++ | 48 | 94 -> 100 (+7, -1) | 38 / 2 | in FIELDS.H |
+| type, C front end | 44 | 102 -> 107 | 34 / 0 | in FIELDS.H |
+| C field record | 3 | 6 -> 6 | 2 / 0 | in FIELDS.H: types/CSYMTAB.C (merged) proves it |
+| segment | 4 | 19 -> 20 | 5 / 0 | in FIELDS.H |
+| variable table | 18 | 26 -> 28 | 13 / 0 | in FIELDS.H |
+| goto label | 3 | 14 -> 15 | 1 / 0 | in FIELDS.H |
+| symbol | 24 | 38 -> 38 | 9 / 0 | kept as 2.0's |
+| register history | 5 | 5 -> 5 | 3 / 0 | kept as 2.0's |
+| declarator node | 1 | 3 -> 3 | 1 / 0 | kept as 2.0's |
+
+("closer"/"farther": functions that differ from TCC.EXE in fewer/more bytes, a MATCH counting
+as 0; the sources with 2.0-only messages, stubbed, included.) All of FIELDS.H's accepted
+records together, over the whole sweep:
+
+| | 2.0 offsets | 1.01 offsets (FIELDS.H now) |
+|---|---|---|
+| functions matched, 199 sources | 232 | **242** |
+| whole segments matched | 38 | **39** (CPRAGFN.C) |
+| bytes matched (match.py's totals, summed) | 15697 | 17416 |
+| functions matched, the nine with 2.0-only messages stubbed | 17 | 19 |
+
+Gained: START_FUNCTION_STATE (STMTBLK.C), MAKE_ADDRESS_OF_TYPED (STORAGE.C),
+APPLY_BASED_POINTER and MAKE_DEREF_NODE (CONVERT.C), STCVTC (EXPRPARS.C), MARK_SYMBOLS_REFERENCED
+(STMTC.C), FIND_NAMED_FUNCTION (CPRAGFN.C, now its whole segment), BCC_STMT_ADD_FIELD and
+BCC_STMT_BIND_FIELD (CDECL.C), EMIT_LOAD_DATA_SEGMENT_ASM (ASMTEXT.C), ACQUIRE_POOLED_NODE and
+FLOAT_TEMP_NODE (SAVEREGS.C), PARSE_ASM_JUMP_LABEL (ASMENC2.C). Lost: TYPE_ATTR_BYTE_0C
+(STORAGE.C), which matched only by chance. It returns 2.0's function-flags byte (0x0C) and
+its neighbour TYPE_ATTR_BYTE_0B the calling-convention byte (0x0B); in TCC.EXE the first reads
++0Dh and the second +0Ch, that is 1.01's function flags and calling convention, so the two
+are the other way round in 1.01 (or paired the other way); with the fields swapped both are
+MATCH under 1.01's offsets. The other function that moved farther, DECLARE_IMPLICIT_MEMBERS
+(IMPLMEMB.C), differs in 955 bytes and a size; one byte more is noise of the alignment.
+
+Records kept as 2.0's gain no function, so the rule (gain and lose none) leaves them out, but
+their bytes say the same as the tool: SPILL_EVAL_STACK_TO_TEMPS (SAVEREGS.C) allocates 0Ah
+bytes and writes +4, +6, +8 (2.0: 9; +3, +5, +7); BCC_STMT_BIND_TYPE (CDECLR.C) reads the
+declarator's child at +0Ch and parameters at +0Ah (2.0 +0Bh, +9). The symbol record is not
+2.0's laid out under `-a`: DECLARE_GLOBAL_SYMBOL stores the flag field (SYM_FUNC_FLAGS, +0Ah)
+as a byte (`mov [es:si+0Ah],al`) and has the inline/access byte at +0Bh, the function kind at
++0Eh and the linkage at +10h, where 2.0 has a flag word and +0Ch, +0Fh, +11h (2.0 widened the
+field, for SYMF_DDVT 0x100); DECLARE_RUNTIME_SYMBOL writes the linkage at +10h too. With that
+byte the tool's layout gives +0Bh, +0Ch, +0Eh, +10h, +12h, +14h for the fields after it.
+
+Record sizes are literals in the sources, so a carried source changes them by hand: the
+segment record 1Ch (2.0 1Bh), C field record 0Ch (0Bh), variable table entry 1Eh
+(FIND_OR_ADD_VARIABLE `mov ax,1Eh`; 2.0 29), register history entry 0Ah (9).
+
 ## Checked again
 
 The three kept sources were rebuilt from a clean shell (emu2): SRCSEGS.C 377/377 bytes and

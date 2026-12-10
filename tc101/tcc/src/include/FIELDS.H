@@ -2,7 +2,10 @@
    (EXPR_W(node, EXPR_LEFT) is a node's left operand).  The evidence for each name
    is in the comment after each name, read from the code that uses the field; offsets without a name are
    still literals (only accesses through ES remain so).  Generated during
-   the readability pass. */
+   the readability pass.
+   Turbo C++ 1.01: TCC.EXE was built with -a, and the offsets of the records whose
+   layout word alignment changes are 1.01's, written by tools/fields101.py --write
+   (src/include/README.md); record sizes in the comments are 2.0's. */
 #ifndef FIELDS_H
 #define FIELDS_H
 #include "EXPROP.H"
@@ -17,7 +20,7 @@
 #define EXPR_RIGHT      0x0C   /* right operand (a node) */
 /* type (TYPE_x) */
 #define TYPE_KIND       0x00   /* kind */
-#define TYPE_TARGET     0x07   /* pointed-to or element type (a TYPE_POOL record) */
+#define TYPE_TARGET     0x08   /* pointed-to or element type (a TYPE_POOL record) */
 /* EXPR_x records: (EXPR_POOL_SEG): expression node, 0x1A bytes (EXPRPOOL.C
    ALLOC_EXPR_NODE). Prefix EXPR_. */
 #define EXPR_QUAL_FLAGS              0x04   /* operand qualifier/storage flags (1 const, 2 volatile, 4, 0x10) */
@@ -43,26 +46,26 @@
    qualifier or call convention, 8 flags, 9 array flag. Names for the C layout start
    TYPE_C_. Prefix TYPE_. */
 #define TYPE_ATTRS                   0x02   /* attribute byte: 1 const, 2 volatile, 4/8/0x10 class has ctor/dtor/assign, 0x20 reference, 0x40 far array */
-#define TYPE_C_SIZE                  0x03   /* size or array extent (C layout) */
-#define TYPE_C_TARGET                0x03   /* pointee or return type (C layout) */
-#define TYPE_FREE_NEXT               0x03   /* next record on the free list of duplicate pointer types */
-#define TYPE_MEMBER_CLASS            0x03   /* class a member function, or a member pointer's target, belongs to */
-#define TYPE_C_PARAMS                0x05   /* C layout: function parameter list (C_PARAM_POOL_SEG) */
-#define TYPE_C_PTR_BASE              0x05   /* based pointer's base name (C layout, a POOL_HASH string) */
-#define TYPE_DEBUG_ID                0x05   /* debug type id of a pointer, array or function type */
-#define TYPE_TAG_BODY                0x05   /* struct/union/enum: its body record (LINK pool) */
-#define TYPE_C_CALL_CONV             0x07   /* calling convention byte of a function (C layout) */
-#define TYPE_C_PTR_QUALS             0x07   /* C layout: pointer cv-qualifier byte (1 const, 2 volatile) */
-#define TYPE_C_FUNC_FLAGS            0x08   /* C layout: function flags (1 far, 4, 8 no prototype); near pointer segment mode */
-#define TYPE_ARRAY_COUNT             0x09   /* array element count (long) */
-#define TYPE_C_BYTE9                 0x09   /* C layout byte 9: array huge flag; struct/union byte */
-#define TYPE_PARAMS                  0x09   /* function parameter list (FORMAL/SYM2 records) */
-#define TYPE_PTR_BASE                0x09   /* based pointer's base name */
-#define TYPE_CALL_CONV               0x0B   /* function calling-convention byte */
-#define TYPE_FUNC_FLAGS              0x0C   /* function flags: 1 far, 4 ellipsis, 8 no prototype, 0x40 near */
-#define TYPE_DIM_EXPR                0x0D   /* array: dimension expression when the size is not constant */
-#define TYPE_PTR_MODE                0x0D   /* pointer mode: 2 code, 4 data, 3, 0x0B member pointer */
-#define TYPE_PTR_WORD_B              0x0B   /* pointer: word at 0x0B, compared when interning (INTERN_QUALIFIED_TYPE); purpose not shown */
+#define TYPE_C_SIZE                  0x04   /* size or array extent (C layout) */
+#define TYPE_C_TARGET                0x04   /* pointee or return type (C layout) */
+#define TYPE_FREE_NEXT               0x04   /* next record on the free list of duplicate pointer types */
+#define TYPE_MEMBER_CLASS            0x04   /* class a member function, or a member pointer's target, belongs to */
+#define TYPE_C_PARAMS                0x06   /* C layout: function parameter list (C_PARAM_POOL_SEG) */
+#define TYPE_C_PTR_BASE              0x06   /* based pointer's base name (C layout, a POOL_HASH string) */
+#define TYPE_DEBUG_ID                0x06   /* debug type id of a pointer, array or function type */
+#define TYPE_TAG_BODY                0x06   /* struct/union/enum: its body record (LINK pool) */
+#define TYPE_C_CALL_CONV             0x08   /* calling convention byte of a function (C layout) */
+#define TYPE_C_PTR_QUALS             0x08   /* C layout: pointer cv-qualifier byte (1 const, 2 volatile) */
+#define TYPE_C_FUNC_FLAGS            0x09   /* C layout: function flags (1 far, 4, 8 no prototype); near pointer segment mode */
+#define TYPE_ARRAY_COUNT             0x0A   /* array element count (long) */
+#define TYPE_C_BYTE9                 0x0A   /* C layout byte 9: array huge flag; struct/union byte */
+#define TYPE_PARAMS                  0x0A   /* function parameter list (FORMAL/SYM2 records) */
+#define TYPE_PTR_BASE                0x0A   /* based pointer's base name */
+#define TYPE_CALL_CONV               0x0C   /* function calling-convention byte */
+#define TYPE_FUNC_FLAGS              0x0D   /* function flags: 1 far, 4 ellipsis, 8 no prototype, 0x40 near */
+#define TYPE_DIM_EXPR                0x0E   /* array: dimension expression when the size is not constant */
+#define TYPE_PTR_MODE                0x0E   /* pointer mode: 2 code, 4 data, 3, 0x0B member pointer */
+#define TYPE_PTR_WORD_B              0x0C   /* pointer: word at 0x0B, compared when interning (INTERN_QUALIFIED_TYPE); purpose not shown */
 /* SYM_x records: (SYMBOL_POOL_SEG): C++ symbol record (CPPSCOPE.C ALLOC_SYMBOL_ENTRY,
    DECLARE_GLOBAL_SYMBOL, DECLARE_MEMBER_ALIAS; EXTDECL.C SET_FUNCTION_SYMBOL_TYPE): name-
    chain link, name, type, flags, storage class, storage or value, function data. Prefix
@@ -150,7 +153,7 @@
 #define MEMB_C_BIT_WIDTH             0x07   /* C layout: bit-field width */
 #define MEMB_C_FLAGS                 0x08   /* C layout: symbol flags byte */
 #define MEMB_TYPE                    0x08   /* member type */
-#define MEMB_C_TYPE                  0x09   /* C layout: field type */
+#define MEMB_C_TYPE                  0x0A   /* C layout: field type */
 #define MEMB_CLASS                   0x0A   /* class type that declares the member */
 /* BASE_x records: (BASE_LIST_SEG): base-class list entry, 9 bytes (CPPCTOR.C struct
    ParameterItem {next,type,offset,scope,qualifier,used}; filled by CLASSDEF.C from the
@@ -335,8 +338,8 @@
 #define SEGDEF_LAST_BLOCK            0x08   /* current (last) data block */
 #define SEGDEF_CLASS_NAME            0x0A   /* class name (STRING_POOL_SEG) */
 #define SEGDEF_SIZE                  0x0C   /* current segment size / location counter (long) */
-#define SEGDEF_NAME                  0x11   /* segment name (STRING_POOL_SEG) */
-#define SEGDEF_PARENT_ID             0x19   /* code segment id a virtual segment belongs to (bit 15 flag) */
+#define SEGDEF_NAME                  0x12   /* segment name (STRING_POOL_SEG) */
+#define SEGDEF_PARENT_ID             0x1A   /* code segment id a virtual segment belongs to (bit 15 flag) */
 /* SRCFILE_POOL_SEG records (reached through ES): a source-file line-
    number record, 14 bytes (SRCSEGS.C NEW_SERIAL_NODE / CLONE_NODE_*; OBJSEGS.C
    ADD_LINENUM_ENTRY; OMFWRITE.C OBJ_WRITE_FILE_ENTRY and OBJ_WRITE_LINE_NUMBERS): file
@@ -358,8 +361,8 @@
    read the character at a text cursor in the string pool. Prefix STRPOOL_. */
 #define STRPOOL_CHAR                 0x00   /* character at a text cursor (not a record) */
 /* TYPE_x records, C layout: two more fields (struct records: members list, tag symbol) */
-#define TYPE_C_MEMBERS               0x05   /* struct/union first member (MEMBER_SEGMENT list) */
-#define TYPE_C_TAG_SYMBOL            0x07   /* struct/union tag symbol (CSYM_POOL_SEG record) */
+#define TYPE_C_MEMBERS               0x06   /* struct/union first member (MEMBER_SEGMENT list) */
+#define TYPE_C_TAG_SYMBOL            0x08   /* struct/union tag symbol (CSYM_POOL_SEG record) */
 /* VARIABLE_TABLE_SEG records (reached through ES): code generator variable table, one
    29-byte (0x1D) record per local, parameter, global or temporary used by the function
    (REGVARS.C FIND_OR_ADD_VARIABLE allocates and fills it; FRAME.C, REGVARS.C, PEEPHOLE.C
@@ -373,13 +376,13 @@
 #define VAR_TYPE_KIND                0x06   /* type kind byte of the variable */
 #define VAR_REGISTER                 0x07   /* register assigned to a register variable */
 #define VAR_PREFERRED_REG            0x08   /* preferred register, 0xFF none */
-#define VAR_SEGMENT                  0x09   /* segment id of a static/global variable */
-#define VAR_TYPE                     0x0B   /* type of the variable */
-#define VAR_SYMBOL_KIND              0x0D   /* symbol kind: 3/4 global, 5 auto or temp, 6 parameter */
-#define VAR_FLAGS                    0x0E   /* flags byte (2 in register, 4 in memory, 0x80 ...) */
-#define VAR_FRAME_OFFSET             0x0F   /* BP-relative frame offset */
-#define VAR_USE_COUNT                0x11   /* use count / weight of the variable */
-#define VAR_STORE_STAMP              0x19   /* peephole stamp of the last store */
+#define VAR_SEGMENT                  0x0A   /* segment id of a static/global variable */
+#define VAR_TYPE                     0x0C   /* type of the variable */
+#define VAR_SYMBOL_KIND              0x0E   /* symbol kind: 3/4 global, 5 auto or temp, 6 parameter */
+#define VAR_FLAGS                    0x0F   /* flags byte (2 in register, 4 in memory, 0x80 ...) */
+#define VAR_FRAME_OFFSET             0x10   /* BP-relative frame offset */
+#define VAR_USE_COUNT                0x12   /* use count / weight of the variable */
+#define VAR_STORE_STAMP              0x1A   /* peephole stamp of the last store */
 
 
 
@@ -443,7 +446,7 @@
 /* SEGDEF_POOL_SEG records: segment record (existing prefix SEGDEF_): alignment byte and
    the segment offset where the in-memory data buffer (handle at 0x13) starts. */
 #define SEGDEF_ALIGN                 0x10   /* alignment byte (1 byte, 2 word, 16 paragraph) */
-#define SEGDEF_BUFFER_BASE           0x17   /* segment offset where the in-memory data buffer starts */
+#define SEGDEF_BUFFER_BASE           0x18   /* segment offset where the in-memory data buffer starts */
 /* SEG_DATA_BLOCK_POOL_SEG records: segment data block (existing prefix SEGBLK_): 0 start
    offset in the segment, 8 next block. */
 #define SEGBLK_START                 0x00   /* offset of the block's first byte in the segment */
@@ -456,14 +459,14 @@
 /* TYPE records: C layout word at 1: debug type index (existing prefix TYPE_C_ for the C
    layout). cpp/FUNCDECL.C and cpp/SPECMEMB.C read the kind word of a type with ES just
    loaded with TYPE_POOL. */
-#define TYPE_C_DEBUG_INDEX           0x01   /* C layout: debug type index (0 none yet) */
+#define TYPE_C_DEBUG_INDEX           0x02   /* C layout: debug type index (0 none yet) */
 /* VARIABLE_TABLE_SEG records: code generator variable table (existing prefix VAR_):
    register-class use weights tallied by VARUSES.C TALLY_WEIGHTED_USES and read by
    REGVARS.C REGISTER_VARIABLE_SCORE (WORD(symbol,19/21/23/27)). */
-#define VAR_ES_CLASS_WEIGHT          0x13   /* loop-weighted uses favouring REG_MASK_ES registers */
-#define VAR_INDEX_WEIGHT             0x15   /* loop-weighted uses favouring BX/SI/DI */
-#define VAR_SHIFT_COUNT_USES         0x17   /* uses as a count of ops 0x44-0x49 (favours CX) */
-#define VAR_EXCLUDED_REGS            0x1B   /* registers the variable may not be given */
+#define VAR_ES_CLASS_WEIGHT          0x14   /* loop-weighted uses favouring REG_MASK_ES registers */
+#define VAR_INDEX_WEIGHT             0x16   /* loop-weighted uses favouring BX/SI/DI */
+#define VAR_SHIFT_COUNT_USES         0x18   /* uses as a count of ops 0x44-0x49 (favours CX) */
+#define VAR_EXCLUDED_REGS            0x1C   /* registers the variable may not be given */
 /* CACHE_POOL records: function cache entry (cpp/CLASSDEF.C CACHE_ADD, 6 bytes, CACHE_HEAD
    list; looked up by FUNCDEF.C and INLINEXP.C): 0 next, 2 function symbol (key), 4 list of
    ACTIVE_LIST values consed by CACHE_ADD, loaded into RETURN_FORM_SEEN at function-body
@@ -561,7 +564,7 @@
 #define GOTO_TEMPS                   0x08   /* pending goto: temporaries live at the goto (TEMPENT list) */
 #define LABEL_SERIAL_HIGH            0x08   /* label record: highest DECL_INIT_SERIAL a goto may come from (0x7FFF open) */
 #define LABEL_DEFINED                0x0A   /* label record: label defined byte */
-#define LABEL_TEMPS                  0x0B   /* label record: temporaries live at the label (TEMPENT list) */
+#define LABEL_TEMPS                  0x0C   /* label record: temporaries live at the label (TEMPENT list) */
 /* LINKAGE_STACK_POOL_SEG records: extern "C" linkage stack entry (preproc/PCH.C
    PUSH/POP_LANGUAGE_LINKAGE, 4 bytes): 0 saved CURRENT_LINKAGE, 2 next entry
    (LINKAGE_STACK). Prefix LINKSTK_. */
@@ -591,7 +594,7 @@
 #define PDIR_TEXT                    0x08   /* directive text (file name, macro text ...) */
 /* SEGDEF_POOL_SEG records: segment record (existing prefix SEGDEF_): 0x13 far pointer to
    the heap handle of the in-memory data buffer. */
-#define SEGDEF_BUFFER_HANDLE         0x13   /* far pointer to the heap handle of the in-memory data buffer */
+#define SEGDEF_BUFFER_HANDLE         0x14   /* far pointer to the heap handle of the in-memory data buffer */
 /* STRING_POOL_SEG records: besides plain strings, OPTIONS.C keeps the SOURCE_FILE_LIST
    nodes here: 0 next (STRPOOL_CHAR site), 2 file name text. Prefix STRPOOL_. */
 #define STRPOOL_SRCLIST_NAME         0x02   /* SOURCE_FILE_LIST node: file name text */

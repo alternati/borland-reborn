@@ -17,6 +17,36 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
     comment at the end of MSG.H. A carried source that reports one fails to compile: that is
     the signal that 2.0 added the code around it.
   - 1.01 has no message that 2.0 lacks.
+- **FIELDS.H**: the record field offsets of six records are 1.01's. TCC.EXE was built with
+  `-a`, which puts every record field wider than a byte at an even offset (docs/TOOLCHAIN.md,
+  "-a and the record offsets"). Written by `tools/fields101.py --write`, not edited by hand:
+  the tool lays out each record from 2.0's field order and sizes, byte-packed (checked against
+  bc20/bcc's FIELDS.H) and word-aligned, and checks the result against every 1.01 offset read
+  from TCC.EXE (`python3 tools/fields101.py` prints all of it). Names, comments and line
+  endings are bc20/bcc's; sizes given in the comments are still 2.0's.
+
+  | Record | Names | 2.0 -> 1.01 |
+  |---|---|---|
+  | type (C++) | TYPE_MEMBER_CLASS, TYPE_FREE_NEXT; TYPE_TAG_BODY, TYPE_DEBUG_ID; TYPE_TARGET; TYPE_PARAMS, TYPE_PTR_BASE, TYPE_ARRAY_COUNT; TYPE_CALL_CONV, TYPE_PTR_WORD_B; TYPE_FUNC_FLAGS; TYPE_PTR_MODE, TYPE_DIM_EXPR | 3, 5, 7, 9, 0x0B, 0x0C, 0x0D -> 4, 6, 8, 0x0A, 0x0C, 0x0D, 0x0E |
+  | type (C front end) | TYPE_C_DEBUG_INDEX; TYPE_C_SIZE, TYPE_C_TARGET; TYPE_C_PARAMS, TYPE_C_PTR_BASE, TYPE_C_MEMBERS; TYPE_C_CALL_CONV, TYPE_C_PTR_QUALS, TYPE_C_TAG_SYMBOL; TYPE_C_FUNC_FLAGS; TYPE_C_BYTE9 | 1, 3, 5, 7, 8, 9 -> 2, 4, 6, 8, 9, 0x0A |
+  | C field (MEMB_C_) | MEMB_C_TYPE | 9 -> 0x0A |
+  | segment (SEGDEF_) | SEGDEF_NAME, SEGDEF_BUFFER_HANDLE, SEGDEF_BUFFER_BASE, SEGDEF_PARENT_ID | 0x11, 0x13, 0x17, 0x19 -> 0x12, 0x14, 0x18, 0x1A |
+  | variable table (VAR_) | VAR_SEGMENT, VAR_TYPE, VAR_SYMBOL_KIND, VAR_FLAGS, VAR_FRAME_OFFSET, VAR_USE_COUNT, VAR_ES_CLASS_WEIGHT, VAR_INDEX_WEIGHT, VAR_SHIFT_COUNT_USES, VAR_STORE_STAMP, VAR_EXCLUDED_REGS | 9, 0x0B, 0x0D, 0x0E, 0x0F, ..., 0x1B -> 0x0A, 0x0C, 0x0E, 0x0F, 0x10, ..., 0x1C |
+  | goto label (LABEL_) | LABEL_TEMPS | 0x0B -> 0x0C |
+
+  The other records have no word at an odd offset (the tool checks that every other name at
+  an odd offset is a byte), so `-a` leaves them alone. Record sizes are not in the headers:
+  a carried source writes 1.01's as a literal (segment record 0x1C, C field record 0x0C,
+  variable table entry 0x1E where 2.0 has 29, register history entry 0x0A).
+  - Kept as 2.0's, because compiling with their 1.01 offsets gains no function in the sweep
+    (though the bytes agree): the symbol record (SYM_; 1.01's flag word SYM_FUNC_FLAGS is a
+    byte, so SYM_INLINE_ACCESS is 0x0B and the fields after it 0x0C, 0x0E, 0x10, 0x12, 0x14,
+    one lower than 2.0's), the register history entry (RHIST_INSN_INDEX, RHIST_VALUE_OP,
+    RHIST_PARTNER 4, 6, 8) and the declarator node (DCLR_PARAMS, DCLR_PTR_BASE 0x0A,
+    DCLR_CHILD 0x0C). A carried source that needs them `#undef`s and `#define`s them after
+    its includes, with a `/* 1.01: */` comment, as before; the values are the tool's.
+    `tools/fields101.py --write --records all` would put them in.
+  - RECORDS.H (the same layouts as structs, for reading) is unchanged: no source includes it.
 
 ## Where 2.0 inserted messages (the shift)
 
