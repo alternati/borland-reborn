@@ -2146,6 +2146,7 @@ STR_SETENVP	DS:33ED	provisional
 STR_SETENVP_2	DS:33F8	provisional
 STR_SHORT	DS:50D3	provisional
 STR_SLASH_2	DS:24D5	provisional
+STR_SLXMUL	DS:5006	provisional
 STR_SPACE_COMMA	DS:24B2	provisional
 STR_SPACE_SLASH	DS:24AF	provisional
 STR_SPACE_SPACE_SEMI	DS:24B5	provisional
