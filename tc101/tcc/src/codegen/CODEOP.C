@@ -19,6 +19,8 @@
 #include "BACKEND.H"
 #include "CODEOP.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 
 
@@ -33,8 +35,8 @@ extern unsigned int EXPR_POOL_SEG;
 unsigned int far pascal CODE_OP_FOR_NODE(unsigned int value)
 {
     register unsigned int kind,index;
-    kind=((unsigned int far *)MK_FP(EXPR_POOL_SEG,value))[0];
-    index=((unsigned int far *)MK_FP(EXPR_POOL_SEG,value))[1];
+    kind=EXPR_W(value,EXPR_OP);
+    index=EXPR_W(value,EXPR_KIND);
     if((int)kind<=EOP_ELLIPSIS || kind==EOP_DEREF)
         return OPERAND_BASE_BY_KIND[kind]+LEAF_OPCODE_KIND_OFFSET[index];
     return OPERAND_BASE_BY_KIND[kind]+OPER_OPCODE_KIND_OFFSET[index];

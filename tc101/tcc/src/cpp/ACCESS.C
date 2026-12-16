@@ -36,6 +36,8 @@
 #include "MSG.H"
 #include "POOL.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 
 
@@ -188,16 +190,16 @@ unsigned char far pascal IS_FRIEND(unsigned int value)
     register unsigned int entry;
 
     entry = RETURN_FORM_SEEN;
-    *((unsigned int far *)MK_FP(CONS_CELL_POOL_SEG, 2)) = value;
+    CONS_W(2,CONS_NEXT) = value;
     entry = RETURN_FORM_SEEN;
-    while (*((unsigned int far *)MK_FP(CONS_CELL_POOL_SEG, entry + CONS_VALUE)) != value)
-        entry = *((unsigned int far *)MK_FP(CONS_CELL_POOL_SEG, entry));
+    while (CONS_W(entry,CONS_VALUE) != value)
+        entry = CONS_W(entry,CONS_NEXT);
     /* 1.01: no test of CURRENT_CLASS_TYPE, and the friend list is the word at 0x12 of
        the class's own record (mov bx,[CURRENT_CLASS_TYPE]; mov si,[es:bx+12h]). */
     if (entry == 0) {
-        entry = *((unsigned int far *)MK_FP(TYPE_POOL, CURRENT_CLASS_TYPE + 0x12));
-        while (*((unsigned int far *)MK_FP(CONS_CELL_POOL_SEG, entry + CONS_VALUE)) != value)
-            entry = *((unsigned int far *)MK_FP(CONS_CELL_POOL_SEG, entry));
+        entry = TAG_W(CURRENT_CLASS_TYPE,TAG_FRIENDS);
+        while (CONS_W(entry,CONS_VALUE) != value)
+            entry = CONS_W(entry,CONS_NEXT);
     }
     return entry != 0;
 }

@@ -26,6 +26,8 @@
 #include "POOL.H"
 #include "BACKEND.H"
 #include "CODEOP.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 
 
@@ -43,34 +45,34 @@ unsigned int far pascal NEW_CODE_NODE(unsigned int kind, unsigned char flags,
     unsigned char near *description;
 
     _DI = left;
-    _SI = POOL_ALLOC((char far *)MK_FP(_DS, (unsigned)&CODE_OP_POOL_SEG), 4);
-    POOL_ALLOC((char far *)MK_FP(_DS, (unsigned)&CODE_OPERAND_POOL_SEG), 4);
+    _SI = POOL_ALLOC((char far *)MK_FP(_DS, (unsigned)&CODE_OP_POOL_SEG), COP_RECSIZE);
+    POOL_ALLOC((char far *)MK_FP(_DS, (unsigned)&CODE_OPERAND_POOL_SEG), OPND_RECSIZE);
     _ES = CODE_OP_POOL_SEG;
-    *((unsigned char far *)MK_FP(_ES, _SI)) = kind;
-    *((unsigned char far *)MK_FP(_ES, _SI + COP_FLAGS)) = flags;
+    ES_B(_SI,COP_OPCODE) = kind;
+    ES_B(_SI,COP_FLAGS) = flags;
     /* 1.01: op info entries are 20 bytes and the flags long is read through +4
        (TCC.EXE: mov dx,14h; add ax,CODE_OP_INFO_TABLE-4; mov ax,[bx+4]) */
-    description = CODE_OP_INFO_TABLE - 4 + kind * 20;
-    if (*((unsigned long near *)(description + 4)) & OPDF_WRITES_LEFT)
-        *((unsigned char far *)MK_FP(_ES, _DI * 4 + COP_FLAGS)) |= COPF_WRITTEN;
+    description = CODE_OP_INFO_TABLE - OPINFO_FLAGS + kind * OPINFO_RECSIZE;
+    if (*((unsigned long near *)(description + OPINFO_FLAGS)) & OPDF_WRITES_LEFT)
+        ES_B(_DI * 4,COP_FLAGS) |= COPF_WRITTEN;
     if (flags & COPF_IN_PLACE) {
-        *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, _DI * 4 + COP_FLAGS)) |= COPF_IN_OPERAND;
+        COP_B(_DI * 4,COP_FLAGS) |= COPF_IN_OPERAND;
     }
-    if ((*((unsigned long near *)(description + 4)) & OPDF_NO_OPERANDS) == 0) {
+    if ((*((unsigned long near *)(description + OPINFO_FLAGS)) & OPDF_NO_OPERANDS) == 0) {
         _ES = CODE_OP_POOL_SEG;
-        if (*((unsigned char far *)MK_FP(_ES, _SI)) != OPC_LINE) {
+        if (ES_B(_SI,COP_OPCODE) != OPC_LINE) {
             if (_DI)
-                *((unsigned char far *)MK_FP(_ES, _DI * 4 + COP_FLAGS)) |= COPF_USED;
+                ES_B(_DI * 4,COP_FLAGS) |= COPF_USED;
             if (right) {
-                *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, right * 4 + COP_FLAGS)) |= COPF_USED;
+                COP_B(right * 4,COP_FLAGS) |= COPF_USED;
             }
         }
     }
     _ES = CODE_OP_POOL_SEG;
-    *((unsigned int far *)MK_FP(_ES, _SI + COP_REGISTER)) = 0;
+    ES_W(_SI,COP_REGISTER) = 0;
     _ES = CODE_OPERAND_POOL_SEG;
-    *((unsigned int far *)MK_FP(_ES, _SI)) = _DI;
-    *((unsigned int far *)MK_FP(_ES, _SI + OPND_RIGHT)) = right;
+    ES_W(_SI,OPND_LEFT) = _DI;
+    ES_W(_SI,OPND_RIGHT) = right;
     _AX = CODE_OP_NEXT_INDEX;
     CODE_OP_NEXT_INDEX++;
     return _AX;
@@ -91,16 +93,16 @@ unsigned int far pascal NEW_VARIABLE_NODE(unsigned char kind,
 {
     unsigned int result;
 
-    _SI = POOL_ALLOC((char far *)MK_FP(_DS, (unsigned)&CODE_OP_POOL_SEG), 4);
-    POOL_ALLOC((char far *)MK_FP(_DS, (unsigned)&CODE_OPERAND_POOL_SEG), 4);
+    _SI = POOL_ALLOC((char far *)MK_FP(_DS, (unsigned)&CODE_OP_POOL_SEG), COP_RECSIZE);
+    POOL_ALLOC((char far *)MK_FP(_DS, (unsigned)&CODE_OPERAND_POOL_SEG), OPND_RECSIZE);
     _ES = CODE_OP_POOL_SEG;
-    *((unsigned char far *)MK_FP(_ES, _SI)) = kind;
-    *((unsigned char far *)MK_FP(_ES, _SI + COP_FLAGS)) = 0;
-    *((unsigned int far *)MK_FP(_ES, _SI + COP_REGISTER)) = 0;
+    ES_B(_SI,COP_OPCODE) = kind;
+    ES_B(_SI,COP_FLAGS) = 0;
+    ES_W(_SI,COP_REGISTER) = 0;
     result = FIND_OR_ADD_VARIABLE(value1, 0, value3);
     _ES = CODE_OPERAND_POOL_SEG;
-    *((unsigned int far *)MK_FP(_ES, _SI)) = result;
-    *((unsigned int far *)MK_FP(_ES, _SI + OPND_RIGHT)) = value2;
+    ES_W(_SI,OPND_VARIABLE) = result;
+    ES_W(_SI,OPND_RIGHT) = value2;
     _AX = CODE_OP_NEXT_INDEX;
     CODE_OP_NEXT_INDEX++;
     return _AX;
@@ -114,15 +116,15 @@ extern unsigned int far pascal POOL_ALLOC(char far *state, unsigned int size);
 unsigned int far pascal NEW_PLAIN_CODE_NODE(unsigned char kind,
                                      unsigned int value1, unsigned int value2)
 {
-    _SI = POOL_ALLOC((char far *)MK_FP(_DS, (unsigned)&CODE_OP_POOL_SEG), 4);
-    POOL_ALLOC((char far *)MK_FP(_DS, (unsigned)&CODE_OPERAND_POOL_SEG), 4);
+    _SI = POOL_ALLOC((char far *)MK_FP(_DS, (unsigned)&CODE_OP_POOL_SEG), COP_RECSIZE);
+    POOL_ALLOC((char far *)MK_FP(_DS, (unsigned)&CODE_OPERAND_POOL_SEG), OPND_RECSIZE);
     _ES = CODE_OP_POOL_SEG;
-    *((unsigned char far *)MK_FP(_ES, _SI)) = kind;
-    *((unsigned char far *)MK_FP(_ES, _SI + COP_FLAGS)) = 0;
-    *((unsigned int far *)MK_FP(_ES, _SI + COP_REGISTER)) = 0;
+    ES_B(_SI,COP_OPCODE) = kind;
+    ES_B(_SI,COP_FLAGS) = 0;
+    ES_W(_SI,COP_REGISTER) = 0;
     _ES = CODE_OPERAND_POOL_SEG;
-    *((unsigned int far *)MK_FP(_ES, _SI)) = value1;
-    *((unsigned int far *)MK_FP(_ES, _SI + OPND_RIGHT)) = value2;
+    ES_W(_SI,OPND_LEFT) = value1;
+    ES_W(_SI,OPND_RIGHT) = value2;
     _AX = CODE_OP_NEXT_INDEX;
     CODE_OP_NEXT_INDEX++;
     return _AX;
@@ -139,18 +141,18 @@ extern unsigned int far pascal POOL_ALLOC(char far *state, unsigned int size);
 unsigned int far pascal NEW_CONSTANT_NODE(unsigned char kind,
                                      unsigned int value1, unsigned int value2)
 {
-    _SI = POOL_ALLOC((char far *)MK_FP(_DS, (unsigned)&CODE_OP_POOL_SEG), 4);
-    POOL_ALLOC((char far *)MK_FP(_DS, (unsigned)&CODE_OPERAND_POOL_SEG), 4);
+    _SI = POOL_ALLOC((char far *)MK_FP(_DS, (unsigned)&CODE_OP_POOL_SEG), COP_RECSIZE);
+    POOL_ALLOC((char far *)MK_FP(_DS, (unsigned)&CODE_OPERAND_POOL_SEG), OPND_RECSIZE);
     _ES = CODE_OP_POOL_SEG;
-    *((unsigned char far *)MK_FP(_ES, _SI)) = kind;
-    *((unsigned char far *)MK_FP(_ES, _SI + COP_FLAGS)) = 0;
-    *((unsigned int far *)MK_FP(_ES, _SI + COP_REGISTER)) = 0;
+    ES_B(_SI,COP_OPCODE) = kind;
+    ES_B(_SI,COP_FLAGS) = 0;
+    ES_W(_SI,COP_REGISTER) = 0;
     _ES = CODE_OPERAND_POOL_SEG;
     _AX = value1;
     _DX = value2;
     /* 1.01: the low word is stored first (TCC.EXE: mov [es:si],dx; mov [es:si+2],ax) */
-    *((unsigned int far *)MK_FP(_ES, _SI)) = _DX;
-    *((unsigned int far *)MK_FP(_ES, _SI + OPND_RIGHT)) = _AX;
+    ES_W(_SI,OPND_CONST_VALUE) = _DX;
+    ES_W(_SI,OPND_RIGHT) = _AX;
     _AX = CODE_OP_NEXT_INDEX;
     CODE_OP_NEXT_INDEX++;
     return _AX;
@@ -180,7 +182,7 @@ void far pascal MARK_VARIABLE_ACCESS(register unsigned int list)
             while (count) {
                 /* 1.01: 20-byte op info entries (TCC.EXE: mov dx,14h) */
                 attributes = *((unsigned int near *)(CODE_OP_INFO_TABLE +
-                    COP_B(cursor, COP_OPCODE) * 20));
+                    COP_B(cursor, COP_OPCODE) * OPINFO_RECSIZE));
                 if (attributes & 1) {
                     if (attributes & 8) {
                         VAR_B(OPND_W(cursor, OPND_LEFT), VAR_FLAGS) |= 0x34;
@@ -193,7 +195,7 @@ void far pascal MARK_VARIABLE_ACCESS(register unsigned int list)
                     }
                 }
                 count--;
-                cursor += 4;
+                cursor += COP_RECSIZE;
             }
         }
         list = CNODE_W(list, CNODE_NEXT);

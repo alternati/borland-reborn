@@ -23,6 +23,8 @@
 #include "POOL.H"
 #include "SYMKIND.H"
 #include "TOKEN.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 /* 1.01: the C++ type record's kind is at +2 and its attribute byte at +4 (TYPE_CLASS_BYTE,
    PARAMETER_COUNT), an enum keeps its underlying type in the type record (+0Ah,
@@ -32,15 +34,15 @@
 /* 0000: tagged storage argument count. */
 unsigned int far pascal STORAGE_INTRINSIC_NUMBER(register unsigned int storage)
 {
-    if(storage&1) return AT_W(STORAGE_POOL_SEG,(storage&0xFFFE)+4);
-    return AT_W(CSYM_POOL_SEG,storage+4);
+    if(storage&1) return PSTOR_W(storage&0xFFFE,PSTOR_OFFSET);
+    return CSYM_W(storage,CSYM_PREP_OFFSET);
 }
 
 /* 002A: tagged storage segment. */
 unsigned int far pascal STORAGE_SEGMENT(register unsigned int storage)
 {
-    if(storage&1) return AT_W(STORAGE_POOL_SEG,(storage&0xFFFE)+2);
-    return AT_W(CSYM_POOL_SEG,storage+2);
+    if(storage&1) return PSTOR_W(storage&0xFFFE,PSTOR_SEGMENT);
+    return CSYM_W(storage,CSYM_PREP_SEGMENT);
 }
 
 /* 0054: symbol category, transported as a full WORD. */
@@ -84,16 +86,16 @@ unsigned char far pascal STORAGE_TYPE_CLASS(unsigned int storage)
 /* 014F: tagged storage's first WORD. */
 unsigned int far pascal STORAGE_FIRST_WORD(register unsigned int storage)
 {
-    if(storage&1) return AT_W(STORAGE_POOL_SEG,storage&0xFFFE);
-    return AT_W(CSYM_POOL_SEG,storage);
+    if(storage&1) return PSTOR_W(storage&0xFFFE,PSTOR_VAR_ENTRY);
+    return CSYM_W(storage,CSYM_PREP_VAR_ENTRY);
 }
 
 /* 0177 */
 /* SET_STORAGE_FLAG_20: sets bit 0x20 in the record's flag word. */
 void far pascal SET_STORAGE_FLAG_20(register unsigned int storage)
 {
-    if(storage&1) AT_W(STORAGE_POOL_SEG,(storage&0xFFFE)+8)|=0x20;
-    else AT_W(CSYM_POOL_SEG,storage+8)|=0x20;
+    if(storage&1) PSTOR_W(storage&0xFFFE,PSTOR_FLAGS)|=0x20;
+    else CSYM_W(storage,CSYM_PREP_FLAGS)|=0x20;
 }
 
 /* 01A5 */
@@ -102,16 +104,16 @@ void far pascal SET_STORAGE_FLAG_20(register unsigned int storage)
    (TCC.EXE: no DI; 'mov ax,[bp+6]' at the store). */
 void far pascal SET_STORAGE_ARG_COUNT(register unsigned int storage,unsigned int value)
 {
-    if(storage&1) AT_W(STORAGE_POOL_SEG,(storage&0xFFFE)+4)=value;
-    else AT_W(CSYM_POOL_SEG,storage+4)=value;
+    if(storage&1) PSTOR_W(storage&0xFFFE,PSTOR_OFFSET)=value;
+    else CSYM_W(storage,CSYM_PREP_OFFSET)=value;
 }
 
 /* 01D4 */
 /* SET_STORAGE_SEGMENT: sets the record's segment id. */
 void far pascal SET_STORAGE_SEGMENT(register unsigned int storage,unsigned int segment)
 {
-    if(storage&1) AT_W(STORAGE_POOL_SEG,(storage&0xFFFE)+2)=segment;
-    else AT_W(CSYM_POOL_SEG,storage+2)=segment;
+    if(storage&1) PSTOR_W(storage&0xFFFE,PSTOR_SEGMENT)=segment;
+    else CSYM_W(storage,CSYM_PREP_SEGMENT)=segment;
 }
 
 /* 0203: retain the separate flag update before the segment store. */
@@ -119,11 +121,11 @@ void far pascal SET_STORAGE_SEGMENT(register unsigned int storage,unsigned int s
 void far pascal SET_STORAGE_SEGMENT_FLAG_8(register unsigned int storage,unsigned int segment)
 {
     if(storage&1) {
-        AT_W(STORAGE_POOL_SEG,(storage&0xFFFE)+8)|=8;
-        AT_W(STORAGE_POOL_SEG,(storage&0xFFFE)+2)=segment;
+        PSTOR_W(storage&0xFFFE,PSTOR_FLAGS)|=8;
+        PSTOR_W(storage&0xFFFE,PSTOR_SEGMENT)=segment;
     } else {
-        AT_W(CSYM_POOL_SEG,storage+8)|=8;
-        AT_W(CSYM_POOL_SEG,storage+2)=segment;
+        CSYM_W(storage,CSYM_PREP_FLAGS)|=8;
+        CSYM_W(storage,CSYM_PREP_SEGMENT)=segment;
     }
 }
 
@@ -131,8 +133,8 @@ void far pascal SET_STORAGE_SEGMENT_FLAG_8(register unsigned int storage,unsigne
 /* SET_STORAGE_FIRST_WORD: sets word 0 of the record. */
 void far pascal SET_STORAGE_FIRST_WORD(register unsigned int storage,unsigned int value)
 {
-    if(storage&1) AT_W(STORAGE_POOL_SEG,storage&0xFFFE)=value;
-    else AT_W(CSYM_POOL_SEG,storage)=value;
+    if(storage&1) PSTOR_W(storage&0xFFFE,PSTOR_VAR_ENTRY)=value;
+    else CSYM_W(storage,CSYM_PREP_VAR_ENTRY)=value;
 }
 
 /* 0271 */

@@ -5,7 +5,8 @@
    the readability pass.
    Turbo C++ 1.01: TCC.EXE was built with -a, and the offsets of the records whose
    layout word alignment changes are 1.01's, written by tools/fields101.py --write
-   (src/include/README.md); the comments describe 2.0's layouts and record sizes.
+   (src/include/README.md); the comments describe 2.0's layouts and record sizes;
+   the NAME_RECSIZE names are 1.01's record sizes.
    The C++ type record's head is 1.01's own: 0 debug id (of every kind), 2 kind, 4
    attribute byte, 6 member class, 8 target. 1.01 has no tag body pool: the body of
    a struct, union or enum is in its type record, which TYPE_TAG_BODY (0x0C) names
@@ -31,6 +32,8 @@
 #define TYPE_TARGET     0x08   /* pointed-to or element type (a TYPE_POOL record) */
 /* EXPR_x records: (EXPR_POOL_SEG): expression node, 0x1A bytes (EXPRPOOL.C
    ALLOC_EXPR_NODE). Prefix EXPR_. */
+#define EXPR_RECSIZE                 0x1A   /* size of the C++ front end's node */
+#define EXPR_C_RECSIZE               0x14   /* size of the C front end's node (no source location) */
 #define EXPR_QUAL_FLAGS              0x04   /* operand qualifier/storage flags (1 const, 2 volatile, 4, 0x10) */
 #define EXPR_NODE_FLAGS2             0x07   /* second flag byte (only ever cleared) */
 #define EXPR_BIT_WIDTH               0x0C   /* bit-field width (signed char) */
@@ -53,6 +56,7 @@
    items 4 bytes lower: 3 target, return type or size, 5 params or based-pointer name, 7
    qualifier or call convention, 8 flags, 9 array flag. Names for the C layout start
    TYPE_C_. Prefix TYPE_. */
+#define TYPE_C_RECSIZE               0x0C   /* record size, C layout */
 #define TYPE_C_KIND                  0x00   /* kind byte (C layout); 2.0 reads it as TYPE_KIND, which is the C++ record's kind (at 2 in 1.01) */
 #define TYPE_ATTRS                   0x04   /* attribute byte: 1 const, 2 volatile, 4/8/0x10 class has ctor/dtor/assign, 0x20 reference, 0x40 far array */
 #define TYPE_C_SIZE                  0x04   /* size or array extent (C layout) */
@@ -98,6 +102,7 @@
 #define SYMF_STATIC_MEMBER           0x0040 /* static member function */
 #define SYMF_DDVT                    0x0100 /* dynamically dispatched virtual (DDVT) function */
 #define SYM_GLOBAL_FLAGS             0x0A   /* flag word stored by DECLARE_GLOBAL_SYMBOL */
+#define SYM_NEXT_ENUMERATOR          0x0A   /* enumerator: next enumerator of its enum (list head TAG_MEMBERS) */
 #define SYM_INLINE_ACCESS            0x0B   /* bits 0-1 inline kind (1 inline keyword, 2 implicit inline, 3 intrinsic), bits 2-4 access */
 #define SYM_INLINE_POS               0x0C   /* inline function: token-stream position of its body */
 #define SYM_INTRINSIC_NUM            0x0C   /* intrinsic function number */
@@ -112,11 +117,16 @@
    records (CPPSCOPE.C PREPARE_SYMBOL, struct X02CTypeRecord
    {head,value,extra,type(symbol),flags}); only the flags word at 0x08 is read through
    CSYM_W in C++ files (variant CSYM_PREP_FLAGS). Prefix CSYM_. */
+#define CSYM_RECSIZE                 0x10   /* record size, C symbol */
 #define CSYM_NEXT                    0x00   /* next symbol in the scope/name chain */
 #define CSYM_NAME                    0x02   /* name (NAME_POOL record) */
 #define CSYM_NAMESPACE               0x04   /* name space: 0 ordinary, 1 label, 2 tag */
 #define CSYM_CLASS                   0x05   /* symbol class (2 extern/global, 3 label, 4 auto, 6 param, 9 enum const, 11 tag ...) */
 #define CSYM_FLAGS                   0x06   /* flag word (0x40 assigned, 0x80 used, 0x200 defined, 0x1000 register ...) */
+#define CSYM_PREP_RECSIZE            0x0A   /* C++ prepared storage record: record size */
+#define CSYM_PREP_VAR_ENTRY          0x00   /* C++ prepared storage record: variable table entry */
+#define CSYM_PREP_SEGMENT            0x02   /* C++ prepared storage record: segment id */
+#define CSYM_PREP_OFFSET             0x04   /* C++ prepared storage record: offset in the segment, or the number of an intrinsic function */
 #define CSYM_PREP_FLAGS              0x08   /* C++ prepared storage record: flag word */
 #define CSYM_PREP_SYMBOL             0x06   /* C++ prepared storage record: its symbol */
 #define CSYM_TYPE                    0x08   /* type (TYPE_POOL record) */
@@ -132,6 +142,7 @@
 #define TAG_ENUM_BASE                0x0A   /* enum: its underlying integer type */
 #define TAG_SIZE                     0x0A   /* struct/union size in bytes */
 #define TAG_SYMBOL                   0x0E   /* the tag's symbol (TSEG) */
+#define TAG_FRIENDS                  0x12   /* friends: list of the classes whose friend this class is (CONS_CELL_POOL_SEG) */
 #define TAG_BASES                    0x14   /* first base class (PARAM/BASE list) */
 #define TAG_VTABLE_SIZE              0x18   /* virtual table size (>0 when the class has virtual functions) */
 #define TAG_VTABLE_SYMBOL            0x1A   /* the class's virtual table symbol */
@@ -152,6 +163,7 @@
    reuses the pool for an 11-byte field record (CSYMTAB.C ADD_STRUCT_MEMBER: next, name,
    offset, bit offset, bit width, symbol flags, type); names for that layout start MEMB_C_.
    Prefix MEMB_. */
+#define MEMB_C_RECSIZE               0x0C   /* record size, C layout */
 #define MEMB_NEXT                    0x00   /* next member */
 #define MEMB_NAME                    0x02   /* member name */
 #define MEMB_C_OFFSET                0x04   /* C layout: field offset, or enumerator value */
@@ -168,6 +180,7 @@
    ParameterItem {next,type,offset,scope,qualifier,used}; filled by CLASSDEF.C from the
    base-specifier list; list head TAG_BASES = LINK 0x0C). Not a parameter record, despite
    the struct name ParameterItem in CPPCTOR.C. Prefix BASE_. */
+#define BASE_RECSIZE                 0x0A   /* record size */
 #define BASE_NEXT                    0x00   /* next base class */
 #define BASE_TYPE                    0x02   /* base class type */
 #define BASE_OFFSET                  0x04   /* offset of the base subobject */
@@ -177,12 +190,14 @@
 /* NAME_x records: (NAME_POOL_SEG): interned identifier record, 6 bytes (NAMEPOOL.C
    BCC_SYMBOL_CREATE): symbol chain head and far pointer to the text. Prefix NAME_ (all
    names checked unused). */
+#define NAME_RECSIZE                 0x06   /* record size */
 #define NAME_SYMBOLS                 0x00   /* head of the symbol chain for this name */
 #define NAME_TEXT_OFFSET             0x02   /* offset of the name text */
 #define NAME_TEXT_BANK               0x04   /* near pointer to the text bank's segment word */
 /* FORMAL_x records: (FORMAL_POOL_SEG): C++ formal parameter record, 10 bytes (CPPSCOPE.C
    ALLOC_FORMAL_RECORD); a function type's list starts at TYPE_W(func,9). Prefix FORMAL_
    (CALLCHK.C calls it `formal`; PARM_ left to the PARAM pool). */
+#define FORMAL_RECSIZE               0x0A   /* record size */
 #define FORMAL_NEXT                  0x00   /* next parameter */
 #define FORMAL_TYPE                  0x02   /* parameter type (TYPE_POOL record) */
 #define FORMAL_NAME                  0x04   /* parameter name (NAME_POOL record) */
@@ -192,12 +207,14 @@
 /* MINIT_x records: (INIT_RECORD_POOL_SEG): constructor mem-initializer entry, 6 bytes
    (CPPCTOR.C ALLOC_INIT_ENTRY, FIND_INIT_BY_MEMBER/BASE, CTORBODY.C C11MEMBER). Prefix
    MINIT_. */
+#define MINIT_RECSIZE                0x06   /* record size */
 #define MINIT_NEXT                   0x00   /* next initializer entry */
 #define MINIT_TARGET                 0x02   /* member or base class being initialized */
 #define MINIT_EXPR                   0x04   /* initialization expression */
 /* TDTOR_x records: (TEMP_ENTRY_POOL_SEG): temporary/local destructor entry, 6 bytes
    (CPPCTOR.C REGISTER_TEMP_DESTRUCTOR), a list headed at SCOPE_TEMPS (scope 0x10). Prefix
    TDTOR_. */
+#define TDTOR_RECSIZE                0x06   /* record size */
 #define TDTOR_NEXT                   0x00   /* next (older) entry */
 #define TDTOR_SERIAL                 0x02   /* DESTRUCTOR_ENTRY_SERIAL at registration */
 #define TDTOR_EXPR                   0x04   /* destructor call (packed expression tree) */
@@ -205,6 +222,8 @@
    ALLOC_SCOPE/PUSH_SCOPE/POP_SCOPE). C mode reuses the pool for an 8-byte scope cell
    (CSYMTAB.C CREATE_SCOPE struct ListCell: first child, next sibling, parent, symbol
    list), read through FAR_W; variant names SCOPE_C_* for those files. Prefix SCOPE_. */
+#define SCOPE_RECSIZE                0x16   /* record size, C++ scope */
+#define SCOPE_C_RECSIZE              0x08   /* record size, C scope cell */
 #define SCOPE_C_CHILD                0x00   /* C scope cell: first child scope */
 #define SCOPE_PARENT                 0x00   /* enclosing scope */
 #define SCOPE_C_SIBLING              0x02   /* C scope cell: next sibling scope */
@@ -223,6 +242,7 @@
 /* CASE_ENTRY_POOL_SEG records (reached through ES): switch case entry, 8 bytes (list
    headed at CNODE 0x12 of a switch block, sorted by value): next, long case value, target
    block. Prefix SWCASE_. */
+#define SWCASE_RECSIZE               0x08   /* record size */
 #define SWCASE_NEXT                  0x00   /* next case entry (sorted by value) */
 #define SWCASE_VALUE                 0x02   /* case value (long; word 4 is the high word) */
 #define SWCASE_TARGET                0x06   /* block the case jumps to */
@@ -231,6 +251,7 @@
    length or mark, 6 segment offset at start, 8, 0x0C, 0x0E fixup count or 0xFFFF mark,
    0x10 first line record, 0x12 line record count); the same pool also holds 6-byte fixup
    records (ADD_FIXUP). Prefix FRAG_. */
+#define FRAG_RECSIZE                 0x18   /* record size */
 #define FRAG_START_OFFSET            0x06   /* segment offset where the fragment starts */
 #define FRAG_FIRST_LINE              0x10   /* first line-number record (LINE_NUMBER_POOL_SEG) of the fragment */
 #define FRAG_LINE_COUNT              0x12   /* number of line-number records in the fragment */
@@ -243,6 +264,7 @@
    weight. Scope entry blocks reuse 0x04 (register mask), 0x10 (enclosing scope), 0x12
    (scope record), 0x14, 0x16 (first child scope), 0x18 (next sibling); switch blocks use
    0x12 (case list), 0x16/0x18 (selector op low/high). Prefix CNODE_. */
+#define CNODE_RECSIZE                0x2E   /* record size */
 #define CNODE_KIND                   0x00   /* block kind: 0 code, 1 scope entry, 2 scope exit, 3 label, 4 switch, 5 asm label */
 #define CNODE_JUMP_REFS              0x02   /* number of jumps and case entries targeting the block */
 #define CNODE_FIRST_OP               0x04   /* number of the block's first code op */
@@ -273,6 +295,7 @@
    bytes at the same offset as its CODE_OP_POOL_SEG record: left and right operand words
    (op numbers, or for leaf ops a variable-table entry, a register number, a long constant,
    or source file/line). Prefix OPND_. */
+#define OPND_RECSIZE                 0x04   /* record size (the same as COP_RECSIZE) */
 #define OPND_CONST_VALUE             0x00   /* constant op (9, 10): its long value */
 #define OPND_LEFT                    0x00   /* left (first) operand: an op number */
 #define OPND_REGISTER                0x00   /* register op (8): register number */
@@ -285,6 +308,7 @@
    record here and one in CODE_OPERAND_POOL_SEG for each op): opcode, flag byte, assigned
    register, register class. Its two operands are in CODE_OPERAND_POOL_SEG at the same
    offset. Prefix COP_. */
+#define COP_RECSIZE                  0x04   /* record size: op number n is at n*4 */
 #define COP_OPCODE                   0x00   /* operation number (index into CODE_OP_INFO_TABLE, 19-byte entries; 20 in 1.01, whose ops above 0x74 are 2.0's minus 1: tools/codes101.py) */
 #define COP_FLAGS                    0x01   /* flag byte (2 operand, 4, 8 result used, 0x40 dead/no code) */
 #define COP_REGISTER                 0x02   /* register holding the result (0xFF none) */
@@ -292,6 +316,7 @@
 /* C_PARAM_POOL_SEG records (reached through ES): C front end parameter-list item, 8 bytes
    (CDECL.C BCC_STMT_ADD_FIELD, BCC_STMT_BIND_FIELD, STBEGIN; list head TYPE_C_PARAMS):
    register mark, byte 1, type, name, next. Prefix CPARM_. */
+#define CPARM_RECSIZE                0x08   /* record size */
 #define CPARM_REG_MARK               0x00   /* 0xFE register parameter, 0xFF otherwise */
 #define CPARM_BYTE1                  0x01   /* byte always set to 0xFF */
 #define CPARM_TYPE                   0x02   /* parameter type (0 = not yet declared) */
@@ -300,10 +325,12 @@
 /* LINE_NUMBER_POOL_SEG records (reached through ES): 4-byte line-number entry (OBJSEGS.C
    ADD_LINENUM_ENTRY; OMFWRITE.C writes both words into LINNUM 0x94 records): line, code
    offset. Prefix LINENUM_. */
+#define LINENUM_RECSIZE              0x04   /* record size */
 #define LINENUM_LINE                 0x00   /* source line number */
 #define LINENUM_OFFSET               0x02   /* code offset of the line */
 /* LIVE_VALUE_POOL_SEG records (reached through ES): live value slot of the register
    allocator, 4 bytes (REGALLOC.C:930-932: value op, use count). Prefix LVAL_. */
+#define LVAL_RECSIZE                 0x04   /* record size */
 #define LVAL_OP                      0x00   /* the live value (an op number) */
 /* PCH_INDEX_POOL_SEG records (reached through ES): the pool holds the preamble trie nodes
    (PCH.C NEW_PREAMBLE_TRIE_NODE) and also 10-byte free-space blocks of the .SYM file
@@ -318,6 +345,7 @@
    RELOAD_SPILLED_EVAL_ENTRY): an action to replay before an instruction (EMITHIST.C
    EMIT_REGISTER_HISTORY: 1 push, 2 pop, 3 move to another register, 4 spill to a temp, 5
    reload from a temp, 6 exchange). Prefix RHIST_. */
+#define RHIST_RECSIZE                0x0A   /* record size */
 #define RHIST_ACTION                 0x00   /* action: 1 push, 2 pop, 3 move, 4 spill to temp, 5 reload, 6 exchange */
 #define RHIST_IS_WORD                0x01   /* 1 when the moved value is a word (else byte) */
 #define RHIST_REGISTER               0x02   /* register the value goes to (0xFF none); reload: swap flag */
@@ -327,6 +355,7 @@
 /* RELOCATION_POOL_SEG records (reached through ES): 8-byte relocation (OBJSEGS.C
    ADD_RELOCATION; OMFWRITE.C reads it for fixups): next, offset in the block, target
    symbol, kind. Prefix RELOC_. */
+#define RELOC_RECSIZE                0x08   /* record size */
 #define RELOC_NEXT                   0x00   /* next relocation of the block */
 #define RELOC_OFFSET                 0x02   /* offset of the fixup in the data block */
 #define RELOC_SYMBOL                 0x04   /* target symbol or value of the fixup */
@@ -337,6 +366,8 @@
    0x10, name, parent code segment id. Group record, 6 bytes, list GROUP_LIST_HEAD: next,
    group index, name; group sites get the SEGGRP_ variant names by line. Prefix SEGDEF_
    (segment), SEGGRP_ (group). */
+#define SEGDEF_RECSIZE               0x1C   /* record size, segment */
+#define SEGGRP_RECSIZE               0x06   /* record size, group */
 #define SEGDEF_NEXT                  0x00   /* next segment record (SEGMENT_LIST_HEAD list) */
 #define SEGGRP_NEXT                  0x00   /* group record: next group (GROUP_LIST_HEAD list) */
 #define SEGDEF_GROUP                 0x02   /* group record of the segment, 0 none */
@@ -354,6 +385,7 @@
    ADD_LINENUM_ENTRY; OMFWRITE.C OBJ_WRITE_FILE_ENTRY and OBJ_WRITE_LINE_NUMBERS): file
    name, line count, serial, debug file index, code segment id, first node of the same
    file, first line entry. Prefix SRCFILE_. */
+#define SRCFILE_RECSIZE              0x0E   /* record size */
 #define SRCFILE_NAME                 0x00   /* source file name (STRING_POOL_SEG) */
 #define SRCFILE_LINE_COUNT           0x02   /* number of line entries */
 #define SRCFILE_SERIAL               0x04   /* serial number of the node */
@@ -364,6 +396,7 @@
 /* SEG_DATA_BLOCK_POOL_SEG records (reached through ES): 10-byte segment data block
    (OBJSEGS.C ALLOCATE_DATA_BLOCK; OMFWRITE.C): 0 start offset in the segment, 2 bytes
    filled (at most 0x400), 4 relocation list, 8 next block. Prefix SEGBLK_. */
+#define SEGBLK_RECSIZE               0x0A   /* record size */
 #define SEGBLK_LENGTH                0x02   /* bytes filled in the block (max 0x400) */
 #define SEGBLK_RELOCS                0x04   /* relocation list of the block (RELOCATION_POOL_SEG) */
 /* STRING_POOL_SEG records (reached through ES): not a record: the ES sites (BLKLAYOT.C)
@@ -380,6 +413,7 @@
    PEEPHOLE.C:158 reads FLOW_BLOCK_POOL_SEG (see es-wrong-1.tsv). Words 0x13, 0x15, 0x17 and
    0x1B are read only through REGVARS.C's WORD() macro (register-class use weights and a
    register mask), not through ES_x. */
+#define VAR_RECSIZE                  0x1E   /* record size */
 #define VAR_SYMBOL                   0x00   /* front-end symbol of the variable (0 for a temporary) */
 #define VAR_SCOPE_BLOCK              0x02   /* code block (scope) that owns the variable */
 #define VAR_TYPE_KIND                0x06   /* type kind byte of the variable */
@@ -402,12 +436,14 @@
 #define CNODE_FRAGMENT               0x1E   /* code fragment of the block (CODE_FRAGMENT_POOL_SEG) */
 /* CONS_CELL_POOL_SEG records: 4-byte list cell made by CPPSCOPE.C LIST_CONS(next,value)
    (friend lists, LIST_FIND): next, value. Prefix CONS_. */
+#define CONS_RECSIZE                 0x04   /* record size */
 #define CONS_NEXT                    0x00   /* next cell */
 #define CONS_VALUE                   0x02   /* the cell's value */
 /* HASH_CHAIN_LINK_SEG records: per-name companion record, 6 bytes, same offset as the
    NAME_POOL_SEG record (NAMEPOOL.C BCC_SYMBOL_CREATE allocates both in lockstep): 0 hash-
    chain link, 2 macro definition (POOL_E/POOL_F offset, 0 none), 4 token/keyword value.
    Prefix HLINK_. */
+#define HLINK_RECSIZE                0x06   /* record size (the same as NAME_RECSIZE) */
 #define HLINK_NEXT                   0x00   /* next name in the hash bucket chain */
 #define HLINK_MACRO                  0x02   /* macro definition of the name (POOL_E/POOL_F offset, 0 none) */
 /* LINK records: struct/union body (existing prefix TAG_): 0x08 debug class index, 0x0E
@@ -416,6 +452,7 @@
 #define TAG_ACCESS_DECLS             0x16   /* list of access-declared members (LIST_CELL_POOL_SEG) */
 /* LIST_CELL_POOL_SEG records: 4-byte list cell made by CPPSCOPE.C
    LIST_CONS_ALT(next,value): next, value. Prefix LCELL_. */
+#define LCELL_RECSIZE                0x04   /* record size */
 #define LCELL_NEXT                   0x00   /* next cell */
 #define LCELL_NULL_VALUE             0x00   /* with record 2: the value word of the null cell 0 (search sentinel) */
 #define LCELL_VALUE                  0x02   /* the cell's value */
@@ -463,6 +500,10 @@
 /* STORAGE_POOL_SEG records: C++ prepared storage record, reached as record|1 (CPPSCOPE.C
    GET/SET/CLEAR_PREPARED_FLAGS, GET_PREPARED_SYMBOL; same layout as STMT's
    {head,value,extra,symbol,flags}): 6 symbol, 8 flags. Prefix PSTOR_. */
+#define PSTOR_RECSIZE                0x0A   /* prepared record: record size */
+#define PSTOR_VAR_ENTRY              0x00   /* prepared record: variable table entry */
+#define PSTOR_SEGMENT                0x02   /* prepared record: segment id */
+#define PSTOR_OFFSET                 0x04   /* prepared record: offset in the segment, or the number of an intrinsic function */
 #define PSTOR_SYMBOL                 0x06   /* prepared record: its symbol */
 #define PSTOR_FLAGS                  0x08   /* prepared record: flag word */
 /* TYPE records: C layout word at 1: debug type index (existing prefix TYPE_C_ for the C
@@ -480,6 +521,7 @@
    list; looked up by FUNCDEF.C and INLINEXP.C): 0 next, 2 function symbol (key), 4 list of
    ACTIVE_LIST values consed by CACHE_ADD, loaded into RETURN_FORM_SEEN at function-body
    start. Prefix FNCACHE_. */
+#define FNCACHE_RECSIZE              0x06   /* record size */
 #define FNCACHE_NEXT                 0x00   /* next cache entry (CACHE_HEAD list) */
 #define FNCACHE_FUNCTION             0x02   /* key: function symbol */
 #define FNCACHE_LIST                 0x04   /* list of ACTIVE_LIST values consed for the function */
@@ -494,6 +536,7 @@
    pool, contiguous after the fragment: 0 offset in the fragment, 2 target, 4 relocation
    kind (FRAGFIX_ variant names by line in WRITE_OBJECT_CODE). Prefix FRAG_ (existing),
    FRAGFIX_ (fixup). */
+#define FRAGFIX_RECSIZE              0x06   /* fixup record: record size */
 #define FRAGFIX_OFFSET               0x00   /* fixup record: offset of the fixup in the fragment */
 #define FRAG_NEXT                    0x00   /* next fragment */
 #define FRAGFIX_TARGET               0x02   /* fixup record: fixup target (code block for kind 5, replaced by its fragment start) */
@@ -519,6 +562,9 @@
    address of the buffer's segment variable, 8 buffer offset, 0x0A outer context. Words
    0x0C-0x10 hold the outer file's name/line/serial node for a file and the arguments/hash
    link/definition for a macro (file variants by line). Prefix CTX_. */
+#define CTX_FILE_RECSIZE             0x1016   /* file context: record size, buffer included */
+#define CTX_STRING_RECSIZE           0x0C   /* string context: record size */
+#define CTX_MACRO_RECSIZE            0x12   /* macro context: record size */
 #define CTX_FILE_HANDLE              0x00   /* file context: DOS file handle */
 #define CTX_KIND                     0x00   /* context kind: 201 string, 202 macro, else a file (the DOS handle) */
 #define CTX_LENGTH                   0x02   /* number of bytes in the buffer */
@@ -541,6 +587,7 @@
    2 array dimension (long), 6/7/8 the three modifier bytes (struct Flags: call convention,
    distance, extra), 9 parameter list or based-pointer name, 0x0B inner declarator. Prefix
    DCLR_ (DECL_ avoided: DECL_INIT_SERIAL is a global). */
+#define DCLR_RECSIZE                 0x0E   /* record size */
 #define DCLR_KIND                    0x00   /* declarator kind (0 name, 0x0D pointer, 0x11 array, 0x12 function) */
 #define DCLR_FLAGS                   0x01   /* flags: pointer cv qualifiers, array huge flag, parameter-list flags */
 #define DCLR_ARRAY_SIZE              0x02   /* array declarator: dimension (long, 0 unknown) */
@@ -563,6 +610,8 @@
    PARSE_GOTO, CHECK_UNDEFINED_LABELS): 0 next, 2 init serial at the goto, 4 label block, 6
    block jumped to, 8 temporaries live at the goto; its sites get the GOTO_ variant names
    by line. Prefix LABEL_ (label record), GOTO_ (pending goto). */
+#define GOTO_RECSIZE                 0x0A   /* pending goto: record size */
+#define LABEL_RECSIZE                0x0E   /* label record: record size */
 #define GOTO_NEXT                    0x00   /* pending goto: next record (PENDING_GOTO_LIST) */
 #define LABEL_NEXT                   0x00   /* label record: next label (LABEL_LIST_HEAD list) */
 #define GOTO_INIT_SERIAL             0x02   /* pending goto: DECL_INIT_SERIAL at the goto */
@@ -577,11 +626,23 @@
 /* LINKAGE_STACK_POOL_SEG records: extern "C" linkage stack entry (preproc/PCH.C
    PUSH/POP_LANGUAGE_LINKAGE, 4 bytes): 0 saved CURRENT_LINKAGE, 2 next entry
    (LINKAGE_STACK). Prefix LINKSTK_. */
+#define LINKSTK_RECSIZE              0x04   /* record size */
 #define LINKSTK_SAVED_LINKAGE        0x00   /* saved CURRENT_LINKAGE */
 #define LINKSTK_NEXT                 0x02   /* next (outer) stack entry */
 /* PACKED_EXPR_POOL_SEG records: packed expression node (expr/EXPRPACK.C
    PACK/UNPACK_EXPR_TREE): header (kind, flags, type, location) then operand words from
    offset 10. Prefix PEXPR_. */
+#define PEXPR_OP                     0x00   /* packed node: operator (a byte) */
+#define PEXPR_NODE_FLAGS             0x01   /* packed node: flag byte (EXPR_NODE_FLAGS) */
+#define PEXPR_TYPE                   0x02   /* packed node: type */
+#define PEXPR_SRC_FILE               0x04   /* packed node: source location, three words (EXPR_SRC_FILE on) */
+#define PEXPR_LEFT                   0x0A   /* packed node: left operand (a packed node, or what EXPR_LEFT held) */
+#define PEXPR_VALUE                  0x0A   /* packed node: constant node: its long value */
+#define PEXPR_RIGHT                  0x0C   /* packed node: right operand */
+#define PEXPR_BIT_WIDTH              0x0C   /* packed node: bit-field node: width */
+#define PEXPR_BIT_SHIFT              0x0D   /* packed node: bit-field node: shift */
+#define PEXPR_SCOPE_CLASS            0x0E   /* packed node: qualifying class (EXPR_SCOPE_CLASS) */
+#define PEXPR_NAME_KIND              0x10   /* packed node: member-name node: kind of name (EXPR_NAME_KIND) */
 #define PEXPR_OPERANDS               0x0A   /* packed node: first operand word (copy of EXPR_LEFT on) */
 /* PCH_DEPENDENCY_POOL_SEG records: PCH dependency entry, one per source file read
    (preproc/PCH.C ADD_PCH_DEPENDENCY, 7 bytes + name; list from 2,
@@ -610,4 +671,27 @@
 /* TOKEN_POOL records: macro argument token text; offset+1 is the byte after a text cursor
    (not a record). Prefix TOKPOOL_. */
 #define TOKPOOL_NEXT_CHAR            0x01   /* byte after a text cursor (not a record) */
+/* BASE_PATH_POOL_SEG records: one step of a derivation path, 8 bytes (cpp/CPPFINAL.C
+   C13WALK, C13PATH make them while they walk the bases; C13OVERRIDE climbs to the top by
+   BPATH_PARENT and comes down by BPATH_CHILD). Prefix BPATH_. */
+#define BPATH_RECSIZE                0x08   /* record size */
+#define BPATH_PARENT                 0x00   /* the path one step nearer the complete class (0 at the top) */
+#define BPATH_CHILD                  0x02   /* the next step towards the base (0 at the bottom) */
+#define BPATH_TYPE                   0x04   /* class of this step */
+#define BPATH_OFFSET                 0x06   /* offset of the class's subobject */
+/* C13_BIND_BANK records: a this-adjusting thunk of the virtual table being built, 6 bytes
+   (cpp/CPPFINAL.C C13BIND fills it, C13BINDINGS emits the thunk). Prefix VTHUNK_. */
+#define VTHUNK_RECSIZE               0x06   /* record size */
+#define VTHUNK_ADJUST                0x00   /* amount to add to this */
+#define VTHUNK_FUNCTION              0x02   /* function symbol the thunk jumps to */
+#define VTHUNK_SYMBOL                0x04   /* symbol of the thunk itself */
+/* OPCODE_DESCRIPTOR_TABLE entry (near data): one code op or machine instruction, STRUCTS.H
+   struct Descriptor, for the code that reaches it by offset. Prefix OPINFO_. */
+#define OPINFO_RECSIZE               0x14   /* entry size */
+#define OPINFO_FLAGS                 0x04   /* flag long (OPDF_* bits, BACKEND.H); CODE_OP_INFO_TABLE names this field of entry 0, so an entry starts at CODE_OP_INFO_TABLE-OPINFO_FLAGS */
+#define OPINFO_SIZE                  0x08   /* operand size in bytes, a byte (bytes8[0]) */
+#define OPINFO_LEFT_CLASS            0x0A   /* register class the left operand needs (REG_CLASS_MASK_TABLE index) */
+#define OPINFO_RIGHT_CLASS           0x0B   /* register class the right operand needs */
+#define OPINFO_RESULT_CLASS          0x0C   /* register class of the result */
+#define OPINFO_DESTROYS              0x0D   /* registers the op changes (REGISTER_MASK_TABLE index) */
 #endif

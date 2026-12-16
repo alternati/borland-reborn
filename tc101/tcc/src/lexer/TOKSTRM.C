@@ -40,6 +40,7 @@
 #include "TOKSTRM.H"
 #include "POOL.H"
 #include "TOKEN.H"
+#include "POOL.H"
 #define STREAM(n) (*(struct C28Stream far *)MK_FP(TOKEN_STREAM_POOL_SEG,(n)))
 #define BLOCK(n) (*(struct C28Block far *)MK_FP(TOKEN_STREAM_POOL_SEG,(n)))
 /* Actual slots6420..6426 are addressed by one-based stream kinds. */
@@ -64,15 +65,15 @@ static void far pascal STREAM_PUT_BYTE(unsigned char value,register unsigned int
 /* 0082: FF escapes a genuine little-endian two-byte signed value. */
 static void far pascal STREAM_PUT_INT(int value,register unsigned int stream)
 {
-    int stored;
+    union { int value; unsigned char bytes[2]; } stored;
     register int index;
     if(value>=0 && value<255)
         STREAM_PUT_BYTE((unsigned char)value,stream);
     else {
         STREAM_PUT_BYTE(0xFF,stream);
-        stored=value;
+        stored.value=value;
         for(index=0;index<2;++index)
-            STREAM_PUT_BYTE(((unsigned char near *)&stored)[index],stream);
+            STREAM_PUT_BYTE(stored.bytes[index],stream);
     }
 }
 /* 00CD */
@@ -80,15 +81,15 @@ static void far pascal STREAM_PUT_INT(int value,register unsigned int stream)
    bytes. */
 static void far pascal STREAM_PUT_LONG(long value,register unsigned int stream)
 {
-    long stored;
+    union { long value; unsigned char bytes[4]; } stored;
     register int index;
     if(value>=0L && value<255L)
         STREAM_PUT_BYTE((unsigned char)value,stream);
     else {
         STREAM_PUT_BYTE(0xFF,stream);
-        stored=value;
+        stored.value=value;
         for(index=0;index<4;++index)
-            STREAM_PUT_BYTE(((unsigned char near *)&stored)[index],stream);
+            STREAM_PUT_BYTE(stored.bytes[index],stream);
     }
 }
 /* 012F: preserve all ten real payload bytes, then its actual flag byte. */
@@ -174,28 +175,28 @@ static unsigned char far pascal STREAM_GET_BYTE(register unsigned int stream)
 /* 1.01: stream is not a register parameter (push word [bp+6]) */
 static int far pascal STREAM_GET_INT(unsigned int stream)
 {
-    int value;
+    union { int value; unsigned char bytes[2]; } number;
     register int index;
-    value=STREAM_GET_BYTE(stream);
-    if(value==255) {
+    number.value=STREAM_GET_BYTE(stream);
+    if(number.value==255) {
         for(index=0;index<2;++index)
-            ((unsigned char near *)&value)[index]=STREAM_GET_BYTE(stream);
+            number.bytes[index]=STREAM_GET_BYTE(stream);
     }
-    return value;
+    return number.value;
 }
 /* 0365 */
 /* Reads a number written by STREAM_PUT_LONG. */
 /* 1.01: stream is not a register parameter (push word [bp+6]) */
 static long far pascal STREAM_GET_LONG(unsigned int stream)
 {
-    long value;
+    union { long value; unsigned char bytes[4]; } number;
     register int index;
-    value=STREAM_GET_BYTE(stream);
-    if(value==255L) {
+    number.value=STREAM_GET_BYTE(stream);
+    if(number.value==255L) {
         for(index=0;index<4;++index)
-            ((unsigned char near *)&value)[index]=STREAM_GET_BYTE(stream);
+            number.bytes[index]=STREAM_GET_BYTE(stream);
     }
-    return value;
+    return number.value;
 }
 /* 03AC */
 /* Reads a 10-byte floating value into destination. */

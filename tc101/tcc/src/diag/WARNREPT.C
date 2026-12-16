@@ -25,7 +25,8 @@ void far cdecl REPORT_WARNING(unsigned int error,...)   /* prints and counts an 
 {
     char far *arguments;
     register unsigned int code=error;
-    if(!((signed char *)WARNING_SWITCH_STATE-310)[code]) return;   /* 1.01: see above */
+    /* 1.01: see above; match: [code-310] compiles to more code */
+    if(!((signed char *)WARNING_SWITCH_STATE-310)[code]) return;
     arguments=(char far *)&error+sizeof(error);
     BCC_FORMAT_DIAGNOSTIC(STR_WARNING,arguments,code);
     ++DIAGNOSTIC_COUNT;

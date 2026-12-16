@@ -31,6 +31,8 @@
 #include "BACKEND.H"
 #include "CODEOP.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 
 
@@ -45,12 +47,12 @@ void far pascal SIMPLIFY_ZERO_CONST_INSNS(void)
     register unsigned int node;
     node = CODE_BLOCK_LIST_HEAD;
     while (node) {
-        switch (((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[0]) {
+        switch (CNODE_W(node,CNODE_KIND)) {
         case CNK_CODE:
         case CNK_SWITCH:
             SIMPLIFY_BLOCK_ZERO_CONSTS(node);
         }
-        node = ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[6];
+        node = CNODE_W(node,CNODE_NEXT);
     }
 }
 
@@ -78,7 +80,7 @@ static void near pascal SIMPLIFY_BLOCK_ZERO_CONSTS(unsigned int node)
     while (count) {
         /* 1.01: the description is taken before the in-place test (20-byte entries) */
         _ES = CODE_OP_POOL_SEG;
-        description = CODE_OP_INFO_TABLE - 4 + ES_B(_SI, COP_OPCODE) * 20;
+        description = CODE_OP_INFO_TABLE - OPINFO_FLAGS + ES_B(_SI, COP_OPCODE) * OPINFO_RECSIZE;
         if (ES_B(_SI, COP_FLAGS) & COPF_IN_PLACE)
             goto next;
         _ES = CODE_OP_POOL_SEG;
@@ -140,7 +142,7 @@ static void near pascal SIMPLIFY_BLOCK_ZERO_CONSTS(unsigned int node)
                     _ES = CODE_OPERAND_POOL_SEG;
                     ES_W(_SI, OPND_RIGHT) = 0;
                     _BX = (unsigned int)description;
-                    if (*((unsigned char near *)(_BX + 8)) == 2) {
+                    if (*((unsigned char near *)(_BX + OPINFO_SIZE)) == 2) {
                         _ES = CODE_OP_POOL_SEG;
                         ES_B(_SI, COP_OPCODE) = OPC_COPY_ANY_W;
                         goto next;
@@ -162,7 +164,7 @@ static void near pascal SIMPLIFY_BLOCK_ZERO_CONSTS(unsigned int node)
                     ES_W(_SI, OPND_LEFT) = ES_W(_SI, OPND_RIGHT);
                     ES_W(_SI, OPND_RIGHT) = 0;
                     _BX = (unsigned int)description;
-                    if (*((unsigned char near *)(_BX + 8)) == 2) {
+                    if (*((unsigned char near *)(_BX + OPINFO_SIZE)) == 2) {
                         _ES = CODE_OP_POOL_SEG;
                         ES_B(_SI, COP_OPCODE) = OPC_COPY_ANY_W;
                     } else {
@@ -174,7 +176,7 @@ static void near pascal SIMPLIFY_BLOCK_ZERO_CONSTS(unsigned int node)
         }
 next:
         count--;
-        _SI -= 4;
+        _SI -= COP_RECSIZE;
     }
 }
 
@@ -271,9 +273,9 @@ unsigned int far pascal IS_MARKED_MEM_OPERAND(unsigned int mode, unsigned int va
 {
     register unsigned int index;
     index = value << 2;
-    if (((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, index))[0] >= OPC_IND_B &&
-        ((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, index))[0] <= OPC_IND_W_NEXT &&
-        (((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, index))[1] & COPF_IN_OPERAND) &&
+    if (COP_B(index,COP_OPCODE) >= OPC_IND_B &&
+        COP_B(index,COP_OPCODE) <= OPC_IND_W_NEXT &&
+        (COP_B(index,COP_FLAGS) & COPF_IN_OPERAND) &&
         (mode & 0x310))
         return 1;
     return 0;
@@ -291,29 +293,29 @@ unsigned int far pascal IS_OP_97_98_OR_LONG_PAIR(unsigned int node)
 {
     _SI = node;
     _ES = CODE_OP_POOL_SEG;
-    if (B(0) == OPC_COPY_W || B(0) == OPC_COPY_B) /* 1.01: 2.0's 0x98/0x97 */
+    if (B(COP_OPCODE) == OPC_COPY_W || B(COP_OPCODE) == OPC_COPY_B) /* 1.01: 2.0's 0x98/0x97 */
         return 1;
     _ES = CODE_OP_POOL_SEG;
-    if (B(0) != OPC_IND_W_NEXT)
+    if (B(COP_OPCODE) != OPC_IND_W_NEXT)
         return 0;
     _ES = CODE_OP_POOL_SEG;
-    if (B(4) != OPC_IND_W)
+    if (B(COP_RECSIZE+COP_OPCODE) != OPC_IND_W)
         return 0;
     _ES = CODE_OP_POOL_SEG;
-    if (B(1) & COPF_DEAD)
+    if (B(COP_FLAGS) & COPF_DEAD)
         return 0;
     _ES = CODE_OP_POOL_SEG;
-    if (B(5) & COPF_DEAD)
+    if (B(COP_RECSIZE+COP_FLAGS) & COPF_DEAD)
         return 0;
     /* 1.01: the second op's folded bit is tested first */
     _ES = CODE_OP_POOL_SEG;
-    if (B(5) & COPF_IN_OPERAND)
+    if (B(COP_RECSIZE+COP_FLAGS) & COPF_IN_OPERAND)
         return 1;
     _ES = CODE_OP_POOL_SEG;
-    if (B(1) & COPF_IN_OPERAND)
+    if (B(COP_FLAGS) & COPF_IN_OPERAND)
         return 1;
     _ES = CODE_OP_POOL_SEG;
-    if (B(3) != 0x15)
+    if (B(COP_REG_CLASS) != 0x15)
         return 1;
     _AX = 0;
 }
@@ -328,22 +330,22 @@ unsigned int far pascal IS_LONG_MEM_PAIR(unsigned int node)
 {
     _SI = node;
     _ES = CODE_OP_POOL_SEG;
-    if (*((unsigned char far *)MK_FP(_ES, _SI)) != OPC_IND_W_NEXT) {
+    if (ES_B(_SI,COP_OPCODE) != OPC_IND_W_NEXT) {
         return 0;
     }
     _ES = CODE_OP_POOL_SEG;
-    if (*((unsigned char far *)MK_FP(_ES, _SI + 4)) != OPC_IND_W) {
+    if (ES_B(_SI,COP_RECSIZE+COP_OPCODE) != OPC_IND_W) {
         return 0;
     }
     _ES = CODE_OP_POOL_SEG;
-    if (*((unsigned char far *)MK_FP(_ES, _SI + 5)) & COPF_DEAD) {
+    if (ES_B(_SI,COP_RECSIZE+COP_FLAGS) & COPF_DEAD) {
         return 0;
     }
     _ES = CODE_OP_POOL_SEG;
-    if (*((unsigned char far *)MK_FP(_ES, _SI + 5)) & COPF_IN_OPERAND)
+    if (ES_B(_SI,COP_RECSIZE+COP_FLAGS) & COPF_IN_OPERAND)
         return 1;
     _ES = CODE_OP_POOL_SEG;
-    if (*((unsigned char far *)MK_FP(_ES, _SI + COP_REG_CLASS)) != 0x15)
+    if (ES_B(_SI,COP_REG_CLASS) != 0x15)
         return 1;
     _AX = 0;
 }
@@ -407,10 +409,10 @@ void far pascal MAP_SEGMENTS_MARK_OPERANDS(void)
         }
 next:
         count--;
-        _SI += 4;
+        _SI += COP_RECSIZE;
     }
     for (node = CODE_BLOCK_LIST_HEAD; node; node = CNODE_W(node, CNODE_NEXT)) {
-        switch (((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[0]) {
+        switch (CNODE_W(node,CNODE_KIND)) {
         case CNK_CODE: case CNK_SWITCH:
             MARK_BLOCK_OPERANDS(node);
         }
@@ -432,7 +434,7 @@ extern unsigned char OPTION_TARGET_CPU;
 /* MARK_BLOCK_OPERANDS: for each op of block 'node' (last to first): clears its register
    and register class for the allocator, then (unless it is folded, dead, a leaf, a
    constant or a raw-word op) marks the operands its instruction can take directly. INFO
-   is the op's operand size byte (description[8]); operands of another small size are not
+   is the op's operand size byte (description[9]); operands of another small size are not
    folded. The cases: 8087 ops take one memory operand; indirect accesses fold their
    address and segment parts; shifts fold a constant count (any count on a 186, up to 3
    on the 8086 where each is one shift) or a count in CL; POP, PUSH (an immediate only on
@@ -455,8 +457,8 @@ static void near pascal MARK_BLOCK_OPERANDS(unsigned int node)
         ES_B(cursor,COP_REG_CLASS)=0;
         if(ES_B(cursor,COP_FLAGS)&COPF_NO_CODE) goto next;
         _ES=CODE_OP_POOL_SEG;
-        description=CODE_OP_INFO_TABLE-4+ES_B(cursor,COP_OPCODE)*20; /* 1.01: 20-byte entries */
-        flags=*((unsigned int near *)(description+4)); /* 1.01: +4 (2.0 +3) */
+        description=CODE_OP_INFO_TABLE-OPINFO_FLAGS+ES_B(cursor,COP_OPCODE)*OPINFO_RECSIZE; /* 1.01: 20-byte entries */
+        flags=*((unsigned int near *)(description+OPINFO_FLAGS)); /* 1.01: +4 (2.0 +3) */
         if(flags&0x29) goto next;
         mode=7;
         _ES=CODE_OP_POOL_SEG;
@@ -500,7 +502,7 @@ static void near pascal MARK_BLOCK_OPERANDS(unsigned int node)
             _ES=CODE_OP_POOL_SEG;
             _BX=right;
             if(ES_B(_BX,COP_OPCODE)==OPC_CONST_B || ES_B(_BX,COP_OPCODE)==OPC_CONST_W) {
-                if(OPTION_TARGET_CPU || (*((unsigned long far *)MK_FP(CODE_OPERAND_POOL_SEG,right)))<=3L) {
+                if(OPTION_TARGET_CPU || OPND_UL(right,OPND_CONST_VALUE)<=3L) {
                     _BX=right;
                     _ES=CODE_OP_POOL_SEG;
                     ES_B(_BX,COP_FLAGS)|=COPF_IN_OPERAND;
@@ -556,8 +558,8 @@ static void near pascal MARK_BLOCK_OPERANDS(unsigned int node)
             if(ES_B(_BX,COP_OPCODE)==OPC_VAR_W) {
                 _BX=right;
                 if(ES_B(_BX,COP_OPCODE)==OPC_VAR_HIGH_W) {
-                    if(*((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG,left))==*((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG,right))) {
-                        if(((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG,left))[1]==((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG,right))[1]-2) {
+                    if(OPND_W(left,OPND_VARIABLE)==OPND_W(right,OPND_VARIABLE)) { /* match: the second words are read by index */
+                        if(((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG,left))[OPND_RIGHT/2]==((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG,right))[OPND_RIGHT/2]-2) {
                             _BX=right;
                             _ES=CODE_OP_POOL_SEG;
                             if(ES_B(_BX,COP_FLAGS)&COPF_IN_OPERAND) {
@@ -639,7 +641,7 @@ first:
         }
 next:
         --count;
-        cursor-=4;
+        cursor-=COP_RECSIZE;
     }
 }
 #undef INFO
@@ -669,7 +671,7 @@ static unsigned int near pascal MARK_OPERAND_FOR_MODE(unsigned int node,unsigned
         }
         return 7;
     }
-    kind=CODE_OP_INFO_TABLE[COP_B(entry,COP_OPCODE)*20+4]; /* 1.01: 20-byte entries */
+    kind=CODE_OP_INFO_TABLE[COP_B(entry,COP_OPCODE)*OPINFO_RECSIZE+(OPINFO_SIZE-OPINFO_FLAGS)]; /* 1.01: 20-byte entries */
     if (expected && kind!=expected && kind<=3 && expected<=3) return 7;
     switch(COP_B(entry,COP_OPCODE)) {
     case OPC_ADDR_OFF:
@@ -746,16 +748,14 @@ extern unsigned int VARIABLE_TABLE_SEG;
    0 (which is also AX's number). */
 static unsigned int near pascal NODE_REGISTER_NUMBER(register unsigned int value)
 {
-    if (*((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, value)) == OPC_REG_W ||
-        *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, value)) == OPC_REG_B)
-        return *((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG, value));
-    if (*((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, value)) == OPC_VAR_W ||
-        *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, value)) == OPC_VAR_HIGH_W ||
-        *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, value)) == OPC_VAR_B) {
-        if ((*((unsigned char far *)MK_FP(VARIABLE_TABLE_SEG,
-                *((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG, value)) + VAR_FLAGS)) & VARF_IN_REGISTER) != 0) /* 1.01: 0Fh (2.0 0Eh) */
-            return *((signed char far *)MK_FP(VARIABLE_TABLE_SEG,
-                *((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG, value)) + VAR_REGISTER));
+    if (COP_B(value,COP_OPCODE) == OPC_REG_W ||
+        COP_B(value,COP_OPCODE) == OPC_REG_B)
+        return OPND_W(value,OPND_REGISTER);
+    if (COP_B(value,COP_OPCODE) == OPC_VAR_W ||
+        COP_B(value,COP_OPCODE) == OPC_VAR_HIGH_W ||
+        COP_B(value,COP_OPCODE) == OPC_VAR_B) {
+        if ((VAR_B(OPND_W(value,OPND_VARIABLE),VAR_FLAGS) & VARF_IN_REGISTER) != 0) /* 1.01: 0Fh (2.0 0Eh) */
+            return VAR_SC(OPND_W(value,OPND_VARIABLE),VAR_REGISTER);
     }
     return 0;
 }
@@ -769,14 +769,12 @@ extern unsigned int VARIABLE_TABLE_SEG;
    part, not a memory operand. */
 static int near pascal HAS_CONSTANT_ADDRESS_PART(register unsigned int value)
 {
-    if (*((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, value)) == OPC_CONST_W ||
-        *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, value)) == OPC_ADDR_SEG)
+    if (COP_B(value,COP_OPCODE) == OPC_CONST_W ||
+        COP_B(value,COP_OPCODE) == OPC_ADDR_SEG)
         return 1;
-    if (*((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, value)) == OPC_ADDR_OFF) {
-        if (*((unsigned char far *)MK_FP(VARIABLE_TABLE_SEG,
-                *((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG, value)) + VAR_SYMBOL_KIND)) == SC_AUTO ||
-            *((unsigned char far *)MK_FP(VARIABLE_TABLE_SEG,
-                *((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG, value)) + VAR_SYMBOL_KIND)) == SC_PARAM) /* 1.01: 0Eh (2.0 0Dh) */
+    if (COP_B(value,COP_OPCODE) == OPC_ADDR_OFF) {
+        if (VAR_B(OPND_W(value,OPND_VARIABLE),VAR_SYMBOL_KIND) == SC_AUTO ||
+            VAR_B(OPND_W(value,OPND_VARIABLE),VAR_SYMBOL_KIND) == SC_PARAM) /* 1.01: 0Eh (2.0 0Dh) */
             return 0;
         return 1;
     }
@@ -790,11 +788,9 @@ extern unsigned int VARIABLE_TABLE_SEG;
    or parameter, i.e. BP plus a constant. */
 static int near pascal IS_FRAME_VARIABLE_NODE(register unsigned int value)
 {
-    if (*((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, value)) == OPC_ADDR_OFF) {
-        if (*((unsigned char far *)MK_FP(VARIABLE_TABLE_SEG,
-                *((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG, value)) + VAR_SYMBOL_KIND)) == SC_AUTO ||
-            *((unsigned char far *)MK_FP(VARIABLE_TABLE_SEG,
-                *((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG, value)) + VAR_SYMBOL_KIND)) == SC_PARAM) /* 1.01: 0Eh (2.0 0Dh) */
+    if (COP_B(value,COP_OPCODE) == OPC_ADDR_OFF) {
+        if (VAR_B(OPND_W(value,OPND_VARIABLE),VAR_SYMBOL_KIND) == SC_AUTO ||
+            VAR_B(OPND_W(value,OPND_VARIABLE),VAR_SYMBOL_KIND) == SC_PARAM) /* 1.01: 0Eh (2.0 0Dh) */
             return 1;
         return 0;
     }
@@ -811,7 +807,7 @@ static void near pascal MARK_SEGMENT_REGISTER_OPERAND(unsigned int value)
     if (value) {
         index = value << 2;
         if (NODE_REGISTER_NUMBER(index) >= REG_ES && NODE_REGISTER_NUMBER(index) <= REG_SS)
-            *(unsigned char far *)MK_FP(CODE_OP_POOL_SEG, index + COP_FLAGS) |= COPF_IN_OPERAND;
+            COP_B(index,COP_FLAGS) |= COPF_IN_OPERAND;
     }
 }
 

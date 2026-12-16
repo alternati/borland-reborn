@@ -35,6 +35,8 @@
 #include "OVL.H"
 #include "BACKEND.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 /* ---- OUTRESET (listing ovr_1d43_9eb4:EB40) ---- */
 /* Starts a new record body at the start of the buffer. */
@@ -136,13 +138,13 @@ void far pascal OBJ_WRITE_FILE_ENTRY(register unsigned int node)
     if(!SRCFILE_W(node,SRCFILE_DEBUG_INDEX)) {
         *OBJ_RECORD_CURSOR++=0;
         OBJ_PUT_NAME((char far *)MK_FP(STRING_POOL_SEG,SRCFILE_W(node,SRCFILE_NAME)));
-        STRING_COPY(path,(char far *)MK_FP((_ES=SRCFILE_POOL_SEG,STRING_POOL_SEG),*(unsigned int far *)MK_FP(_ES,node)));
+        STRING_COPY(path,(char far *)MK_FP((_ES=SRCFILE_POOL_SEG,STRING_POOL_SEG),ES_W(node,SRCFILE_NAME)));
         stamp.value=FILE_TIME(path);
         *OBJ_RECORD_CURSOR++=stamp.bytes[0];
         *OBJ_RECORD_CURSOR++=stamp.bytes[1];
         *OBJ_RECORD_CURSOR++=stamp.bytes[2];
         *OBJ_RECORD_CURSOR++=stamp.bytes[3];
-        for(item=2;item<SEGMENT_POOL_USED;item+=14)
+        for(item=2;item<SEGMENT_POOL_USED;item+=SRCFILE_RECSIZE)
             if(SRCFILE_W(item,SRCFILE_DEBUG_INDEX)>maximum) maximum=SRCFILE_W(item,SRCFILE_DEBUG_INDEX);
         SRCFILE_W(node,SRCFILE_DEBUG_INDEX)=maximum+1;
     } else OBJ_PUT_INDEX(SRCFILE_W(node,SRCFILE_DEBUG_INDEX));
@@ -166,7 +168,7 @@ static void near pascal OBJ_WRITE_LINE_NUMBERS(void)
     register unsigned int position;
     count=0;
     NODE_SERIAL_COUNTER=0;
-    for(node=2;node<SEGMENT_POOL_USED;node+=14) {
+    for(node=2;node<SEGMENT_POOL_USED;node+=SRCFILE_RECSIZE) {
         if(SRCFILE_W(node,SRCFILE_LINE_COUNT)) { count=1; break; }
         SRCFILE_W(node,SRCFILE_SERIAL)=0;
     }
@@ -174,14 +176,14 @@ static void near pascal OBJ_WRITE_LINE_NUMBERS(void)
     else for(;;) {
         minimum=0xFFFF;
         node=0;
-        for(index=2;index<SEGMENT_POOL_USED;index+=14) {
+        for(index=2;index<SEGMENT_POOL_USED;index+=SRCFILE_RECSIZE) {
             if(SRCFILE_W(index,SRCFILE_LINE_COUNT) && SRCFILE_W(index,SRCFILE_SEGMENT)<minimum) {
                 node=index;
                 minimum=SRCFILE_W(index,SRCFILE_SEGMENT);
             }
         }
         if(!node) break;
-        for(;node<SEGMENT_POOL_USED;node+=14) {
+        for(;node<SEGMENT_POOL_USED;node+=SRCFILE_RECSIZE) {
             if(SRCFILE_W(node,SRCFILE_LINE_COUNT) && SRCFILE_W(node,SRCFILE_SEGMENT)==minimum) {
                 _ES=SRCFILE_POOL_SEG;
                 remaining=ES_W(node,SRCFILE_LINE_COUNT);
@@ -208,7 +210,7 @@ static void near pascal OBJ_WRITE_LINE_NUMBERS(void)
                     OBJ_RECORD_CURSOR+=2;
                     *(unsigned int near *)OBJ_RECORD_CURSOR=LINENUM_W(position,LINENUM_OFFSET);
                     OBJ_RECORD_CURSOR+=2;
-                    position+=4;
+                    position+=LINENUM_RECSIZE;
                     ++count;
                 }
                 OBJ_WRITE_RECORD(0x94);
@@ -281,7 +283,7 @@ extern void far pascal SET_SYMBOL_AT_CURRENT_POS(unsigned int);
 extern void far pascal SELECT_SEGMENT(unsigned int);
 
 /* ---- STOVR180 (listing ovr_1d43_9eb4:F099) ---- */
-#define NAME(n,o) ((char far *)MK_FP((_ES=SEGDEF_POOL_SEG,STRING_POOL_SEG),*(unsigned int far *)MK_FP(_ES,(n)+(o))))
+#define NAME(n,o) ((char far *)MK_FP((_ES=SEGDEF_POOL_SEG,STRING_POOL_SEG),ES_W(n,o)))
 /* Writes everything after the code (see the overview). Details: the literal pool
    (DATA_BYTE_POOL_SEG) is appended to the data segment and the string-literal symbol
    placed at its start; saved, the data segment size before that, is passed to the
@@ -441,9 +443,9 @@ static void near pascal OBJ_PATCH_FIXUP_WORD(register unsigned int record,unsign
        mov ax,[es:bx]; add dx,ax; mov ax,dx; sub ax,[es:di+18h]; mov si,ax */
     register unsigned int relative;
     _DX=offset;
-    _AX=*(unsigned int far *)MK_FP(SEG_DATA_BLOCK_POOL_SEG,block);
+    _AX=SEGBLK_W(block,SEGBLK_START);
     _DX+=_AX;
-    relative=_DX-*(unsigned int far *)MK_FP(SEGDEF_POOL_SEG,record+SEGDEF_BUFFER_BASE);
+    relative=_DX-SEGDEF_W(record,SEGDEF_BUFFER_BASE);
     *(unsigned int far *)MK_FP(**(unsigned int far * far *)MK_FP(SEGDEF_POOL_SEG,record+SEGDEF_BUFFER_HANDLE),relative)+=amount;
 }
 

@@ -35,6 +35,8 @@
 #include "POOL.H"
 #include "BACKEND.H"
 #include "CODEOP.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 
 
@@ -44,7 +46,7 @@ extern unsigned int FLOW_BLOCK_POOL_SEG;
 /* LINK_NODE: pushes table record 'node' on SWITCH_TABLE_LIST (link in word 6). */
 static void near pascal LINK_NODE(unsigned int node)
 {
-    ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[6] = SWITCH_TABLE_LIST;
+    CNODE_W(node,CNODE_NEXT) = SWITCH_TABLE_LIST;
     SWITCH_TABLE_LIST = node;
 }
 
@@ -119,8 +121,6 @@ extern unsigned int far pascal NEW_JUMP_BLOCK(unsigned int, unsigned int, unsign
 extern void far pascal SPLICE_BLOCK_CHAIN(unsigned int, unsigned int, unsigned int);
 
 /* ---- STAOV070 (listing ovr_1d6c_a3dc:3F12) ---- */
-#define LOW(v) (((volatile unsigned int near *)&(v))[0])
-#define HIGH(v) (((volatile unsigned int near *)&(v))[1])
 
 /* LOWER_SWITCH_TABLE_SCAN: table-scan lowering of switch block 'node' with 'amount' cases
    starting at case entry 'value'. Builds a value-table record, stores the selector in a
@@ -140,19 +140,19 @@ static void near pascal LOWER_SWITCH_TABLE_SCAN(register unsigned int node, int 
     int table_node;
     register unsigned int cur;
     table_node = NEW_BLOCK();
-    CNODE_W(table_node,CNODE_KIND) = CNK_SCOPE_ENTRY;
+    CNODE_W(table_node,CNODE_KIND) = SWT_VALUES;
     CNODE_W(table_node,CNODE_CASE_LIST) = value;
     CNODE_W(table_node,CNODE_FLAGS) = CNODE_W(node,CNODE_FLAGS);
     CNODE_W(table_node,CNODE_CASE_COUNT) = amount;
     LINK_NODE(table_node);
-    bounds = *((unsigned long far *)MK_FP(FLOW_BLOCK_POOL_SEG,node+CNODE_SWITCH_LOW_OP));
+    bounds = CNODE_UL(node,CNODE_SWITCH_LOW_OP);
     index_var = FIND_OR_ADD_VARIABLE(0,(CNODE_W(node,CNODE_FLAGS)&CNF_LONG_SWITCH) ? TK_ULONG : TK_UINT,0);
     setup_block = NEW_BLOCK();
     temp_expr = NEW_PLAIN_CODE_NODE(OPC_VAR_W,index_var,0);
-    NEW_CODE_NODE(OPC_MOV_W /* 1.01: 2.0's 0x9C */,COPF_IN_PLACE,temp_expr,LOW(bounds));
+    NEW_CODE_NODE(OPC_MOV_W /* 1.01: 2.0's 0x9C */,COPF_IN_PLACE,temp_expr,VOLATILE_LOW(bounds));
     if (CNODE_W(node,CNODE_FLAGS)&CNF_LONG_SWITCH) {
         temp_expr = NEW_PLAIN_CODE_NODE(OPC_VAR_W,index_var,2);
-        NEW_CODE_NODE(OPC_MOV_W /* 1.01: 2.0's 0x9C */,COPF_IN_PLACE,temp_expr,HIGH(bounds));
+        NEW_CODE_NODE(OPC_MOV_W /* 1.01: 2.0's 0x9C */,COPF_IN_PLACE,temp_expr,VOLATILE_HIGH(bounds));
     }
     NEW_CODE_NODE(OPC_TO_BX_CX /* 1.01: 2.0's 0xB6 */,0,0,NEW_CONSTANT_NODE(OPC_CONST_W,(long)amount));
     NEW_CONSTANT_NODE(OPC_SWITCH_TABLE /* 1.01: 2.0's 0xB0 */,(long)table_node);
@@ -204,8 +204,6 @@ static void near pascal LOWER_SWITCH_TABLE_SCAN(register unsigned int node, int 
     SPLICE_BLOCK_CHAIN(node,setup_block,CNODE_W(node,CNODE_LOOP_WEIGHT));
     CNODE_W(setup_block,CNODE_JUMP_KIND) = JMP_NONE;
 }
-#undef LOW
-#undef HIGH
 
 static unsigned int near pascal LOWER_SWITCH_JUMP_TABLE(unsigned int node, unsigned int value, unsigned int start, unsigned int end);
 extern unsigned int FLOW_BLOCK_POOL_SEG;
@@ -244,7 +242,7 @@ static void near pascal LOWER_SWITCH_COMPARES(unsigned int node, int count, unsi
                 if (high_expr) {
                     skip_block = NEW_BLOCK();
                     _SI = NEW_BLOCK();
-                    NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,high_expr,NEW_CONSTANT_NODE(OPC_CONST_W,(long)(int)*((unsigned int far *)MK_FP(CASE_ENTRY_POOL_SEG,_DI+SWCASE_VALUE_HIGH))));
+                    NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,high_expr,NEW_CONSTANT_NODE(OPC_CONST_W,(long)(int)SWCASE_W(_DI,SWCASE_VALUE_HIGH)));
                     _ES = FLOW_BLOCK_POOL_SEG;
                     ES_W(_SI,CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX-ES_W(_SI,CNODE_FIRST_OP);
                     ES_W(_SI,CNODE_JUMP_KIND) = JMP_NE;
@@ -252,7 +250,7 @@ static void near pascal LOWER_SWITCH_COMPARES(unsigned int node, int count, unsi
                     JOIN_BLOCK_CHAINS(out,_SI);
                 }
                 _SI = NEW_BLOCK();
-                NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,low_expr,NEW_CONSTANT_NODE(OPC_CONST_W,*((long far *)MK_FP(CASE_ENTRY_POOL_SEG,_DI+SWCASE_VALUE))));
+                NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,low_expr,NEW_CONSTANT_NODE(OPC_CONST_W,SWCASE_L(_DI,SWCASE_VALUE)));
                 _ES = FLOW_BLOCK_POOL_SEG;
                 ES_W(_SI,CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX-ES_W(_SI,CNODE_FIRST_OP);
                 ES_W(_SI,CNODE_JUMP_KIND) = JMP_E;
@@ -308,7 +306,7 @@ static void near pascal LOWER_SWITCH_COMPARES(unsigned int node, int count, unsi
             break;
         }
         _SI = NEW_BLOCK();
-        NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,low_expr,NEW_CONSTANT_NODE(OPC_CONST_W,*((long far *)MK_FP(CASE_ENTRY_POOL_SEG,mid_case+SWCASE_VALUE))));
+        NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,low_expr,NEW_CONSTANT_NODE(OPC_CONST_W,SWCASE_L(mid_case,SWCASE_VALUE)));
         _ES = FLOW_BLOCK_POOL_SEG;
         ES_W(_SI,CNODE_JUMP_KIND) = JMP_E;
         _BX = mid_case;
@@ -349,8 +347,6 @@ extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int, long);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int, unsigned char, unsigned int, unsigned int);
 
 /* ---- STAOV072 (listing ovr_1d6c_a3dc:45A2) ---- */
-#define LOW(v) (((volatile unsigned int near *)&(v))[0])
-#define HIGH(v) (((volatile unsigned int near *)&(v))[1])
 
 /* LOWER_SWITCH_JUMP_TABLE: jump-table lowering of the 'value' cases from case entry
    'start' to 'end' of switch block 'node'; returns the first block made. The selector
@@ -369,15 +365,15 @@ static unsigned int near pascal LOWER_SWITCH_JUMP_TABLE(unsigned int node, unsig
     unsigned int table_node,head_block;
     register unsigned int cur;
     head_block = NEW_BLOCK();
-    bounds = *((unsigned long far *)MK_FP(FLOW_BLOCK_POOL_SEG,node+CNODE_SWITCH_LOW_OP));
+    bounds = CNODE_UL(node,CNODE_SWITCH_LOW_OP);
     if (CNODE_W(node,CNODE_FLAGS)&CNF_LONG_SWITCH) {
         if (SWCASE_L(start,SWCASE_VALUE)) {
             operand_node = NEW_CONSTANT_NODE(OPC_CONST_W,(long)(int)SWCASE_W(start,SWCASE_VALUE_HIGH));
             low_constant = NEW_CONSTANT_NODE(OPC_CONST_W,SWCASE_L(start,SWCASE_VALUE));
-            HIGH(bounds) = NEW_CODE_NODE(OPC_SUB_W,0,HIGH(bounds),operand_node);
-            LOW(bounds) = NEW_CODE_NODE(OPC_SBB_W,0,LOW(bounds),low_constant);
+            VOLATILE_HIGH(bounds) = NEW_CODE_NODE(OPC_SUB_W,0,VOLATILE_HIGH(bounds),operand_node);
+            VOLATILE_LOW(bounds) = NEW_CODE_NODE(OPC_SBB_W,0,VOLATILE_LOW(bounds),low_constant);
         }
-        operand_node = HIGH(bounds);
+        operand_node = VOLATILE_HIGH(bounds);
         NEW_CODE_NODE(OPC_OR_W,0,operand_node,operand_node);
         CNODE_W(head_block,CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(head_block,CNODE_FIRST_OP);
         CNODE_W(head_block,CNODE_JUMP_KIND) = JMP_NE;
@@ -386,14 +382,14 @@ static unsigned int near pascal LOWER_SWITCH_JUMP_TABLE(unsigned int node, unsig
     } else {
         if (SWCASE_L(start,SWCASE_VALUE)) {
             operand_node = NEW_CONSTANT_NODE(OPC_CONST_W,SWCASE_L(start,SWCASE_VALUE));
-            LOW(bounds) = NEW_CODE_NODE(OPC_SUB_W,0,LOW(bounds),operand_node);
+            VOLATILE_LOW(bounds) = NEW_CODE_NODE(OPC_SUB_W,0,VOLATILE_LOW(bounds),operand_node);
         }
         cur = head_block;
     }
-    NEW_CODE_NODE(OPC_TO_BX_CX /* 1.01: 2.0's 0xB6 */,0,LOW(bounds),0);
-    LOW(bounds) = NEW_CODE_NODE(OPC_REG_W,0,REG_BX,0);
+    NEW_CODE_NODE(OPC_TO_BX_CX /* 1.01: 2.0's 0xB6 */,0,VOLATILE_LOW(bounds),0);
+    VOLATILE_LOW(bounds) = NEW_CODE_NODE(OPC_REG_W,0,REG_BX,0);
     operand_node = NEW_CONSTANT_NODE(OPC_CONST_W,SWCASE_L(end,SWCASE_VALUE)-SWCASE_L(start,SWCASE_VALUE));
-    NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,LOW(bounds),operand_node);
+    NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,VOLATILE_LOW(bounds),operand_node);
     CNODE_W(cur,CNODE_JUMP_KIND) = JMP_A;
     CNODE_W(cur,CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(cur,CNODE_FIRST_OP);
     CNODE_W(cur,CNODE_TARGET) = CNODE_W(node,CNODE_TARGET);
@@ -408,7 +404,7 @@ static unsigned int near pascal LOWER_SWITCH_JUMP_TABLE(unsigned int node, unsig
     CNODE_W(cur,CNODE_TARGET) = CNODE_W(node,CNODE_TARGET);
     JOIN_BLOCK_CHAINS(head_block,cur);
     table_node = NEW_BLOCK();
-    CNODE_W(table_node,CNODE_KIND) = CNK_SCOPE_EXIT;
+    CNODE_W(table_node,CNODE_KIND) = SWT_JUMPS;
     CNODE_W(table_node,CNODE_CASE_LIST) = start;
     CNODE_W(table_node,CNODE_CASE_COUNT) = value;
     CNODE_W(table_node,CNODE_TARGET) = CNODE_W(node,CNODE_TARGET);
@@ -416,8 +412,6 @@ static unsigned int near pascal LOWER_SWITCH_JUMP_TABLE(unsigned int node, unsig
     CNODE_W(cur,CNODE_SWITCH_TABLE) = table_node;
     return head_block;
 }
-#undef LOW
-#undef HIGH
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern unsigned char BCC_PACK_FLAG;
@@ -427,7 +421,6 @@ extern void (far pascal *EMIT_LABEL_WORD_HOOK)(unsigned int);
 extern void (far pascal *BYTE_HOOK)(unsigned char);
 
 /* ---- STAOV073 (listing ovr_1d6c_a3dc:47E0) ---- */
-#define VALUE_AT(r) (*((unsigned long far *)MK_FP(CASE_ENTRY_POOL_SEG, (r)+2)))
 
 /* EMIT_SWITCH_VALUE_TABLE: emits the value table of a table-scan switch at the current
    position: word-aligned when BCC_PACK_FLAG is set, labelled with the record, then the
@@ -450,7 +443,7 @@ static void near pascal EMIT_SWITCH_VALUE_TABLE(unsigned int node)
     index = 0;
     item = head;
     while (index < count) {
-        value = VALUE_AT(item);
+        value = SWCASE_UL(item,SWCASE_VALUE);
         BYTE_HOOK((unsigned char)value);
         BYTE_HOOK(value >> 8);
         index++;
@@ -460,7 +453,7 @@ static void near pascal EMIT_SWITCH_VALUE_TABLE(unsigned int node)
         index = 0;
         item = head;
         while (index < count) {
-            value = VALUE_AT(item);
+            value = SWCASE_UL(item,SWCASE_VALUE);
             BYTE_HOOK(value >> 16);
             BYTE_HOOK(value >> 24);
             index++;
@@ -475,7 +468,6 @@ static void near pascal EMIT_SWITCH_VALUE_TABLE(unsigned int node)
         item = SWCASE_W(item, SWCASE_NEXT);
     }
 }
-#undef VALUE_AT
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern unsigned char BCC_PACK_FLAG;
@@ -517,7 +509,7 @@ static void near pascal EMIT_SWITCH_JUMP_TABLE(register unsigned int node)
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
 /* ---- STAOV075 (listing ovr_1d6c_a3dc:4981) ---- */
-/* EMIT_SWITCH_TABLES: emits every table record on SWITCH_TABLE_LIST (kind 1 value table,
+/* EMIT_SWITCH_TABLES: emits every table record on SWITCH_TABLE_LIST (SWT_VALUES value table,
    otherwise jump table). */
 void far pascal EMIT_SWITCH_TABLES(void)
 {
@@ -525,10 +517,10 @@ void far pascal EMIT_SWITCH_TABLES(void)
 
     node = SWITCH_TABLE_LIST;
     while (node != 0) {
-        if (*(unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node) == 1)
+        if (CNODE_W(node,CNODE_KIND) == SWT_VALUES)
             EMIT_SWITCH_VALUE_TABLE(node);
         else
             EMIT_SWITCH_JUMP_TABLE(node);
-        node = ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[6];
+        node = CNODE_W(node,CNODE_NEXT);
     }
 }

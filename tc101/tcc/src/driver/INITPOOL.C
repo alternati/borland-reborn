@@ -5,6 +5,7 @@
 #include <dos.h>
 #include "INITPOOL.H"
 #include "MSG.H"
+#include "FIELDS.H"
 
 /* Overview: start and end of one compile ("session") of the C++ front end, which
    COMPILE_ONE_FILE (OPTIONS.C) uses for .cpp files and -P (C files go through
@@ -95,7 +96,7 @@ void far pascal BEGIN_BACKEND_PHASE(void)
     if(SESSION_PHASE==2)
         return;
     SESSION_PHASE=2;
-    STRING_COPY(BCC_DEBUG_NAME,(char far *)MK_FP(STRING_POOL_SEG.segment,SOURCE_FILE_LIST+2));
+    STRING_COPY(BCC_DEBUG_NAME,(char far *)MK_FP(STRING_POOL_SEG.segment,SOURCE_FILE_LIST+STRPOOL_SRCLIST_NAME));
     INIT_SEGMENT_NAMES(BCC_DEBUG_NAME);
     INIT_BACKEND(BCC_DEBUG_NAME);
     /* 1.01: no Windows mode, the first code segment is byte aligned too (mov ax,1). */
@@ -106,7 +107,7 @@ void far pascal BEGIN_BACKEND_PHASE(void)
     PRAGMA_CODESEG_SEEN=0;
         /* Each list node: a link word, then the file name. */
     for(entry=SOURCE_FILE_LIST;entry;entry=*(unsigned int far *)MK_FP(STRING_POOL_SEG.segment,entry)) {
-        STRING_COPY(BCC_DEBUG_NAME,(char far *)MK_FP(STRING_POOL_SEG.segment,entry+2));
+        STRING_COPY(BCC_DEBUG_NAME,(char far *)MK_FP(STRING_POOL_SEG.segment,entry+STRPOOL_SRCLIST_NAME));
         EMIT_DEPENDENCY_HOOK(BCC_DEBUG_NAME);
     }
 }

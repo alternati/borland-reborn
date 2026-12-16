@@ -37,13 +37,13 @@
 
 /* ---- SCALE_BY_ELEMENT_SIZE (listing 2DD0) ---- */
 #include <dos.h>
+#include "POOL.H"
+#include "FIELDS.H"
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal MAKE_INT_CONSTANT(unsigned int,long);
 extern unsigned int far pascal MAKE_BINARY_NODE(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal USUAL_ARITHMETIC_CONVERSIONS(unsigned int,unsigned int);
 extern unsigned int far pascal CONVERT_EXPR_TO_TYPE(unsigned int,unsigned int,unsigned int);
-struct Triple { unsigned int word[3]; };
-#define T(n,o) (*(struct Triple far *)MK_FP(EXPR_POOL_SEG,(n)+(o)))
 
 /* SCALE_BY_ELEMENT_SIZE: builds node <token kind> value (value an int constant of type
    other), e.g. kind 0x18 TOK_STAR for i * size and 0x19 (probably '/') for a pointer
@@ -53,8 +53,8 @@ static unsigned int near pascal SCALE_BY_ELEMENT_SIZE(unsigned int kind,long val
     register unsigned int result;
 
     result=MAKE_BINARY_NODE(kind,node,MAKE_INT_CONSTANT(other,value));
-    T(result,0x14)=T(node,0x14);
-    T(EXPR_W(result,EXPR_RIGHT),0x14)=T(result,0x14);
+    EXPR_LOCATION(result)=EXPR_LOCATION(node);
+    EXPR_LOCATION(EXPR_W(result,EXPR_RIGHT))=EXPR_LOCATION(result);
     result=CONVERT_EXPR_TO_TYPE(other,USUAL_ARITHMETIC_CONVERSIONS(other,result),0);
     EXPR_B(result,EXPR_NODE_FLAGS)|=ENF_ANALYZED;
     return result;
@@ -572,7 +572,6 @@ extern unsigned int far pascal REPORT_EXPR_ERROR(unsigned int,char far *,char fa
 extern void far pascal FREE_EXPR_NODE(unsigned int);
 extern unsigned int far pascal ADD_CV_QUALIFIERS(unsigned int,unsigned char,unsigned char);
 extern unsigned int far pascal CONVERT_EXPR_TO_TYPE(unsigned int,unsigned int,unsigned int);
-#define LOCATION(n) (*(struct C21Location far *)MK_FP(EXPR_POOL_SEG,(n)+20))
 
 /* BUILD_MEMBER_ACCESS: (C mode) completes object.member: finds the member by name
    (operator 0x38 node) or takes it from a member reference (0x4A), replaces the right
@@ -597,7 +596,7 @@ static unsigned int near pascal BUILD_MEMBER_ACCESS(unsigned int node)
     } else if(EXPR_W(right,EXPR_OP)==EOP_FIELD_REF)
         member=EXPR_W(right,EXPR_LEFT);
     FREE_EXPR_NODE(right);
-    EXPR_W(node,EXPR_RIGHT)=MAKE_MEMBER_NODE(member,LOCATION(right));
+    EXPR_W(node,EXPR_RIGHT)=MAKE_MEMBER_NODE(member,EXPR_LOCATION(right));
     EXPR_W(node,EXPR_TYPE)=ADD_CV_QUALIFIERS(MEMBER_W(member,MEMB_TYPE),(TYPE_B(type,TYPE_ATTRS)&TA_VOLATILE)!=0,(TYPE_B(type,TYPE_ATTRS)&TA_CONST)!=0);
     if((MEMBER_B(member,MEMB_FLAGS)&MBF_BITFIELD) && TYPE_I(EXPR_W(node,EXPR_TYPE),TYPE_KIND)>TK_UINT) {
         result_type=EXPR_W(node,EXPR_TYPE);
@@ -608,7 +607,6 @@ static unsigned int near pascal BUILD_MEMBER_ACCESS(unsigned int node)
     EXPR_B(node,EXPR_NODE_FLAGS)|=ENF_ANALYZED;
     return node;
 }
-#undef LOCATION
 
 /* ---- CHECK_DOT_MEMBER (listing 3EBE) ---- */
 #include <dos.h>

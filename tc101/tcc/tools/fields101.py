@@ -25,8 +25,9 @@ which 1.01 keeps in the type record) gives 1.01's whole layout, which may hold o
 names (`foreign101`, checked against their own 1.01 offsets) and a name another record moves
 there (`moved101`: TYPE_TAG_BODY); a 2.0 field 1.01 lacks is `gone101` (its #define keeps
 2.0's value). Where 1.01 needs a name bc20/bcc's FIELDS.H lacks (NEW101: the C type record's
-kind, which 2.0 read through the C++ name), the name is laid out here and --write adds its
-#define; --write removes a #define that is neither bc20/bcc's nor in NEW101.
+kind, which 2.0 read through the C++ name, and the fields named in the readability pass; RECSIZES:
+the record sizes), the name is laid out here and --write adds its #define; --write removes a
+#define that is neither bc20/bcc's nor in NEW101 or RECSIZES.
 
 It prints 2.0 and 1.01 offsets per record. --write rewrites src/include/FIELDS.H: the records
 named by --records (default: all but those in KEEP_20) take 1.01's offsets, every other name
@@ -265,6 +266,123 @@ NEW101 = {
     'TYPE_C_KIND': {'as20': 'TYPE_KIND', 'before': 'TYPE_ATTRS',
                     'comment': 'kind byte (C layout); 2.0 reads it as TYPE_KIND, which is the C++ '
                                'record\'s kind (at 2 in 1.01)'},
+    # Fields that bc20/bcc's FIELDS.H leaves unnamed (readability pass, 9c); each `where` is the
+    # code that shows what the field holds.
+    'TAG_FRIENDS': {'value': 0x12, 'before': 'TAG_BASES',
+                    'comment': 'friends: list of the classes whose friend this class is (CONS_CELL_POOL_SEG)',
+                    'where': 'TCC.EXE IS_FRIEND (mov si,[es:bx+12h]); cpp/CLASSDEF.C TYPE_FINALIZE'},
+    'SYM_NEXT_ENUMERATOR': {'value': 0x0A, 'before': 'SYM_INLINE_ACCESS',
+                            'comment': 'enumerator: next enumerator of its enum (list head TAG_MEMBERS)',
+                            'where': 'cpp/CLSMEMB.C TYPE_WRAP; parser/FUNCDEF.C, output/DEBUGREC.C walk it'},
+    'CSYM_PREP_VAR_ENTRY': {'value': 0x00, 'before': 'CSYM_PREP_FLAGS',
+                            'comment': 'C++ prepared storage record: variable table entry',
+                            'where': 'GET/SET_SYMBOL_VARIABLE_HOOK (codegen/STORAGE.C)'},
+    'CSYM_PREP_SEGMENT': {'value': 0x02, 'before': 'CSYM_PREP_FLAGS',
+                          'comment': 'C++ prepared storage record: segment id',
+                          'where': 'GET/SET_SYMBOL_SEGMENT_HOOK (codegen/STORAGE.C)'},
+    'CSYM_PREP_OFFSET': {'value': 0x04, 'before': 'CSYM_PREP_FLAGS',
+                         'comment': 'C++ prepared storage record: offset in the segment, or the number of '
+                                    'an intrinsic function',
+                         'where': 'SYMBOL_INDEX_HOOK, SET_SYMBOL_OFFSET_HOOK (codegen/STORAGE.C)'},
+    'PSTOR_VAR_ENTRY': {'value': 0x00, 'before': 'PSTOR_SYMBOL',
+                        'comment': 'prepared record: variable table entry',
+                        'where': 'as CSYM_PREP_VAR_ENTRY'},
+    'PSTOR_SEGMENT': {'value': 0x02, 'before': 'PSTOR_SYMBOL',
+                      'comment': 'prepared record: segment id', 'where': 'as CSYM_PREP_SEGMENT'},
+    'PSTOR_OFFSET': {'value': 0x04, 'before': 'PSTOR_SYMBOL',
+                     'comment': 'prepared record: offset in the segment, or the number of an intrinsic '
+                                'function', 'where': 'as CSYM_PREP_OFFSET'},
+}
+# The packed expression node is the expression node's fields copied one by one
+# (expr/EXPRPACK.C PACK/UNPACK_EXPR_TREE), so each PEXPR_ name is its EXPR_ field's.
+for _n, _o, _c in (
+        ('OP', 0x00, 'operator (a byte)'), ('NODE_FLAGS', 0x01, 'flag byte (EXPR_NODE_FLAGS)'),
+        ('TYPE', 0x02, 'type'), ('SRC_FILE', 0x04, 'source location, three words (EXPR_SRC_FILE on)'),
+        ('LEFT', 0x0A, 'left operand (a packed node, or what EXPR_LEFT held)'),
+        ('VALUE', 0x0A, 'constant node: its long value'), ('RIGHT', 0x0C, 'right operand'),
+        ('BIT_WIDTH', 0x0C, 'bit-field node: width'), ('BIT_SHIFT', 0x0D, 'bit-field node: shift'),
+        ('SCOPE_CLASS', 0x0E, 'qualifying class (EXPR_SCOPE_CLASS)'),
+        ('NAME_KIND', 0x10, 'member-name node: kind of name (EXPR_NAME_KIND)')):
+    NEW101['PEXPR_' + _n] = {'value': _o, 'before': 'PEXPR_OPERANDS', 'comment': 'packed node: ' + _c,
+                             'where': 'expr/EXPRPACK.C copies it from or to the EXPR_ field'}
+# Records that have no comment of their own in bc20/bcc's FIELDS.H: `head` is that comment, put
+# before the first name; they go at the end of the file.
+for _n, _o, _c, _h in (
+        ('BPATH_PARENT', 0x00, 'the path one step nearer the complete class (0 at the top)',
+         '/* BASE_PATH_POOL_SEG records: one step of a derivation path, 8 bytes (cpp/CPPFINAL.C\n'
+         '   C13WALK, C13PATH make them while they walk the bases; C13OVERRIDE climbs to the top by\n'
+         '   BPATH_PARENT and comes down by BPATH_CHILD). Prefix BPATH_. */'),
+        ('BPATH_CHILD', 0x02, 'the next step towards the base (0 at the bottom)', None),
+        ('BPATH_TYPE', 0x04, 'class of this step', None),
+        ('BPATH_OFFSET', 0x06, 'offset of the class\'s subobject', None),
+        ('VTHUNK_ADJUST', 0x00, 'amount to add to this',
+         '/* C13_BIND_BANK records: a this-adjusting thunk of the virtual table being built, 6 bytes\n'
+         '   (cpp/CPPFINAL.C C13BIND fills it, C13BINDINGS emits the thunk). Prefix VTHUNK_. */'),
+        ('VTHUNK_FUNCTION', 0x02, 'function symbol the thunk jumps to', None),
+        ('VTHUNK_SYMBOL', 0x04, 'symbol of the thunk itself', None),
+        ('OPINFO_FLAGS', 0x04, 'flag long (OPDF_* bits, BACKEND.H); CODE_OP_INFO_TABLE names this field '
+                               'of entry 0, so an entry starts at CODE_OP_INFO_TABLE-OPINFO_FLAGS',
+         '/* OPCODE_DESCRIPTOR_TABLE entry (near data): one code op or machine instruction, STRUCTS.H\n'
+         '   struct Descriptor, for the code that reaches it by offset. Prefix OPINFO_. */'),
+        ('OPINFO_SIZE', 0x08, 'operand size in bytes, a byte (bytes8[0])', None),
+        ('OPINFO_LEFT_CLASS', 0x0A, 'register class the left operand needs (REG_CLASS_MASK_TABLE index)', None),
+        ('OPINFO_RIGHT_CLASS', 0x0B, 'register class the right operand needs', None),
+        ('OPINFO_RESULT_CLASS', 0x0C, 'register class of the result', None),
+        ('OPINFO_DESTROYS', 0x0D, 'registers the op changes (REGISTER_MASK_TABLE index)', None)):
+    NEW101[_n] = {'value': _o, 'before': None, 'comment': _c, 'head': _h,
+                  'where': 'cpp/CPPFINAL.C' if _n[0] in 'BV' else 'STRUCTS.H struct Descriptor'}
+
+# Record sizes: the size each allocation passes and each walk steps by, one name per record,
+# NAME_RECSIZE, before the record's first field. `record`: a record laid out above gives the
+# size (SIZE_EVIDENCE checks it); else the size and the code that shows it.
+RECSIZES = {
+    'EXPR_RECSIZE': (0x1A, 'EXPR_QUAL_FLAGS', 'size of the C++ front end\'s node', 'expr/EXPRPOOL.C ALLOC_EXPR_NODE'),
+    'EXPR_C_RECSIZE': (0x14, 'EXPR_QUAL_FLAGS', 'size of the C front end\'s node (no source location)',
+                       'expr/EXPRMAKE.C NEW_EXPR_NODE'),
+    'TYPE_C_RECSIZE': ('TYPE_C', 'TYPE_C_KIND', 'record size, C layout', None),
+    'CSYM_RECSIZE': (0x10, 'CSYM_NEXT', 'record size, C symbol', 'types/CSYMTAB.C DECLARE_SYMBOL'),
+    'CSYM_PREP_RECSIZE': (0x0A, 'CSYM_PREP_VAR_ENTRY', 'C++ prepared storage record: record size',
+                          'cpp/CPPSCOPE.C PREPARE_SYMBOL'),
+    'MEMB_C_RECSIZE': ('MEMB_C', 'MEMB_NEXT', 'record size, C layout', None),
+    'BASE_RECSIZE': (0x0A, 'BASE_NEXT', 'record size', 'cpp/CPPCTOR.C COLLECT_VBASES_REC (2.0: 9)'),
+    'NAME_RECSIZE': (0x06, 'NAME_SYMBOLS', 'record size', 'types/NAMEPOOL.C'),
+    'FORMAL_RECSIZE': (0x0A, 'FORMAL_NEXT', 'record size', 'cpp/CPPSCOPE.C ALLOC_FORMAL_RECORD'),
+    'MINIT_RECSIZE': (0x06, 'MINIT_NEXT', 'record size', 'cpp/CPPCTOR.C ALLOC_INIT_ENTRY'),
+    'TDTOR_RECSIZE': (0x06, 'TDTOR_NEXT', 'record size', 'cpp/CPPCTOR.C REGISTER_TEMP_DESTRUCTOR'),
+    'SCOPE_RECSIZE': (0x16, 'SCOPE_C_CHILD', 'record size, C++ scope', 'cpp/CPPSCOPE.C ALLOC_SCOPE (2.0: 0x15)'),
+    'SCOPE_C_RECSIZE': (0x08, 'SCOPE_C_CHILD', 'record size, C scope cell', 'parser/SYMSCANC.C, CSYMTAB.C CREATE_SCOPE'),
+    'SWCASE_RECSIZE': (0x08, 'SWCASE_NEXT', 'record size', 'parser/STMTC.C, parser/STMTCPP.C'),
+    'FRAG_RECSIZE': (0x18, 'FRAG_START_OFFSET', 'record size', 'codegen/BLKLAYOT.C NEW_CODE_FRAGMENT'),
+    'CNODE_RECSIZE': (0x2E, 'CNODE_KIND', 'record size', 'codegen/FLOWBLK.C NEW_BLOCK'),
+    'OPND_RECSIZE': (0x04, 'OPND_CONST_VALUE', 'record size (the same as COP_RECSIZE)', 'codegen/CODENODE.C'),
+    'COP_RECSIZE': (0x04, 'COP_OPCODE', 'record size: op number n is at n*4', 'codegen/CODENODE.C'),
+    'CPARM_RECSIZE': (0x08, 'CPARM_REG_MARK', 'record size', 'parser/CDECL.C'),
+    'LINENUM_RECSIZE': (0x04, 'LINENUM_LINE', 'record size', 'output/OBJSEGS.C ADD_LINENUM_ENTRY'),
+    'LVAL_RECSIZE': (0x04, 'LVAL_OP', 'record size', 'codegen/REGALLOC.C ADD_LIVE_VALUE'),
+    'RHIST_RECSIZE': ('RHIST', 'RHIST_ACTION', 'record size', None),
+    'RELOC_RECSIZE': (0x08, 'RELOC_NEXT', 'record size', 'output/OBJSEGS.C ADD_RELOCATION'),
+    'SEGDEF_RECSIZE': ('SEGDEF', 'SEGDEF_NEXT', 'record size, segment', None),
+    'SEGGRP_RECSIZE': (0x06, 'SEGDEF_NEXT', 'record size, group', 'output/OBJSEGS.C DEFINE_SEGMENT'),
+    'SRCFILE_RECSIZE': (0x0E, 'SRCFILE_NAME', 'record size', 'output/SRCSEGS.C NEW_SERIAL_NODE'),
+    'SEGBLK_RECSIZE': (0x0A, 'SEGBLK_LENGTH', 'record size', 'output/OBJSEGS.C ALLOCATE_DATA_BLOCK'),
+    'VAR_RECSIZE': ('VAR', 'VAR_SYMBOL', 'record size', None),
+    'CONS_RECSIZE': (0x04, 'CONS_NEXT', 'record size', 'cpp/CPPSCOPE.C LIST_CONS'),
+    'HLINK_RECSIZE': (0x06, 'HLINK_NEXT', 'record size (the same as NAME_RECSIZE)', 'types/NAMEPOOL.C'),
+    'LCELL_RECSIZE': (0x04, 'LCELL_NEXT', 'record size', 'cpp/CPPSCOPE.C LIST_CONS_ALT'),
+    'FNCACHE_RECSIZE': (0x06, 'FNCACHE_NEXT', 'record size', 'cpp/CLASSDEF.C CACHE_ADD'),
+    'FRAGFIX_RECSIZE': (0x06, 'FRAGFIX_OFFSET', 'fixup record: record size', 'codegen/BLKLAYOT.C ADD_FIXUP'),
+    'CTX_FILE_RECSIZE': (0x1016, 'CTX_FILE_HANDLE', 'file context: record size, buffer included',
+                         'lexer/INPUT.C OPEN_SOURCE_FILE'),
+    'CTX_STRING_RECSIZE': (0x0C, 'CTX_FILE_HANDLE', 'string context: record size', 'lexer/INPUT.C BCC_INPUT_STRING'),
+    'CTX_MACRO_RECSIZE': (0x12, 'CTX_FILE_HANDLE', 'macro context: record size', 'lexer/INPUT.C PUSH_MACRO_EXPANSION'),
+    'DCLR_RECSIZE': ('DCLR', 'DCLR_KIND', 'record size', None),
+    'GOTO_RECSIZE': (0x0A, 'GOTO_NEXT', 'pending goto: record size', 'cpp/CPPSCOPE.C ALLOC_JUMP_RECORD'),
+    'LABEL_RECSIZE': ('LABEL', 'GOTO_NEXT', 'label record: record size', None),
+    'LINKSTK_RECSIZE': (0x04, 'LINKSTK_SAVED_LINKAGE', 'record size', 'parser/EXTDECL.C'),
+    'PSTOR_RECSIZE': (0x0A, 'PSTOR_VAR_ENTRY', 'prepared record: record size', 'cpp/CPPSCOPE.C PREPARE_SYMBOL'),
+    'BPATH_RECSIZE': (0x08, 'BPATH_PARENT', 'record size', 'cpp/CPPFINAL.C C13WALK'),
+    'VTHUNK_RECSIZE': (0x06, 'VTHUNK_ADJUST', 'record size', 'cpp/CPPFINAL.C C13BIND'),
+    'OPINFO_RECSIZE': (0x14, 'OPINFO_FLAGS', 'entry size', 'TCC.EXE mov dx,14h; imul dx (STRUCT_EVIDENCE; 2.0: 19)'),
 }
 # (TYPE_ENUM_BASE, 0x0A, was a NEW101 name until the tag body was found in the type record:
 # TAG_ENUM_BASE is that offset now, and --write removes a #define that is neither bc20/bcc's
@@ -353,6 +471,15 @@ def compute(f20):
     return out, sizes, errors
 
 
+def add_recsizes(sizes):
+    """RECSIZES as NEW101 names; a record laid out above gives its 1.01 size"""
+    for n, (v, before, comment, where) in RECSIZES.items():
+        if isinstance(v, str):
+            rec, (v,) = v, {s101 for _, s101 in sizes[v].values()}
+            where = f'the {rec} layout above'
+        NEW101[n] = {'value': v, 'before': before, 'comment': comment, 'where': where}
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--write', action='store_true', help='rewrite src/include/FIELDS.H')
@@ -360,6 +487,9 @@ def main(argv):
     a = ap.parse_args(argv)
     f20 = read_defines(BC20_FIELDS)
     recs, sizes, errors = compute(f20)
+    add_recsizes(sizes)
+    for n in NEW101:
+        if n in f20: errors.append(f'{n} is in bc20 FIELDS.H already')
     print('-a and the 2.0 layouts: offsets 2.0 -> 1.01 (* moved)')
     for rec, names in recs.items():
         ss = ', '.join(f'{v or rec}: {s20:#x} -> {s101:#x}' for v, (s20, s101) in sizes[rec].items())
@@ -389,6 +519,9 @@ def main(argv):
         bad += not ok
         print(f'  {rec + " size":28} {shown}  computed {shown_got}  '
               f'{"ok" if ok else "DIFFERS"}  ({where})')
+    print('\nNames 1.01\'s FIELDS.H adds, and the code that shows them:')
+    for n, d in NEW101.items():
+        if 'where' in d: print(f'  {n:28} {d["value"]:#04x}  ({d["where"]})')
     what, spec, offs, size = STRUCT_EVIDENCE
     lay, s = layout(parse(spec), True)
     got = {n: o for ns, o, _ in lay for n in ns}
@@ -429,13 +562,16 @@ def main(argv):
     # 11 functions in the sweep (docs/TOOLCHAIN.md). A source must not use it.
     for n, d in NEW101.items():
         if re.search(rf'^#define[ \t]+{n}\b', data, re.M): continue
-        m = re.search(rf'^#define[ \t]+{d["before"]}\b.*$', data, re.M)
-        data = (data[:m.start()] + f'#define {n:28} 0x{want[n]:02X}   /* {d["comment"]} */' + nl
-                + data[m.start():])
+        at = data.rindex('#endif') if d['before'] is None else \
+            re.search(rf'^#define[ \t]+{d["before"]}\b.*$', data, re.M).start()
+        head = d['head'].replace('\n', nl) + nl if d.get('head') else ''
+        data = (data[:at] + head + f'#define {n:28} 0x{want[n]:02X}   /* {d["comment"]} */' + nl
+                + data[at:])
         changed.append(n)
     note = ('   Turbo C++ 1.01: TCC.EXE was built with -a, and the offsets of the records whose\n'
             '   layout word alignment changes are 1.01\'s, written by tools/fields101.py --write\n'
-            '   (src/include/README.md); the comments describe 2.0\'s layouts and record sizes.\n'
+            '   (src/include/README.md); the comments describe 2.0\'s layouts and record sizes;\n'
+            '   the NAME_RECSIZE names are 1.01\'s record sizes.\n'
             '   The C++ type record\'s head is 1.01\'s own: 0 debug id (of every kind), 2 kind, 4\n'
             '   attribute byte, 6 member class, 8 target. 1.01 has no tag body pool: the body of\n'
             '   a struct, union or enum is in its type record, which TYPE_TAG_BODY (0x0C) names\n'

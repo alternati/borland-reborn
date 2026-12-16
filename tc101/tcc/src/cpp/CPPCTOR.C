@@ -50,6 +50,8 @@
 #include "FRONTEND.H"
 #include "SYMKIND.H"
 #include "TOKEN.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 extern void far pascal POOL_FREE_ITEM(unsigned int far *,unsigned int);
 
@@ -76,7 +78,7 @@ unsigned char far pascal LIST_CONTAINS_VALUE(unsigned int value,unsigned int nod
 {
     if(node==0)
         return 0;
-    CONS_W(0,2)=value;     /* sentinel in record 0 ends the search */
+    CONS_W(0,CONS_VALUE)=value;     /* sentinel in record 0 ends the search */
     while(CONS_W(node,CONS_VALUE)!=value)
         node=CONS_W(node,CONS_NEXT);
     return node!=0;
@@ -331,7 +333,7 @@ unsigned int far pascal ALLOC_TEMP_ENTRY(void)
 {
     unsigned int node;
 
-    node=POOL_ALLOC_REUSE(&TEMP_ENTRY_POOL_SEG,6);
+    node=POOL_ALLOC_REUSE(&TEMP_ENTRY_POOL_SEG,TDTOR_RECSIZE);
     return node;
 }
 
@@ -1089,7 +1091,7 @@ static unsigned int far pascal COLLECT_VBASES_REC(unsigned int type)
         for(param=TYPE_W(type,TAG_BASES);param;param=BASE_W(param,BASE_NEXT)) {
             list=MERGE_VBASE_LIST(list,COLLECT_VBASES_REC(BASE_W(param,BASE_TYPE)));
             if(BASE_B(param,BASE_VIRTUAL)) {
-                copy=POOL_ALLOC_REUSE(&BASE_LIST_SEG,0x0A);   /* 1.01: 10-byte record under -a (2.0: 9) */
+                copy=POOL_ALLOC_REUSE(&BASE_LIST_SEG,BASE_RECSIZE);   /* 1.01: 10-byte record under -a (2.0: 9) */
                 PITEM(copy)=PITEM(param);
                 BASE_W(copy,BASE_NEXT)=0;
                 list=MERGE_VBASE_LIST(list,copy);
@@ -1098,7 +1100,6 @@ static unsigned int far pascal COLLECT_VBASES_REC(unsigned int type)
     }
     return list;
 }
-#undef PITEM
 
 /* ---- COLLECT_VBASES (listing 1711) ---- */
 /* row SAME_SIGNATURE (offset 0x1711): stub 0BE2:00CA = COLLECT_VBASES */
@@ -1185,8 +1186,8 @@ unsigned int far pascal ALLOC_INIT_ENTRY(unsigned int key)
 {
     register unsigned int node;
 
-    node=POOL_ALLOC_REUSE(&INIT_RECORD_POOL_SEG,6);
-    RTL_MEMSET(MK_FP(INIT_RECORD_POOL_SEG,node),0,6);
+    node=POOL_ALLOC_REUSE(&INIT_RECORD_POOL_SEG,MINIT_RECSIZE);
+    RTL_MEMSET(MK_FP(INIT_RECORD_POOL_SEG,node),0,MINIT_RECSIZE);
     MINIT_W(node,MINIT_NEXT)=key;
     return node;
 }
@@ -1451,7 +1452,6 @@ unsigned int far pascal BUILD_VPTR_INITS(unsigned int context,unsigned int type)
 /* ---- ADD_UNIQUE_PARAM (listing 2062) ---- */
 /* row X00F_01 (offset 0x2062): stub 0BE2:00D9 = ADD_UNIQUE_PARAM */
 
-#define PITEM(n) (*(struct ParameterItem far *)MK_FP(BASE_LIST_SEG,(n)))
 
 /* ADD_UNIQUE_PARAM: adds a copy of item to the BASE list *list unless a base of the
    same class is already in it; *found says which happened. Used by CLASSDEF.C for the
@@ -1468,14 +1468,13 @@ void far pascal ADD_UNIQUE_PARAM(unsigned int far *list,struct ParameterItem ite
     if(param)
         *found=1;
     else {
-        param=POOL_ALLOC_REUSE(&BASE_LIST_SEG,0x0A);   /* 1.01: 10-byte record under -a (2.0: 9) */
+        param=POOL_ALLOC_REUSE(&BASE_LIST_SEG,BASE_RECSIZE);   /* 1.01: 10-byte record under -a (2.0: 9) */
         PITEM(param)=item;
         BASE_W(param,BASE_NEXT)=*list;
         *list=param;
         *found=0;
     }
 }
-#undef PITEM
 
 /* ---- FREE_PARAM_ITEM (listing 20E9) ---- */
 /* row X00F_00 (offset 0x20E9): stub 0BE2:00DE = FREE_PARAM_ITEM */

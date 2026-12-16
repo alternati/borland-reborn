@@ -32,6 +32,8 @@
 #include "POOL.H"
 #include "OUTPUT.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 static void near pascal EMIT_FUNCTION_DEBUG_RECORD(unsigned int node);
 static int near pascal ADD_EXTDEF_ENTRY(unsigned int node);
@@ -69,7 +71,7 @@ void far pascal EMIT_EXTDEF_PUBDEF_RECORDS(unsigned int base)
        comparing the offset with NODE_COUNT (0018 mov [bp-4],1 ... 0098 cmp ax,[6046h];
        jbe). */
     node=0;   /* record 0 is skipped: the walk starts at node 10 */
-    for(node+=10,i=1; i<=STORAGE_RECORD_COUNT; i++,node+=10) {
+    for(node+=CSYM_PREP_RECSIZE,i=1; i<=STORAGE_RECORD_COUNT; i++,node+=CSYM_PREP_RECSIZE) {
         type=GET_PREPARED_SYMBOL(node);
         if((SYM_B(type,SYM_STORAGE_CLASS)>>3)==SC_EXTERN) {
             if(CSYM_W(node,CSYM_PREP_FLAGS)&0x100) EMIT_FUNCTION_DEBUG_RECORD(node);
@@ -86,7 +88,7 @@ void far pascal EMIT_EXTDEF_PUBDEF_RECORDS(unsigned int base)
         OBJ_WRITE_RECORD(0x8c);
     } else if(PENDING_EXTERN_RECORD_TYPE) OBJ_WRITE_RECORD(PENDING_EXTERN_RECORD_TYPE);
     node=0;
-    for(node+=10,i=1; i<=STORAGE_RECORD_COUNT; i++,node+=10) {
+    for(node+=CSYM_PREP_RECSIZE,i=1; i<=STORAGE_RECORD_COUNT; i++,node+=CSYM_PREP_RECSIZE) {
         type=GET_PREPARED_SYMBOL(node);
         switch(SYM_B(type,SYM_STORAGE_CLASS)>>3) {
         case SC_GLOBAL:

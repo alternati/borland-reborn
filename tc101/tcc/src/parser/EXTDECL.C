@@ -20,6 +20,8 @@
 #include "TOKEN.H"
 #include "POOL.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 extern char near STR_FRIEND_5[],near STR_VIRTUAL_5[];
 /* Overview: the top level of the C++ front end's parse (it also compiles C
    when CPP_MODE, the C++ language flag, is clear).
@@ -42,9 +44,6 @@ extern char near STR_FRIEND_5[],near STR_VIRTUAL_5[];
    predeclared intrinsic.  Storage-class tokens: 0x81 none given, 0x35
    static, 0x36 extern, 0x37 typedef, 0x38 register, 0x39 auto,
    0x6B inline, 0x6E overload. */
-#define HEAD(n) (*(unsigned int far *)MK_FP(NAME_POOL_SEG,(n)))
-#define LW(n) (*(unsigned int far *)MK_FP(LINKAGE_STACK_POOL_SEG,(n)))
-#define TEXT(n) ((char near *)(n))
 
 
 /* Moves symbol input from the head list of its name into the current
@@ -59,13 +58,13 @@ static void near pascal C0RELINK(unsigned int input)
 
     SYM_B(record,SYM_STORAGE_CLASS)=(SYM_B(record,SYM_STORAGE_CLASS)&0xF8)|1;
     if(SCOPE_W(CURRENT_SCOPE,SCOPE_NAMES)!=GLOBAL_SCOPE_NAMES) {
-        current=HEAD(SYM_W(record,SYM_NAME));
+        current=NAME_W(SYM_W(record,SYM_NAME),NAME_SYMBOLS);
         previous=0;
         while(current!=record) {
             previous=current;
             current=SYM_W(current,SYM_NEXT);
         }
-        if(!previous) HEAD(SYM_W(record,SYM_NAME))=SYM_W(record,SYM_NEXT);
+        if(!previous) NAME_W(SYM_W(record,SYM_NAME),NAME_SYMBOLS)=SYM_W(record,SYM_NEXT);
         else SYM_W(previous,SYM_NEXT)=SYM_W(record,SYM_NEXT);
         SYM_W(record,SYM_NEXT)=SCOPE_W(CURRENT_SCOPE,SCOPE_NAMES);
         SCOPE_W(CURRENT_SCOPE,SCOPE_NAMES)=record;
@@ -625,16 +624,16 @@ static void near pascal C0LINKAGE(void)
     register unsigned int index;
 
     index=0;
-    entry=POOL_ALLOC_REUSE(&LINKAGE_STACK_POOL_SEG,4);
-    LW(entry)=CURRENT_LINKAGE;
-    LW(entry+2)=LINKAGE_STACK;
+    entry=POOL_ALLOC_REUSE(&LINKAGE_STACK_POOL_SEG,LINKSTK_RECSIZE);
+    LINKSTK_W(entry,LINKSTK_SAVED_LINKAGE)=CURRENT_LINKAGE;
+    LINKSTK_W(entry,LINKSTK_NEXT)=LINKAGE_STACK;
     LINKAGE_STACK=entry;
     p=text;
     while((c=NEXT_LITERAL_CHAR(index++))!=-1)
         if(p<text+9) *p++=c;
     *p=0;
-    if(!COMPARE_NAME(text,TEXT(STR_C_7))) CURRENT_LINKAGE=1;
-    else if(!COMPARE_NAME(text,TEXT(STR_C_8))) CURRENT_LINKAGE=2;
+    if(!COMPARE_NAME(text,STR_C_7)) CURRENT_LINKAGE=1;
+    else if(!COMPARE_NAME(text,STR_C_8)) CURRENT_LINKAGE=2;
     else {
         CURRENT_LINKAGE=0;
         REPORT_CURRENT_TOKEN(MSG_UNKNOWN_LANGUAGE_MUST);
@@ -649,8 +648,8 @@ static void near pascal C0UNLINK(void)
     if(LINKAGE_STACK==0) REPORT_CURRENT_TOKEN(MSG_UNEXPECTED);
     else {
         entry=LINKAGE_STACK;
-        LINKAGE_STACK=LW(entry+2);
-        CURRENT_LINKAGE=LW(entry);
+        LINKAGE_STACK=LINKSTK_W(entry,LINKSTK_NEXT);
+        CURRENT_LINKAGE=LINKSTK_W(entry,LINKSTK_SAVED_LINKAGE);
         POOL_FREE_ITEM(&LINKAGE_STACK_POOL_SEG,entry);
     }
 }

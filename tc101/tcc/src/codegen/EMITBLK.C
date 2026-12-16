@@ -31,6 +31,8 @@
 #include "BACKEND.H"
 #include "CODEOP.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 /* 1.01: code ops and instruction numbers above 0x73 are one lower than 2.0's (2.0 inserted
    op 0x74, popf; tools/codes101.py): the case labels and instruction numbers below are
    1.01's (PUSH 0x93, POP 0x7E, LEA 0x94, LES 0x95, MOV 0x9A/0x9B, 0x8F, 0xA0; HINT+0x99,
@@ -59,8 +61,8 @@ extern void far pascal EMIT_INSN_REG_IMM(unsigned int,unsigned char,unsigned int
 extern void far pascal EMIT_INSN_REG_REG(unsigned int,unsigned char,unsigned char);
 /* 1.01: CODE_OP_INFO_TABLE's entries are 20 bytes (2.0: 19) and _DI points at an entry
    minus 4 (TCC.EXE: mov dx,14h; add ax,3BA6h; mov ax,[di+4]), so FLAGS is +4 and HINT +8. */
-#define FLAGS (*((unsigned long near *)(_DI+4)))
-#define HINT (*((unsigned char near *)(_DI+8)))
+#define FLAGS (*((unsigned long near *)(_DI+OPINFO_FLAGS)))
+#define HINT (*((unsigned char near *)(_DI+OPINFO_SIZE)))
 #define VALUE (*((unsigned long far *)MK_FP(_ES,_SI)))
 
 /* EMIT_BLOCK_INSTRUCTIONS: emits all code ops of flow block 'node' (FLOW_BLOCK_POOL_SEG
@@ -81,7 +83,7 @@ static void near pascal EMIT_BLOCK_INSTRUCTIONS(unsigned int node)
     count=ES_W(_BX,CNODE_OP_COUNT);
     number=ES_W(_BX,CNODE_FIRST_OP);
     _SI=number*4;
-    for (;count;--count,++number,_SI+=4) {
+    for (;count;--count,++number,_SI+=COP_RECSIZE) {
         CURRENT_INSN_INDEX=number;
         EMIT_REGISTER_HISTORY_ENTRY(number);
         _ES=CODE_OP_POOL_SEG;
@@ -91,7 +93,7 @@ static void near pascal EMIT_BLOCK_INSTRUCTIONS(unsigned int node)
             continue;
         }
         _ES=CODE_OP_POOL_SEG;
-        _DI=(unsigned int)(CODE_OP_INFO_TABLE-4+ES_B(_SI,COP_OPCODE)*20); /* 1.01: 20-byte entries */
+        _DI=(unsigned int)(CODE_OP_INFO_TABLE-OPINFO_FLAGS+ES_B(_SI,COP_OPCODE)*OPINFO_RECSIZE); /* 1.01: 20-byte entries */
         /* Table flag 0x2000: the op never produces code. Flag 0x1000: done by a run-time helper. */
         if (FLAGS&OPDF_NO_CODE) continue;
         if (FLAGS&OPDF_HELPER) {

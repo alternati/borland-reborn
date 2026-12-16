@@ -29,6 +29,8 @@
 #include "CODEGEN.H"
 #include "BACKEND.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 static void near pascal FIND_BEST_REGISTER_VARIABLE(unsigned int root,unsigned int far *best, unsigned int far *symbol,unsigned int far *node, signed char far *flag);
 static void near pascal MARK_BLOCK_TREE_REGISTERS(register unsigned int node, register unsigned int flags);
@@ -98,7 +100,7 @@ static void near pascal FIND_BEST_REGISTER_VARIABLE(unsigned int root,unsigned i
     register unsigned int entry;
     mask=~(CNODE_W(root,CNODE_SCOPE_REG_MASK)|CODEGEN_USED_REG_MASK);
     if (mask) {
-        for (entry=2;entry<VARIABLE_TABLE_END;entry+=30) { /* 1.01: entries are 1Eh bytes (add di,1Eh) */
+        for (entry=2;entry<VARIABLE_TABLE_END;entry+=VAR_RECSIZE) { /* 1.01: entries are 1Eh bytes (add di,1Eh) */
             if (VAR_W(entry,VAR_SCOPE_BLOCK)==root) {
                 score=REGISTER_VARIABLE_SCORE(entry,&selected,mask);
                 if (*best<=score) { /* 1.01: ties go to the later entry (ja, 2.0 jae) */
@@ -122,16 +124,16 @@ static void near pascal FIND_BEST_REGISTER_VARIABLE(unsigned int root,unsigned i
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
-/* MARK_BLOCK_TREE_REGISTERS: ORs register mask 'flags' into the register mask (word 2,
-   offset 4) and own-register mask (word 10, offset 0x14) of scope 'node', its siblings
-   (word 12) and all their nested scopes (word 11). */
+/* MARK_BLOCK_TREE_REGISTERS: ORs register mask 'flags' into the register mask
+   (CNODE_SCOPE_REG_MASK) and own-register mask (CNODE_SCOPE_OWN_REGS) of scope 'node', its
+   siblings and all their nested scopes. */
 static void near pascal MARK_BLOCK_TREE_REGISTERS(register unsigned int node, register unsigned int flags)
 {
     while (node) {
-        ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[2] |= flags;
-        ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[10] |= flags;
-        MARK_BLOCK_TREE_REGISTERS(((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[11], flags);
-        node = ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[12];
+        CNODE_W(node,CNODE_SCOPE_REG_MASK) |= flags;
+        CNODE_W(node,CNODE_SCOPE_OWN_REGS) |= flags;
+        MARK_BLOCK_TREE_REGISTERS(CNODE_W(node,CNODE_SCOPE_CHILD), flags);
+        node = CNODE_W(node,CNODE_SCOPE_SIBLING);
     }
 }
 
@@ -266,8 +268,8 @@ unsigned int far pascal FIND_OR_ADD_VARIABLE(unsigned int name, unsigned char ki
     if (_DI && (_SI = GET_SYMBOL_VARIABLE_HOOK(_DI), _SI))
         return _SI;
     /* 1.01: entries are 1Eh bytes (mov ax,1Eh to POOL_ALLOC and RTL_MEMSET) */
-    _SI = POOL_ALLOC(&VARIABLE_TABLE_SEG, 30);
-    RTL_MEMSET((void far *)MK_FP(VARIABLE_TABLE_SEG, _SI), 0, 30);
+    _SI = POOL_ALLOC(&VARIABLE_TABLE_SEG, VAR_RECSIZE);
+    RTL_MEMSET((void far *)MK_FP(VARIABLE_TABLE_SEG, _SI), 0, VAR_RECSIZE);
     _ES = VARIABLE_TABLE_SEG;
     ES_W(_SI, VAR_SYMBOL) = _DI;
     ES_B(_SI, VAR_PREFERRED_REG) = REG_NONE;
@@ -337,9 +339,9 @@ void far pascal RELEASE_VARIABLE_TABLE(void)
     register unsigned int entry;
     entry = 2;
     while (entry < VARIABLE_TABLE_END) {
-        if (((unsigned int far *)MK_FP(VARIABLE_TABLE_SEG, entry))[0])
-            SET_SYMBOL_VARIABLE_HOOK(((unsigned int far *)MK_FP(VARIABLE_TABLE_SEG, entry))[0], 0);
-        entry += 30; /* 1.01: 1Eh-byte entries */
+        if (VAR_W(entry,VAR_SYMBOL))
+            SET_SYMBOL_VARIABLE_HOOK(VAR_W(entry,VAR_SYMBOL), 0);
+        entry += VAR_RECSIZE; /* 1.01: 1Eh-byte entries */
     }
     VARIABLE_TABLE_FREE_LIST = 0;
     VARIABLE_TABLE_END = 2;

@@ -12,6 +12,8 @@
 #include "STRUCTS.H"
 #include "CODEGEN.H"
 #include "FRONTEND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 /* CO049: expression-tree simplification and constant folding.  The whole
    overlay as one source; the section headers name the original listing
@@ -49,7 +51,7 @@ unsigned int far pascal FOLD_EXPRESSION(unsigned int);
    is not used): moves side effects out (HOIST_SIDE_EFFECTS) and folds the tree. */
 unsigned int far pascal FOLD_STATEMENT_EXPR(unsigned int node)
 {
-    if(node==0 || *(unsigned int far *)MK_FP(EXPR_POOL_SEG,node+EXPR_KIND)==0) return node;
+    if(node==0 || EXPR_W(node,EXPR_KIND)==0) return node;
     HOIST_SIDE_EFFECTS(&node,&node,node,3);
     return FOLD_EXPRESSION(node);
 }
@@ -654,7 +656,7 @@ static void near pascal RETYPE_POINTER_TREE(register unsigned int node,register 
     if(node==0) return;
     if(EXPR_I(node,EXPR_KIND)!=TK_FAR_PTR) return;
     EXPR_I(node,EXPR_TYPE)=type;
-    EXPR_I(node,EXPR_KIND)=*(unsigned char far *)MK_FP(TYPE_POOL,type);
+    EXPR_I(node,EXPR_KIND)=TYPE_B(type,TYPE_C_KIND);
     switch(EXPR_I(node,EXPR_OP)) {
     case EOP_CAST:
         if(EXPR_I(EXPR_I(node,EXPR_LEFT),EXPR_KIND)==TK_NEAR_PTR) {
@@ -708,7 +710,7 @@ static int near pascal FAR_POINTER_NARROW_MASK(register unsigned int node)
     case EOP_CAST:
         if(EXPR_I(EXPR_I(node,EXPR_LEFT),EXPR_KIND)==TK_NEAR_PTR)
             /* 1.01: the mode byte is at +9 (`mov al,[es:bx+9]`), TYPE_C_FUNC_FLAGS; 2.0 wrote +8 */
-            return *(signed char far *)MK_FP(TYPE_POOL,EXPR_I(EXPR_I(node,EXPR_LEFT),EXPR_TYPE)+TYPE_C_FUNC_FLAGS);
+            return TYPE_SC(EXPR_I(EXPR_I(node,EXPR_LEFT),EXPR_TYPE),TYPE_C_FUNC_FLAGS);
         return 0;
     case EOP_ADDR:
         if(EXPR_I(EXPR_I(node,EXPR_LEFT),EXPR_OP)==EOP_SYMBOL) {

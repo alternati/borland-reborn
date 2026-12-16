@@ -28,6 +28,8 @@
 #include "BACKEND.H"
 #include "SYMKIND.H"
 #include "TOKEN.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 extern signed char COMPILER_MODE;
 extern unsigned char OPTION_UNDERSCORES;
@@ -44,7 +46,6 @@ extern unsigned int far pascal RTL_TOUPPER(int);
 extern void far cdecl REPORT_ERROR(unsigned int);
 
 /* ---- ENCODE_ASM_SYMBOL (listing ovr_1dbe_b000:0000) ---- */
-#define NIB(n,s) ((unsigned char)(((n)>>(s))&15)+'a')
 /* Replaces the identifier in TOKEN_TEXT_BUFFER by its coded form (see the overview), if it
    names a symbol of the current C scopes. The symbol is marked used and assigned
    (CSYM_FLAGS 0xC0) and, unless flag 8 is set, 0x100 (probably "address taken"); its
@@ -103,8 +104,8 @@ void far pascal ENCODE_ASM_SYMBOL(void)
         case SC_STATIC: case SC_LOCAL_STATIC: case SC_AUTO: case SC_PARAM:
             TOKEN_TEXT_BUFFER[0]=0x1A;
             number=(unsigned int)entry;
-            TOKEN_TEXT_BUFFER[1]=NIB(number,12);TOKEN_TEXT_BUFFER[2]=NIB(number,8);
-            TOKEN_TEXT_BUFFER[3]=NIB(number,4);TOKEN_TEXT_BUFFER[4]=((unsigned char)number&15)+'a';
+            TOKEN_TEXT_BUFFER[1]=HEX_LETTER(number,12);TOKEN_TEXT_BUFFER[2]=HEX_LETTER(number,8);
+            TOKEN_TEXT_BUFFER[3]=HEX_LETTER(number,4);TOKEN_TEXT_BUFFER[4]=((unsigned char)number&15)+'a';
             TOKEN_TEXT_BUFFER[5]=0;
             break;
         case SC_CONSTANT:
@@ -115,7 +116,6 @@ void far pascal ENCODE_ASM_SYMBOL(void)
         }
     }
 }
-#undef NIB
 
 extern unsigned int NAME_POOL_SEG;
 extern int TOKEN_TYPE;

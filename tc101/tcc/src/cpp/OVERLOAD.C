@@ -39,6 +39,8 @@
 #include "TOKEN.H"
 #include "POOL.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 #define F(t) EXPR_FLAGS[TYPE_W((t),TYPE_KIND)]
 extern unsigned int far pascal FIND_MEMBER_REPORT(unsigned int,unsigned int);
 static unsigned int near pascal FIND_CONVERSION_FUNCTION(unsigned int,unsigned int,unsigned char,unsigned int,unsigned int,unsigned int,unsigned char far *);
@@ -141,7 +143,7 @@ static unsigned int near pascal RANK_CONVERSION(register unsigned int desired,re
         if(EXPR_W(adjusted,EXPR_OP)==EOP_SYMBOL&&TYPE_W(EXPR_W(adjusted,EXPR_TYPE),TYPE_KIND)==TK_FUNCTION&&FIND_MATCHING_OVERLOAD(EXPR_W(adjusted,EXPR_LEFT),desired)) return 6;
     }
     if(IS_PROMOTION(desired,type)) return 5;
-    if(IS_STANDARD_CONVERSION(desired,type,EXPR_W(expression,EXPR_OP)==EOP_CONST&&AT_L(EXPR_POOL_SEG,expression+10)==0L,strict))
+    if(IS_STANDARD_CONVERSION(desired,type,EXPR_W(expression,EXPR_OP)==EOP_CONST&&EXPR_L(expression,EXPR_VALUE)==0L,strict))
         return NEEDS_REFERENCE_TEMP(expression,desired)?3:4;
     if(!user) return 0;
     if((F(desired)&KF_PTR_OR_SEG)&&(TYPE_B(desired,TYPE_ATTRS)&TA_REFERENCE)) desired=TYPE_W(desired,TYPE_TARGET);
@@ -163,7 +165,7 @@ static unsigned int near pascal COMPARE_CONVERSIONS(register unsigned int left,r
     if(a!=b) return a>b?1:2;
     if(!((F(left)&KF_PTR_OR_SEG)&&(F(right)&KF_PTR_OR_SEG))) return 0;
     left=TYPE_W(left,TYPE_TARGET); right=TYPE_W(right,TYPE_TARGET);
-    zero=EXPR_W(expression,EXPR_OP)==EOP_CONST&&AT_L(EXPR_POOL_SEG,expression+10)==0L;
+    zero=EXPR_W(expression,EXPR_OP)==EOP_CONST&&EXPR_L(expression,EXPR_VALUE)==0L;
     type=EXPR_W(expression,EXPR_TYPE);
     if(F(type)&KF_PTR_OR_SEG) type=TYPE_W(type,TYPE_TARGET);
     if(TYPES_COMPATIBLE(left,right,0)) return 0;
@@ -357,7 +359,7 @@ static unsigned int near pascal FIND_CONVERSION_FUNCTION(unsigned int desired,un
     /* 1.01: the conversion functions are looked up with FIND_MEMBER_REPORT (verify:
        call 099F:0020), 2.0 FIND_MEMBER_BY_NAME. */
     member=FIND_MEMBER_REPORT(TOKEN_NAMES[TOK_CONVERSION],type);
-    symbol=member==0?0:AT_W(MEMBER_SEGMENT,member+6);
+    symbol=member==0?0:MEMBER_W(member,MEMB_VALUE);
     while(symbol) {
         returned=TYPE_W(SYM_W(symbol,SYM_TYPE),TYPE_TARGET);
         if(exact) eligible=TYPES_COMPATIBLE(desired,returned,2);
@@ -388,7 +390,7 @@ static unsigned int near pascal FIND_CONVERSION_FUNCTION(unsigned int desired,un
            function is counted even when it is first (no cmp di,[bp-4]). */
         base=TYPE_W(type,TAG_BASES);
         while(base) {
-            symbol=FIND_CONVERSION_FUNCTION(desired,AT_W(BASE_LIST_SEG,base+2),exact,mask,line,column,reported);
+            symbol=FIND_CONVERSION_FUNCTION(desired,BASE_W(base,BASE_TYPE),exact,mask,line,column,reported);
             if(symbol) {
                 ++count;
                 if(MATCH_RANK(desired,TYPE_W(SYM_W(symbol,SYM_TYPE),TYPE_TARGET),0)) {
@@ -398,7 +400,7 @@ static unsigned int near pascal FIND_CONVERSION_FUNCTION(unsigned int desired,un
                 if(count==1) first=symbol;
                 else second=symbol;
             }
-            base=AT_W(BASE_LIST_SEG,base);
+            base=BASE_W(base,BASE_NEXT);
         }
     }
     if(!(count>1||(count==1&&(F(desired)&KF_PTR_OR_SEG)&&(TYPE_B(desired,TYPE_ATTRS)&TA_REFERENCE)&&IS_BASE_CLASS(TYPE_W(desired,TYPE_TARGET),type,1)))) goto return_result;
@@ -435,7 +437,7 @@ unsigned int far pascal FIND_USER_CONVERSION(unsigned int desired,unsigned int t
         expression=MAKE_BINARY_NODE(TOK_LPAREN,0,expression);
         EXPR_W(expression,EXPR_SRC_LINE)=line; EXPR_W(expression,EXPR_SRC_WORD3)=column;
         member=FIND_MEMBER_BY_NAME(CTOR_NAME,desired);
-        candidates=member==0?0:AT_W(MEMBER_SEGMENT,member+6);
+        candidates=member==0?0:MEMBER_W(member,MEMB_VALUE);
         constructor=PICK_BEST_CANDIDATE(expression,candidates,0,0,0);
         FREE_EXPR_TREE(expression);
         if(constructor) {

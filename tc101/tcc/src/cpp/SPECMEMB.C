@@ -34,6 +34,8 @@
 
 /* ---- CHECK_MEMBER_CLASS_CALLABLE (listing E8F0) ---- */
 #include <dos.h>
+#include "POOL.H"
+#include "FIELDS.H"
 extern long far pascal FORMAT_SPECIAL_MEMBER(unsigned int,unsigned int,unsigned int);
 extern long far pascal FORMAT_SYMBOL(unsigned int);
 extern void far pascal REPORT_DIAGNOSTIC(unsigned int,long,long);
@@ -156,7 +158,7 @@ unsigned int far pascal INIT_VECTOR_ELEMENTS(unsigned int value,register unsigne
     register unsigned int entry;
     product=1;
     while (TYPE_W(type,TYPE_KIND)==TK_ARRAY) {
-        product*=*((long far *)MK_FP(TYPE_POOL,type+TYPE_PARAMS));
+        product*=TYPE_L(type,TYPE_PARAMS);
         type=TYPE_W(type,TYPE_TARGET);
     }
     flag=(TYPE_B(type,TAG_CLASS_FLAGS)&TAGF_VIRTUAL_BASES)!=0; /* 1.01: a byte in the type record */
@@ -199,7 +201,7 @@ static unsigned int near pascal COPY_VECTOR_ELEMENTS(unsigned int mode,unsigned 
     register unsigned int node;
     product=1;
     while (TYPE_W(type,TYPE_KIND)==TK_ARRAY) {
-        product*=*((long far *)MK_FP(TYPE_POOL,type+TYPE_PARAMS));
+        product*=TYPE_L(type,TYPE_PARAMS);
         type=TYPE_W(type,TYPE_TARGET);
     }
     flag=(TYPE_B(type,TAG_CLASS_FLAGS)&TAGF_VIRTUAL_BASES) && mode==TOK_CTOR; /* 1.01: a byte in the type record */

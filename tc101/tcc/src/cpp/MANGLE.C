@@ -33,7 +33,9 @@
 #include "POOL.H"
 #include "SYMKIND.H"
 #include "TOKEN.H"
-#define NAME_REF(n) (*(char far * far *)MK_FP(NAME_POOL_SEG,(n)+2))
+#include "POOL.H"
+#include "FIELDS.H"
+#define NAME_REF(n) (*(char far * far *)MK_FP(NAME_POOL_SEG,(n)+NAME_TEXT_OFFSET))
 
 /* C14CHAR / C14TEXT: append a character or a zero-ended string to out, dropping what
    does not fit. */
@@ -72,6 +74,7 @@ void far pascal APPEND_DECIMAL(unsigned long value,struct C14Buffer far *out)
     unsigned int digits[12];
     register int index=12;
 
+    /* match: the far casts make the original's far accesses to the local array */
     do {
         ((unsigned int far *)digits)[--index]=(unsigned int)(value%10UL)+'0';
         value/=10UL;
@@ -206,7 +209,7 @@ static void near pascal C14ARGUMENTS(unsigned int type,unsigned char first,
         parameter=FORMAL_W(parameter,FORMAL_NEXT);
     if(second)
         parameter=FORMAL_W(parameter,FORMAL_NEXT);
-    count=0;
+    count=0;    /* match: 'seen' is read and written through far casts, as the original does */
     if(!parameter)
         C14CHAR('v',out);
     else {

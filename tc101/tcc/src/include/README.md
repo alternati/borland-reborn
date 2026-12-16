@@ -82,8 +82,8 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
     word 0) has a read or store at its offset (EVIDENCE in the tool). The class flags are a
     byte in 1.01 (`test byte [es:bx+20h],...`), so TAGF_ bits above 0x80 (TAGF_HUGE_CLASS,
     TAGF_DDVT_CLASS) have no 1.01 meaning, and a carried `TAG_W(...,TAG_CLASS_FLAGS)` reads a
-    word where 1.01 reads a byte. The unnamed word at 0x12 (2.0 body +0x0A) is the friend
-    list (IS_FRIEND). 1.01 has no DDVT count: **TAG_DDVT_COUNT** keeps 2.0's value (0x1A,
+    word where 1.01 reads a byte. The word at 0x12 (2.0 body +0x0A), unnamed in
+    bc20/bcc, is the friend list (IS_FRIEND): TAG_FRIENDS. 1.01 has no DDVT count: **TAG_DDVT_COUNT** keeps 2.0's value (0x1A,
     TAG_VTABLE_SYMBOL's offset in 1.01) because undefining it stops CPPCTOR.C compiling
     (11 functions in the sweep); a source must not use it.
   - The symbol record's flag field SYM_FUNC_FLAGS is a byte in 1.01 (2.0 widened it for
@@ -107,10 +107,20 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
     word at 2) when CPP_MODE is 0, without the member class word and the C++-only fields.
 
   The other records have no word at an odd offset (the tool checks that every other name at
-  an odd offset is a byte), so `-a` leaves them alone. Record sizes are not in the headers:
-  a carried source writes 1.01's as a literal (segment record 0x1C, C field record 0x0C,
-  variable table entry 0x1E where 2.0 has 29, register history entry 0x0A, declarator node
-  0x0E where 2.0 has 13).
+  an odd offset is a byte), so `-a` leaves them alone.
+  - **Record sizes** are the `_RECSIZE` names, one per record beside its fields: the number of
+    bytes 1.01's sources allocate, clear or step by (segment record 0x1C, C field record 0x0C,
+    variable table entry 0x1E where 2.0 has 29, register history entry 0x0A, declarator node
+    0x0E where 2.0 has 13). RECSIZES in the tool holds them with the place that shows each;
+    `python3 tools/fields101.py` prints the list. Where the C front end's record has another
+    size, it has its own name (TYPE_C_RECSIZE, SCOPE_C_RECSIZE, EXPR_C_RECSIZE, CSYM_RECSIZE).
+  - **Fields bc20/bcc's FIELDS.H does not name**, which the sources reached by number (NEW101 in
+    the tool, with the evidence): TAG_FRIENDS (0x12, the friend list), SYM_NEXT_ENUMERATOR
+    (0x0A of an enumerator's symbol, where a function has SYM_FUNC_FLAGS), CSYM_PREP_ and
+    PSTOR_ (the prepared storage records of codegen/STORAGE.C), PEXPR_ (the packed
+    expressions of expr/EXPRPACK.C), BPATH_ and VTHUNK_ (cpp/CPPFINAL.C's base paths and
+    virtual table entries) and OPINFO_ (an entry of OPCODE_DESCRIPTOR_TABLE, for the code that
+    reaches it by offset; `struct Descriptor` is the same record).
   - The register history entry and the declarator node were kept as 2.0's until now, because
     their 1.01 offsets gained no function in the sweep. They are 1.01's now (KEEP_20 in the
     tool is empty): the merged codegen/SAVEREGS.C proves the register history entry
@@ -125,7 +135,12 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
   - RECORDS.H (the same layouts as structs, for reading) is unchanged: no source includes it.
 - **POOL.H**: TAG_W reads TYPE_POOL, not TAG_BODY_POOL_SEG: in 1.01 the tag body is a type
   record (FIELDS.H above). In the sweep this gains SYMBOL_ACCESSIBLE (ACCESS.C) and loses
-  nothing.
+  nothing. Added accessors: PEXPR_, PSTOR_ and BPATH_ for the records above, and the widths the
+  sources needed of the others (BASE_I, CNODE_UL, HLINK_I, OPND_UL, SEGDEF_UL, SWCASE_UL).
+- **Macros that several sources defined for themselves** are in one header each: LOW_WORD and
+  HIGH_WORD (the two op numbers of a long) with VOLATILE_LOW and VOLATILE_HIGH, which the code
+  that rereads memory needs for its bytes, in BACKEND.H; C_NEXT_TOKEN (the C front end's next
+  token) and HEX_LETTER in FRONTEND.H; POOL_DESC, INIT_POOL and EXPR_LOCATION in STRUCTS.H.
 - **DATA.H**: bc20/bcc's (2.0's addresses in the comments, address order), with these
   changes, listed in a comment at its end:
   - **Absent**: the data 2.0 added for code 1.01 does not have, so that a carried source that
@@ -231,7 +246,7 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
   - **KIND.H** (bc20/bcc's, extended): KF_, the bits of EXPR_FLAGS[type kind]; PTM_, the
     segment of a near pointer (TYPE_PTR_MODE).
   - **BACKEND.H**: REG_ register numbers, OPK_ operand kinds, JMP_ jump kinds, CNK_ and CNF_
-    block kinds and flags, COPF_ code op flags, OPDF_ op table flags, RHA_ register history
+    block kinds and flags, SWT_ switch table record kinds, COPF_ code op flags, OPDF_ op table flags, RHA_ register history
     actions, VARF_ variable flags, FIX_ fixup kinds.
   - **SYMKIND.H**: SC_ storage classes, SYF_ and CSF_ symbol flags (C++ and C records), FK_
     function kinds, TA_ type attributes, FF_ function type flags, CC_ calling conventions,

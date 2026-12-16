@@ -24,6 +24,8 @@
 #include "POOL.H"
 #include "SYMKIND.H"
 #include "TOKEN.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 /* PLACE_STRUCT_MEMBER: places an ordinary member of "size" bytes. First closes any open
    bitfield word (rounding *bits up to whole bytes), aligns to even if word alignment is
@@ -84,6 +86,6 @@ unsigned int far pascal MAKE_RETURN_SLOT(unsigned int symbol)
        (EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_PTR_OR_SEG) && TYPE_W(TYPE_W(type,TYPE_TARGET),TYPE_KIND)==TK_FUNCTION) type=MEMBER_PTR_CLASS_TYPE;
     size=TYPE_SIZE(type);
     if(!(EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_STRUCT) || (size<=4 && size!=3 && !(TYPE_B(type,TYPE_ATTRS)&TA_CTOR))) return 0;
-    expression=MAKE_SYMBOL_NODE(FIND_NAME_IN_LIST(HIDDEN_RETURN_PARAM_NAME,AT_W(SCOPE_POOL_SEG,BCC_TREE_LINK+4)));
+    expression=MAKE_SYMBOL_NODE(FIND_NAME_IN_LIST(HIDDEN_RETURN_PARAM_NAME,SCOPE_W(BCC_TREE_LINK,SCOPE_NAMES)));
     return MAKE_UNARY_NODE(TOK_STAR,expression);
 }

@@ -40,6 +40,8 @@
 #include "POOL.H"
 #include "OVL.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 /* KIND_TIMES_10: probably the byte offset of a kind's 10-byte entry in some per-kind
    table; it has no other logic. */
@@ -70,8 +72,8 @@ unsigned int far pascal NEW_ARRAY_TYPE(long extent,unsigned int type,unsigned in
     } else {
         if(size*extent>0xFFFFL) REPORT_ERROR(MSG_ARRAY_SIZE_TOO_LARGE);
     }
-    node=POOL_ALLOC_REUSE(&TYPE_POOL,12);   /* 1.01: 12-byte record */
-    RTL_MEMSET(MK_FP(TYPE_POOL,node),0,12);
+    node=POOL_ALLOC_REUSE(&TYPE_POOL,TYPE_C_RECSIZE);   /* 1.01: 12-byte record */
+    RTL_MEMSET(MK_FP(TYPE_POOL,node),0,TYPE_C_RECSIZE);
     _ES=TYPE_POOL;
     ES_B(node,TYPE_C_KIND)=TK_ARRAY;
     ES_W(node,TYPE_TARGET)=type;
@@ -125,13 +127,13 @@ unsigned int far pascal NEW_FUNCTION_TYPE(unsigned int first,unsigned int second
 unsigned int far pascal NEW_POINTER_TYPE(unsigned int owner,unsigned char kind,
                                   int qualifier,unsigned int value,int flags)
 {
-    register unsigned int node=POOL_ALLOC_REUSE((char far *)&TYPE_POOL,12);   /* 1.01: 12 bytes */
-    RTL_MEMSET(MK_FP(TYPE_POOL,node),0,12);
-    *(unsigned char far *)MK_FP(TYPE_POOL,node)=kind;
-    *(unsigned char far *)MK_FP(TYPE_POOL,node+TYPE_C_PTR_QUALS)=(unsigned char)qualifier;
-    *(unsigned int far *)MK_FP(TYPE_POOL,node+TYPE_C_PTR_BASE)=value;
-    *(unsigned char far *)MK_FP(TYPE_POOL,node+TYPE_C_FUNC_FLAGS)=(unsigned char)flags;
-    *(unsigned int far *)MK_FP(TYPE_POOL,node+TYPE_C_TARGET)=owner;
+    register unsigned int node=POOL_ALLOC_REUSE((char far *)&TYPE_POOL,TYPE_C_RECSIZE);   /* 1.01: 12 bytes */
+    RTL_MEMSET(MK_FP(TYPE_POOL,node),0,TYPE_C_RECSIZE);
+    TYPE_B(node,TYPE_C_KIND)=kind;
+    TYPE_B(node,TYPE_C_PTR_QUALS)=(unsigned char)qualifier;
+    TYPE_W(node,TYPE_C_PTR_BASE)=value;
+    TYPE_B(node,TYPE_C_FUNC_FLAGS)=(unsigned char)flags;
+    TYPE_W(node,TYPE_C_TARGET)=owner;
     return node;
 }
 
@@ -142,10 +144,10 @@ unsigned int far pascal NEW_POINTER_TYPE(unsigned int owner,unsigned char kind,
 /* -Z: ES is kept across far stores into the same segment (user-accepted, batch290-admission/policy-Z-extension.json). */
 unsigned int far pascal NEW_STRUCT_TYPE(signed char value)
 {
-    register unsigned int node=POOL_ALLOC_REUSE((char far *)&TYPE_POOL,12);   /* 1.01: 12 bytes */
-    RTL_MEMSET(MK_FP(TYPE_POOL,node),0,12);
-    *(unsigned char far *)MK_FP(TYPE_POOL,node)=TK_STRUCT;
-    *(unsigned char far *)MK_FP(TYPE_POOL,node+TYPE_C_BYTE9)=value;
+    register unsigned int node=POOL_ALLOC_REUSE((char far *)&TYPE_POOL,TYPE_C_RECSIZE);   /* 1.01: 12 bytes */
+    RTL_MEMSET(MK_FP(TYPE_POOL,node),0,TYPE_C_RECSIZE);
+    TYPE_B(node,TYPE_C_KIND)=TK_STRUCT;
+    TYPE_B(node,TYPE_C_BYTE9)=value;
     return node;
 }
 
@@ -194,7 +196,7 @@ long far pascal SIZE_OF_TYPE_CHECKED(unsigned int node)   /* size in bytes; repo
 extern unsigned char LANGUAGE_MODE;
 
 /* ---- STOVR105 (listing ovr_1d22_9b84:BB07) ---- */
-#define KIND(n) (*(unsigned char far *)MK_FP(TYPE_POOL,FAR_W(C_PARAM_POOL_SEG,(n),CPARM_TYPE)))
+#define KIND(n) (TYPE_B(CPARM_W(n,CPARM_TYPE),TYPE_C_KIND))
 static int near pascal PARAMS_UNCHANGED_BY_PROMOTE(unsigned int node)   /* 1 if no parameter changes under promotion */
 {
     register unsigned int item;
@@ -225,8 +227,7 @@ static int near pascal PARAMS_UNCHANGED_BY_PROMOTE(unsigned int node)   /* 1 if 
            on to parameters as well.
    Struct, union and enum records are only compatible when they are the same record. */
 /* ---- STOVR106 (listing ovr_1d22_9b84:BB61) ---- */
-#define K(n) (*(unsigned char far *)MK_FP(TYPE_POOL,n))
-#define L(n) (*(long far *)MK_FP(TYPE_POOL,(n)+TYPE_C_SIZE))   /* 1.01: the long at 4 */
+#define K(n) (TYPE_B(n,TYPE_C_KIND))
 int far pascal TYPE_RECORDS_COMPATIBLE(register unsigned int left,unsigned int right,signed char mode)   /* C type compatibility test */
 {
  signed char a,b;
@@ -237,7 +238,7 @@ int far pascal TYPE_RECORDS_COMPATIBLE(register unsigned int left,unsigned int r
   if(K(left)!=K(right)) return 0;
   switch(K(left)) {
   case TK_ARRAY:
-   if(L(left)!=L(right) && L(left) && L(right)) return 0;
+   if(TYPE_L(left,TYPE_C_SIZE)!=TYPE_L(right,TYPE_C_SIZE) && TYPE_L(left,TYPE_C_SIZE) && TYPE_L(right,TYPE_C_SIZE)) return 0;
    left=TYPE_W(left,TYPE_TARGET);
    right=TYPE_W(right,TYPE_TARGET);
    break;
@@ -298,7 +299,6 @@ children:
  return left==right;
 }
 #undef K
-#undef L
 
 /* BCC_INTEGER_COERCE: truncates a constant to an integer width; same body and mode
    numbers as CODE_MASK in expr/TRUNCVAL.C (1/2 signed/unsigned int, 3/4 char,
@@ -496,34 +496,34 @@ int far pascal TYPE_ALIGNMENT_OR_HUGE_PAD(register unsigned int node)   /* huge-
 int far pascal GET_TYPE_FLAGS(unsigned int node)
 {
     _BX=node;
-    return *(signed char far *)MK_FP(TYPE_POOL,_BX+TYPE_C_FUNC_FLAGS);
+    return TYPE_SC(_BX,TYPE_C_FUNC_FLAGS);
 }
 /* IS_BASED_POINTER: 1 when node is a near pointer with a based-pointer base name (+5). */
 /* ---- STOVR117 (listing ovr_1d22_9b84:C298) ---- */
 int far pascal IS_BASED_POINTER(register unsigned int node)
 {
-    return *(unsigned char far *)MK_FP(TYPE_POOL,node)==TK_NEAR_PTR && *(unsigned int far *)MK_FP(TYPE_POOL,node+TYPE_C_PARAMS)!=0;
+    return TYPE_B(node,TYPE_C_KIND)==TK_NEAR_PTR && TYPE_W(node,TYPE_C_PARAMS)!=0;
 }
 /* GET_TYPE_QUALIFIERS: returns the pointer qualifier byte (+7, const and volatile bits) of node. */
 /* ---- STOVR118 (listing ovr_1d22_9b84:C2BC) ---- */
 int far pascal GET_TYPE_QUALIFIERS(unsigned int node)
 {
     _BX=node;
-    return *(signed char far *)MK_FP(TYPE_POOL,_BX+TYPE_C_PTR_QUALS);
+    return TYPE_SC(_BX,TYPE_C_PTR_QUALS);
 }
 /* GET_TYPE_FLAGS_ALT: same as GET_TYPE_FLAGS, returns the signed flags byte at +8 of node. */
 /* ---- STOVR119 (listing ovr_1d22_9b84:C2CF) ---- */
 int far pascal GET_TYPE_FLAGS_ALT(unsigned int node)
 {
     _BX=node;
-    return *(signed char far *)MK_FP(TYPE_POOL,_BX+TYPE_C_FUNC_FLAGS);
+    return TYPE_SC(_BX,TYPE_C_FUNC_FLAGS);
 }
 /* GET_TYPE_KIND: returns the kind byte (TK_*) of node. */
 /* ---- STOVR120 (listing ovr_1d22_9b84:C2E2) ---- */
 /* 1.01: node is not a register parameter (TCC.EXE: mov es,[TYPE_POOL]; mov bx,[bp+6]). */
 unsigned char far pascal GET_TYPE_KIND(unsigned int node)
 {
-    return *(unsigned char far *)MK_FP(TYPE_POOL,node);
+    return TYPE_B(node,TYPE_C_KIND);
 }
 
 /* COUNT_PARAMETERS: number of parameters of the C function type input, or 0x7FFF for a
@@ -540,7 +540,7 @@ int far pascal COUNT_PARAMETERS(unsigned int node)
     count=0;
     item=TYPE_W(node,TYPE_C_PARAMS);
     while(item) {
-        item=*(unsigned int far *)MK_FP(C_PARAM_POOL_SEG,item+CPARM_NEXT);
+        item=CPARM_W(item,CPARM_NEXT);
         count++;
     }
     node=TYPE_W(node,TYPE_C_TARGET);

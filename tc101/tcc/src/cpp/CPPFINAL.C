@@ -52,20 +52,9 @@
 #include "POOL.H"
 #include "SYMKIND.H"
 #include "TOKEN.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
-#define TW(n,o) AT_W(TYPE_POOL,(unsigned int)(n)+(o))
-#define TB(n,o) AT_B(TYPE_POOL,(unsigned int)(n)+(o))
-#define SW(n,o) AT_W(SYMBOL_POOL_SEG,(unsigned int)(n)+(o))
-#define SB(n,o) AT_B(SYMBOL_POOL_SEG,(unsigned int)(n)+(o))
-#define MW(n,o) AT_W(MEMBER_SEGMENT,(unsigned int)(n)+(o))
-#define MB(n,o) AT_B(MEMBER_SEGMENT,(unsigned int)(n)+(o))
-#define PW(n,o) AT_W(BASE_LIST_SEG,(unsigned int)(n)+(o))
-#define PB(n,o) AT_B(BASE_LIST_SEG,(unsigned int)(n)+(o))
-#define CW(n,o) AT_W(BASE_PATH_POOL_SEG,(unsigned int)(n)+(o))
-#define QW(n,o) AT_W(PACKED_EXPR_POOL_SEG,(unsigned int)(n)+(o))
-#define DW(n,o) AT_W(CONS_CELL_POOL_SEG,(unsigned int)(n)+(o))
-#define FW(n,o) AT_W(INIT_RECORD_POOL_SEG,(unsigned int)(n)+(o))
-#define XW(n,o) AT_W(EXPR_POOL_SEG,(unsigned int)(n)+(o))
 #define BW(n,o) AT_W(C13_BIND_BANK.segment,(unsigned int)(n)+(o))
 
 /* 0000: construct a transient symbol from the actual FAR name. */
@@ -76,9 +65,9 @@ static unsigned int near pascal C13NEW(char far *name)
 {
     register unsigned int symbol;
     symbol=DECLARE_GLOBAL_SYMBOL(name,VOID_NOARG_FUNC_TYPE,0,0);
-    SB(symbol,7)=(SB(symbol,7)&7)|0x18;
-    SB(symbol,6)|=5;
-    SB(symbol,10)|=SYMF_ADDRESS_TAKEN;   /* 1.01: SYM_FUNC_FLAGS is a byte (or al,8) */
+    SYM_B(symbol,SYM_STORAGE_CLASS)=(SYM_B(symbol,SYM_STORAGE_CLASS)&7)|0x18;
+    SYM_B(symbol,SYM_FLAGS)|=5;
+    SYM_B(symbol,SYM_FUNC_FLAGS)|=SYMF_ADDRESS_TAKEN;   /* 1.01: SYM_FUNC_FLAGS is a byte (or al,8) */
     CURRENT_TOKEN_FILE=0;
     CURRENT_TOKEN_LINE=0;
     CURRENT_SOURCE_FILE=0;
@@ -102,8 +91,8 @@ static void near pascal C13PENDING(unsigned int head)
     reversed=0;
     while(head) {
         node=head;
-        head=QW(node,10);
-        QW(node,10)=reversed;
+        head=PEXPR_W(node,PEXPR_LEFT);
+        PEXPR_W(node,PEXPR_LEFT)=reversed;
         reversed=node;
     }
     STARTUP_BODY_ACTIVE=1;
@@ -111,8 +100,8 @@ static void near pascal C13PENDING(unsigned int head)
         CODE_SEGMENT_ID=DEFAULT_CODE_SEGMENT_ID;
         ADD_STARTUP_ENTRY(C13NEW(STR__STCON_),0x20);
         while(reversed) {
-            APPEND_ANALYZED_EXPRESSION(UNPACK_EXPR_TREE(QW(reversed,12)));
-            reversed=QW(reversed,10);
+            APPEND_ANALYZED_EXPRESSION(UNPACK_EXPR_TREE(PEXPR_W(reversed,PEXPR_RIGHT)));
+            reversed=PEXPR_W(reversed,PEXPR_LEFT);
         }
         END_FUNCTION_BODY();
         STARTUP_BODY_ACTIVE=0;
@@ -130,8 +119,8 @@ static void near pascal C13VALUES(register unsigned int node)
         STARTUP_BODY_ACTIVE=1;
         ADD_EXIT_ENTRY(C13NEW(STR__STDES_),0x20);
         while(node) {
-            APPEND_ANALYZED_EXPRESSION(UNPACK_EXPR_TREE(AT_W(TEMP_ENTRY_POOL_SEG,node+4)));
-            node=AT_W(TEMP_ENTRY_POOL_SEG,node);
+            APPEND_ANALYZED_EXPRESSION(UNPACK_EXPR_TREE(TDTOR_W(node,TDTOR_EXPR)));
+            node=TDTOR_W(node,TDTOR_NEXT);
         }
         END_FUNCTION_BODY();
         STARTUP_BODY_ACTIVE=0;
@@ -150,15 +139,15 @@ static void near pascal C13INITIALIZE(register unsigned int symbol)
     unsigned char member;
     register unsigned int expression;
     ++SUPPRESS_WARNINGS_DEPTH;
-    member=SW(symbol,14)==FK_CTOR;   /* 1.01: SYM_FUNC_KIND at 0Eh */
+    member=SYM_W(symbol,SYM_FUNC_KIND)==FK_CTOR;   /* 1.01: SYM_FUNC_KIND at 0Eh */
     CURRENT_SOURCE_FILE=0;
     FUNCTION_DEF_LINE=0;
     FUNCTION_DEF_POSITION=0;   /* 1.01: one long, as in C13NEW */
-    if(SB(symbol,6)&SYF_MEMBER)
-        CURRENT_CLASS_TYPE=SW(SW(symbol,0),4);
-    BEGIN_FUNCTION_BODY(symbol,SW(symbol,4));
+    if(SYM_B(symbol,SYM_FLAGS)&SYF_MEMBER)
+        CURRENT_CLASS_TYPE=SYM_W(SYM_W(symbol,SYM_OWNER_CLASS),SYM_TYPE);
+    BEGIN_FUNCTION_BODY(symbol,SYM_W(symbol,SYM_TYPE));
     CTOR_THIS_SYMBOL=LOOKUP_NAME(THIS_NAME);
-    result_type=TW(CURRENT_FUNCTION_TYPE,8);   /* 1.01: TYPE_TARGET at 8 */
+    result_type=TYPE_W(CURRENT_FUNCTION_TYPE,TYPE_TARGET);   /* 1.01: TYPE_TARGET at 8 */
     expression=BUILD_SPECIAL_MEMBER_BODY(symbol);
     if(result_type==VOID_TYPE)
         APPEND_ANALYZED_EXPRESSION(expression);
@@ -168,7 +157,7 @@ static void near pascal C13INITIALIZE(register unsigned int symbol)
         else
             expression=MAKE_UNARY_NODE(TOK_STAR,expression);
         expression=MAKE_BINARY_NODE(TOK_RETURN,0,expression);
-        XW(expression,8)=result_type;
+        EXPR_W(expression,EXPR_TYPE)=result_type;
         /* 1.01: the return node goes in as built: no ANALYZE_AND_DECAY or
            SIMPLIFY_EXPRESSION calls */
         APPEND_RETURN_JUMP_BLOCK(expression,NO_SOURCE_LOCATION);
@@ -191,20 +180,20 @@ static void near pascal C13DECLARATIONS(void)
     register unsigned int node;
     for(reversed=0;PENDING_DEFINITION_LIST;) {
         node=PENDING_DEFINITION_LIST;
-        PENDING_DEFINITION_LIST=DW(PENDING_DEFINITION_LIST,0);
-        DW(node,0)=reversed;
+        PENDING_DEFINITION_LIST=CONS_W(PENDING_DEFINITION_LIST,CONS_NEXT);
+        CONS_W(node,CONS_NEXT)=reversed;
         reversed=node;
     }
     ++SUPPRESS_WARNINGS_DEPTH;
     while(reversed) {
         if(NO_ERRORS_YET) {
-            if((SB(DW(reversed,2),11)&3)==1)   /* 1.01: SYM_INLINE_ACCESS at 0Bh */
-                COMPILE_INLINE_BODY(DW(reversed,2),1);
+            if((SYM_B(CONS_W(reversed,CONS_VALUE),SYM_INLINE_ACCESS)&3)==1)   /* 1.01: SYM_INLINE_ACCESS at 0Bh */
+                COMPILE_INLINE_BODY(CONS_W(reversed,CONS_VALUE),1);
             else
-                C13INITIALIZE(DW(reversed,2));
+                C13INITIALIZE(CONS_W(reversed,CONS_VALUE));
         }
         node=reversed;
-        reversed=DW(reversed,0);
+        reversed=CONS_W(reversed,CONS_NEXT);
         LIST_CELL_FREE(node);
     }
     --SUPPRESS_WARNINGS_DEPTH;
@@ -223,19 +212,19 @@ void far pascal FLUSH_PENDING_INITIALIZERS(unsigned char partial)
     unsigned int previous=0;
     unsigned int saved;
     register unsigned int expression;
-    for(previous=0,node=PENDING_INIT_LIST;node;node=FW(node,0)) {
-        if(partial && (SB(FW(node,2),7)>>3)!=SC_LOCAL_STATIC) {
+    for(previous=0,node=PENDING_INIT_LIST;node;node=MINIT_W(node,MINIT_NEXT)) {
+        if(partial && (SYM_B(MINIT_W(node,MINIT_TARGET),SYM_STORAGE_CLASS)>>3)!=SC_LOCAL_STATIC) {
             previous=node;
             continue;
         }
-        saved=SELECT_SYMBOL_STREAM(FW(node,2));
-        for(expression=FW(node,4);expression;expression=QW(expression,10))
-            EMIT_CONST_INIT_VALUE(UNPACK_EXPR_TREE(QW(expression,12)));
+        saved=SELECT_SYMBOL_STREAM(MINIT_W(node,MINIT_TARGET));
+        for(expression=MINIT_W(node,MINIT_EXPR);expression;expression=PEXPR_W(expression,PEXPR_LEFT))
+            EMIT_CONST_INIT_VALUE(UNPACK_EXPR_TREE(PEXPR_W(expression,PEXPR_RIGHT)));
         SET_STREAM(saved);
         if(!previous)
-            PENDING_INIT_LIST=FW(node,0);
+            PENDING_INIT_LIST=MINIT_W(node,MINIT_NEXT);
         else
-            FW(previous,0)=FW(node,0);
+            MINIT_W(previous,MINIT_NEXT)=MINIT_W(node,MINIT_NEXT);
     }
 }
 
@@ -253,16 +242,16 @@ static unsigned int near pascal C13BIND(unsigned int offset,unsigned int symbol)
     binding=CREATE_TEMP_SYMBOL(INT_TYPE,1);
     prepared=PREPARE_SYMBOL(binding);
     SET_SYMBOL_SEGMENT_HOOK(prepared,0xFFFF);
-    if(TB(SW(symbol,4),13)&FF_FAR) {   /* 1.01: TYPE_FUNC_FLAGS at 0Dh */
-        SB(binding,6)|=SYF_FAR;
+    if(TYPE_B(SYM_W(symbol,SYM_TYPE),TYPE_FUNC_FLAGS)&FF_FAR) {   /* 1.01: TYPE_FUNC_FLAGS at 0Dh */
+        SYM_B(binding,SYM_FLAGS)|=SYF_FAR;
         CLEAR_PREPARED_FLAGS(prepared,4);
         SET_PREPARED_FLAGS(prepared,0x10);
     }
-    entry=POOL_ALLOC(&C13_BIND_BANK.segment,6);
-    BW(entry,0)=offset;
-    BW(entry,2)=symbol;
+    entry=POOL_ALLOC(&C13_BIND_BANK.segment,VTHUNK_RECSIZE);
+    BW(entry,VTHUNK_ADJUST)=offset;
+    BW(entry,VTHUNK_FUNCTION)=symbol;
     QUEUE_DEFERRED_SYMBOL(symbol);
-    BW(entry,4)=binding;
+    BW(entry,VTHUNK_SYMBOL)=binding;
     return binding;
 }
 
@@ -281,12 +270,12 @@ static void near pascal C13EMIT(int count,struct C13Slot far *table,
         if((int)table[index].offset>0)
             table[index].offset=0;
         symbol=table[index].symbol;
-        if(SB(symbol,10)&SYMF_PURE_VIRTUAL)
-            symbol=(TB(SW(symbol,4),13)&FF_FAR)?FAR_PURE_ERROR_SYMBOL:NEAR_PURE_ERROR_SYMBOL;
+        if(SYM_B(symbol,SYM_FUNC_FLAGS)&SYMF_PURE_VIRTUAL)
+            symbol=(TYPE_B(SYM_W(symbol,SYM_TYPE),TYPE_FUNC_FLAGS)&FF_FAR)?FAR_PURE_ERROR_SYMBOL:NEAR_PURE_ERROR_SYMBOL;
         else if(table[index].offset)
             symbol=C13BIND(table[index].offset,symbol);
         expression=BUILD_SYMBOL_EXPR(symbol);
-        *size+=(unsigned int)TYPE_SIZE(XW(expression,8));
+        *size+=(unsigned int)TYPE_SIZE(EXPR_W(expression,EXPR_TYPE));
         EMIT_CONST_INIT_VALUE(expression);
     }
 }
@@ -338,12 +327,12 @@ static void near pascal C13COLLECT(unsigned int type,unsigned int offset,
 {
     struct C13Slot far *slot;
     register unsigned int symbol;
-    register unsigned int member=TW(type,8);
-    for(member=TW(type,8);member;member=MW(member,0)) {
-        if((MB(member,4)&MBF_KIND)==MBK_FUNCTION) {
-            for(symbol=MW(member,6);symbol;symbol=SW(symbol,18)) {
-                if(SW(symbol,20)>0) {
-                    slot=C13SLOT(SW(symbol,20),table,count);
+    register unsigned int member=TAG_W(type,TAG_MEMBERS);
+    for(member=TAG_W(type,TAG_MEMBERS);member;member=MEMBER_W(member,MEMB_NEXT)) {
+        if((MEMBER_B(member,MEMB_FLAGS)&MBF_KIND)==MBK_FUNCTION) {
+            for(symbol=MEMBER_W(member,MEMB_VALUE);symbol;symbol=SYM_W(symbol,SYM_NEXT_OVERLOAD)) {
+                if(SYM_W(symbol,SYM_VIRTUAL_INDEX)>0) {
+                    slot=C13SLOT(SYM_W(symbol,SYM_VIRTUAL_INDEX),table,count);
                     if(!slot->symbol) {
                         slot->symbol=symbol;
                         slot->offset=offset;
@@ -363,17 +352,17 @@ static void near pascal C13INHERITED(register unsigned int type,unsigned int off
 {
     register unsigned int base;
     *count=-1;
-    if(TW(type,24)>0) {
+    if(TAG_W(type,TAG_VTABLE_SIZE)>0) {
         while(type) {
             C13COLLECT(type,offset,count,table);
-            base=TW(type,20);
+            base=TAG_W(type,TAG_BASES);
             type=0;
             while(base) {
-                if(PB(base,8)) {
-                    type=PW(base,2);
-                    offset=offset+PW(base,4);
+                if(BASE_B(base,BASE_USED)) {
+                    type=BASE_W(base,BASE_TYPE);
+                    offset=offset+BASE_W(base,BASE_OFFSET);
                 }
-                base=PW(base,0);
+                base=BASE_W(base,BASE_NEXT);
             }
         }
     }
@@ -397,23 +386,23 @@ static void near pascal C13OVERRIDE(unsigned int path,unsigned int offset,int co
     register unsigned int symbol;
     if(path) {
         for(index=0;index<=count;++index) {
-            name=SW(table[index].symbol,2);
-            type=SW(table[index].symbol,4);
+            name=SYM_W(table[index].symbol,SYM_NAME);
+            type=SYM_W(table[index].symbol,SYM_TYPE);
             node=path;
-            while(CW(node,0))
-                node=CW(node,0);
+            while(BPATH_W(node,BPATH_PARENT))
+                node=BPATH_W(node,BPATH_PARENT);
             while(node) {
-                member=FIND_MEMBER_BY_NAME(name,CW(node,4));
-                for(symbol=MW(member,6);symbol;symbol=SW(symbol,18)) {
-                    if(SAME_SIGNATURE(SW(symbol,4),type)) {
+                member=FIND_MEMBER_BY_NAME(name,BPATH_W(node,BPATH_TYPE));
+                for(symbol=MEMBER_W(member,MEMB_VALUE);symbol;symbol=SYM_W(symbol,SYM_NEXT_OVERLOAD)) {
+                    if(SAME_SIGNATURE(SYM_W(symbol,SYM_TYPE),type)) {
                         table[index].symbol=symbol;
-                        table[index].offset=CW(node,6)-offset;
+                        table[index].offset=BPATH_W(node,BPATH_OFFSET)-offset;
                         break;
                     }
                 }
                 if(symbol)
                     break;
-                node=CW(node,2);
+                node=BPATH_W(node,BPATH_CHILD);
             }
         }
     }
@@ -438,23 +427,23 @@ static void near pascal C13WALK(unsigned int type,unsigned int offset,
         C13EMIT(count,table,&emitted);
         *size+=emitted;
     }
-    base=TW(type,20);
+    base=TAG_W(type,TAG_BASES);
     if(base) {
-        path=POOL_ALLOC_REUSE(&BASE_PATH_POOL_SEG,8);
-        CW(path,0)=parent;
-        CW(path,2)=0;
-        CW(path,6)=offset;
-        CW(path,4)=type;
+        path=POOL_ALLOC_REUSE(&BASE_PATH_POOL_SEG,BPATH_RECSIZE);
+        BPATH_W(path,BPATH_PARENT)=parent;
+        BPATH_W(path,BPATH_CHILD)=0;
+        BPATH_W(path,BPATH_OFFSET)=offset;
+        BPATH_W(path,BPATH_TYPE)=type;
         if(parent)
-            CW(parent,2)=path;
+            BPATH_W(parent,BPATH_CHILD)=path;
         while(base) {
-            if(!PB(base,7))
-                C13WALK(PW(base,2),PW(base,4)+offset,path,PB(base,8),table,size);
-            base=PW(base,0);
+            if(!BASE_B(base,BASE_VIRTUAL))
+                C13WALK(BASE_W(base,BASE_TYPE),BASE_W(base,BASE_OFFSET)+offset,path,BASE_B(base,BASE_USED),table,size);
+            base=BASE_W(base,BASE_NEXT);
         }
         POOL_FREE_ITEM(&BASE_PATH_POOL_SEG,path);
         if(parent)
-            CW(parent,2)=0;
+            BPATH_W(parent,BPATH_CHILD)=0;
     }
 }
 
@@ -470,24 +459,24 @@ static void near pascal C13PATH(unsigned int type,unsigned int offset,
 {
     register unsigned int path;
     register unsigned int base;
-    path=POOL_ALLOC_REUSE(&BASE_PATH_POOL_SEG,8);
-    CW(path,0)=parent;
-    CW(path,2)=0;
-    CW(path,6)=offset;
-    CW(path,4)=type;
+    path=POOL_ALLOC_REUSE(&BASE_PATH_POOL_SEG,BPATH_RECSIZE);
+    BPATH_W(path,BPATH_PARENT)=parent;
+    BPATH_W(path,BPATH_CHILD)=0;
+    BPATH_W(path,BPATH_OFFSET)=offset;
+    BPATH_W(path,BPATH_TYPE)=type;
     if(parent)
-        CW(parent,2)=path;
-    base=TW(type,20);
+        BPATH_W(parent,BPATH_CHILD)=path;
+    base=TAG_W(type,TAG_BASES);
     while(base) {
-        if(PB(base,7) && PW(base,2)==target)
+        if(BASE_B(base,BASE_VIRTUAL) && BASE_W(base,BASE_TYPE)==target)
             C13OVERRIDE(path,0,count,table);
         else
-            C13PATH(PW(base,2),PW(base,4)+offset,target,path,count,table);
-        base=PW(base,0);
+            C13PATH(BASE_W(base,BASE_TYPE),BASE_W(base,BASE_OFFSET)+offset,target,path,count,table);
+        base=BASE_W(base,BASE_NEXT);
     }
     POOL_FREE_ITEM(&BASE_PATH_POOL_SEG,path);
     if(parent)
-        CW(parent,2)=0;
+        BPATH_W(parent,BPATH_CHILD)=0;
 }
 
 /* 0A2F */
@@ -503,12 +492,12 @@ static void near pascal C13VIRTUAL(unsigned int type,struct C13Slot far *table,
     register unsigned int node;
     bases=COLLECT_VBASES(type);
     while(bases) {
-        C13INHERITED(PW(bases,2),0,&count,table);
-        C13PATH(type,-PW(bases,4),PW(bases,2),0,count,table);
+        C13INHERITED(BASE_W(bases,BASE_TYPE),0,&count,table);
+        C13PATH(type,-BASE_W(bases,BASE_OFFSET),BASE_W(bases,BASE_TYPE),0,count,table);
         C13EMIT(count,table,&emitted);
         *size+=emitted;
         node=bases;
-        bases=PW(bases,0);
+        bases=BASE_W(bases,BASE_NEXT);
         POOL_FREE_ITEM(&BASE_LIST_SEG,node);
     }
 }
@@ -524,7 +513,7 @@ static unsigned int near pascal C13LABEL(unsigned int type,unsigned char special
     segment=DEFAULT_CODE_SEGMENT_ID;
     if(special)
         segment=segment|0x8000;
-    name=MANGLE_SYMBOL_NAME(TW(type,26));
+    name=MANGLE_SYMBOL_NAME(TAG_W(type,TAG_VTABLE_SYMBOL));
     name=STRING_APPEND(name,special?STR_VSF:STR_VSN);
     return DEFINE_SEGMENT_FIXED_ID(OBJ_EXTERN_INDEX++ +0x4000,segment,2,
         BCC_INTERN_STRING(name));
@@ -539,10 +528,10 @@ static int near pascal C13WIDTH(unsigned int type)
 {
     register unsigned int result_type;
     register unsigned int width;
-    result_type=TW(type,8);
+    result_type=TYPE_W(type,TYPE_TARGET);
     width=(unsigned int)TYPE_SIZE(result_type);
-    if((EXPR_FLAGS[TW(result_type,2)]&KF_STRUCT) &&
-        ((TB(result_type,4)&TA_CTOR) || (width!=1 && width!=2 && width!=4)))
+    if((EXPR_FLAGS[TYPE_W(result_type,TYPE_KIND)]&KF_STRUCT) &&
+        ((TYPE_B(result_type,TYPE_ATTRS)&TA_CTOR) || (width!=1 && width!=2 && width!=4)))
         return KIND_SIZE_TABLE[56];   /* 1.01: DS:3581h, KIND_SIZE_TABLE+38h (2.0 [60]) */
     return 0;
 }
@@ -564,8 +553,8 @@ static void near pascal C13BINDINGS(unsigned int type)
     normal_label=0;
     special_label=0;
     end=C13_BIND_BANK.used;
-    for(position=0;position<end;position+=6) {
-        special=(SB(BW(position,4),6)&SYF_FAR)!=0;
+    for(position=0;position<end;position+=VTHUNK_RECSIZE) {
+        special=(SYM_B(BW(position,VTHUNK_SYMBOL),SYM_FLAGS)&SYF_FAR)!=0;
         if(special) {
             if(!special_label)
                 special_label=C13LABEL(type,1);
@@ -575,10 +564,10 @@ static void near pascal C13BINDINGS(unsigned int type)
                 normal_label=C13LABEL(type,0);
             label=normal_label;
         }
-        SET_SYMBOL_SEGMENT_HOOK(PREPARE_SYMBOL(BW(position,4)),label);
-        saved=SELECT_SYMBOL_STREAM(BW(position,4));
-        EMIT_THIS_ADJUST_THUNK_HOOK(PREPARE_SYMBOL(BW(position,2)),BW(position,0),special,
-            C13WIDTH(SW(BW(position,2),4)));
+        SET_SYMBOL_SEGMENT_HOOK(PREPARE_SYMBOL(BW(position,VTHUNK_SYMBOL)),label);
+        saved=SELECT_SYMBOL_STREAM(BW(position,VTHUNK_SYMBOL));
+        EMIT_THIS_ADJUST_THUNK_HOOK(PREPARE_SYMBOL(BW(position,VTHUNK_FUNCTION)),BW(position,VTHUNK_ADJUST),special,
+            C13WIDTH(SYM_W(BW(position,VTHUNK_FUNCTION),SYM_TYPE)));
         SET_STREAM(saved);
     }
 }
@@ -602,7 +591,7 @@ static void near pascal C13BUILD(unsigned int type,
     C13_BIND_BANK.limit=0;
     C13_BIND_BANK.used=0;
     if(VTABLE_MODE==3) {
-        symbol=TW(type,26);
+        symbol=TAG_W(type,TAG_VTABLE_SYMBOL);
         prepared=PREPARE_SYMBOL(symbol);
         if(!GET_SYMBOL_SEGMENT_HOOK(prepared)) {   /* 1.01: 0 is unset (2.0 -1) */
             label=DEFINE_SEGMENT_FIXED_ID(OBJ_EXTERN_INDEX+0x4000,DATA_SEGMENT_ID,2,
@@ -612,7 +601,7 @@ static void near pascal C13BUILD(unsigned int type,
             SET_PREPARED_FLAGS(prepared,0x100);
         }
     }
-    saved=SELECT_SYMBOL_STREAM(TW(type,26));
+    saved=SELECT_SYMBOL_STREAM(TAG_W(type,TAG_VTABLE_SYMBOL));
     *size=0;
     C13WALK(type,0,0,0,table,size);
     C13VIRTUAL(type,table,size);
@@ -630,15 +619,14 @@ static void near pascal C13CLASSES(void)
     unsigned int size;
     register unsigned int symbol;
     register unsigned int node;
-    for(node=VTABLE_CLASS_LIST;node;node=DW(node,0)) {
-        type=SW(DW(node,2),4);
-        symbol=TW(type,26);
-        if((SB(symbol,6)&SYF_USED) || CPU_IS_286) {
-            if(!((unsigned int)SB(symbol,6)&SYF_DEFINED)) {
-                SB(symbol,6)|=SYF_DEFINED;
+    for(node=VTABLE_CLASS_LIST;node;node=CONS_W(node,CONS_NEXT)) {
+        type=SYM_W(CONS_W(node,CONS_VALUE),SYM_TYPE);
+        symbol=TAG_W(type,TAG_VTABLE_SYMBOL);
+        if((SYM_B(symbol,SYM_FLAGS)&SYF_USED) || CPU_IS_286) {
+            if(!((unsigned int)SYM_B(symbol,SYM_FLAGS)&SYF_DEFINED)) {
+                SYM_B(symbol,SYM_FLAGS)|=SYF_DEFINED;
                 C13BUILD(type,&size);
-                *(unsigned long far *)MK_FP(TYPE_POOL,
-                    (unsigned int)SW(symbol,4)+10)=size;   /* 1.01: TYPE_ARRAY_COUNT at 0Ah */
+                TYPE_UL(SYM_W(symbol,SYM_TYPE),TYPE_ARRAY_COUNT)=size;   /* 1.01: TYPE_ARRAY_COUNT at 0Ah */
             }
         }
     }

@@ -25,6 +25,8 @@
 
 /* ---- FIND_ASM_MEMBER (listing BA90) ---- */
 #include <dos.h>
+#include "POOL.H"
+#include "FIELDS.H"
 extern unsigned int SCOPE_POOL_SEG; extern unsigned int NAME_POOL_SEG; extern unsigned int HASH_CHAIN_LINK_SEG;
 extern unsigned int near  NAME_HASH_TABLE[];
 extern unsigned int far pascal FIND_MEMBER_BY_NAME(unsigned int,unsigned int);
@@ -78,7 +80,6 @@ extern void far pascal STRING_APPEND(char far *,char far *);
 extern void far pascal RTL_ITOA10(int,char far *);
 extern unsigned int far pascal RTL_TOUPPER(int);
 extern void far cdecl REPORT_ERROR(unsigned int);
-#define NIB(n,s) ((unsigned char)(((n)>>(s))&15)+'a')
 /* Replaces the identifier in TOKEN_TEXT_BUFFER by its coded form if it names a visible symbol
    (LOOKUP_NAME). The symbol is marked used (SYM_FLAGS 4) and, if not a function,
    defined (2). Object mode: "@S" + the prepared storage record for classes 1-4, "@V" +
@@ -140,8 +141,8 @@ void far pascal ENCODE_ASM_SYMBOL_ALT(void)
         ++VAR_W(entry,VAR_USE_COUNT);
         VAR_B(entry,VAR_FLAGS)|=VARF_IN_MEMORY;
         number=entry;
-        dest[1]=NIB(number,12);dest[2]=NIB(number,8);
-        dest[3]=NIB(number,4);dest[4]=((unsigned char)number&15)+'a';
+        dest[1]=HEX_LETTER(number,12);dest[2]=HEX_LETTER(number,8);
+        dest[3]=HEX_LETTER(number,4);dest[4]=((unsigned char)number&15)+'a';
         dest[5]=0;
         break;
     case SC_CONSTANT:
@@ -151,7 +152,6 @@ void far pascal ENCODE_ASM_SYMBOL_ALT(void)
         REPORT_ERROR(MSG_IMPROPER_USE_TYPEDEF);
     }
 }
-#undef NIB
 
 /* ---- PARSE_ASM_MEMBER (listing BE7E) ---- */
 #include <dos.h>
@@ -237,7 +237,7 @@ void far pascal PARSE_ASM_JUMP_LABEL(unsigned int value)
     register unsigned int node;
     BCC_LEX_SPECIAL(0x40);
     name=BCC_SYMBOL_CREATE(TOKEN_TEXT_BUFFER,0x31);
-    LABEL_W(0,2)=name;
+    LABEL_W(0,LABEL_NAME)=name;
     for(label=LABEL_LIST_HEAD;LABEL_W(label,LABEL_NAME)!=name;label=LABEL_W(label,LABEL_NEXT));
     if(!label) {
         label=ALLOC_LABEL_RECORD();

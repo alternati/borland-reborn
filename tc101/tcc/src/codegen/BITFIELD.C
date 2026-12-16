@@ -22,6 +22,8 @@
 #include "POOL.H"
 #include "BACKEND.H"
 #include "CODEOP.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 
 
@@ -32,7 +34,6 @@ extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int,long);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int,unsigned char,unsigned int,unsigned int);
 
 /* ---- GENERATE_BITFIELD_LOAD (listing ovr_1dd3_b1f8:1F80) ---- */
-#define LOW(v) (*((unsigned int near *)&(v)))
 /* GENERATE_BITFIELD_LOAD: generates the value of bit-field node 'input'. Retypes the
    storage-unit node to char or int first, then generates it and isolates the field as
    described in the overview. */
@@ -60,30 +61,27 @@ static long far pascal GENERATE_BITFIELD_LOAD(unsigned int input)
     value=GENERATE_EXPRESSION(node,1);
     if(!(EXPR_FLAGS[EXPR_W(input,EXPR_KIND)]&KF_UNSIGNED)) {
         amount=16-(shift+width);
-        if(amount) LOW(value)=NEW_SHIFT_NODE(LOW(value),OPC_SHL_W,amount);
+        if(amount) LOW_WORD(value)=NEW_SHIFT_NODE(LOW_WORD(value),OPC_SHL_W,amount);
         amount=16-width;
         if(amount) {
-            LOW(value)=NEW_SHIFT_NODE(LOW(value),OPC_SAR_W,amount);
+            LOW_WORD(value)=NEW_SHIFT_NODE(LOW_WORD(value),OPC_SAR_W,amount);
             /* 1.01: -y on the opts line (a line-number op) keeps this store apart;
                2.0's no-op amount=amount is not needed (without both, it is merged). */
         }
     } else {
         amount=(1<<width)-1;
-        if(shift) LOW(value)=NEW_SHIFT_NODE(LOW(value),OPC_SHR_W,shift);
+        if(shift) LOW_WORD(value)=NEW_SHIFT_NODE(LOW_WORD(value),OPC_SHR_W,shift);
         constant=NEW_CONSTANT_NODE(OPC_CONST_W,(long)(amount&mask));
-        LOW(value)=NEW_CODE_NODE(OPC_AND_W,0,LOW(value),constant);
+        LOW_WORD(value)=NEW_CODE_NODE(OPC_AND_W,0,LOW_WORD(value),constant);
     }
     return value;
 }
-#undef LOW
 
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int,long);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int,unsigned char,unsigned int,unsigned int);
 
 /* ---- GENERATE_BITFIELD_STORE (listing ovr_1dd3_b1f8:2091) ---- */
-#define LOW(v) (((volatile unsigned int near *)&(v))[0])
-#define HIGH(v) (((volatile unsigned int near *)&(v))[1])
 /* GENERATE_BITFIELD_STORE: generates 'dest = source' for bit-field node 'dest'; 'keep'
    non-zero means the assigned value is needed as the result (it is then returned, masked
    to the field width). A one-bit field set from a constant becomes a single OR or AND; a
@@ -114,41 +112,39 @@ unsigned long far pascal GENERATE_BITFIELD_STORE(register unsigned int dest,regi
         EXPR_L(source,EXPR_VALUE)&=1L;
         if (EXPR_L(source,EXPR_VALUE)) {
             temp=NEW_CONSTANT_NODE(type,(long)(1<<shift));
-            LOW(second)=NEW_CODE_NODE(orop,COPF_IN_PLACE,LOW(second),temp);
+            VOLATILE_LOW(second)=NEW_CODE_NODE(orop,COPF_IN_PLACE,VOLATILE_LOW(second),temp);
         } else {
             temp=NEW_CONSTANT_NODE(type,(long)clear);
-            LOW(second)=NEW_CODE_NODE(andop,COPF_IN_PLACE,LOW(second),temp);
+            VOLATILE_LOW(second)=NEW_CODE_NODE(andop,COPF_IN_PLACE,VOLATILE_LOW(second),temp);
         }
-        LOW(result)=NEW_CONSTANT_NODE(OPC_CONST_W,EXPR_L(source,EXPR_VALUE));
+        VOLATILE_LOW(result)=NEW_CONSTANT_NODE(OPC_CONST_W,EXPR_L(source,EXPR_VALUE));
     } else {
         if (EXPR_W(source,EXPR_OP)!=EOP_CONST) {
             first=GENERATE_EXPRESSION(source,1);
-            LOW(first)=NEW_CODE_NODE(OPC_AND_W,0,LOW(first),NEW_CONSTANT_NODE(OPC_CONST_W,(long)mask));
+            VOLATILE_LOW(first)=NEW_CODE_NODE(OPC_AND_W,0,VOLATILE_LOW(first),NEW_CONSTANT_NODE(OPC_CONST_W,(long)mask));
         }
         second=GENERATE_EXPRESSION(EXPR_W(dest,EXPR_LEFT),1);
         temp=NEW_CONSTANT_NODE(type,(long)clear);
-        NEW_CODE_NODE(andop,COPF_IN_PLACE,LOW(second),temp);
+        NEW_CODE_NODE(andop,COPF_IN_PLACE,VOLATILE_LOW(second),temp);
         clear=shift;
         if (EXPR_W(source,EXPR_OP)==EOP_CONST) {
             EXPR_L(source,EXPR_VALUE)&=(long)mask;
             clear=EXPR_W(source,EXPR_LEFT)<<clear;
             if (clear) {
-                LOW(first)=NEW_CONSTANT_NODE(type,(long)clear);
-                NEW_CODE_NODE(orop,COPF_IN_PLACE,LOW(second),LOW(first));
+                VOLATILE_LOW(first)=NEW_CONSTANT_NODE(type,(long)clear);
+                NEW_CODE_NODE(orop,COPF_IN_PLACE,VOLATILE_LOW(second),VOLATILE_LOW(first));
             }
-            if (keep) LOW(result)=NEW_CONSTANT_NODE(OPC_CONST_W,EXPR_L(source,EXPR_VALUE));
+            if (keep) VOLATILE_LOW(result)=NEW_CONSTANT_NODE(OPC_CONST_W,EXPR_L(source,EXPR_VALUE));
         } else {
             /* 1.01: op 0x97 (2.0 0x98; TCC.EXE: mov ax,97h) */
-            if (keep) LOW(result)=NEW_CODE_NODE(OPC_COPY_W,0,LOW(first),0);
-            LOW(first)=NEW_SHIFT_NODE(LOW(first),OPC_SHL_W,clear);
-            NEW_CODE_NODE(orop,COPF_IN_PLACE,LOW(second),LOW(first));
+            if (keep) VOLATILE_LOW(result)=NEW_CODE_NODE(OPC_COPY_W,0,VOLATILE_LOW(first),0);
+            VOLATILE_LOW(first)=NEW_SHIFT_NODE(VOLATILE_LOW(first),OPC_SHL_W,clear);
+            NEW_CODE_NODE(orop,COPF_IN_PLACE,VOLATILE_LOW(second),VOLATILE_LOW(first));
         }
     }
-    HIGH(result)=0;
+    VOLATILE_HIGH(result)=0;
     return result;
 }
-#undef LOW
-#undef HIGH
 
 extern unsigned int (far pascal *EXPAND_COMPOUND_ASSIGN_HOOK)(unsigned int);
 
@@ -168,8 +164,6 @@ extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int,long);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int,unsigned char,unsigned int,unsigned int);
 
 /* ---- GENERATE_BITFIELD_INC_DEC (listing ovr_1dd3_b1f8:22F0) ---- */
-#define LOW(v) (((volatile unsigned int near *)&(v))[0])
-#define HIGH(v) (((volatile unsigned int near *)&(v))[1])
 /* GENERATE_BITFIELD_INC_DEC: x++ or x-- (EXPR_OP 0x23/0x24; 19/20 are += and -=) on a
    bit-field. When the storage unit's address has side effects the node is rewritten
    through the hooks instead, so the address is evaluated once. Otherwise: copy the unit,
@@ -200,44 +194,42 @@ unsigned long far pascal GENERATE_BITFIELD_INC_DEC(unsigned int node,unsigned in
     operand=GENERATE_EXPRESSION(child,1);
     _ES=EXPR_POOL_SEG;
     mask=((1<<ES_SC(_DI,EXPR_BIT_WIDTH))-1)<<ES_SC(_DI,EXPR_BIT_SHIFT);
-    HIGH(temp)=HIGH(result)=0;
+    VOLATILE_HIGH(temp)=VOLATILE_HIGH(result)=0;
     /* 1.01: op 0x97 (2.0 0x98; TCC.EXE: mov ax,97h, twice) */
-    LOW(temp)=NEW_CODE_NODE(OPC_COPY_W,0,LOW(operand),0);
+    VOLATILE_LOW(temp)=NEW_CODE_NODE(OPC_COPY_W,0,VOLATILE_LOW(operand),0);
     if (keep) {
         _ES=EXPR_POOL_SEG;
-        if ((int)ES_W(_SI,EXPR_OP)>EOP_SUB_ASSIGN) LOW(result)=NEW_CODE_NODE(OPC_COPY_W,0,LOW(temp),0);
+        if ((int)ES_W(_SI,EXPR_OP)>EOP_SUB_ASSIGN) VOLATILE_LOW(result)=NEW_CODE_NODE(OPC_COPY_W,0,VOLATILE_LOW(temp),0);
     }
     _ES=EXPR_POOL_SEG;
     if (ES_W(_SI,EXPR_OP)==EOP_POSTINC || ES_W(_SI,EXPR_OP)==EOP_ADD_ASSIGN) op=OPC_ADD_W;
     else op=OPC_SUB_W;
-    LOW(temp)=NEW_CODE_NODE(op,0,LOW(temp),NEW_CONSTANT_NODE(OPC_CONST_W,(long)value));
-    LOW(temp)=NEW_CODE_NODE(OPC_AND_W,0,LOW(temp),NEW_CONSTANT_NODE(OPC_CONST_W,(long)mask));
+    VOLATILE_LOW(temp)=NEW_CODE_NODE(op,0,VOLATILE_LOW(temp),NEW_CONSTANT_NODE(OPC_CONST_W,(long)value));
+    VOLATILE_LOW(temp)=NEW_CODE_NODE(OPC_AND_W,0,VOLATILE_LOW(temp),NEW_CONSTANT_NODE(OPC_CONST_W,(long)mask));
     operand=GENERATE_EXPRESSION(child,1);
-    NEW_CODE_NODE(OPC_AND_W,COPF_IN_PLACE,LOW(operand),NEW_CONSTANT_NODE(OPC_CONST_W,(long)(unsigned int)~mask));
+    NEW_CODE_NODE(OPC_AND_W,COPF_IN_PLACE,VOLATILE_LOW(operand),NEW_CONSTANT_NODE(OPC_CONST_W,(long)(unsigned int)~mask));
     operand=GENERATE_EXPRESSION(child,1);
-    NEW_CODE_NODE(OPC_OR_W,COPF_IN_PLACE,LOW(operand),LOW(temp));
+    NEW_CODE_NODE(OPC_OR_W,COPF_IN_PLACE,VOLATILE_LOW(operand),VOLATILE_LOW(temp));
     if (keep) {
         _ES=EXPR_POOL_SEG;
-        if ((int)ES_W(_SI,EXPR_OP)<=EOP_SUB_ASSIGN) LOW(result)=LOW(temp);
+        if ((int)ES_W(_SI,EXPR_OP)<=EOP_SUB_ASSIGN) VOLATILE_LOW(result)=VOLATILE_LOW(temp);
         _ES=EXPR_POOL_SEG;
         _BX=ES_W(_DI,EXPR_KIND);
         if (EXPR_FLAGS[_BX]&KF_UNSIGNED) {
             value=(1<<ES_SC(_DI,EXPR_BIT_WIDTH))-1;
-            LOW(result)=NEW_SHIFT_NODE(LOW(result),OPC_SHR_W,(int)ES_SC(_DI,EXPR_BIT_SHIFT));
-            LOW(result)=NEW_CODE_NODE(OPC_AND_W,0,LOW(result),NEW_CONSTANT_NODE(OPC_CONST_W,(long)value));
+            VOLATILE_LOW(result)=NEW_SHIFT_NODE(VOLATILE_LOW(result),OPC_SHR_W,(int)ES_SC(_DI,EXPR_BIT_SHIFT));
+            VOLATILE_LOW(result)=NEW_CODE_NODE(OPC_AND_W,0,VOLATILE_LOW(result),NEW_CONSTANT_NODE(OPC_CONST_W,(long)value));
         } else {
             _ES=EXPR_POOL_SEG;
             value=16-(ES_SC(_DI,EXPR_BIT_SHIFT)+ES_SC(_DI,EXPR_BIT_WIDTH));
-            LOW(result)=NEW_SHIFT_NODE(LOW(result),OPC_SHL_W,value);
+            VOLATILE_LOW(result)=NEW_SHIFT_NODE(VOLATILE_LOW(result),OPC_SHL_W,value);
             _ES=EXPR_POOL_SEG;
             value=16-ES_SC(_DI,EXPR_BIT_WIDTH);
-            LOW(result)=NEW_SHIFT_NODE(LOW(result),OPC_SAR_W,value);
+            VOLATILE_LOW(result)=NEW_SHIFT_NODE(VOLATILE_LOW(result),OPC_SAR_W,value);
         }
     }
     return result;
 }
-#undef LOW
-#undef HIGH
 
 extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int, long);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int, unsigned char, unsigned int, unsigned int);

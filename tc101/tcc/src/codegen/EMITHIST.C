@@ -20,6 +20,8 @@
 #include "CODEGEN.H"
 #include "BACKEND.H"
 #include "CODEOP.H"
+#include "POOL.H"
+#include "FIELDS.H"
 extern unsigned char SWAP_OPCODE_FLAG;
 extern void far pascal EMIT_INSN_REG(unsigned int,unsigned char);
 extern void far pascal EMIT_INSN_REG_REG(unsigned int,unsigned char,unsigned char);
@@ -82,6 +84,6 @@ static void near pascal EMIT_REGISTER_HISTORY(unsigned int index)
             SWAP_OPCODE_FLAG=saved;
             break;
         }
-        REGISTER_HISTORY_CURSOR+=0x0A; /* 1.01: 10-byte entries (add word [..],0Ah; 2.0: 9) */
+        REGISTER_HISTORY_CURSOR+=RHIST_RECSIZE; /* 1.01: 10-byte entries (add word [..],0Ah; 2.0: 9) */
     }
 }

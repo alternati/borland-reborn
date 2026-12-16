@@ -28,6 +28,8 @@
 #include "DATA.H"
 #include "POOL.H"
 #include "STRUCTS.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 extern struct Pool near C31_BANKS[];
 extern unsigned int NAME_POOL_SEG,HASH_CHAIN_LINK_SEG;
@@ -106,8 +108,8 @@ unsigned int far pascal BCC_SYMBOL_CREATE(char far *text,unsigned int value)
         hash=*text;
     /* bucket empty: the new record becomes the chain head */
     if(NAME_HASH_TABLE[hash]==0) {
-        node=POOL_ALLOC(&NAME_POOL_SEG,6);
-        POOL_ALLOC(&HASH_CHAIN_LINK_SEG,6);
+        node=POOL_ALLOC(&NAME_POOL_SEG,NAME_RECSIZE);
+        POOL_ALLOC(&HASH_CHAIN_LINK_SEG,HLINK_RECSIZE);
         NAME_HASH_TABLE[hash]=node;
         HLINK_W(node,HLINK_NEXT)=0;
         NAME_W(node,NAME_SYMBOLS)=0;
@@ -119,15 +121,15 @@ unsigned int far pascal BCC_SYMBOL_CREATE(char far *text,unsigned int value)
     /* chain search; the compare includes the NUL */
     node=NAME_HASH_TABLE[hash];
     for(;;) {
-        if(COMPARE_NAME(MK_FP(((struct Pool near *)NAME_W(node,4))->segment,
+        if(COMPARE_NAME(MK_FP(((struct Pool near *)NAME_W(node,NAME_TEXT_BANK))->segment,
                               NAME_W(node,NAME_TEXT_OFFSET)),text)==0)
             return node;
         if(HLINK_W(node,HLINK_NEXT)==0) break;
         node=HLINK_W(node,HLINK_NEXT);
     }
     /* not found: node is the last record of the chain; append a new one */
-    created=POOL_ALLOC(&NAME_POOL_SEG,6);
-    POOL_ALLOC(&HASH_CHAIN_LINK_SEG,6);
+    created=POOL_ALLOC(&NAME_POOL_SEG,NAME_RECSIZE);
+    POOL_ALLOC(&HASH_CHAIN_LINK_SEG,HLINK_RECSIZE);
     HLINK_W(node,HLINK_NEXT)=created;
     HLINK_W(created,HLINK_NEXT)=0;
     NAME_W(created,NAME_SYMBOLS)=0;

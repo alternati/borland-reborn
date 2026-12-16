@@ -32,6 +32,8 @@
 #include "BACKEND.H"
 #include "CODEOP.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 
 
@@ -54,8 +56,6 @@ extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int,long);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int,unsigned char,unsigned int,unsigned int);
 
 /* ---- GENERATE_CALL (listing ovr_1dd7_b258:2580) ---- */
-#define LOW(v) (*((unsigned int near *)&(v)))
-#define HIGH(v) (*(((unsigned int near *)&(v))+1))
 /* GENERATE_CALL: generates call node 'input' (EXPR_LEFT the function, EXPR_RIGHT the
    argument chain) and returns its result op pair packed in a long; 'other' is passed on to
    the intrinsic generator. */
@@ -69,7 +69,7 @@ long far pascal GENERATE_CALL(unsigned int input,unsigned int other)
     unsigned int size,child,value,saved;
     register unsigned int arg,mask;
     result=GENERATE_INTRINSIC_CALL_STUB(input,other);
-    if(LOW(result)!=0) return result;
+    if(LOW_WORD(result)!=0) return result;
     kind=CALL_KIND_HOOK(EXPR_W(EXPR_W(input,EXPR_LEFT),EXPR_TYPE));
     /* 1.01: asks FLAG_HOOK too (the value is not used). */
     flag=FLAG_HOOK(EXPR_W(EXPR_W(input,EXPR_LEFT),EXPR_TYPE));
@@ -126,14 +126,14 @@ long far pascal GENERATE_CALL(unsigned int input,unsigned int other)
         else mask=0;
         NEW_CONSTANT_NODE(OPC_LOST_REGS,(long)mask);
     }
-    LOW(result)=EMIT_CALL_INSTRUCTION(EXPR_W(input,EXPR_LEFT),mask);
-    HIGH(result)=0;
+    LOW_WORD(result)=EMIT_CALL_INSTRUCTION(EXPR_W(input,EXPR_LEFT),mask);
+    HIGH_WORD(result)=0;
     switch(EXPR_W(input,EXPR_KIND)) {
     case TK_LONG: case TK_ULONG: case TK_FAR_PTR: case TK_HUGE_PTR:
-        HIGH(result)=NEW_CONSTANT_NODE(OPC_FROM_DX,0L);        /* 1.01: 2.0's 0xC3 */
+        HIGH_WORD(result)=NEW_CONSTANT_NODE(OPC_FROM_DX,0L);        /* 1.01: 2.0's 0xC3 */
         break;
     case TK_FLOAT: case TK_DOUBLE: case TK_LDOUBLE:
-        LOW(result)=NEW_CODE_NODE(OPC_FPU_RESULT,0,0,0);          /* 1.01: 2.0's 0xB3 */
+        LOW_WORD(result)=NEW_CODE_NODE(OPC_FPU_RESULT,0,0,0);          /* 1.01: 2.0's 0xB3 */
         break;
     }
     /* count2: bytes the callee removes (only recorded); count1: bytes the caller removes. */
@@ -141,8 +141,6 @@ long far pascal GENERATE_CALL(unsigned int input,unsigned int other)
     if(count1) NEW_CONSTANT_NODE(OPC_ADD_SP,(long)count1);    /* 1.01: 2.0's 0xAD */
     return result;
 }
-#undef LOW
-#undef HIGH
 
 extern unsigned int EXPR_POOL_SEG;
 
@@ -155,8 +153,8 @@ static unsigned int near pascal SPLIT_ARG_LIST_BY_COUNT(register unsigned int no
 {
     unsigned int result;
 
-    if (*(unsigned int far *)MK_FP(EXPR_POOL_SEG, node) == EOP_LIST) {
-        result = SPLIT_ARG_LIST_BY_COUNT(((unsigned int far *)MK_FP(EXPR_POOL_SEG, node))[5]);
+    if (EXPR_W(node,EXPR_OP) == EOP_LIST) {
+        result = SPLIT_ARG_LIST_BY_COUNT(EXPR_W(node,EXPR_LEFT));
         if (CALL_ARG_SPLIT_COUNT >= 0) {
             CALL_ARG_SPLIT_COUNT--;
             return node;
@@ -208,9 +206,9 @@ static int near pascal PUSH_ARGUMENT_LIST(unsigned int value)
     register unsigned int total;
     if(!value)
         return 0;
-    if(*(unsigned int far *)MK_FP(EXPR_POOL_SEG,value)==EOP_LIST) {
-        total=PUSH_ARGUMENT_LIST(*(unsigned int far *)MK_FP(EXPR_POOL_SEG,value+EXPR_RIGHT));
-        total+=PUSH_ARGUMENT_LIST(*(unsigned int far *)MK_FP(EXPR_POOL_SEG,value+EXPR_LEFT));
+    if(EXPR_W(value,EXPR_OP)==EOP_LIST) {
+        total=PUSH_ARGUMENT_LIST(EXPR_W(value,EXPR_RIGHT));
+        total+=PUSH_ARGUMENT_LIST(EXPR_W(value,EXPR_LEFT));
     } else {
         total=ARGUMENT_STACK_SIZE(value);
         PUSH_ARGUMENT(value);
@@ -248,12 +246,12 @@ static int near pascal PUSH_ARGUMENT_CHAIN(register unsigned int value)
 
     if (!value)
         return 0;
-    if (*((unsigned int far *)MK_FP(EXPR_POOL_SEG, value)) == EOP_LIST) {
-        result = PUSH_ARGUMENT_CHAIN(*((unsigned int far *)MK_FP(EXPR_POOL_SEG, value + EXPR_LEFT)));
-        result += PUSH_ARGUMENT_CHAIN(*((unsigned int far *)MK_FP(EXPR_POOL_SEG, value + EXPR_RIGHT)));
+    if (EXPR_W(value,EXPR_OP) == EOP_LIST) {
+        result = PUSH_ARGUMENT_CHAIN(EXPR_W(value,EXPR_LEFT));
+        result += PUSH_ARGUMENT_CHAIN(EXPR_W(value,EXPR_RIGHT));
         return result;
     }
-    if (*((unsigned char far *)MK_FP(EXPR_POOL_SEG, value + EXPR_NODE_FLAGS2)) != 0)
+    if (EXPR_B(value,EXPR_NODE_FLAGS2) != 0)
         return 0;
     result = ARGUMENT_STACK_SIZE(value);
     PUSH_ARGUMENT(value);
@@ -271,8 +269,6 @@ extern unsigned int far pascal NEW_CODE_NODE(unsigned int,unsigned char,unsigned
 extern unsigned int far pascal NEW_VARIABLE_NODE(unsigned int,unsigned int,unsigned int,unsigned char);
 
 /* ---- EMIT_CALL_INSTRUCTION (listing ovr_1dd7_b258:27C3) ---- */
-#define LOW(v) (((volatile unsigned int near *)&(v))[0])
-#define HIGH(v) (((volatile unsigned int near *)&(v))[1])
 /* EMIT_CALL_INSTRUCTION: emits the call itself for function expression 'value' and
    returns the call op; 'mask' is the call's register mask (GENERATE_CALL). A call through
    a pointer (EXPR_OP 0x31): a near pointer to a far function gets PUSH CS and a near
@@ -294,11 +290,11 @@ static unsigned int near pascal EMIT_CALL_INSTRUCTION(register unsigned int valu
         if (size==4) NEW_CODE_NODE(OPC_PUSHF,0,0,0);
         if (EXPR_W(value,EXPR_KIND)==TK_NEAR_PTR) {
             if (flag) NEW_CODE_NODE(OPC_PUSH_W,0,NEW_CODE_NODE(OPC_REG_W,0,REG_CS,0),0);
-            result=NEW_CODE_NODE(OPC_CALL_IND_NEAR,0,LOW(operand),0);
+            result=NEW_CODE_NODE(OPC_CALL_IND_NEAR,0,VOLATILE_LOW(operand),0);
         } else if (!flag) {
-            result=NEW_CODE_NODE(OPC_CALL_IND_NEAR,0,LOW(operand),0);
+            result=NEW_CODE_NODE(OPC_CALL_IND_NEAR,0,VOLATILE_LOW(operand),0);
         } else {
-            result=NEW_CODE_NODE(OPC_CALL_IND_FAR,0,LOW(operand),HIGH(operand));
+            result=NEW_CODE_NODE(OPC_CALL_IND_FAR,0,VOLATILE_LOW(operand),VOLATILE_HIGH(operand));
         }
     } else {
         if (size==4) NEW_CODE_NODE(OPC_PUSHF,0,0,0);
@@ -306,8 +302,6 @@ static unsigned int near pascal EMIT_CALL_INSTRUCTION(register unsigned int valu
     }
     return result;
 }
-#undef LOW
-#undef HIGH
 
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int (far *SIZE_OF_TYPE_CHECKED_HOOK)(unsigned int);
@@ -332,8 +326,6 @@ extern void far pascal PUSH_FLOAT_ARGUMENT(unsigned int);
 extern int far pascal PUSH_STRUCT_VALUE(unsigned int);
 
 /* ---- PUSH_ARGUMENT (listing ovr_1dd7_b258:2949) ---- */
-#define LOW(v) (((volatile unsigned int near *)&(v))[0])
-#define HIGH(v) (((volatile unsigned int near *)&(v))[1])
 /* PUSH_ARGUMENT: generates argument 'value' and pushes it. Special cases for 32-bit
    values: '&x' as a far pointer pushes segment and offset of x without computing it
    (PUSH_ADDRESS_ARGUMENT); op 45 (0x2D, probably a segment:offset pair) pushes both parts;
@@ -367,25 +359,25 @@ again:
             reg=SEGMENT_REGISTER_CODE(GET_TYPE_FLAGS_ALT_HOOK(EXPR_W(value,EXPR_TYPE)));
             NEW_CODE_NODE(OPC_PUSH_W,0,NEW_CODE_NODE(OPC_REG_W,0,(int)reg,0),0);     /* 1.01: 2.0's 0x94 */
             operand=GENERATE_EXPRESSION(value,1);
-            NEW_CODE_NODE(OPC_PUSH_W,0,LOW(operand),0);
+            NEW_CODE_NODE(OPC_PUSH_W,0,VOLATILE_LOW(operand),0);
         } else if (EXPR_W(value,EXPR_OP)==EOP_CAST && EXPR_W(EXPR_W(value,EXPR_LEFT),EXPR_KIND)==TK_SEG_PTR) {
             operand=GENERATE_EXPRESSION(EXPR_W(value,EXPR_LEFT),1);
-            NEW_CODE_NODE(OPC_PUSH_W,0,LOW(operand),0);
-            LOW(operand)=NEW_CONSTANT_NODE(OPC_CONST_W,0L);
-            NEW_CODE_NODE(OPC_PUSH_W,0,LOW(operand),0);
+            NEW_CODE_NODE(OPC_PUSH_W,0,VOLATILE_LOW(operand),0);
+            VOLATILE_LOW(operand)=NEW_CONSTANT_NODE(OPC_CONST_W,0L);
+            NEW_CODE_NODE(OPC_PUSH_W,0,VOLATILE_LOW(operand),0);
         } else {
             operand=GENERATE_EXPRESSION(value,1);
-            NEW_CODE_NODE(OPC_PUSH_W,0,HIGH(operand),0);
-            NEW_CODE_NODE(OPC_PUSH_W,0,LOW(operand),0);
+            NEW_CODE_NODE(OPC_PUSH_W,0,VOLATILE_HIGH(operand),0);
+            NEW_CODE_NODE(OPC_PUSH_W,0,VOLATILE_LOW(operand),0);
         }
         break;
     case TK_SHORT: case TK_USHORT: case TK_INT: case TK_UINT: case TK_NEAR_PTR: case TK_SEG_PTR:
         operand=GENERATE_EXPRESSION(value,1);
-        NEW_CODE_NODE(OPC_PUSH_W,0,LOW(operand),0);
+        NEW_CODE_NODE(OPC_PUSH_W,0,VOLATILE_LOW(operand),0);
         break;
     case TK_CHAR: case TK_UCHAR:
         operand=GENERATE_EXPRESSION(value,1);
-        NEW_CODE_NODE(OPC_PUSH_B,0,LOW(operand),0);                   /* 1.01: 2.0's 0x93 */
+        NEW_CODE_NODE(OPC_PUSH_B,0,VOLATILE_LOW(operand),0);                   /* 1.01: 2.0's 0x93 */
         break;
     case TK_FLOAT: case TK_DOUBLE: case TK_LDOUBLE:
         PUSH_FLOAT_ARGUMENT(value);
@@ -395,15 +387,11 @@ again:
         break;
     }
 }
-#undef LOW
-#undef HIGH
 
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned long far pascal GENERATE_EXPRESSION(unsigned int,unsigned int);
 
 /* ---- GENERATE_REGISTER_ARGUMENT (1.01 only) ---- */
-#define LOW(v) (((volatile unsigned int near *)&(v))[0])
-#define HIGH(v) (((volatile unsigned int near *)&(v))[1])
 /* GENERATE_REGISTER_ARGUMENT: generates register argument 'node' (marking it done by
    negating its EXPR_NODE_FLAGS2 number) and keeps its result op pair in the node's
    operand words. */
@@ -412,11 +400,9 @@ static void near pascal GENERATE_REGISTER_ARGUMENT(register unsigned int node)
     unsigned long operand;
     EXPR_B(node,EXPR_NODE_FLAGS2)=-EXPR_B(node,EXPR_NODE_FLAGS2);
     operand=GENERATE_EXPRESSION(node,1);
-    EXPR_W(node,EXPR_LEFT)=LOW(operand);
-    EXPR_W(node,EXPR_RIGHT)=HIGH(operand);
+    EXPR_W(node,EXPR_LEFT)=VOLATILE_LOW(operand);
+    EXPR_W(node,EXPR_RIGHT)=VOLATILE_HIGH(operand);
 }
-#undef LOW
-#undef HIGH
 
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned char REGISTER_ARGUMENT_LOAD_OPS[];      /* DS:4FD0 (1.01 only) */

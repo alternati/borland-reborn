@@ -41,6 +41,8 @@
 #include "OUTPUT.H"
 #include "OVL.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 extern int far OBJ_RECORD_LENGTH(void);
 extern void far OBJ_WRITE_RECORD(unsigned char value);
@@ -74,9 +76,8 @@ extern void far pascal OBJ_PUT_NAME(char far *);
    offsets (FIELDS.H's TAG_ names: 8 members, 20h the class flag byte). The symbol
    record's offsets after the flag byte are one lower (12h next overload, 0Ah its flag
    byte, where bit 2 is 2.0's inline kind 1). The do-while walks do not test for
-   typedefs (2.0: TAG(item)!=8). */
-#define TAG(n) (AT_B(SYMBOL_POOL_SEG,(n)+7)>>3)
-#define LINK(t,n) AT_W(TYPE_POOL,(t)+(n))
+   typedefs (2.0: SYMBOL_CLASS(item)!=8). */
+#define SYMBOL_CLASS(n) (SYM_B(n,SYM_STORAGE_CLASS)>>3)   /* SC_ value */
 /* End-of-module debug information for a C++ compile (called from
    EMIT_EXTDEF_PUBDEF_RECORDS under -v): the class types, the types of defined symbols,
    member aliases and enum constants, then E6h lists of the module's statics, the types of
@@ -92,45 +93,45 @@ void far pascal BCC_SYMBOL_SWEEP(void)
     opened=0;
     if (CPP_MODE) {
         for(bucket=0;bucket<0x400;++bucket) {
-            for(chain=NAME_HASH_TABLE[bucket];chain;chain=AT_W(HASH_CHAIN_LINK_SEG,chain)) {
-                for(root=AT_W(NAME_POOL_SEG,chain);root;root=AT_W(SYMBOL_POOL_SEG,root)) {
+            for(chain=NAME_HASH_TABLE[bucket];chain;chain=HLINK_W(chain,HLINK_NEXT)) {
+                for(root=NAME_W(chain,NAME_SYMBOLS);root;root=SYM_W(root,SYM_NEXT)) {
                     item=root;
                     do {
-                        if(TAG(item)==SC_TAG && TYPE_W(AT_W(SYMBOL_POOL_SEG,item+4),TYPE_DEBUG_ID))
-                            EMIT_DEBUG_TYPE(AT_W(SYMBOL_POOL_SEG,item+4),GLOBAL_SCOPE_TAGS);
-                    } while(CPP_MODE && AT_W(TYPE_POOL,AT_W(SYMBOL_POOL_SEG,item+4)+TYPE_KIND)==TK_FUNCTION &&
-                            (item=AT_W(SYMBOL_POOL_SEG,item+0x12))!=0);
+                        if(SYMBOL_CLASS(item)==SC_TAG && TYPE_W(SYM_W(item,SYM_TYPE),TYPE_DEBUG_ID))
+                            EMIT_DEBUG_TYPE(SYM_W(item,SYM_TYPE),GLOBAL_SCOPE_TAGS);
+                    } while(CPP_MODE && TYPE_W(SYM_W(item,SYM_TYPE),TYPE_KIND)==TK_FUNCTION &&
+                            (item=SYM_W(item,SYM_NEXT_OVERLOAD))!=0);
                 }
             }
         }
     }
     for(bucket=0;bucket<0x400;++bucket) {
-        for(chain=NAME_HASH_TABLE[bucket];chain;chain=AT_W(HASH_CHAIN_LINK_SEG,chain)) {
-            for(root=AT_W(NAME_POOL_SEG,chain);root;root=AT_W(SYMBOL_POOL_SEG,root)) {
+        for(chain=NAME_HASH_TABLE[bucket];chain;chain=HLINK_W(chain,HLINK_NEXT)) {
+            for(root=NAME_W(chain,NAME_SYMBOLS);root;root=SYM_W(root,SYM_NEXT)) {
                 item=root;
                 do {
-                    kind=TAG(item);
+                    kind=SYMBOL_CLASS(item);
                     if(kind==SC_STATIC || kind==SC_MEMBER_ALIAS || kind==SC_CONSTANT)
-                        EMIT_DEBUG_TYPE(AT_W(SYMBOL_POOL_SEG,item+4),GLOBAL_SCOPE_TAGS);
-                } while(CPP_MODE && AT_W(TYPE_POOL,AT_W(SYMBOL_POOL_SEG,item+4)+TYPE_KIND)==TK_FUNCTION &&
-                        (item=AT_W(SYMBOL_POOL_SEG,item+0x12))!=0);
+                        EMIT_DEBUG_TYPE(SYM_W(item,SYM_TYPE),GLOBAL_SCOPE_TAGS);
+                } while(CPP_MODE && TYPE_W(SYM_W(item,SYM_TYPE),TYPE_KIND)==TK_FUNCTION &&
+                        (item=SYM_W(item,SYM_NEXT_OVERLOAD))!=0);
             }
         }
     }
     OBJ_RESET_RECORD();OBJ_PUT_WORD(0xE600);
     for(bucket=0;bucket<0x400;++bucket) {
-        for(chain=NAME_HASH_TABLE[bucket];chain;chain=AT_W(HASH_CHAIN_LINK_SEG,chain)) {
-            for(root=AT_W(NAME_POOL_SEG,chain);root;root=AT_W(SYMBOL_POOL_SEG,root)) {
+        for(chain=NAME_HASH_TABLE[bucket];chain;chain=HLINK_W(chain,HLINK_NEXT)) {
+            for(root=NAME_W(chain,NAME_SYMBOLS);root;root=SYM_W(root,SYM_NEXT)) {
                 item=root;
                 do {
-                    kind=AT_W(SYMBOL_POOL_SEG,item+4);
-                    if(!AT_W(SYMBOL_POOL_SEG,item+2)) continue;
-                    if(CPP_MODE && TAG(item)==SC_TAG && (EXPR_FLAGS[AT_W(TYPE_POOL,kind+TYPE_KIND)]&KF_STRUCT) && (AT_B(TYPE_POOL,kind+0x20)&1)) {
-                        for(member=LINK(kind,8);member;member=AT_W(MEMBER_SEGMENT,member)) {
-                            if((AT_B(MEMBER_SEGMENT,member+4)&MBF_KIND)!=MBK_FUNCTION) continue;
-                            for(nested=AT_W(MEMBER_SEGMENT,member+6);nested;nested=AT_W(SYMBOL_POOL_SEG,nested+0x12)) {
-                                if(TAG(nested)==SC_STATIC && !(AT_B(SYMBOL_POOL_SEG,nested+6)&SYF_COMPILER_MADE) &&
-                                   (AT_B(SYMBOL_POOL_SEG,nested+10)&2) && VTABLE_MODE!=3) {
+                    kind=SYM_W(item,SYM_TYPE);
+                    if(!SYM_W(item,SYM_NAME)) continue;
+                    if(CPP_MODE && SYMBOL_CLASS(item)==SC_TAG && (EXPR_FLAGS[TYPE_W(kind,TYPE_KIND)]&KF_STRUCT) && (TYPE_B(kind,TAG_CLASS_FLAGS)&1)) {
+                        for(member=TAG_W(kind,TAG_MEMBERS);member;member=MEMBER_W(member,MEMB_NEXT)) {
+                            if((MEMBER_B(member,MEMB_FLAGS)&MBF_KIND)!=MBK_FUNCTION) continue;
+                            for(nested=MEMBER_W(member,MEMB_VALUE);nested;nested=SYM_W(nested,SYM_NEXT_OVERLOAD)) {
+                                if(SYMBOL_CLASS(nested)==SC_STATIC && !(SYM_B(nested,SYM_FLAGS)&SYF_COMPILER_MADE) &&
+                                   (SYM_B(nested,SYM_FUNC_FLAGS)&2) && VTABLE_MODE!=3) {
                                     if(opened) {OBJ_WRITE_RECORD(0x88);opened=0;}
                                     EMIT_DEBUG_METHOD_TYPE(nested,GLOBAL_SCOPE_TAGS);
                                     OBJ_RESET_RECORD();OBJ_PUT_WORD(0xE600);
@@ -140,64 +141,64 @@ void far pascal BCC_SYMBOL_SWEEP(void)
                             }
                         }
                     } else {
-                        if(TAG(item)==SC_MEMBER_ALIAS) {
-                            if(!(AT_B(MEMBER_SEGMENT,AT_W(SYMBOL_POOL_SEG,item+8)+4)&MBF_BITFIELD)) {
+                        if(SYMBOL_CLASS(item)==SC_MEMBER_ALIAS) {
+                            if(!(MEMBER_B(SYM_W(item,SYM_ALIAS_MEMBER),MEMB_FLAGS)&MBF_BITFIELD)) {
                                 BCC_TYPE_EMIT_SPECIAL(item);
                                 opened=1;
                             }
-                        } else if(TAG(item)==SC_STATIC) {
-                            if(AT_W(TYPE_POOL,AT_W(SYMBOL_POOL_SEG,item+4)+TYPE_KIND)==TK_FUNCTION && (AT_B(SYMBOL_POOL_SEG,item+10)&SYMF_INLINE_ACTIVE)) {
-                                if((AT_B(SYMBOL_POOL_SEG,item+10)&2) && VTABLE_MODE!=3) {
+                        } else if(SYMBOL_CLASS(item)==SC_STATIC) {
+                            if(TYPE_W(SYM_W(item,SYM_TYPE),TYPE_KIND)==TK_FUNCTION && (SYM_B(item,SYM_FUNC_FLAGS)&SYMF_INLINE_ACTIVE)) {
+                                if((SYM_B(item,SYM_FUNC_FLAGS)&2) && VTABLE_MODE!=3) {
                                     if(opened) {OBJ_WRITE_RECORD(0x88);opened=0;}
                                     EMIT_DEBUG_METHOD_TYPE(item,GLOBAL_SCOPE_TAGS);
                                     OBJ_RESET_RECORD();OBJ_PUT_WORD(0xE600);
                                     BCC_TYPE_EMIT_SPECIAL(item);
                                     opened=1;
                                 }
-                            } else if(item!=STRING_LITERAL_SYMBOL && (AT_B(SYMBOL_POOL_SEG,item+6)&SYF_ASSIGNED)) {
+                            } else if(item!=STRING_LITERAL_SYMBOL && (SYM_B(item,SYM_FLAGS)&SYF_ASSIGNED)) {
                                 BCC_TYPE_EMIT_SPECIAL(item);
                                 opened=1;
                             }
                         }
                     }
-                } while(CPP_MODE && AT_W(TYPE_POOL,AT_W(SYMBOL_POOL_SEG,item+4)+TYPE_KIND)==TK_FUNCTION &&
-                        (item=AT_W(SYMBOL_POOL_SEG,item+0x12))!=0);
+                } while(CPP_MODE && TYPE_W(SYM_W(item,SYM_TYPE),TYPE_KIND)==TK_FUNCTION &&
+                        (item=SYM_W(item,SYM_NEXT_OVERLOAD))!=0);
             }
         }
     }
     /* 1.01: the id is not read ahead into member; it is tested and written in place */
     for(bucket=0;bucket<0x400;++bucket) {
-        for(chain=NAME_HASH_TABLE[bucket];chain;chain=AT_W(HASH_CHAIN_LINK_SEG,chain)) {
-            for(item=AT_W(NAME_POOL_SEG,chain);item;item=AT_W(SYMBOL_POOL_SEG,item)) {
-                kind=TAG(item);
+        for(chain=NAME_HASH_TABLE[bucket];chain;chain=HLINK_W(chain,HLINK_NEXT)) {
+            for(item=NAME_W(chain,NAME_SYMBOLS);item;item=SYM_W(item,SYM_NEXT)) {
+                kind=SYMBOL_CLASS(item);
                 if(kind!=SC_TYPEDEF && kind!=SC_CONSTANT) continue;
-                if(!AT_W(SYMBOL_POOL_SEG,item+2) || !TYPE_W(AT_W(SYMBOL_POOL_SEG,item+4),TYPE_DEBUG_ID)) continue;
-                if(kind==SC_CONSTANT && !(EXPR_FLAGS[AT_W(TYPE_POOL,AT_W(SYMBOL_POOL_SEG,item+4)+TYPE_KIND)]&KF_INTEGRAL)) continue;
+                if(!SYM_W(item,SYM_NAME) || !TYPE_W(SYM_W(item,SYM_TYPE),TYPE_DEBUG_ID)) continue;
+                if(kind==SC_CONSTANT && !(EXPR_FLAGS[TYPE_W(SYM_W(item,SYM_TYPE),TYPE_KIND)]&KF_INTEGRAL)) continue;
                 TYPE_MEMCHECK(0xE600);
                 opened=1;
                 OBJ_PUT_NAME(STRING_COPY(BCC_DEBUG_NAME,
-                    (char far *)MK_FP(*(unsigned int near *)AT_W(NAME_POOL_SEG,AT_W(SYMBOL_POOL_SEG,item+2)+4),
-                                     AT_W(NAME_POOL_SEG,AT_W(SYMBOL_POOL_SEG,item+2)+2))));
-                OBJ_PUT_INDEX(TYPE_W(AT_W(SYMBOL_POOL_SEG,item+4),TYPE_DEBUG_ID));
+                    (char far *)MK_FP(*(unsigned int near *)NAME_W(SYM_W(item,SYM_NAME),NAME_TEXT_BANK),
+                                     NAME_W(SYM_W(item,SYM_NAME),NAME_TEXT_OFFSET))));
+                OBJ_PUT_INDEX(TYPE_W(SYM_W(item,SYM_TYPE),TYPE_DEBUG_ID));
                 if(kind==SC_TYPEDEF) OBJ_PUT_BYTE(6);
                 else {
                     OBJ_PUT_BYTE(5);
-                    OBJ_PUT_WORD(*(long far *)MK_FP(SYMBOL_POOL_SEG,item+SYM_STORAGE)&0xFFFFL);
-                    OBJ_PUT_WORD((*(long far *)MK_FP(SYMBOL_POOL_SEG,item+SYM_STORAGE)>>16)&0xFFFFL);
+                    OBJ_PUT_WORD(SYM_L(item,SYM_STORAGE)&0xFFFFL);
+                    OBJ_PUT_WORD((SYM_L(item,SYM_STORAGE)>>16)&0xFFFFL);
                 }
             }
         }
     }
     for(bucket=0;bucket<0x400;++bucket) {
-        for(chain=NAME_HASH_TABLE[bucket];chain;chain=AT_W(HASH_CHAIN_LINK_SEG,chain)) {
-            for(item=AT_W(NAME_POOL_SEG,chain);item;item=AT_W(SYMBOL_POOL_SEG,item)) {
-                kind=AT_W(SYMBOL_POOL_SEG,item+4);
-                if(TAG(item)==SC_TAG && AT_W(SYMBOL_POOL_SEG,item+2) && kind && TYPE_W(kind,TYPE_DEBUG_ID)) {
+        for(chain=NAME_HASH_TABLE[bucket];chain;chain=HLINK_W(chain,HLINK_NEXT)) {
+            for(item=NAME_W(chain,NAME_SYMBOLS);item;item=SYM_W(item,SYM_NEXT)) {
+                kind=SYM_W(item,SYM_TYPE);
+                if(SYMBOL_CLASS(item)==SC_TAG && SYM_W(item,SYM_NAME) && kind && TYPE_W(kind,TYPE_DEBUG_ID)) {
                     TYPE_MEMCHECK(0xE600);
                     opened=1;
                     OBJ_PUT_NAME(STRING_COPY(BCC_DEBUG_NAME,
-                        (char far *)MK_FP(*(unsigned int near *)AT_W(NAME_POOL_SEG,AT_W(SYMBOL_POOL_SEG,item+2)+4),
-                                         AT_W(NAME_POOL_SEG,AT_W(SYMBOL_POOL_SEG,item+2)+2))));
+                        (char far *)MK_FP(*(unsigned int near *)NAME_W(SYM_W(item,SYM_NAME),NAME_TEXT_BANK),
+                                         NAME_W(SYM_W(item,SYM_NAME),NAME_TEXT_OFFSET))));
                     OBJ_PUT_INDEX(TYPE_W(kind,TYPE_DEBUG_ID));
                     OBJ_PUT_BYTE(7);
                 }
@@ -206,8 +207,6 @@ void far pascal BCC_SYMBOL_SWEEP(void)
     }
     if(opened) OBJ_WRITE_RECORD(0x88);
 }
-#undef TAG
-#undef LINK
 static unsigned int near pascal EMIT_DEBUG_STRUCT_MEMBERS(unsigned int node,unsigned int mode);
 extern long far pascal TYPE_SIZE(unsigned int);
 void far pascal EMIT_DEBUG_MEMBER_PTR_TYPE(unsigned int node,unsigned int mode);
@@ -218,7 +217,6 @@ static void near pascal EMIT_DEBUG_CLASS(unsigned int type,unsigned int unused,u
 /* 1.01: the body of a struct, union or enum is in its type record (FIELDS.H's TAG_
    offsets): 8 members, 0Ah size, 0Ch the record holding the body (TYPE_TAG_BODY), 0Eh
    tag symbol, 10h debug class index, 14h bases, 20h class flag byte. */
-#define LINK(n) AT_W(TYPE_POOL,node+(n))
 
 /* Writes the E3h record of C++ type node if it has no debug id yet (see the overview):
    index, name ("" or the tag name), size, type code and its operands. A class with
@@ -242,12 +240,12 @@ void far pascal EMIT_DEBUG_TYPE(register unsigned int node,unsigned int mode)
     if (node == 0)
         return;
     if (EXPR_FLAGS[TYPE_W(node,TYPE_KIND)] & KF_STRUCT)
-        node = TYPE_W(node,0x0C);
+        node = TYPE_W(node,TYPE_TAG_BODY);
     else if (TYPE_W(node,TYPE_KIND) == TK_ENUM)
-        node = TYPE_W(node,0x0C);
+        node = TYPE_W(node,TYPE_TAG_BODY);
     if (TYPE_W(node,TYPE_DEBUG_ID)) {
         TYPE_W(type,TYPE_DEBUG_ID) = TYPE_W(node,TYPE_DEBUG_ID);
-        if (CPP_MODE != 0 && (EXPR_FLAGS[TYPE_W(node,TYPE_KIND)] & KF_STRUCT) != 0 && (LINK(0x10) & 0x8000) != 0)
+        if (CPP_MODE != 0 && (EXPR_FLAGS[TYPE_W(node,TYPE_KIND)] & KF_STRUCT) != 0 && (TAG_W(node,TAG_DEBUG_CLASS_INDEX) & 0x8000) != 0)
             /* Already emitted: only the parameter list is emitted again (count
                and name are set on that path); the original jumps into the
                case 19/20 block past LINK(0x10)=DEBUG_CLASS_INDEX_NEXT++. */
@@ -260,8 +258,8 @@ void far pascal EMIT_DEBUG_TYPE(register unsigned int node,unsigned int mode)
     switch (TYPE_W(node,TYPE_KIND)) {
     case TK_ENUM:
         ++TYPE_DEBUG_ID_COUNTER;
-        if (LINK(0x0E))
-            name = AT_W(SYMBOL_POOL_SEG,LINK(0x0E)+2);
+        if (TAG_W(node,TAG_SYMBOL))
+            name = SYM_W(TAG_W(node,TAG_SYMBOL),SYM_NAME);
         EMIT_DEBUG_ENUM_MEMBERS(node);
         break;
     case TK_STRUCT:
@@ -269,33 +267,33 @@ void far pascal EMIT_DEBUG_TYPE(register unsigned int node,unsigned int mode)
         /* 1.01: the class index is cleared first, and a struct without body takes
            id 1 and keeps the counter's increment (2.0: void's id, counter back) */
         if (CPP_MODE)
-            LINK(0x10) = 0;
-        if (TYPE_L(node,0x0A) == 0) {
+            TAG_W(node,TAG_DEBUG_CLASS_INDEX) = 0;
+        if (TYPE_L(node,TAG_SIZE) == 0) {
             TYPE_W(node,TYPE_DEBUG_ID) = 1;
             return;
-        } else if (CPP_MODE && (TYPE_B(node,0x20) & 0x21)) {
-            LINK(0x10) = DEBUG_CLASS_INDEX_NEXT++;
+        } else if (CPP_MODE && (TYPE_B(node,TAG_CLASS_FLAGS) & 0x21)) {
+            TAG_W(node,TAG_DEBUG_CLASS_INDEX) = DEBUG_CLASS_INDEX_NEXT++;
 parameters:
             if (mode != GLOBAL_SCOPE_TAGS) {
                 unsigned int scope;
 
-                for (scope = mode; scope && LINK(0x0E) != scope; scope = AT_W(SYMBOL_POOL_SEG,scope))
+                for (scope = mode; scope && TAG_W(node,TAG_SYMBOL) != scope; scope = SYM_W(scope,SYM_NEXT))
                     ;
                 if (scope == 0) {
-                    LINK(0x10) |= 0x8000;
+                    TAG_W(node,TAG_DEBUG_CLASS_INDEX) |= 0x8000;
                     return;
                 }
             }
             name = 0;
-            LINK(0x10) &= 0x7FFF;
+            TAG_W(node,TAG_DEBUG_CLASS_INDEX) &= 0x7FFF;
             count = 0;
-            for (param = LINK(0x14); param != 0; param = AT_W(BASE_LIST_SEG,param)) {
+            for (param = TAG_W(node,TAG_BASES); param != 0; param = BASE_W(param,BASE_NEXT)) {
                 ++count;
-                EMIT_DEBUG_TYPE(AT_W(BASE_LIST_SEG,param+2),mode);
+                EMIT_DEBUG_TYPE(BASE_W(param,BASE_TYPE),mode);
             }
         }
-        if (LINK(0x0E))
-            name = AT_W(SYMBOL_POOL_SEG,LINK(0x0E)+2);
+        if (TAG_W(node,TAG_SYMBOL))
+            name = SYM_W(TAG_W(node,TAG_SYMBOL),SYM_NAME);
         emitted = EMIT_DEBUG_STRUCT_MEMBERS(node,mode);
         break;
     case TK_ARRAY:
@@ -327,7 +325,7 @@ parameters:
     OBJ_PUT_WORD(0xE300);
     OBJ_PUT_INDEX(TYPE_W(node,TYPE_DEBUG_ID));
     OBJ_PUT_NAME(name ? STRING_COPY((char far *)BCC_DEBUG_NAME,
-                       (char far *)MK_FP(*(unsigned int near *)AT_W(NAME_POOL_SEG,name+4),AT_W(NAME_POOL_SEG,name+2)))
+                       (char far *)MK_FP(*(unsigned int near *)NAME_W(name,NAME_TEXT_BANK),NAME_W(name,NAME_TEXT_OFFSET)))
                  : (char far *)BCC_DEBUG_EMPTY);
     OBJ_PUT_WORD((unsigned int)TYPE_SIZE(node));
     switch (TYPE_W(node,TYPE_KIND)) {
@@ -339,7 +337,7 @@ parameters:
         break;
     case TK_STRUCT:
     case TK_UNION:
-        if (CPP_MODE && (TYPE_B(node,0x20) & 0x21))
+        if (CPP_MODE && (TYPE_B(node,TAG_CLASS_FLAGS) & 0x21))
             EMIT_DEBUG_CLASS(node,emitted,count);
         else
             OBJ_PUT_BYTE(TYPE_W(node,TYPE_KIND) == TK_STRUCT ? 0x1E : 0x1F);
@@ -369,7 +367,7 @@ parameters:
                 ((void)*(char near * far *)MK_FP(TYPE_POOL,node+TYPE_PTR_BASE),
                  MK_FP(STRING_POOL_SEG,*(char near * far *)MK_FP(TYPE_POOL,node+TYPE_PTR_BASE)))));
         else if (flags == 0x33)
-            OBJ_PUT_INDEX(TYPE_W(TYPE_W(TYPE_W(node,TYPE_TARGET),TYPE_MEMBER_CLASS),0x10) & 0x7FFF);
+            OBJ_PUT_INDEX(TAG_W(TYPE_W(TYPE_W(node,TYPE_TARGET),TYPE_MEMBER_CLASS),TAG_DEBUG_CLASS_INDEX) & 0x7FFF);
         else
             OBJ_PUT_BYTE(TYPE_B(node,TYPE_PTR_MODE));
         break;
@@ -397,7 +395,6 @@ parameters:
     }
     OBJ_WRITE_RECORD(0x88);
 }
-#undef LINK
 
 /* ---- TEMIT2 (listing BD5C) ---- */
 
@@ -441,7 +438,7 @@ void far pascal EMIT_DEBUG_MEMBER_PTR_TYPE(register unsigned int node, unsigned 
    not a register (DI, type SI). */
 void far pascal EMIT_DEBUG_METHOD_TYPE(unsigned int node,unsigned int mode)
 {
-    register unsigned int type = AT_W(SYMBOL_POOL_SEG,node+4);
+    register unsigned int type = SYM_W(node,SYM_TYPE);
     unsigned int flags, extra;
     if (TYPE_W(type,TYPE_DEBUG_ID) != 0)
         return;
@@ -459,15 +456,15 @@ void far pascal EMIT_DEBUG_METHOD_TYPE(unsigned int node,unsigned int mode)
     if (TYPE_B(type,TYPE_FUNC_FLAGS) & FF_FAR) flags |= 4;
     OBJ_PUT_BYTE((unsigned char)flags);
     flags = 0;
-    if (AT_B(SYMBOL_POOL_SEG,node+6) & SYF_MEMBER) flags |= 1;
-    if ((AT_B(SYMBOL_POOL_SEG,node+10) & SYMF_INLINE_ACTIVE) &&
-        (VTABLE_MODE != 3 || !(AT_B(SYMBOL_POOL_SEG,node+10) & 2))) flags |= 8;
-    if (AT_W(SYMBOL_POOL_SEG,node+0x0E) == FK_OPERATOR) flags |= 4;
+    if (SYM_B(node,SYM_FLAGS) & SYF_MEMBER) flags |= 1;
+    if ((SYM_B(node,SYM_FUNC_FLAGS) & SYMF_INLINE_ACTIVE) &&
+        (VTABLE_MODE != 3 || !(SYM_B(node,SYM_FUNC_FLAGS) & 2))) flags |= 8;
+    if (SYM_W(node,SYM_FUNC_KIND) == FK_OPERATOR) flags |= 4;
     OBJ_PUT_BYTE((unsigned char)flags);
-    if (AT_B(SYMBOL_POOL_SEG,node+6) & SYF_MEMBER) {
-        OBJ_PUT_INDEX(TYPE_W(AT_W(SYMBOL_POOL_SEG,AT_W(SYMBOL_POOL_SEG,node)+4),TYPE_DEBUG_ID));
+    if (SYM_B(node,SYM_FLAGS) & SYF_MEMBER) {
+        OBJ_PUT_INDEX(TYPE_W(SYM_W(SYM_W(node,SYM_OWNER_CLASS),SYM_TYPE),TYPE_DEBUG_ID));
         extra = 0;
-        if (AT_W(SYMBOL_POOL_SEG,node+0x14)) extra = (AT_W(SYMBOL_POOL_SEG,node+0x14)-1) >> 1;
+        if (SYM_W(node,SYM_VIRTUAL_INDEX)) extra = (SYM_W(node,SYM_VIRTUAL_INDEX)-1) >> 1;
         OBJ_PUT_INDEX(extra);
         if (!(flags & 8)) OBJ_PUT_SYMBOL_NAME(node,0);
     }
@@ -494,9 +491,9 @@ static void near pascal EMIT_DEBUG_ENUM_MEMBERS(register unsigned int type)
             OBJ_PUT_WORD(MEMBER_W(m,MEMB_VALUE));
         }
     } else {
-        for(m=TYPE_W(type,TAG_MEMBERS);m;m=SYM_W(m,SYM_FUNC_FLAGS)) {
+        for(m=TYPE_W(type,TAG_MEMBERS);m;m=SYM_W(m,SYM_NEXT_ENUMERATOR)) {
             TYPE_MEMCHECK(0xE400);
-            OBJ_PUT_BYTE(SYM_W(m,SYM_FUNC_FLAGS)==0?0x80:0);
+            OBJ_PUT_BYTE(SYM_W(m,SYM_NEXT_ENUMERATOR)==0?0x80:0);
             OBJ_PUT_NAME(STRING_COPY(BCC_DEBUG_NAME,
                 (char far *)MK_FP(*(unsigned int near *)NAME_W(SYM_W(m,SYM_NAME),NAME_TEXT_BANK),NAME_W(SYM_W(m,SYM_NAME),NAME_TEXT_OFFSET))));
             OBJ_PUT_WORD(SYM_W(m,SYM_STORAGE));
@@ -513,7 +510,7 @@ static unsigned int near pascal BCC_TYPE_PARAM0(unsigned int value)
 {
     register unsigned int member=BCC_MEMBER_LOOKUP(value);
     if (!member) return 0;
-    return ((unsigned int far *)MK_FP(MEMBER_SEGMENT,member))[3];
+    return MEMBER_W(member,MEMB_VALUE);
 }
 
 /* ---- TPARAMS (listing C0DD) ---- */
@@ -570,23 +567,23 @@ static unsigned int near pascal EMIT_DEBUG_STRUCT_MEMBERS(unsigned int node,unsi
     register unsigned int type;
     register unsigned int member;
 
-    for (member = AT_W(TYPE_POOL,node+8); member; member = AT_W(MEMBER_SEGMENT,member)) {
-        if (AT_B(MEMBER_SEGMENT,member+4) & 0x80)
+    for (member = TAG_W(node,TAG_MEMBERS); member; member = MEMBER_W(member,MEMB_NEXT)) {
+        if (MEMBER_B(member,MEMB_FLAGS) & 0x80)
             continue;
-        switch (AT_B(MEMBER_SEGMENT,member+4) & MBF_KIND) {
+        switch (MEMBER_B(member,MEMB_FLAGS) & MBF_KIND) {
         case MBK_FUNCTION:
-            for (temp = AT_W(MEMBER_SEGMENT,member+6); temp != 0; temp = AT_W(SYMBOL_POOL_SEG,temp+0x12))
-                if (!(AT_B(SYMBOL_POOL_SEG,temp+6) & SYF_COMPILER_MADE))
+            for (temp = MEMBER_W(member,MEMB_VALUE); temp != 0; temp = SYM_W(temp,SYM_NEXT_OVERLOAD))
+                if (!(SYM_B(temp,SYM_FLAGS) & SYF_COMPILER_MADE))
                     EMIT_DEBUG_METHOD_TYPE(temp,mode);
             break;
         case MBK_STATIC:
-            EMIT_DEBUG_TYPE(AT_W(SYMBOL_POOL_SEG,AT_W(MEMBER_SEGMENT,member+6)+4),mode);
+            EMIT_DEBUG_TYPE(SYM_W(MEMBER_W(member,MEMB_VALUE),SYM_TYPE),mode);
             break;
         case MBK_FIELD:
-            EMIT_DEBUG_TYPE(AT_W(MEMBER_SEGMENT,member+8),mode);
+            EMIT_DEBUG_TYPE(MEMBER_W(member,MEMB_TYPE),mode);
             break;
         case MBK_ENUMERATOR:
-            EMIT_DEBUG_TYPE(AT_W(MEMBER_SEGMENT,member+8),mode);
+            EMIT_DEBUG_TYPE(MEMBER_W(member,MEMB_TYPE),mode);
             break;
         }
     }
@@ -594,20 +591,20 @@ static unsigned int near pascal EMIT_DEBUG_STRUCT_MEMBERS(unsigned int node,unsi
     OBJ_RESET_RECORD();
     OBJ_PUT_WORD(0xE200);
     /* record 0, not member+4; 1.01: load, and, store (mov al,es:[4]; and al,7Fh) */
-    AT_B(MEMBER_SEGMENT,MEMB_FLAGS) = AT_B(MEMBER_SEGMENT,MEMB_FLAGS) & 0x7F;
+    MEMBER_B(0,MEMB_FLAGS) = MEMBER_B(0,MEMB_FLAGS) & 0x7F;
     bits = 0;
     cursor = distance = 0;
-    for (member = AT_W(TYPE_POOL,node+8); member; member = AT_W(MEMBER_SEGMENT,member)) {
-        if (AT_B(MEMBER_SEGMENT,member+4) & 0x80)
+    for (member = TAG_W(node,TAG_MEMBERS); member; member = MEMBER_W(member,MEMB_NEXT)) {
+        if (MEMBER_B(member,MEMB_FLAGS) & 0x80)
             continue;
         ++DEBUG_MEMBER_COUNTER;
-        switch (AT_B(MEMBER_SEGMENT,member+4) & MBF_KIND) {
+        switch (MEMBER_B(member,MEMB_FLAGS) & MBF_KIND) {
         case MBK_FIELD:
-            if (AT_W(TYPE_POOL,node+TYPE_KIND) == TK_STRUCT) {
-                distance = AT_W(MEMBER_SEGMENT,member+6) - cursor;
+            if (TYPE_W(node,TYPE_KIND) == TK_STRUCT) {
+                distance = MEMBER_W(member,MEMB_VALUE) - cursor;
                 gap = 0;
-                if ((AT_B(MEMBER_SEGMENT,member+4) & MBF_BITFIELD) && (AT_B(MEMBER_SEGMENT,member+5) & 7) > bits) {
-                    gap = (AT_B(MEMBER_SEGMENT,member+5) & 7) - bits;
+                if ((MEMBER_B(member,MEMB_FLAGS) & MBF_BITFIELD) && (MEMBER_B(member,MEMB_BITFIELD) & 7) > bits) {
+                    gap = (MEMBER_B(member,MEMB_BITFIELD) & 7) - bits;
                     if (bits + gap >= 8) {
                         bits += gap;
                         gap = 0;
@@ -619,7 +616,7 @@ static unsigned int near pascal EMIT_DEBUG_STRUCT_MEMBERS(unsigned int node,unsi
                 }
                 if (distance) {
                     if (distance > 1 || bits == 0) {
-                        temp = AT_W(MEMBER_SEGMENT,member+6) - (bits > 0 ? 1 : 0);
+                        temp = MEMBER_W(member,MEMB_VALUE) - (bits > 0 ? 1 : 0);
                         OBJ_PUT_BYTE(0x40);
                         OBJ_PUT_BYTE(temp & 0xFF);
                         OBJ_PUT_BYTE(temp >> 8);
@@ -633,11 +630,11 @@ static unsigned int near pascal EMIT_DEBUG_STRUCT_MEMBERS(unsigned int node,unsi
                         OBJ_PUT_BYTE(0);
                         bits = 0;
                     }
-                    cursor = AT_W(MEMBER_SEGMENT,member+6);
+                    cursor = MEMBER_W(member,MEMB_VALUE);
                 }
             }
             TYPE_MEMCHECK(0xE200);
-            if (AT_B(MEMBER_SEGMENT,member+4) & MBF_BITFIELD) {
+            if (MEMBER_B(member,MEMB_FLAGS) & MBF_BITFIELD) {
                 /* For a union, gap is read unset here, as in the original. */
                 if (gap > 0) {
                     OBJ_PUT_BYTE(gap);
@@ -645,7 +642,7 @@ static unsigned int near pascal EMIT_DEBUG_STRUCT_MEMBERS(unsigned int node,unsi
                     OBJ_PUT_BYTE(0);
                     bits += gap;
                 }
-                width = AT_B(MEMBER_SEGMENT,member+5) >> 3;
+                width = MEMBER_B(member,MEMB_BITFIELD) >> 3;
                 bits += width;
                 OBJ_PUT_BYTE(width);
                 while (bits >= 8) {
@@ -654,22 +651,22 @@ static unsigned int near pascal EMIT_DEBUG_STRUCT_MEMBERS(unsigned int node,unsi
                 }
             } else {
                 OBJ_PUT_BYTE(0);
-                cursor += (unsigned int)TYPE_SIZE(AT_W(MEMBER_SEGMENT,member+8));
+                cursor += (unsigned int)TYPE_SIZE(MEMBER_W(member,MEMB_TYPE));
                 bits = 0;
             }
             OBJ_PUT_NAME(STRING_COPY((char far *)BCC_DEBUG_NAME,(char far *)MK_FP(
-                *(unsigned int near *)AT_W(NAME_POOL_SEG,AT_W(MEMBER_SEGMENT,member+2)+4),
-                AT_W(NAME_POOL_SEG,AT_W(MEMBER_SEGMENT,member+2)+2))));
-            OBJ_PUT_INDEX(TYPE_W(AT_W(MEMBER_SEGMENT,member+8),TYPE_DEBUG_ID));
+                *(unsigned int near *)NAME_W(MEMBER_W(member,MEMB_NAME),NAME_TEXT_BANK),
+                NAME_W(MEMBER_W(member,MEMB_NAME),NAME_TEXT_OFFSET))));
+            OBJ_PUT_INDEX(TYPE_W(MEMBER_W(member,MEMB_TYPE),TYPE_DEBUG_ID));
             break;
         case MBK_FUNCTION:
-            for (type = AT_W(MEMBER_SEGMENT,member+6); type; type = AT_W(SYMBOL_POOL_SEG,type+0x12)) {
+            for (type = MEMBER_W(member,MEMB_VALUE); type; type = SYM_W(type,SYM_NEXT_OVERLOAD)) {
                 temp = 0;
-                simple = !(AT_B(SYMBOL_POOL_SEG,type+10) & 6);
-                queried = TYPE_W(AT_W(SYMBOL_POOL_SEG,type+4),TYPE_DEBUG_ID);
-                if (AT_B(SYMBOL_POOL_SEG,type+6) & SYF_COMPILER_MADE)
+                simple = !(SYM_B(type,SYM_FUNC_FLAGS) & 6);
+                queried = TYPE_W(SYM_W(type,SYM_TYPE),TYPE_DEBUG_ID);
+                if (SYM_B(type,SYM_FLAGS) & SYF_COMPILER_MADE)
                     continue;
-                switch (AT_W(SYMBOL_POOL_SEG,type+0x0E)) {
+                switch (SYM_W(type,SYM_FUNC_KIND)) {
                 case FK_CONVERSION:
                     temp |= 0x4B;
                     break;
@@ -683,7 +680,7 @@ static unsigned int near pascal EMIT_DEBUG_STRUCT_MEMBERS(unsigned int node,unsi
                     temp |= 0x48;
                     break;
                 }
-                if (AT_W(SYMBOL_POOL_SEG,type+0x14))
+                if (SYM_W(type,SYM_VIRTUAL_INDEX))
                     temp |= 4;
                 OBJ_PUT_BYTE(temp);
                 if (simple)
@@ -696,8 +693,8 @@ static unsigned int near pascal EMIT_DEBUG_STRUCT_MEMBERS(unsigned int node,unsi
             break;
         case MBK_STATIC:
             OBJ_PUT_BYTE(0x60);
-            OBJ_PUT_NAME(MANGLE_SYMBOL_NAME(AT_W(MEMBER_SEGMENT,member+6)));
-            OBJ_PUT_INDEX(TYPE_W(AT_W(SYMBOL_POOL_SEG,AT_W(MEMBER_SEGMENT,member+6)+4),TYPE_DEBUG_ID));
+            OBJ_PUT_NAME(MANGLE_SYMBOL_NAME(MEMBER_W(member,MEMB_VALUE)));
+            OBJ_PUT_INDEX(TYPE_W(SYM_W(MEMBER_W(member,MEMB_VALUE),SYM_TYPE),TYPE_DEBUG_ID));
             break;
         }
     }
@@ -785,58 +782,58 @@ void far pascal EMIT_DEBUG_SCOPE_SYMBOLS(unsigned int frame)
             EMIT_DEBUG_END_SCOPE();
         return;
     }
-    for (current = AT_W(SCOPE_POOL_SEG,frame+6); current; current = AT_W(SYMBOL_POOL_SEG,current))
-        EMIT_DEBUG_TYPE(AT_W(SYMBOL_POOL_SEG,current+4),AT_W(SCOPE_POOL_SEG,frame+6));
-    for (current = AT_W(SCOPE_POOL_SEG,frame+4); current; current = AT_W(SYMBOL_POOL_SEG,current)) {
-        type = AT_W(SYMBOL_POOL_SEG,current+4); kind = AT_B(SYMBOL_POOL_SEG,current+7) >> 3;
+    for (current = SCOPE_W(frame,SCOPE_TAGS); current; current = SYM_W(current,SYM_NEXT))
+        EMIT_DEBUG_TYPE(SYM_W(current,SYM_TYPE),SCOPE_W(frame,SCOPE_TAGS));
+    for (current = SCOPE_W(frame,SCOPE_NAMES); current; current = SYM_W(current,SYM_NEXT)) {
+        type = SYM_W(current,SYM_TYPE); kind = SYM_B(current,SYM_STORAGE_CLASS) >> 3;
         if (kind == SC_EXTERN || kind == SC_STATIC || kind == SC_ENUMERATOR)
             continue;
-        if (kind == SC_AUTO && !(AT_B(SYMBOL_POOL_SEG,current+6) & 7))
+        if (kind == SC_AUTO && !(SYM_B(current,SYM_FLAGS) & 7))
             continue;
         if (type == 0)
             continue;
-        if (CPP_MODE && AT_B(SCOPE_POOL_SEG,frame+0x14) && AT_W(SYMBOL_POOL_SEG,current+2) == THIS_NAME)
-            type = AT_W(SYMBOL_POOL_SEG,current+4) = MAKE_POINTER_TYPE(TYPE_W(type,TYPE_TARGET),TYPE_W(type,TYPE_KIND),0);
-        EMIT_DEBUG_TYPE(type,AT_W(SCOPE_POOL_SEG,frame+6));
+        if (CPP_MODE && SCOPE_B(frame,SCOPE_IS_FUNCTION) && SYM_W(current,SYM_NAME) == THIS_NAME)
+            type = SYM_W(current,SYM_TYPE) = MAKE_POINTER_TYPE(TYPE_W(type,TYPE_TARGET),TYPE_W(type,TYPE_KIND),0);
+        EMIT_DEBUG_TYPE(type,SCOPE_W(frame,SCOPE_TAGS));
     }
     OBJ_RESET_RECORD();
     OBJ_PUT_WORD(0xE600);
     count = 1;
-    for (current = AT_W(SCOPE_POOL_SEG,frame+4); current; current = AT_W(SYMBOL_POOL_SEG,current)) {
-        if (AT_W(SYMBOL_POOL_SEG,current+4) == 0 || (AT_B(SYMBOL_POOL_SEG,current+6) & SYF_COMPILER_MADE))
+    for (current = SCOPE_W(frame,SCOPE_NAMES); current; current = SYM_W(current,SYM_NEXT)) {
+        if (SYM_W(current,SYM_TYPE) == 0 || (SYM_B(current,SYM_FLAGS) & SYF_COMPILER_MADE))
             continue;
-        kind = AT_B(SYMBOL_POOL_SEG,current+7) >> 3;
+        kind = SYM_B(current,SYM_STORAGE_CLASS) >> 3;
         if (kind == SC_EXTERN || kind == SC_STATIC || kind == SC_ENUMERATOR)
             continue;
-        if (kind == SC_AUTO && !(AT_B(SYMBOL_POOL_SEG,current+6) & 7))
+        if (kind == SC_AUTO && !(SYM_B(current,SYM_FLAGS) & 7))
             continue;
-        if (kind == SC_MEMBER_ALIAS && (AT_B(MEMBER_SEGMENT,AT_W(SYMBOL_POOL_SEG,current+8)+4) & MBF_BITFIELD))
+        if (kind == SC_MEMBER_ALIAS && (MEMBER_B(SYM_W(current,SYM_ALIAS_MEMBER),MEMB_FLAGS) & MBF_BITFIELD))
             continue;
-        if (kind == SC_CONSTANT && !(EXPR_FLAGS[TYPE_W(AT_W(SYMBOL_POOL_SEG,current+4),TYPE_KIND)] & KF_INTEGRAL))
+        if (kind == SC_CONSTANT && !(EXPR_FLAGS[TYPE_W(SYM_W(current,SYM_TYPE),TYPE_KIND)] & KF_INTEGRAL))
             continue;
         if (OBJ_RECORD_LENGTH() > 4000)
             count = 1;
         TYPE_MEMCHECK(0xE600);
         ++count;
-        OBJ_PUT_NAME(AT_W(SYMBOL_POOL_SEG,current+2)
+        OBJ_PUT_NAME(SYM_W(current,SYM_NAME)
                     ? STRING_COPY((char far *)BCC_DEBUG_NAME,
-                          (char far *)MK_FP(*(unsigned int near *)AT_W(NAME_POOL_SEG,AT_W(SYMBOL_POOL_SEG,current+2)+4),
-                                            AT_W(NAME_POOL_SEG,AT_W(SYMBOL_POOL_SEG,current+2)+2)))
+                          (char far *)MK_FP(*(unsigned int near *)NAME_W(SYM_W(current,SYM_NAME),NAME_TEXT_BANK),
+                                            NAME_W(SYM_W(current,SYM_NAME),NAME_TEXT_OFFSET)))
                     : (char far *)BCC_DEBUG_EMPTY);
-        OBJ_PUT_INDEX(TYPE_W(AT_W(SYMBOL_POOL_SEG,current+4),TYPE_DEBUG_ID));
-        switch (AT_B(SYMBOL_POOL_SEG,current+7) >> 3) {
+        OBJ_PUT_INDEX(TYPE_W(SYM_W(current,SYM_TYPE),TYPE_DEBUG_ID));
+        switch (SYM_B(current,SYM_STORAGE_CLASS) >> 3) {
         case SC_LOCAL_STATIC:
             OBJ_PUT_BYTE(0);
             type = PREPARE_SYMBOL(current);
             record = FIND_SEGMENT(GET_SYMBOL_SEGMENT_HOOK(type));
-            OBJ_PUT_INDEX(AT_W(SEGDEF_POOL_SEG,record+2) ? AT_W(SEGDEF_POOL_SEG,AT_W(SEGDEF_POOL_SEG,record+2)+2) : 0);
-            OBJ_PUT_INDEX(AT_W(SEGDEF_POOL_SEG,record+4));
+            OBJ_PUT_INDEX(SEGDEF_W(record,SEGDEF_GROUP) ? SEGDEF_W(SEGDEF_W(record,SEGDEF_GROUP),SEGGRP_INDEX) : 0);
+            OBJ_PUT_INDEX(SEGDEF_W(record,SEGDEF_INDEX));
             OBJ_PUT_WORD(SYMBOL_INDEX_HOOK(type));
             break;
         case SC_CONSTANT:
             OBJ_PUT_BYTE(5);
-            OBJ_PUT_WORD(AT_L(SYMBOL_POOL_SEG,current+8) & 0xFFFFL);
-            OBJ_PUT_WORD((AT_L(SYMBOL_POOL_SEG,current+8) >> 16) & 0xFFFFL);
+            OBJ_PUT_WORD(SYM_L(current,SYM_CONST_VALUE) & 0xFFFFL);
+            OBJ_PUT_WORD((SYM_L(current,SYM_CONST_VALUE) >> 16) & 0xFFFFL);
             break;
         case SC_AUTO:
         case SC_MEMBER_ALIAS:
@@ -850,7 +847,7 @@ void far pascal EMIT_DEBUG_SCOPE_SYMBOLS(unsigned int frame)
         case SC_PARAM:
             type = PREPARE_SYMBOL(current);
             flags = 0;
-            if (!CPP_MODE || AT_W(SYMBOL_POOL_SEG,current+2) != THIS_NAME)
+            if (!CPP_MODE || SYM_W(current,SYM_NAME) != THIS_NAME)
                 flags = 8;
             if (GET_PREPARED_FLAGS(type) & 8) {
                 OBJ_PUT_BYTE((unsigned char)flags | 4); OBJ_PUT_BYTE(BCC_TOKEN_FLAG(GET_SYMBOL_SEGMENT_HOOK(type)));
@@ -917,12 +914,12 @@ void far pascal EMIT_DEBUG_TREE_LOCALS(void)
         OBJ_PUT_SYMBOL_NAME(BCC_TREE_SPECIAL, 0);
         OBJ_WRITE_RECORD(0x88);
     }
-    for (sym = *(unsigned int far *)MK_FP(TYPE_POOL, CURRENT_FUNCTION_TYPE + TYPE_PARAMS); sym != 0;
-         sym = *(unsigned int far *)MK_FP(FORMAL_POOL_SEG, sym))
-        EMIT_DEBUG_TYPE(*(unsigned int far *)MK_FP(FORMAL_POOL_SEG, sym + FORMAL_TYPE), 0);
+    for (sym = TYPE_W(CURRENT_FUNCTION_TYPE,TYPE_PARAMS); sym != 0;
+         sym = FORMAL_W(sym,FORMAL_NEXT))
+        EMIT_DEBUG_TYPE(FORMAL_W(sym,FORMAL_TYPE), 0);
     OBJ_RESET_RECORD();
     OBJ_PUT_WORD(0xE600);
-    sym = *(unsigned int far *)MK_FP(TYPE_POOL, CURRENT_FUNCTION_TYPE + TYPE_PARAMS);
+    sym = TYPE_W(CURRENT_FUNCTION_TYPE,TYPE_PARAMS);
     if (sym != 0 && EMIT_DEBUG_PARAM_LIST(sym, 1) > 1)
         OBJ_WRITE_RECORD(0x88);
 }
@@ -933,7 +930,7 @@ static void near pascal EMIT_DEBUG_END_SCOPE(void)
 {
     unsigned int value;
 
-    value = *(unsigned int far *)MK_FP(SEGDEF_POOL_SEG,SELECTED_SEGDEF_ENTRY+SEGDEF_SIZE);
+    value = SEGDEF_W(SELECTED_SEGDEF_ENTRY,SEGDEF_SIZE);
     OBJ_RESET_RECORD();
     OBJ_PUT_WORD(0xE700);
     OBJ_PUT_WORD(value);
@@ -941,8 +938,6 @@ static void near pascal EMIT_DEBUG_END_SCOPE(void)
 }
 
 /* ---- EMIT_DEBUG_GLOBALS (listing CCF4) ---- */
-#define TAG(n) (AT_B(SYMBOL_POOL_SEG,(n)+7)>>3)
-#define LINK(t,n) AT_W(TYPE_POOL,(t)+(n))
 
 /* Module-level debug records without EXTDEF/PUBDEF, probably for assembly output (TASM
    writes those): class types, EBh for used externals, ECh for publics and for defined
@@ -963,31 +958,31 @@ void far pascal EMIT_DEBUG_GLOBALS(void)
 
     if (CPP_MODE) {
         for (bucket = 0; bucket < 0x400; ++bucket) {
-            for (chain = NAME_HASH_TABLE[bucket]; chain; chain = AT_W(HASH_CHAIN_LINK_SEG,chain)) {
-                for (root = AT_W(NAME_POOL_SEG,chain); root; root = AT_W(SYMBOL_POOL_SEG,root)) {
+            for (chain = NAME_HASH_TABLE[bucket]; chain; chain = HLINK_W(chain,HLINK_NEXT)) {
+                for (root = NAME_W(chain,NAME_SYMBOLS); root; root = SYM_W(root,SYM_NEXT)) {
                     item = root;
                     do {
-                        if (TAG(item) == SC_TAG && TYPE_W(AT_W(SYMBOL_POOL_SEG,item+4),TYPE_DEBUG_ID))
-                            EMIT_DEBUG_TYPE(AT_W(SYMBOL_POOL_SEG,item+4),GLOBAL_SCOPE_TAGS);
-                    } while (CPP_MODE && TYPE_W(AT_W(SYMBOL_POOL_SEG,item+4),TYPE_KIND) == TK_FUNCTION &&
-                             (item = AT_W(SYMBOL_POOL_SEG,item+0x12)) != 0);
+                        if (SYMBOL_CLASS(item) == SC_TAG && TYPE_W(SYM_W(item,SYM_TYPE),TYPE_DEBUG_ID))
+                            EMIT_DEBUG_TYPE(SYM_W(item,SYM_TYPE),GLOBAL_SCOPE_TAGS);
+                    } while (CPP_MODE && TYPE_W(SYM_W(item,SYM_TYPE),TYPE_KIND) == TK_FUNCTION &&
+                             (item = SYM_W(item,SYM_NEXT_OVERLOAD)) != 0);
                 }
             }
         }
     }
     for (bucket = 0; bucket < 0x400; ++bucket) {
-        for (chain = NAME_HASH_TABLE[bucket]; chain; chain = AT_W(HASH_CHAIN_LINK_SEG,chain)) {
-            for (root = AT_W(NAME_POOL_SEG,chain); root; root = AT_W(SYMBOL_POOL_SEG,root)) {
+        for (chain = NAME_HASH_TABLE[bucket]; chain; chain = HLINK_W(chain,HLINK_NEXT)) {
+            for (root = NAME_W(chain,NAME_SYMBOLS); root; root = SYM_W(root,SYM_NEXT)) {
                 item = root;
                 do {
-                    switch (TAG(item)) {
+                    switch (SYMBOL_CLASS(item)) {
                     case SC_EXTERN:
-                        if (AT_B(SYMBOL_POOL_SEG,item+6) & SYF_USED) {
-                            EMIT_DEBUG_TYPE(AT_W(SYMBOL_POOL_SEG,item+4),GLOBAL_SCOPE_TAGS);
+                        if (SYM_B(item,SYM_FLAGS) & SYF_USED) {
+                            EMIT_DEBUG_TYPE(SYM_W(item,SYM_TYPE),GLOBAL_SCOPE_TAGS);
                             OBJ_RESET_RECORD();
                             OBJ_PUT_WORD(0xEB00);
                             OBJ_PUT_SYMBOL_NAME(item,0);
-                            OBJ_PUT_INDEX(TYPE_W(AT_W(SYMBOL_POOL_SEG,item+4),TYPE_DEBUG_ID));
+                            OBJ_PUT_INDEX(TYPE_W(SYM_W(item,SYM_TYPE),TYPE_DEBUG_ID));
                             OBJ_WRITE_RECORD(0x88);
                         }
                         break;
@@ -995,24 +990,24 @@ void far pascal EMIT_DEBUG_GLOBALS(void)
                            type; with the flag it falls into case 1 and gets an ECh
                            record. */
                     case SC_STATIC:
-                        if (AT_W(SYMBOL_POOL_SEG,item+8) == 0 || (GET_PREPARED_FLAGS(PREPARE_SYMBOL(item)) & 0x100) == 0) {
-                            EMIT_DEBUG_TYPE(AT_W(SYMBOL_POOL_SEG,item+4),GLOBAL_SCOPE_TAGS);
+                        if (SYM_W(item,SYM_STORAGE) == 0 || (GET_PREPARED_FLAGS(PREPARE_SYMBOL(item)) & 0x100) == 0) {
+                            EMIT_DEBUG_TYPE(SYM_W(item,SYM_TYPE),GLOBAL_SCOPE_TAGS);
                             break;
                         }
                     case SC_GLOBAL:
-                        EMIT_DEBUG_TYPE(AT_W(SYMBOL_POOL_SEG,item+4),GLOBAL_SCOPE_TAGS);
+                        EMIT_DEBUG_TYPE(SYM_W(item,SYM_TYPE),GLOBAL_SCOPE_TAGS);
                         OBJ_RESET_RECORD();
                         OBJ_PUT_WORD(0xEC00);
                         OBJ_PUT_SYMBOL_NAME(item,0);
-                        OBJ_PUT_INDEX(TYPE_W(AT_W(SYMBOL_POOL_SEG,item+4),TYPE_DEBUG_ID));
-                        OBJ_PUT_BYTE((TYPE_W(AT_W(SYMBOL_POOL_SEG,item+4),TYPE_KIND) == TK_FUNCTION && (GET_PREPARED_FLAGS(PREPARE_SYMBOL(item)) & 0x20))
-                                    ? (TYPE_B(AT_W(SYMBOL_POOL_SEG,item+4),TYPE_CALL_CONV) == CC_INTERRUPT ? 0x98 : 0x18)
+                        OBJ_PUT_INDEX(TYPE_W(SYM_W(item,SYM_TYPE),TYPE_DEBUG_ID));
+                        OBJ_PUT_BYTE((TYPE_W(SYM_W(item,SYM_TYPE),TYPE_KIND) == TK_FUNCTION && (GET_PREPARED_FLAGS(PREPARE_SYMBOL(item)) & 0x20))
+                                    ? (TYPE_B(SYM_W(item,SYM_TYPE),TYPE_CALL_CONV) == CC_INTERRUPT ? 0x98 : 0x18)
                                     : 0);
                         OBJ_WRITE_RECORD(0x88);
                         break;
                     }
-                } while (CPP_MODE && TYPE_W(AT_W(SYMBOL_POOL_SEG,item+4),TYPE_KIND) == TK_FUNCTION &&
-                         (item = AT_W(SYMBOL_POOL_SEG,item+0x12)) != 0);
+                } while (CPP_MODE && TYPE_W(SYM_W(item,SYM_TYPE),TYPE_KIND) == TK_FUNCTION &&
+                         (item = SYM_W(item,SYM_NEXT_OVERLOAD)) != 0);
             }
         }
     }
@@ -1020,13 +1015,13 @@ void far pascal EMIT_DEBUG_GLOBALS(void)
     OBJ_PUT_WORD(0xE600);
     opened = 0;
     for (bucket = 0; bucket < 0x400; ++bucket) {
-        for (chain = NAME_HASH_TABLE[bucket]; chain; chain = AT_W(HASH_CHAIN_LINK_SEG,chain)) {
-            for (root = AT_W(NAME_POOL_SEG,chain); root; root = AT_W(SYMBOL_POOL_SEG,root)) {
+        for (chain = NAME_HASH_TABLE[bucket]; chain; chain = HLINK_W(chain,HLINK_NEXT)) {
+            for (root = NAME_W(chain,NAME_SYMBOLS); root; root = SYM_W(root,SYM_NEXT)) {
                 item = root;
                 do {
-                    if (TAG(item) == SC_STATIC) {
-                        if (TYPE_W(AT_W(SYMBOL_POOL_SEG,item+4),TYPE_KIND) == TK_FUNCTION && (AT_B(SYMBOL_POOL_SEG,item+10) & SYMF_INLINE_ACTIVE)) {
-                            if (AT_B(SYMBOL_POOL_SEG,item+10) & 2) {
+                    if (SYMBOL_CLASS(item) == SC_STATIC) {
+                        if (TYPE_W(SYM_W(item,SYM_TYPE),TYPE_KIND) == TK_FUNCTION && (SYM_B(item,SYM_FUNC_FLAGS) & SYMF_INLINE_ACTIVE)) {
+                            if (SYM_B(item,SYM_FUNC_FLAGS) & 2) {
                                 if (opened) {
                                     OBJ_WRITE_RECORD(0x88);
                                     opened = 0;
@@ -1035,18 +1030,18 @@ void far pascal EMIT_DEBUG_GLOBALS(void)
                                 OBJ_RESET_RECORD();
                                 OBJ_PUT_WORD(0xE600);
                             }
-                        } else if (item != STRING_LITERAL_SYMBOL && (AT_B(SYMBOL_POOL_SEG,item+6) & SYF_ASSIGNED)) {
+                        } else if (item != STRING_LITERAL_SYMBOL && (SYM_B(item,SYM_FLAGS) & SYF_ASSIGNED)) {
                             BCC_TYPE_EMIT_SPECIAL(item);
                             opened = 1;
                         }
-                    } else if (CPP_MODE && (EXPR_FLAGS[TYPE_W(AT_W(SYMBOL_POOL_SEG,item+4),TYPE_KIND)] & KF_STRUCT) &&
-                               (AT_B(TYPE_POOL,AT_W(SYMBOL_POOL_SEG,item+4)+0x20) & 1)) {
-                        for (member = LINK(AT_W(SYMBOL_POOL_SEG,item+4),8); member; member = AT_W(MEMBER_SEGMENT,member)) {
-                            if ((AT_B(MEMBER_SEGMENT,member+4) & MBF_KIND) != MBK_FUNCTION)
+                    } else if (CPP_MODE && (EXPR_FLAGS[TYPE_W(SYM_W(item,SYM_TYPE),TYPE_KIND)] & KF_STRUCT) &&
+                               (TYPE_B(SYM_W(item,SYM_TYPE),TAG_CLASS_FLAGS) & 1)) {
+                        for (member = TAG_W(SYM_W(item,SYM_TYPE),TAG_MEMBERS); member; member = MEMBER_W(member,MEMB_NEXT)) {
+                            if ((MEMBER_B(member,MEMB_FLAGS) & MBF_KIND) != MBK_FUNCTION)
                                 continue;
-                            for (nested = AT_W(MEMBER_SEGMENT,member+6); nested; nested = AT_W(SYMBOL_POOL_SEG,nested+0x12)) {
-                                if (!(AT_B(SYMBOL_POOL_SEG,nested+6) & SYF_COMPILER_MADE)) {
-                                    if ((AT_B(SYMBOL_POOL_SEG,nested+10) & SYMF_INLINE_ACTIVE) && (AT_B(SYMBOL_POOL_SEG,nested+10) & 2)) {
+                            for (nested = MEMBER_W(member,MEMB_VALUE); nested; nested = SYM_W(nested,SYM_NEXT_OVERLOAD)) {
+                                if (!(SYM_B(nested,SYM_FLAGS) & SYF_COMPILER_MADE)) {
+                                    if ((SYM_B(nested,SYM_FUNC_FLAGS) & SYMF_INLINE_ACTIVE) && (SYM_B(nested,SYM_FUNC_FLAGS) & 2)) {
                                         if (opened) {
                                             OBJ_WRITE_RECORD(0x88);
                                             opened = 0;
@@ -1054,8 +1049,8 @@ void far pascal EMIT_DEBUG_GLOBALS(void)
                                         EMIT_DEBUG_METHOD_TYPE(nested,GLOBAL_SCOPE_TAGS);
                                         OBJ_RESET_RECORD();
                                         OBJ_PUT_WORD(0xE600);
-                                    } else if (!(AT_B(SYMBOL_POOL_SEG,nested+10) & SYMF_INLINE_ACTIVE) && (AT_B(SYMBOL_POOL_SEG,nested+6) & SYF_ASSIGNED)) {
-                                        type = AT_W(SYMBOL_POOL_SEG,nested+4);
+                                    } else if (!(SYM_B(nested,SYM_FUNC_FLAGS) & SYMF_INLINE_ACTIVE) && (SYM_B(nested,SYM_FLAGS) & SYF_ASSIGNED)) {
+                                        type = SYM_W(nested,SYM_TYPE);
                                         if (opened) {
                                             OBJ_WRITE_RECORD(0x88);
                                             opened = 0;
@@ -1074,38 +1069,38 @@ void far pascal EMIT_DEBUG_GLOBALS(void)
                             }
                         }
                     }
-                } while (CPP_MODE && TYPE_W(AT_W(SYMBOL_POOL_SEG,item+4),TYPE_KIND) == TK_FUNCTION &&
-                         (item = AT_W(SYMBOL_POOL_SEG,item+0x12)) != 0);
+                } while (CPP_MODE && TYPE_W(SYM_W(item,SYM_TYPE),TYPE_KIND) == TK_FUNCTION &&
+                         (item = SYM_W(item,SYM_NEXT_OVERLOAD)) != 0);
             }
         }
     }
     /* 1.01: the id is not read ahead into member; it is tested and written in place */
     for (bucket = 0; bucket < 0x400; ++bucket) {
-        for (chain = NAME_HASH_TABLE[bucket]; chain; chain = AT_W(HASH_CHAIN_LINK_SEG,chain)) {
-            for (item = AT_W(NAME_POOL_SEG,chain); item; item = AT_W(SYMBOL_POOL_SEG,item)) {
-                if (TAG(item) == SC_TYPEDEF && AT_W(SYMBOL_POOL_SEG,item+2) && TYPE_W(AT_W(SYMBOL_POOL_SEG,item+4),TYPE_DEBUG_ID)) {
+        for (chain = NAME_HASH_TABLE[bucket]; chain; chain = HLINK_W(chain,HLINK_NEXT)) {
+            for (item = NAME_W(chain,NAME_SYMBOLS); item; item = SYM_W(item,SYM_NEXT)) {
+                if (SYMBOL_CLASS(item) == SC_TYPEDEF && SYM_W(item,SYM_NAME) && TYPE_W(SYM_W(item,SYM_TYPE),TYPE_DEBUG_ID)) {
                     TYPE_MEMCHECK(0xE600);
                     opened = 1;
                     OBJ_PUT_NAME(STRING_COPY((char far *)BCC_DEBUG_NAME,
-                        (char far *)MK_FP(*(unsigned int near *)AT_W(NAME_POOL_SEG,AT_W(SYMBOL_POOL_SEG,item+2)+4),
-                                          AT_W(NAME_POOL_SEG,AT_W(SYMBOL_POOL_SEG,item+2)+2))));
-                    OBJ_PUT_INDEX(TYPE_W(AT_W(SYMBOL_POOL_SEG,item+4),TYPE_DEBUG_ID));
+                        (char far *)MK_FP(*(unsigned int near *)NAME_W(SYM_W(item,SYM_NAME),NAME_TEXT_BANK),
+                                          NAME_W(SYM_W(item,SYM_NAME),NAME_TEXT_OFFSET))));
+                    OBJ_PUT_INDEX(TYPE_W(SYM_W(item,SYM_TYPE),TYPE_DEBUG_ID));
                     OBJ_PUT_BYTE(6);
                 }
             }
         }
     }
     for (bucket = 0; bucket < 0x400; ++bucket) {
-        for (chain = NAME_HASH_TABLE[bucket]; chain; chain = AT_W(HASH_CHAIN_LINK_SEG,chain)) {
-            for (item = AT_W(NAME_POOL_SEG,chain); item; item = AT_W(SYMBOL_POOL_SEG,item)) {
-                if (TAG(item) == SC_TAG && AT_W(SYMBOL_POOL_SEG,item+4) && TYPE_W(AT_W(SYMBOL_POOL_SEG,item+4),TYPE_DEBUG_ID) &&
-                    AT_W(SYMBOL_POOL_SEG,item+2)) {
+        for (chain = NAME_HASH_TABLE[bucket]; chain; chain = HLINK_W(chain,HLINK_NEXT)) {
+            for (item = NAME_W(chain,NAME_SYMBOLS); item; item = SYM_W(item,SYM_NEXT)) {
+                if (SYMBOL_CLASS(item) == SC_TAG && SYM_W(item,SYM_TYPE) && TYPE_W(SYM_W(item,SYM_TYPE),TYPE_DEBUG_ID) &&
+                    SYM_W(item,SYM_NAME)) {
                     TYPE_MEMCHECK(0xE600);
                     opened = 1;
                     OBJ_PUT_NAME(STRING_COPY((char far *)BCC_DEBUG_NAME,
-                        (char far *)MK_FP(*(unsigned int near *)AT_W(NAME_POOL_SEG,AT_W(SYMBOL_POOL_SEG,item+2)+4),
-                                          AT_W(NAME_POOL_SEG,AT_W(SYMBOL_POOL_SEG,item+2)+2))));
-                    OBJ_PUT_INDEX(TYPE_W(AT_W(SYMBOL_POOL_SEG,item+4),TYPE_DEBUG_ID));
+                        (char far *)MK_FP(*(unsigned int near *)NAME_W(SYM_W(item,SYM_NAME),NAME_TEXT_BANK),
+                                          NAME_W(SYM_W(item,SYM_NAME),NAME_TEXT_OFFSET))));
+                    OBJ_PUT_INDEX(TYPE_W(SYM_W(item,SYM_TYPE),TYPE_DEBUG_ID));
                     OBJ_PUT_BYTE(7);
                 }
             }
@@ -1114,5 +1109,3 @@ void far pascal EMIT_DEBUG_GLOBALS(void)
     if (opened)
         OBJ_WRITE_RECORD(0x88);
 }
-#undef TAG
-#undef LINK

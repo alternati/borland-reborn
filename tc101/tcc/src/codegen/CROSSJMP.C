@@ -22,6 +22,8 @@
 #include "POOL.H"
 #include "STRUCTS.H"
 #include "BACKEND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 
 
@@ -75,25 +77,25 @@ static unsigned int far pascal COUNT_BLOCK_HISTORY_ENTRIES(unsigned int value)
        parameter, keeps the first op in DX and the last in CX (no frame bytes). */
     _BX = value;
     _ES = FLOW_BLOCK_POOL_SEG;
-    _AX = *((unsigned int far *)MK_FP(_ES, _BX + CNODE_FIRST_OP));
+    _AX = ES_W(_BX,CNODE_FIRST_OP);
     _DX = _AX;
-    _AX += *((unsigned int far *)MK_FP(_ES, _BX + CNODE_OP_COUNT));
+    _AX += ES_W(_BX,CNODE_OP_COUNT);
     _AX--;
     _CX = _AX;
-    _SI = *((unsigned int far *)MK_FP(_ES, _BX + CNODE_HISTORY));
+    _SI = ES_W(_BX,CNODE_HISTORY);
     _DI = 0;
     goto condition;
 advance:
-    _SI += 0x0A; /* 1.01: register history entry 0Ah (add si,0Ah; 2.0 9) */
+    _SI += RHIST_RECSIZE; /* 1.01: register history entry 0Ah (add si,0Ah; 2.0 9) */
     _DI++;
 condition:
     if (_SI >= HISTORY_END_OFFSET)
         goto done;
     _ES = REG_HISTORY_POOL_SEG;
-    _AX = *((unsigned int far *)MK_FP(_ES, _SI + RHIST_INSN_INDEX));
+    _AX = ES_W(_SI,RHIST_INSN_INDEX);
     if (_AX < _DX)
         goto done;
-    _AX = *((unsigned int far *)MK_FP(_ES, _SI + RHIST_INSN_INDEX));
+    _AX = ES_W(_SI,RHIST_INSN_INDEX);
     if (_AX <= _CX)
         goto advance;
 done:
@@ -105,7 +107,7 @@ extern unsigned int FLOW_BLOCK_POOL_SEG; extern unsigned int VARIABLE_TABLE_SEG;
 extern unsigned int far pascal NEW_BLOCK(void);
 
 /* ---- SPLIT_COMMON_TAIL (listing ovr_1dc5_b0d9:0F74) ---- */
-#define FLAGS (*((unsigned long near *)(description+4)))
+#define FLAGS (*((unsigned long near *)(description+OPINFO_FLAGS)))
 /* SPLIT_COMMON_TAIL: compares blocks 'left' and 'right' backwards from their last ops
    (skipping dead ops, COP_FLAGS 0x40) and their history entries backwards in step. If at
    least one op matches, the matching tail of 'right' is moved into a new block placed
@@ -124,21 +126,21 @@ static unsigned int far pascal SPLIT_COMMON_TAIL(unsigned int left,unsigned int 
     _BX=right; position2=(ES_W(_BX,CNODE_FIRST_OP)+count2-1)*4;
     remaining1=COUNT_BLOCK_HISTORY_ENTRIES(left);
     remaining2=COUNT_BLOCK_HISTORY_ENTRIES(right);
-    _BX=left; _ES=FLOW_BLOCK_POOL_SEG; history1=ES_W(_BX,CNODE_HISTORY)+remaining1*0x0A+(-0x0A); /* 1.01: history entry 0Ah (imul 0Ah; add dx,-0Ah) */
-    _BX=right; history2=ES_W(_BX,CNODE_HISTORY)+remaining2*0x0A+(-0x0A);
+    _BX=left; _ES=FLOW_BLOCK_POOL_SEG; history1=ES_W(_BX,CNODE_HISTORY)+remaining1*RHIST_RECSIZE+(-RHIST_RECSIZE); /* 1.01: history entry 0Ah (imul 0Ah; add dx,-0Ah) */
+    _BX=right; history2=ES_W(_BX,CNODE_HISTORY)+remaining2*RHIST_RECSIZE+(-RHIST_RECSIZE);
     changed=0;
     /* Walk back over both blocks while the ops match. */
     while(count1!=0 && count2!=0) {
         _BX=position1; _ES=CODE_OP_POOL_SEG;
-        if(ES_B(_BX,COP_FLAGS)&COPF_DEAD) {position1-=4;count1--;continue;}
+        if(ES_B(_BX,COP_FLAGS)&COPF_DEAD) {position1-=COP_RECSIZE;count1--;continue;}
         _BX=position2; _ES=CODE_OP_POOL_SEG;
-        if(ES_B(_BX,COP_FLAGS)&COPF_DEAD) {position2-=4;count2--;continue;}
+        if(ES_B(_BX,COP_FLAGS)&COPF_DEAD) {position2-=COP_RECSIZE;count2--;continue;}
         _ES=CODE_OP_POOL_SEG;
         if(ES_B(position1,COP_OPCODE)!=ES_B(position2,COP_OPCODE)) break;
         if(ES_B(position1,COP_FLAGS)!=ES_B(position2,COP_FLAGS)) break;
         if(ES_B(position1,COP_REGISTER)!=ES_B(position2,COP_REGISTER)) break;
         _ES=CODE_OP_POOL_SEG;
-        description=CODE_OP_INFO_TABLE-4+ES_B(position1,COP_OPCODE)*20; /* 1.01: 20-byte entries, flags at +4 (2.0 -3, 19) */
+        description=CODE_OP_INFO_TABLE-OPINFO_FLAGS+ES_B(position1,COP_OPCODE)*OPINFO_RECSIZE; /* 1.01: 20-byte entries, flags at +4 (2.0 -3, 19) */
         if((FLAGS&OPDF_LEAF)!=0L) {
             /* 1.01: no register-variable test (2.0's symbol1/symbol2 and VAR_FLAGS 2): TCC.EXE
                compares the variable words directly, frame 14h (2.0 18h). */
@@ -162,19 +164,19 @@ static unsigned int far pascal SPLIT_COMMON_TAIL(unsigned int left,unsigned int 
            have no (more) entries. */
         equal=1;
         for(;;) {
-            if(remaining1==0 || *((unsigned int far *)MK_FP(REG_HISTORY_POOL_SEG,history1+RHIST_INSN_INDEX))!=(*((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG,left+CNODE_FIRST_OP)))+count1-1) {
-                equal=remaining2==0 || *((unsigned int far *)MK_FP(REG_HISTORY_POOL_SEG,history2+RHIST_INSN_INDEX))!=(*((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG,right+CNODE_FIRST_OP)))+count2-1;
+            if(remaining1==0 || RHIST_W(history1,RHIST_INSN_INDEX)!=CNODE_W(left,CNODE_FIRST_OP)+count1-1) {
+                equal=remaining2==0 || RHIST_W(history2,RHIST_INSN_INDEX)!=CNODE_W(right,CNODE_FIRST_OP)+count2-1;
                 break;
             }
-            if(remaining2==0 || *((unsigned int far *)MK_FP(REG_HISTORY_POOL_SEG,history2+RHIST_INSN_INDEX))!=(*((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG,right+CNODE_FIRST_OP)))+count2-1) {equal=0;break;}
+            if(remaining2==0 || RHIST_W(history2,RHIST_INSN_INDEX)!=CNODE_W(right,CNODE_FIRST_OP)+count2-1) {equal=0;break;}
             _ES=REG_HISTORY_POOL_SEG;
             if(ES_B(history1,RHIST_ACTION)!=ES_B(history2,RHIST_ACTION) || ES_B(history1,RHIST_IS_WORD)!=ES_B(history2,RHIST_IS_WORD) || ES_B(history1,RHIST_REGISTER)!=ES_B(history2,RHIST_REGISTER) ||
                (_BX=ES_W(history1,RHIST_VALUE_OP),_BX<<=2,_ES=CODE_OP_POOL_SEG,ES_B(_BX,COP_REGISTER))!=
                (_ES=REG_HISTORY_POOL_SEG,_BX=ES_W(history2,RHIST_VALUE_OP),_BX<<=2,_ES=CODE_OP_POOL_SEG,ES_B(_BX,COP_REGISTER))) {equal=0;break;}
-            history1-=0x0A;history2-=0x0A;remaining1--;remaining2--; /* 1.01: history entry 0Ah */
+            history1-=RHIST_RECSIZE;history2-=RHIST_RECSIZE;remaining1--;remaining2--; /* 1.01: history entry 0Ah */
         }
         if(!equal) break;
-        count1--; position1-=4; count2--; position2-=4;
+        count1--; position1-=COP_RECSIZE; count2--; position2-=COP_RECSIZE;
         changed=1;
     }
     if(changed) {
@@ -191,7 +193,7 @@ static unsigned int far pascal SPLIT_COMMON_TAIL(unsigned int left,unsigned int 
         history2=ES_W(right,CNODE_HISTORY);
         while(history2<HISTORY_END_OFFSET && (_ES=REG_HISTORY_POOL_SEG,ES_W(history2,RHIST_INSN_INDEX))!=0 &&
               ES_W(history2,RHIST_INSN_INDEX)<(_BX=result,_ES=FLOW_BLOCK_POOL_SEG,ES_W(_BX,CNODE_FIRST_OP)))
-            history2+=0x0A; /* 1.01: history entry 0Ah */
+            history2+=RHIST_RECSIZE; /* 1.01: history entry 0Ah */
         _BX=result; _ES=FLOW_BLOCK_POOL_SEG;
         ES_W(_BX,CNODE_HISTORY)=history2;
         ES_W(right,CNODE_NEXT)=result;

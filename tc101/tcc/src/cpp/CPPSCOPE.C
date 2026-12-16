@@ -38,6 +38,8 @@
 #include "POOL.H"
 #include "STRUCTS.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *,unsigned int);
 extern unsigned int far pascal CREATE_TYPE(unsigned int kind);
@@ -367,7 +369,7 @@ unsigned int far pascal ALLOC_SCOPE(void)
 {
     unsigned int scope;
 
-    scope=POOL_ALLOC(&SCOPE_POOL_SEG,0x16);    /* 1.01: 0x16 (-a; 2.0 0x15) */
+    scope=POOL_ALLOC(&SCOPE_POOL_SEG,SCOPE_RECSIZE);    /* 1.01: 0x16 (-a; 2.0 0x15) */
     SCOPE_W(scope,SCOPE_PARENT)=0;
     SCOPE_W(scope,SCOPE_NAMES)=0;
     SCOPE_W(scope,SCOPE_TAGS)=0;
@@ -495,8 +497,8 @@ unsigned int far pascal ALLOC_LABEL_RECORD(void)
 {
     unsigned int block;
 
-    block=POOL_ALLOC(&LABEL_POOL_SEG,14);    /* 1.01: 14 bytes (-a; 2.0 13) */
-    RTL_MEMSET(MK_FP(LABEL_POOL_SEG,block),0,14);
+    block=POOL_ALLOC(&LABEL_POOL_SEG,LABEL_RECSIZE);    /* 1.01: 14 bytes (-a; 2.0 13) */
+    RTL_MEMSET(MK_FP(LABEL_POOL_SEG,block),0,LABEL_RECSIZE);
     LABEL_W(block,LABEL_NEXT)=LABEL_LIST_HEAD;
     LABEL_LIST_HEAD=block;
     LABEL_W(block,LABEL_SERIAL_HIGH)=0x7FFF;
@@ -511,8 +513,8 @@ unsigned int far pascal ALLOC_JUMP_RECORD(void)
 {
     unsigned int block;
 
-    block=POOL_ALLOC(&LABEL_POOL_SEG,10);
-    RTL_MEMSET(MK_FP(LABEL_POOL_SEG,block),0,10);
+    block=POOL_ALLOC(&LABEL_POOL_SEG,GOTO_RECSIZE);
+    RTL_MEMSET(MK_FP(LABEL_POOL_SEG,block),0,GOTO_RECSIZE);
     LABEL_W(block,GOTO_NEXT)=PENDING_GOTO_LIST;
     PENDING_GOTO_LIST=block;
     return block;
@@ -579,13 +581,13 @@ unsigned int far pascal PREPARE_SYMBOL(register unsigned int symbol)
     if (kind==SC_AUTO || kind==SC_PARAM) {
         unsigned int copy;
 
-        copy=POOL_ALLOC(&STORAGE_POOL_SEG,10);
+        copy=POOL_ALLOC(&STORAGE_POOL_SEG,PSTOR_RECSIZE);
         SYM_W(symbol,SYM_STORAGE)=copy|1;
         *(struct X02CTypeRecord far *)MK_FP(STORAGE_POOL_SEG,copy)=record;
     } else {
         unsigned int copy;
 
-        copy=POOL_ALLOC(&CSYM_POOL_SEG,10);
+        copy=POOL_ALLOC(&CSYM_POOL_SEG,CSYM_PREP_RECSIZE);
         STORAGE_RECORD_COUNT++;
         SYM_W(symbol,SYM_STORAGE)=copy;
         *(struct X02CTypeRecord far *)MK_FP(CSYM_POOL_SEG,copy)=record;
@@ -657,7 +659,7 @@ unsigned int far pascal LIST_CONS(unsigned int next,unsigned int value)
 {
     unsigned int cell;
 
-    cell=POOL_ALLOC_REUSE(&CONS_CELL_POOL_SEG,4);
+    cell=POOL_ALLOC_REUSE(&CONS_CELL_POOL_SEG,CONS_RECSIZE);
     CONS_W(cell,CONS_NEXT)=next;
     CONS_W(cell,CONS_VALUE)=value;
     return cell;
@@ -678,7 +680,7 @@ unsigned int far pascal LIST_CONS_ALT(unsigned int next,unsigned int value)
 {
     unsigned int cell;
 
-    cell=POOL_ALLOC_REUSE(&LIST_CELL_POOL_SEG,4);
+    cell=POOL_ALLOC_REUSE(&LIST_CELL_POOL_SEG,LCELL_RECSIZE);
     LCELL_W(cell,LCELL_NEXT)=next;
     LCELL_W(cell,LCELL_VALUE)=value;
     return cell;
@@ -709,7 +711,7 @@ unsigned int far pascal ALLOC_FORMAL_RECORD(void)
 {
     unsigned int record;
 
-    record=POOL_ALLOC(&FORMAL_POOL_SEG,10);
-    RTL_MEMSET(MK_FP(FORMAL_POOL_SEG,record),0,10);
+    record=POOL_ALLOC(&FORMAL_POOL_SEG,FORMAL_RECSIZE);
+    RTL_MEMSET(MK_FP(FORMAL_POOL_SEG,record),0,FORMAL_RECSIZE);
     return record;
 }

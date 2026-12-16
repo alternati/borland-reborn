@@ -29,8 +29,15 @@
 #include "STRUCTS.H"
 #include "BACKEND.H"
 #include "CODEOP.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 
+
+/* The 16 register slots, the 64 bytes after PEEPHOLE_STORE_STAMP. They have no symbol of their
+   own (TCC.EXE addresses them as PEEPHOLE_STORE_STAMP+2), so they are reached from it. */
+struct Slot { unsigned int value,stamp; };
+#define REGISTER_SLOTS ((struct Slot near *)((char near *)&PEEPHOLE_STORE_STAMP+2))
 
 static void near pascal CLEAR_REGISTER_SLOTS(void);
 
@@ -39,9 +46,9 @@ static void near pascal CLEAR_REGISTER_SLOTS(void);
    from DS:8762 to DS:879E) and the last pointer store. */
 static void near pascal CLEAR_REGISTER_SLOTS(void)
 {
-    register unsigned int near *cursor;
-    for(cursor=(unsigned int near *)((char near *)&PEEPHOLE_STORE_STAMP+2);cursor<=(unsigned int near *)((char near *)&PEEPHOLE_STORE_STAMP+62);cursor+=2)
-        *cursor=0;
+    register struct Slot near *cursor;
+    for(cursor=REGISTER_SLOTS;cursor<=REGISTER_SLOTS+15;cursor++)
+        cursor->value=0;
     PEEPHOLE_MEMORY_STORE_STAMP=0;
 }
 
@@ -49,13 +56,13 @@ static void near pascal CLEAR_REGISTER_SLOTS(void)
 /* CLEAR_SLOTS_BY_MASK: forgets the slots of the registers whose bits are set in 'mask'. */
 static void near pascal CLEAR_SLOTS_BY_MASK(unsigned int mask)
 {
-    register unsigned int near *cursor;
+    register struct Slot near *cursor;
     register unsigned int bits;
     bits=mask;
-    cursor=(unsigned int near *)((char near *)&PEEPHOLE_STORE_STAMP+2);
+    cursor=REGISTER_SLOTS;
     while(bits) {
-        if(bits&1) *cursor=0;
-        cursor+=2;
+        if(bits&1) cursor->value=0;
+        cursor++;
         bits>>=1;
     }
 }
@@ -102,7 +109,7 @@ static int near pascal REGISTER_HOLDS_VALUE(unsigned int left,unsigned int right
         _ES=CODE_OP_POOL_SEG;
         if (OPCODE_DESCRIPTOR_TABLE[ES_B(_SI,COP_OPCODE)].flags&8L) {
             _ES=CODE_OPERAND_POOL_SEG;
-            return *((long far *)MK_FP(_ES,_SI))==*((long far *)MK_FP(_ES,_DI));
+            return ES_L(_SI,OPND_CONST_VALUE)==ES_L(_DI,OPND_CONST_VALUE);
         }
     }
 failed:
@@ -122,7 +129,7 @@ static unsigned char near pascal FIND_ASSIGNED_REGISTER(unsigned int value)
 
     entry = HISTORY_END_OFFSET;
     while (entry) {
-        entry -= 0x0A; /* 1.01: register history entry 0Ah (sub si,0Ah; 2.0 9) */
+        entry -= RHIST_RECSIZE; /* 1.01: register history entry 0Ah (sub si,0Ah; 2.0 9) */
         if (RHIST_W(entry, RHIST_INSN_INDEX) > value)
             continue;
         if (RHIST_W(entry, RHIST_VALUE_OP) == value) {
@@ -136,7 +143,7 @@ static unsigned char near pascal FIND_ASSIGNED_REGISTER(unsigned int value)
                 value = RHIST_W(entry, RHIST_VALUE_OP);
         }
     }
-    return *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, (value << 2) + COP_REGISTER));
+    return COP_B(value << 2,COP_REGISTER);
 }
 
 static void far pascal MARK_REDUNDANT_OPERAND(unsigned int second, unsigned int first);
@@ -150,22 +157,22 @@ static void far pascal MARK_REDUNDANT_OPERAND(unsigned int second, unsigned int 
 {
     unsigned int mask;
     unsigned char index;
-    register unsigned int near *cursor;
+    register struct Slot near *cursor;
     register unsigned int entry;
 
     mask = REG_CLASS_MASK_TABLE[first];
-    cursor = (unsigned int near *)((char near *)&PEEPHOLE_STORE_STAMP+2);
+    cursor = REGISTER_SLOTS;
     index = 0;
     while (mask) {
-        if ((mask & 1) && cursor[0] &&
-                REGISTER_HOLDS_VALUE(cursor[0], second, cursor[1])) {
+        if ((mask & 1) && cursor->value &&
+                REGISTER_HOLDS_VALUE(cursor->value, second, cursor->stamp)) {
             entry = second << 2;
-            *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, entry + COP_REGISTER)) = FIND_ASSIGNED_REGISTER(second);
-            *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, entry + COP_FLAGS)) &= COPF_IN_OPERAND;
-            *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, entry + COP_FLAGS)) |= COPF_DEAD;
+            COP_B(entry,COP_REGISTER) = FIND_ASSIGNED_REGISTER(second);
+            COP_B(entry,COP_FLAGS) &= COPF_IN_OPERAND;
+            COP_B(entry,COP_FLAGS) |= COPF_DEAD;
             return;
         }
-        cursor += 2;
+        cursor++;
         index++;
         mask >>= 1;
     }
@@ -174,9 +181,8 @@ static void far pascal MARK_REDUNDANT_OPERAND(unsigned int second, unsigned int 
 extern unsigned int FLOW_BLOCK_POOL_SEG; extern unsigned int VARIABLE_TABLE_SEG;
 
 /* ---- STAOV15E (listing ovr_1dc8_b159:17E6) ---- */
-struct Slot { unsigned int value,stamp; };
 extern signed char far pascal GET_ASSIGNED_REGISTER(unsigned int);
-#define SLOT(n) (((struct Slot near *)((char near *)&PEEPHOLE_STORE_STAMP+2))+(n))
+#define SLOT(n) (REGISTER_SLOTS+(n))
 /* ELIMINATE_REDUNDANT_LOADS: the pass described in the overview, over the current
    function. Stamps start at 0 for every variable. */
 void far pascal ELIMINATE_REDUNDANT_LOADS(void)
@@ -186,7 +192,7 @@ void far pascal ELIMINATE_REDUNDANT_LOADS(void)
     struct Descriptor near *entry;
     CLEAR_REGISTER_SLOTS();
     PEEPHOLE_STORE_STAMP=0;
-    for (node=2;node<VARIABLE_TABLE_END;node+=0x1E) { /* 1.01: variable table entry 1Eh (add word [bp-8],1Eh; 2.0 29) */
+    for (node=2;node<VARIABLE_TABLE_END;node+=VAR_RECSIZE) { /* 1.01: variable table entry 1Eh (add word [bp-8],1Eh; 2.0 29) */
         _BX=node;
         _ES=VARIABLE_TABLE_SEG;
         ES_W(_BX,VAR_STORE_STAMP)=0;
@@ -208,7 +214,7 @@ void far pascal ELIMINATE_REDUNDANT_LOADS(void)
             _SI=index<<2;
             _DI=ES_W(_BX,CNODE_HISTORY);
             while (count) {
-                while (_DI<HISTORY_END_OFFSET && *((unsigned int far *)MK_FP(REG_HISTORY_POOL_SEG,_DI+RHIST_INSN_INDEX))==index) {
+                while (_DI<HISTORY_END_OFFSET && RHIST_W(_DI,RHIST_INSN_INDEX)==index) {
                     _ES=REG_HISTORY_POOL_SEG;
                     switch ((unsigned int)ES_B(_DI,RHIST_ACTION)) {
                     case RHA_EXCHANGE:
@@ -222,7 +228,7 @@ void far pascal ELIMINATE_REDUNDANT_LOADS(void)
                         SLOT((int)ES_SC(_DI,RHIST_REGISTER))->value=0;
                         break;
                     }
-                    _DI+=0x0A; /* 1.01: register history entry 0Ah (add di,0Ah; 2.0 9) */
+                    _DI+=RHIST_RECSIZE; /* 1.01: register history entry 0Ah (add di,0Ah; 2.0 9) */
                 }
                 _ES=CODE_OP_POOL_SEG;
                 if (ES_B(_SI,COP_FLAGS)&COPF_NO_CODE) goto advance;
@@ -245,8 +251,8 @@ void far pascal ELIMINATE_REDUNDANT_LOADS(void)
                         ES_B(_SI,COP_FLAGS)|=COPF_DEAD;
                     } else {
                         _BX=(unsigned int)slot;
-                        *((unsigned int near *)_BX)=value;
-                        ((unsigned int near *)_BX)[1]=PEEPHOLE_STORE_STAMP;
+                        ((struct Slot near *)_BX)->value=value;
+                        ((struct Slot near *)_BX)->stamp=PEEPHOLE_STORE_STAMP;
                         /* 1.01: -y on the opts line (a line-number op) keeps this slot
                            update apart; 2.0's no-op _AX=_AX is not needed. */
                     }
@@ -262,8 +268,8 @@ void far pascal ELIMINATE_REDUNDANT_LOADS(void)
                             ES_B(_SI,COP_FLAGS)|=COPF_DEAD;
                         } else {
                             _BX=(unsigned int)slot;
-                            *((unsigned int near *)_BX)=index;
-                            ((unsigned int near *)_BX)[1]=PEEPHOLE_STORE_STAMP;
+                            ((struct Slot near *)_BX)->value=index;
+                            ((struct Slot near *)_BX)->stamp=PEEPHOLE_STORE_STAMP;
                         }
                     }
                 }
@@ -351,7 +357,7 @@ void far pascal ELIMINATE_REDUNDANT_LOADS(void)
 advance:
                 ++index;
                 --count;
-                _SI+=4;
+                _SI+=COP_RECSIZE;
             }
         }
         _BX=current;

@@ -31,8 +31,9 @@
 #include "POOL.H"
 #include "SYMKIND.H"
 #include "TOKEN.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
-#define BANK(name) (*(struct Pool near *)&(name))
 #define FIRST(segment) (*(unsigned int far *)MK_FP((segment),0))
 
 /* Original0000..0182: private, no-argument, near Pascal initializer. */
@@ -40,53 +41,53 @@
    record 0 in most of them (symbol entry, type, cons cell, member, formal, label). */
 static void near pascal INITTYPE(void)
 {
-    BANK(CSYM_POOL_SEG).unit=BANK(CSYM_POOL_SEG).step=10;
-    BANK(CSYM_POOL_SEG).used=0;
-    POOL_INIT((unsigned int far *)&BANK(CSYM_POOL_SEG),10);
+    POOL_DESC(CSYM_POOL_SEG).unit=POOL_DESC(CSYM_POOL_SEG).step=10;
+    POOL_DESC(CSYM_POOL_SEG).used=0;
+    POOL_INIT((unsigned int far *)&POOL_DESC(CSYM_POOL_SEG),10);
     STORAGE_RECORD_COUNT=0;
 
-    BANK(STORAGE_POOL_SEG).unit=BANK(STORAGE_POOL_SEG).step=2;
-    BANK(STORAGE_POOL_SEG).used=0;
-    POOL_INIT((unsigned int far *)&BANK(STORAGE_POOL_SEG),2);
+    POOL_DESC(STORAGE_POOL_SEG).unit=POOL_DESC(STORAGE_POOL_SEG).step=2;
+    POOL_DESC(STORAGE_POOL_SEG).used=0;
+    POOL_INIT((unsigned int far *)&POOL_DESC(STORAGE_POOL_SEG),2);
 
-    BANK(SYMBOL_POOL_SEG).unit=BANK(SYMBOL_POOL_SEG).step=0;
-    BANK(SYMBOL_POOL_SEG).used=0;
-    POOL_INIT((unsigned int far *)&BANK(SYMBOL_POOL_SEG),0);
+    POOL_DESC(SYMBOL_POOL_SEG).unit=POOL_DESC(SYMBOL_POOL_SEG).step=0;
+    POOL_DESC(SYMBOL_POOL_SEG).used=0;
+    POOL_INIT((unsigned int far *)&POOL_DESC(SYMBOL_POOL_SEG),0);
     ALLOC_SYMBOL_ENTRY(0,0);
 
-    BANK(TYPE_POOL).unit=BANK(TYPE_POOL).step=0;
-    BANK(TYPE_POOL).used=0;
-    POOL_INIT((unsigned int far *)&BANK(TYPE_POOL),0);
+    POOL_DESC(TYPE_POOL).unit=POOL_DESC(TYPE_POOL).step=0;
+    POOL_DESC(TYPE_POOL).used=0;
+    POOL_INIT((unsigned int far *)&POOL_DESC(TYPE_POOL),0);
     /* 1.01: no free list of duplicate types and no tag body pool (TCC.EXE 0083: the
        type pool's POOL_INIT is followed by CREATE_TYPE(0), then the cons cells) */
     CREATE_TYPE(0);
 
-    BANK(CONS_CELL_POOL_SEG).unit=BANK(CONS_CELL_POOL_SEG).step=0;
-    BANK(CONS_CELL_POOL_SEG).used=0;
-    POOL_INIT((unsigned int far *)&BANK(CONS_CELL_POOL_SEG),0);
+    POOL_DESC(CONS_CELL_POOL_SEG).unit=POOL_DESC(CONS_CELL_POOL_SEG).step=0;
+    POOL_DESC(CONS_CELL_POOL_SEG).used=0;
+    POOL_INIT((unsigned int far *)&POOL_DESC(CONS_CELL_POOL_SEG),0);
     LIST_CONS(0,0);
     FIRST(CONS_CELL_POOL_SEG)=0;
 
-    BANK(MEMBER_SEGMENT).unit=BANK(MEMBER_SEGMENT).step=0;
-    BANK(MEMBER_SEGMENT).used=0;
-    POOL_INIT((unsigned int far *)&BANK(MEMBER_SEGMENT),0);
+    POOL_DESC(MEMBER_SEGMENT).unit=POOL_DESC(MEMBER_SEGMENT).step=0;
+    POOL_DESC(MEMBER_SEGMENT).used=0;
+    POOL_INIT((unsigned int far *)&POOL_DESC(MEMBER_SEGMENT),0);
     C9_ALLOC_MEMBER(0);
     /* 1.01: no C9_CLEAR_MEMBER_TABLES call (00D8) */
 
-    BANK(LIST_CELL_POOL_SEG).unit=BANK(LIST_CELL_POOL_SEG).step=0;
-    BANK(LIST_CELL_POOL_SEG).used=0;
-    POOL_INIT((unsigned int far *)&BANK(LIST_CELL_POOL_SEG),0);
+    POOL_DESC(LIST_CELL_POOL_SEG).unit=POOL_DESC(LIST_CELL_POOL_SEG).step=0;
+    POOL_DESC(LIST_CELL_POOL_SEG).used=0;
+    POOL_INIT((unsigned int far *)&POOL_DESC(LIST_CELL_POOL_SEG),0);
     LIST_CONS_ALT(0,0);
 
-    BANK(FORMAL_POOL_SEG).unit=BANK(FORMAL_POOL_SEG).step=0;
-    BANK(FORMAL_POOL_SEG).used=0;
-    POOL_INIT((unsigned int far *)&BANK(FORMAL_POOL_SEG),0);
+    POOL_DESC(FORMAL_POOL_SEG).unit=POOL_DESC(FORMAL_POOL_SEG).step=0;
+    POOL_DESC(FORMAL_POOL_SEG).used=0;
+    POOL_INIT((unsigned int far *)&POOL_DESC(FORMAL_POOL_SEG),0);
     ALLOC_FORMAL_RECORD();
     FIRST(FORMAL_POOL_SEG)=0;
 
-    BANK(LABEL_POOL_SEG).unit=BANK(LABEL_POOL_SEG).step=0;
-    BANK(LABEL_POOL_SEG).used=0;
-    POOL_INIT((unsigned int far *)&BANK(LABEL_POOL_SEG),0);
+    POOL_DESC(LABEL_POOL_SEG).unit=POOL_DESC(LABEL_POOL_SEG).step=0;
+    POOL_DESC(LABEL_POOL_SEG).used=0;
+    POOL_INIT((unsigned int far *)&POOL_DESC(LABEL_POOL_SEG),0);
     ALLOC_LABEL_RECORD();
     FIRST(LABEL_POOL_SEG)=0;
 }
@@ -108,23 +109,23 @@ static void near pascal C9BANKS(void)
     GLOBAL_SCOPE_TAGS=SCOPE_W(CURRENT_SCOPE,SCOPE_TAGS);
     SCOPE_B(CURRENT_SCOPE,SCOPE_IS_FUNCTION)=0;
     if(CPP_MODE) {
-        BANK(PACKED_EXPR_POOL_SEG).unit=BANK(PACKED_EXPR_POOL_SEG).step=2;
-        BANK(PACKED_EXPR_POOL_SEG).used=0;
-        POOL_INIT((unsigned int far *)&BANK(PACKED_EXPR_POOL_SEG),2);
-        BANK(BASE_PATH_POOL_SEG).unit=BANK(BASE_PATH_POOL_SEG).step=2;
-        BANK(BASE_PATH_POOL_SEG).used=0;
-        POOL_INIT((unsigned int far *)&BANK(BASE_PATH_POOL_SEG),2);
-        BANK(TEMP_ENTRY_POOL_SEG).unit=BANK(TEMP_ENTRY_POOL_SEG).step=0;
-        BANK(TEMP_ENTRY_POOL_SEG).used=0;
-        POOL_INIT((unsigned int far *)&BANK(TEMP_ENTRY_POOL_SEG),0);
+        POOL_DESC(PACKED_EXPR_POOL_SEG).unit=POOL_DESC(PACKED_EXPR_POOL_SEG).step=2;
+        POOL_DESC(PACKED_EXPR_POOL_SEG).used=0;
+        POOL_INIT((unsigned int far *)&POOL_DESC(PACKED_EXPR_POOL_SEG),2);
+        POOL_DESC(BASE_PATH_POOL_SEG).unit=POOL_DESC(BASE_PATH_POOL_SEG).step=2;
+        POOL_DESC(BASE_PATH_POOL_SEG).used=0;
+        POOL_INIT((unsigned int far *)&POOL_DESC(BASE_PATH_POOL_SEG),2);
+        POOL_DESC(TEMP_ENTRY_POOL_SEG).unit=POOL_DESC(TEMP_ENTRY_POOL_SEG).step=0;
+        POOL_DESC(TEMP_ENTRY_POOL_SEG).used=0;
+        POOL_INIT((unsigned int far *)&POOL_DESC(TEMP_ENTRY_POOL_SEG),0);
         SCOPE_W(CURRENT_SCOPE,SCOPE_TEMPS)=ALLOC_TEMP_ENTRY();
         TDTOR_W(SCOPE_W(CURRENT_SCOPE,SCOPE_TEMPS),TDTOR_NEXT)=0;
         TDTOR_W(SCOPE_W(CURRENT_SCOPE,SCOPE_TEMPS),TDTOR_SERIAL)=0;
         TDTOR_W(SCOPE_W(CURRENT_SCOPE,SCOPE_TEMPS),TDTOR_EXPR)=0;
         DESTRUCTOR_ENTRY_SERIAL=1;
-        BANK(CACHE_POOL).unit=BANK(CACHE_POOL).step=2;
-        BANK(CACHE_POOL).used=0;
-        POOL_INIT((unsigned int far *)&BANK(CACHE_POOL),2);
+        POOL_DESC(CACHE_POOL).unit=POOL_DESC(CACHE_POOL).step=2;
+        POOL_DESC(CACHE_POOL).used=0;
+        POOL_INIT((unsigned int far *)&POOL_DESC(CACHE_POOL),2);
         CACHE_HEAD=0;
     }
     TEMP_NAME_COUNTER=0;
@@ -132,9 +133,9 @@ static void near pascal C9BANKS(void)
     FUNCTION_NAME_TEXT=0;
     DIAG_FUNC_NAME_HIGH=0;
     CURRENT_LINKAGE=0;
-    BANK(LINKAGE_STACK_POOL_SEG).unit=BANK(LINKAGE_STACK_POOL_SEG).step=2;
-    BANK(LINKAGE_STACK_POOL_SEG).used=0;
-    POOL_INIT((unsigned int far *)&BANK(LINKAGE_STACK_POOL_SEG),2);
+    POOL_DESC(LINKAGE_STACK_POOL_SEG).unit=POOL_DESC(LINKAGE_STACK_POOL_SEG).step=2;
+    POOL_DESC(LINKAGE_STACK_POOL_SEG).used=0;
+    POOL_INIT((unsigned int far *)&POOL_DESC(LINKAGE_STACK_POOL_SEG),2);
     LINKAGE_STACK=0;
     CURRENT_CLASS_TYPE=0;
     BCC_TREE_FLAG=0;
@@ -152,13 +153,13 @@ static void near pascal C9BANKS(void)
     STMT_NO_GOTO_OR_LABEL_FLAG=1;
     LOOP_NEST_FACTOR=1;
     if(CPP_MODE) {
-        BANK(INIT_RECORD_POOL_SEG).unit=BANK(INIT_RECORD_POOL_SEG).step=2;
-        BANK(INIT_RECORD_POOL_SEG).used=0;
-        POOL_INIT((unsigned int far *)&BANK(INIT_RECORD_POOL_SEG),2);
-        BANK(BASE_LIST_SEG).unit=BANK(BASE_LIST_SEG).step=0;
-        BANK(BASE_LIST_SEG).used=0;
-        POOL_INIT((unsigned int far *)&BANK(BASE_LIST_SEG),0);
-        POOL_ALLOC_REUSE((unsigned int far *)&BASE_LIST_SEG,0x0A); /* 1.01: 0Ah, the base record padded under -a (0372; 2.0 9) */
+        POOL_DESC(INIT_RECORD_POOL_SEG).unit=POOL_DESC(INIT_RECORD_POOL_SEG).step=2;
+        POOL_DESC(INIT_RECORD_POOL_SEG).used=0;
+        POOL_INIT((unsigned int far *)&POOL_DESC(INIT_RECORD_POOL_SEG),2);
+        POOL_DESC(BASE_LIST_SEG).unit=POOL_DESC(BASE_LIST_SEG).step=0;
+        POOL_DESC(BASE_LIST_SEG).used=0;
+        POOL_INIT((unsigned int far *)&POOL_DESC(BASE_LIST_SEG),0);
+        POOL_ALLOC_REUSE((unsigned int far *)&BASE_LIST_SEG,BASE_RECSIZE); /* 1.01: 0Ah, the base record padded under -a (0372; 2.0 9) */
         BASE_W(0,BASE_NEXT)=0;
         BASE_W(0,BASE_TYPE)=0;
         BASE_W(0,BASE_OFFSET)=0;
@@ -532,9 +533,9 @@ void far pascal INIT_PARSER(void)
         TOKEN_MASK|=0x20;
     }
     C9BANKS();
-    BANK(TOKEN_STREAM_POOL_SEG).unit=BANK(TOKEN_STREAM_POOL_SEG).step=0;
-    BANK(TOKEN_STREAM_POOL_SEG).used=0;
-    POOL_INIT((unsigned int far *)&BANK(TOKEN_STREAM_POOL_SEG),0);
+    POOL_DESC(TOKEN_STREAM_POOL_SEG).unit=POOL_DESC(TOKEN_STREAM_POOL_SEG).step=0;
+    POOL_DESC(TOKEN_STREAM_POOL_SEG).used=0;
+    POOL_INIT((unsigned int far *)&POOL_DESC(TOKEN_STREAM_POOL_SEG),0);
     if(CPP_MODE) {
         STREAM_CREATE((unsigned int far *)&REPLAY_STREAM_1,0);
         STREAM_CREATE((unsigned int far *)&REPLAY_STREAM_2,0);

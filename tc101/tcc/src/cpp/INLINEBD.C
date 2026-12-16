@@ -31,11 +31,8 @@
 #include "TOKEN.H"
 #include "POOL.H"
 #include "SYMKIND.H"
-#define S(n,o) AT_W(SYMBOL_POOL_SEG,(unsigned int)(n)+(o))
-#define SB(n,o) AT_B(SYMBOL_POOL_SEG,(unsigned int)(n)+(o))
-#define T(n,o) AT_W(TYPE_POOL,(unsigned int)(n)+(o))
-#define TB(n,o) AT_B(TYPE_POOL,(unsigned int)(n)+(o))
-#define P(n,o) AT_W(FORMAL_POOL_SEG,(unsigned int)(n)+(o))
+#include "POOL.H"
+#include "FIELDS.H"
 
 /* 0000: record one balanced body and its genuine inline-eligibility effects. */
 /* RECORD_INLINE_BODY: records the tokens from the current token (a ':' starting a
@@ -55,15 +52,15 @@ void far pascal RECORD_INLINE_BODY(register unsigned int symbol)
     warned=0;
     eligible=0;
     if(symbol) {
-        SB(symbol,11)=(SB(symbol,11)&0xFC)|1;     /* 1.01: offsets 11, 12, byte 10, 13, 10 */
-        S(symbol,12)=TOKEN_STREAM_POS;
-        SB(symbol,6)|=3;
-        SB(symbol,7)=(SB(symbol,7)&7)|0x18;
-        SB(symbol,10)|=SYMF_INLINE_ACTIVE;
-        if(TB(S(symbol,4),13)&FF_ELLIPSIS)
+        SYM_B(symbol,SYM_INLINE_ACCESS)=(SYM_B(symbol,SYM_INLINE_ACCESS)&0xFC)|1;     /* 1.01: offsets 11, 12, byte 10, 13, 10 */
+        SYM_W(symbol,SYM_INLINE_POS)=TOKEN_STREAM_POS;
+        SYM_B(symbol,SYM_FLAGS)|=3;
+        SYM_B(symbol,SYM_STORAGE_CLASS)=(SYM_B(symbol,SYM_STORAGE_CLASS)&7)|0x18;
+        SYM_B(symbol,SYM_FUNC_FLAGS)|=SYMF_INLINE_ACTIVE;
+        if(TYPE_B(SYM_W(symbol,SYM_TYPE),TYPE_FUNC_FLAGS)&FF_ELLIPSIS)
             goto actual_after_symbol_join;
         count=0;
-        for(parameter=T(S(symbol,4),10);parameter;parameter=P(parameter,0))
+        for(parameter=TYPE_W(SYM_W(symbol,SYM_TYPE),TYPE_PARAMS);parameter;parameter=FORMAL_W(parameter,FORMAL_NEXT))
             ++count;
         eligible=count<=16;
     }
@@ -107,7 +104,7 @@ actual_after_symbol_join:
         } while(nesting);
     }
     if(symbol && !eligible)
-        SB(symbol,10)&=~SYMF_INLINE_ACTIVE;
+        SYM_B(symbol,SYM_FUNC_FLAGS)&=~SYMF_INLINE_ACTIVE;
     STREAM_PUT_TOKEN(TOKEN_STREAM_HANDLE,&CURRENT_TOKEN_RECORD);
     STREAM_PUT_END(TOKEN_STREAM_HANDLE);
     TOKEN_STREAM_POS=STREAM_TELL(TOKEN_STREAM_HANDLE);
@@ -140,19 +137,19 @@ void far pascal COMPILE_INLINE_BODY(register unsigned int symbol,unsigned char e
     saved_lookahead=TOKEN_TYPE;
     saved_input=CURRENT_FILE_NAME;
     saved_name=FUNCTION_NAME_TEXT;
-    saved_flags=SB(symbol,6);
+    saved_flags=SYM_B(symbol,SYM_FLAGS);
     saved_parse=NO_ERRORS_YET;
     saved_context_mode=FUNCTION_BODY_DEPTH;
     saved_depth=SCOPE_STACK_DEPTH;
     saved_permission=INLINE_OPTION_BLOCK_FLAG;
     if(saved_context_mode)
         saved_context=BCC_TREE_SPECIAL;
-    SB(symbol,6)&=0xFC;
+    SYM_B(symbol,SYM_FLAGS)&=0xFC;
     INLINE_FUNCTION_STACK=LIST_CONS(0,symbol);
     C26_SCOPE_STACK[SCOPE_STACK_DEPTH]=INLINE_TOKEN_STREAM;
     ++SCOPE_STACK_DEPTH;
     STREAM_COPY_STATE(INLINE_TOKEN_STREAM,TOKEN_STREAM_HANDLE);
-    STREAM_SEEK(INLINE_TOKEN_STREAM,S(symbol,12));   /* 1.01: 12 and 14 (one lower) */
+    STREAM_SEEK(INLINE_TOKEN_STREAM,SYM_W(symbol,SYM_INLINE_POS));   /* 1.01: 12 and 14 (one lower) */
     STREAM_GET_TOKEN(INLINE_TOKEN_STREAM,&CURRENT_TOKEN_RECORD);
     CURRENT_TOKEN=CURRENT_TOKEN_RECORD.kind;
     STREAM_GET_TOKEN(INLINE_TOKEN_STREAM,&TOKEN_TYPE);
@@ -162,8 +159,8 @@ void far pascal COMPILE_INLINE_BODY(register unsigned int symbol,unsigned char e
     CURRENT_SOURCE_FILE=CURRENT_TOKEN_RECORD.location[0];
     /* 1.01: FUNCTION_DEF_POSITION is one long (DS:5D1E, words 5D1E then 5D20) */
     FUNCTION_DEF_POSITION=0;
-    owner=(SB(symbol,6)&SYF_MEMBER)?S(S(symbol,0),4):0;
-    COMPILE_FUNCTION_DEFINITION(S(symbol,4),owner,S(symbol,2),S(symbol,14),TOK_STATIC,0,1);
+    owner=(SYM_B(symbol,SYM_FLAGS)&SYF_MEMBER)?SYM_W(SYM_W(symbol,SYM_OWNER_CLASS),SYM_TYPE):0;
+    COMPILE_FUNCTION_DEFINITION(SYM_W(symbol,SYM_TYPE),owner,SYM_W(symbol,SYM_NAME),SYM_W(symbol,SYM_FUNC_KIND),TOK_STATIC,0,1);
     SCOPE_STACK_DEPTH=saved_depth;
     if(saved_context_mode)
         BCC_TREE_SPECIAL=saved_context;
@@ -176,6 +173,6 @@ void far pascal COMPILE_INLINE_BODY(register unsigned int symbol,unsigned char e
     NO_ERRORS_YET=saved_parse && ERROR_COUNT==0;
     FUNCTION_NAME_TEXT=saved_name;
     if(!enabled)
-        SB(symbol,6)=saved_flags;
+        SYM_B(symbol,SYM_FLAGS)=saved_flags;
     INLINE_OPTION_BLOCK_FLAG=saved_permission;
 }

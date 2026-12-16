@@ -37,6 +37,8 @@
 #include "FRONTEND.H"
 #include "SYMKIND.H"
 #include "TOKEN.H"
+#include "POOL.H"
+#include "FIELDS.H"
 /* 1.01: the C++ type record's head is kind +2, attribute byte +4, member class +6
    (C7_TYPE_COMPAT, PICK_WIDER_TYPE); FIELDS.H has 1.01's offsets (tools/fields101.py). */
 
@@ -80,8 +82,8 @@ unsigned int far pascal ALLOC_EXPR_NODE(void)
 {
     unsigned int node;
 
-    node=POOL_ALLOC_REUSE(&EXPR_POOL_SEG,0x1A);
-    RTL_MEMSET(MK_FP(EXPR_POOL_SEG,node),0,0x1A);
+    node=POOL_ALLOC_REUSE(&EXPR_POOL_SEG,EXPR_RECSIZE);
+    RTL_MEMSET(MK_FP(EXPR_POOL_SEG,node),0,EXPR_RECSIZE);
     EXPR_W(node,EXPR_SRC_FILE)=CURRENT_TOKEN_FILE;
     EXPR_W(node,EXPR_SRC_LINE)=CURRENT_TOKEN_LINE;
     EXPR_W(node,EXPR_SRC_WORD3)=CURRENT_TOKEN_LOC_WORD3;
@@ -264,7 +266,7 @@ unsigned int far pascal MAKE_MEMBER_NODE(register unsigned int member,struct C21
     node=ALLOC_EXPR_NODE();
     EXPR_B(node,EXPR_NODE_FLAGS)=ENF_ANALYZED;
     EXPR_W(node,EXPR_OP)=EOP_MEMBER;
-    *(struct C21Location far *)MK_FP(EXPR_POOL_SEG,node+EXPR_SRC_FILE)=location;
+    EXPR_LOCATION(node)=location;
     EXPR_W(node,EXPR_TYPE)=MEMBER_W(member,MEMB_TYPE);
     EXPR_W(node,EXPR_LEFT)=MEMBER_W(member,MEMB_VALUE);
     EXPR_B(node,EXPR_MEMB_BIT_SHIFT)=0;
@@ -367,8 +369,8 @@ unsigned int far pascal MAKE_CAST_NODE(unsigned int type,register unsigned int o
     EXPR_W(node,EXPR_RIGHT)=0;
     EXPR_W(node,EXPR_TYPE)=type;
     if(operand)
-        *(struct C21Location far *)MK_FP(EXPR_POOL_SEG,node+EXPR_SRC_FILE)=
-            *(struct C21Location far *)MK_FP(EXPR_POOL_SEG,operand+EXPR_SRC_FILE);
+        EXPR_LOCATION(node)=
+            EXPR_LOCATION(operand);
     return node;
 }
 

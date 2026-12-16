@@ -9,6 +9,8 @@
 #include "FIELDS.H"
 #include "SYMKIND.H"
 #include "TOKEN.H"
+#include "POOL.H"
+#include "FIELDS.H"
 /* Overview: turns types and symbols into readable text for message arguments, such as
    "int far *", "X::f(int,char *) const" or "operator =". Used by the parser and the C++
    code when a message names a type or a function.
@@ -38,20 +40,6 @@
    Type kinds are those of KIND.H (13..16 pointers, 17 array, 18 function, 19 struct,
    20 union, 21 enum); C33_TYPE_NAMES holds the word for each kind. CPP_MODE is
    the C++ mode flag: in C, "struct", "union", "enum" and "void" are spelled as C needs. */
-#define W(s,o) (*(unsigned int far *)MK_FP((s),(unsigned int)(o)))
-#define B(s,o) (*(unsigned char far *)MK_FP((s),(unsigned int)(o)))
-#define SB(s,o) (*(signed char far *)MK_FP((s),(unsigned int)(o)))
-#define L(s,o) (*(long far *)MK_FP((s),(unsigned int)(o)))
-#define T(n,o) W(TYPE_POOL,(unsigned int)(n)+(o))
-#define TB(n,o) B(TYPE_POOL,(unsigned int)(n)+(o))
-#define TS(n,o) SB(TYPE_POOL,(unsigned int)(n)+(o))
-#define TL(n,o) L(TYPE_POOL,(unsigned int)(n)+(o))
-#define S(n,o) W(SYMBOL_POOL_SEG,(unsigned int)(n)+(o))
-#define SYB(n,o) B(SYMBOL_POOL_SEG,(unsigned int)(n)+(o))
-#define E(n,o) W(EXPR_POOL_SEG,(unsigned int)(n)+(o))
-#define M(n,o) W(MEMBER_SEGMENT,(unsigned int)(n)+(o))
-#define MB(n,o) B(MEMBER_SEGMENT,(unsigned int)(n)+(o))
-#define PARAM(n,o) W(FORMAL_POOL_SEG,(unsigned int)(n)+(o))
 #define NAME(n) (*(struct C33Name far *)MK_FP(NAME_POOL_SEG,(n)))
 
 /* 0000: bounded append consumes a BYTE and advances the actual WORD count. */
@@ -76,8 +64,8 @@ static void near pascal APPEND_SYMBOL_NAME(register unsigned int symbol,struct C
     union C33NameRef reference;
     char far *text;
     unsigned char value;
-    if(symbol && S(symbol,2)) {
-        reference.raw=*(char far * far *)MK_FP(NAME_POOL_SEG,S(symbol,2)+NAME_TEXT_OFFSET);
+    if(symbol && SYM_W(symbol,SYM_NAME)) {
+        reference.raw=*(char far * far *)MK_FP(NAME_POOL_SEG,SYM_W(symbol,SYM_NAME)+NAME_TEXT_OFFSET);
         text=MK_FP(*reference.parts.segment,reference.parts.offset);
         while((value=*text++)!=0)
             APPEND_CHAR(value,out);
@@ -94,25 +82,25 @@ static void near pascal APPEND_PARAM_LIST(unsigned int type,unsigned char skip,
 {
     register unsigned int parameter;
     APPEND_CHAR('(',out);
-    parameter=T(type,0x0A);
-    if(CPP_MODE && T(type,6)) {
-        parameter=PARAM(parameter,0);
+    parameter=TYPE_W(type,TYPE_PARAMS);
+    if(CPP_MODE && TYPE_W(type,TYPE_MEMBER_CLASS)) {
+        parameter=FORMAL_W(parameter,FORMAL_NEXT);
         if(skip)
-            parameter=PARAM(parameter,0);
+            parameter=FORMAL_W(parameter,FORMAL_NEXT);
     }
-    if(!(TB(type,0x0D)&FF_NO_PROTOTYPE)) {
-        if(!parameter && !(TB(type,0x0D)&FF_ELLIPSIS)) {
+    if(!(TYPE_B(type,TYPE_FUNC_FLAGS)&FF_NO_PROTOTYPE)) {
+        if(!parameter && !(TYPE_B(type,TYPE_FUNC_FLAGS)&FF_ELLIPSIS)) {
             if(!CPP_MODE)
                 APPEND_TEXT(STR_VOID,out);
         } else
             while(parameter) {
-                APPEND_TYPE_SPELLING(PARAM(parameter,2),out);
-                parameter=PARAM(parameter,0);
-                if(parameter || (TB(type,0x0D)&FF_ELLIPSIS))
+                APPEND_TYPE_SPELLING(FORMAL_W(parameter,FORMAL_TYPE),out);
+                parameter=FORMAL_W(parameter,FORMAL_NEXT);
+                if(parameter || (TYPE_B(type,TYPE_FUNC_FLAGS)&FF_ELLIPSIS))
                     APPEND_CHAR(',',out);
             }
     }
-    if(TB(type,0x0D)&FF_ELLIPSIS)
+    if(TYPE_B(type,TYPE_FUNC_FLAGS)&FF_ELLIPSIS)
         APPEND_TEXT(STR_DOT_DOT_DOT,out);
     APPEND_CHAR(')',out);
 }
@@ -131,18 +119,18 @@ static void near pascal APPEND_TYPE_SPELLING(register unsigned int type,struct C
     }
     /* Leading const/volatile, except for kinds with EXPR_FLAGS bit 0x14 (probably the
        pointer kinds, whose qualifiers are written after the '*' below). */
-    if(!(EXPR_FLAGS[T(type,2)]&KF_PTR_OR_SEG)) {
-        if(TB(type,4)&TA_CONST)
+    if(!(EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_PTR_OR_SEG)) {
+        if(TYPE_B(type,TYPE_ATTRS)&TA_CONST)
             APPEND_TEXT(STR_CONST,out);
-        if(TB(type,4)&TA_VOLATILE)
+        if(TYPE_B(type,TYPE_ATTRS)&TA_VOLATILE)
             APPEND_TEXT(STR_VOLATILE,out);
     }
-    switch(T(type,2)) {
+    switch(TYPE_W(type,TYPE_KIND)) {
     case TK_ENUM:
         if(!CPP_MODE)
             APPEND_TEXT(STR_ENUM,out);
-        if((SYB(T(type,0x0E),7)>>3)==SC_TAG)
-            APPEND_SYMBOL_NAME(T(type,0x0E),out);
+        if((SYM_B(TAG_W(type,TAG_SYMBOL),SYM_STORAGE_CLASS)>>3)==SC_TAG)
+            APPEND_SYMBOL_NAME(TAG_W(type,TAG_SYMBOL),out);
         else if(CPP_MODE)
             APPEND_TEXT(STR_ENUM_2,out);
         break;
@@ -152,64 +140,64 @@ static void near pascal APPEND_TYPE_SPELLING(register unsigned int type,struct C
     case TK_HUGE_PTR:
             /* Pointer to function: result type, "(", then "far X::" for a member
                pointer or the pointer word, then "*)" and the parameter list. */
-        if(T(T(type,8),2)==TK_FUNCTION) {
-            function=T(type,8);
-            member_pointer=CPP_MODE && TS(type,0x0E)==PTM_MEMBER;
-            APPEND_TYPE_SPELLING(T(function,8),out);
+        if(TYPE_W(TYPE_W(type,TYPE_TARGET),TYPE_KIND)==TK_FUNCTION) {
+            function=TYPE_W(type,TYPE_TARGET);
+            member_pointer=CPP_MODE && TYPE_SC(type,TYPE_PTR_MODE)==PTM_MEMBER;
+            APPEND_TYPE_SPELLING(TYPE_W(function,TYPE_TARGET),out);
             APPEND_CHAR('(',out);
             if(member_pointer) {
-                APPEND_TEXT((TB(function,0x0D)&FF_FAR)?STR_FAR:STR_NEAR,out);
-                APPEND_TYPE_SPELLING(T(function,6),out);
+                APPEND_TEXT((TYPE_B(function,TYPE_FUNC_FLAGS)&FF_FAR)?STR_FAR:STR_NEAR,out);
+                APPEND_TYPE_SPELLING(TYPE_W(function,TYPE_MEMBER_CLASS),out);
                 APPEND_TEXT(STR_COLON_COLON,out);
             } else
-                APPEND_TEXT(C33_TYPE_NAMES[T(type,2)],out);
+                APPEND_TEXT(C33_TYPE_NAMES[TYPE_W(type,TYPE_KIND)],out);
             /* 1.01: no "pascal" for a pascal function (no test of the calling
                convention before "*)" in TCC.EXE). */
             APPEND_TEXT(STR_STAR_RPAREN,out);
             APPEND_PARAM_LIST(function,0,out);
         } else {
-            APPEND_TYPE_SPELLING(T(type,8),out);
+            APPEND_TYPE_SPELLING(TYPE_W(type,TYPE_TARGET),out);
             APPEND_CHAR(' ',out);
-            if(CPP_MODE && T(T(type,8),6)) {
-                APPEND_TYPE_SPELLING(T(T(type,8),6),out);
+            if(CPP_MODE && TYPE_W(TYPE_W(type,TYPE_TARGET),TYPE_MEMBER_CLASS)) {
+                APPEND_TYPE_SPELLING(TYPE_W(TYPE_W(type,TYPE_TARGET),TYPE_MEMBER_CLASS),out);
                 APPEND_TEXT(STR_COLON_COLON,out);
             } else
-                APPEND_TEXT(C33_TYPE_NAMES[T(type,2)],out);
+                APPEND_TEXT(C33_TYPE_NAMES[TYPE_W(type,TYPE_KIND)],out);
                 /* A near pointer with mode 1..3 gets its qualifier word from
                    C33_POINTER_QUALIFIERS. */
-            if(T(type,2)==TK_NEAR_PTR && TS(type,0x0E)!=0 && TS(type,0x0E)<PTM_DS)
-                APPEND_TEXT(C33_POINTER_QUALIFIERS[TS(type,0x0E)],out);
-            APPEND_CHAR((TB(type,4)&TA_REFERENCE)?'&':'*',out);
+            if(TYPE_W(type,TYPE_KIND)==TK_NEAR_PTR && TYPE_SC(type,TYPE_PTR_MODE)!=0 && TYPE_SC(type,TYPE_PTR_MODE)<PTM_DS)
+                APPEND_TEXT(C33_POINTER_QUALIFIERS[TYPE_SC(type,TYPE_PTR_MODE)],out);
+            APPEND_CHAR((TYPE_B(type,TYPE_ATTRS)&TA_REFERENCE)?'&':'*',out);
         }
-        if(TB(type,4)&TA_CONST)
+        if(TYPE_B(type,TYPE_ATTRS)&TA_CONST)
             APPEND_TEXT(STR_CONST_2,out);
-        if(TB(type,4)&TA_VOLATILE)
+        if(TYPE_B(type,TYPE_ATTRS)&TA_VOLATILE)
             APPEND_TEXT(STR_VOLATILE_2,out);
         break;
     case TK_ARRAY:
-        APPEND_TYPE_SPELLING(T(type,8),out);
+        APPEND_TYPE_SPELLING(TYPE_W(type,TYPE_TARGET),out);
         APPEND_CHAR('[',out);
             /* An array with attribute 0x20 is printed as "[]", probably one of unknown size. */
-        if(!(TB(type,4)&TA_DIM_EXPR))
-            APPEND_DECIMAL((unsigned long)TL(type,0x0A),out);
+        if(!(TYPE_B(type,TYPE_ATTRS)&TA_DIM_EXPR))
+            APPEND_DECIMAL((unsigned long)TYPE_L(type,TYPE_ARRAY_COUNT),out);
         APPEND_CHAR(']',out);
         break;
     case TK_STRUCT:
     case TK_UNION:
-        type=T(type,0x0C); /* 1.01: through TYPE_TAG_BODY (mov si,[es:si+0Ch]) */
+        type=TYPE_W(type,TYPE_TAG_BODY); /* 1.01: through TYPE_TAG_BODY (mov si,[es:si+0Ch]) */
         if(!CPP_MODE)
-            APPEND_TEXT(C33_TYPE_NAMES[T(type,2)],out);
-        if((SYB(T(type,0x0E),7)>>3)==SC_TAG)
-            APPEND_SYMBOL_NAME(T(type,0x0E),out);
+            APPEND_TEXT(C33_TYPE_NAMES[TYPE_W(type,TYPE_KIND)],out);
+        if((SYM_B(TAG_W(type,TAG_SYMBOL),SYM_STORAGE_CLASS)>>3)==SC_TAG)
+            APPEND_SYMBOL_NAME(TAG_W(type,TAG_SYMBOL),out);
         else if(CPP_MODE)
-            APPEND_TEXT(T(type,2)==TK_STRUCT?STR_STRUCT:STR_UNION,out);
+            APPEND_TEXT(TYPE_W(type,TYPE_KIND)==TK_STRUCT?STR_STRUCT:STR_UNION,out);
         break;
     case TK_FUNCTION:
-        APPEND_TYPE_SPELLING(T(type,8),out);
+        APPEND_TYPE_SPELLING(TYPE_W(type,TYPE_TARGET),out);
         APPEND_PARAM_LIST(type,0,out);
         break;
     default:
-        APPEND_TEXT(C33_TYPE_NAMES[T(type,2)],out);
+        APPEND_TEXT(C33_TYPE_NAMES[TYPE_W(type,TYPE_KIND)],out);
         break;
     }
 }
@@ -227,17 +215,17 @@ static void near pascal APPEND_FUNCTION_NAME(register unsigned int symbol,regist
 {
     *skip=0;
     if(CPP_MODE) {
-        if(!owner && (SYB(symbol,6)&SYF_MEMBER))
-            owner=S(S(symbol,0),4);
+        if(!owner && (SYM_B(symbol,SYM_FLAGS)&SYF_MEMBER))
+            owner=SYM_W(SYM_W(symbol,SYM_OWNER_CLASS),SYM_TYPE);
         if(owner) {
-            APPEND_SYMBOL_NAME(T(owner,0x0E),out);
+            APPEND_SYMBOL_NAME(TAG_W(owner,TAG_SYMBOL),out);
             APPEND_TEXT(STR_COLON_COLON,out);
         }
-        if((SYB(symbol,7)>>3)==SC_CONSTANT || T(S(symbol,4),2)!=TK_FUNCTION) {
+        if((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)==SC_CONSTANT || TYPE_W(SYM_W(symbol,SYM_TYPE),TYPE_KIND)!=TK_FUNCTION) {
             APPEND_SYMBOL_NAME(symbol,out);
             return;
         }
-        switch(S(symbol,0x0E)) {
+        switch(SYM_W(symbol,SYM_FUNC_KIND)) {
         case 0:
             APPEND_SYMBOL_NAME(symbol,out);
             return;
@@ -246,15 +234,15 @@ static void near pascal APPEND_FUNCTION_NAME(register unsigned int symbol,regist
             break;
         case FK_CONVERSION:
             APPEND_TEXT(STR_OPERATOR_3,out);
-            APPEND_TYPE_SPELLING(T(S(symbol,4),8),out);
+            APPEND_TYPE_SPELLING(TYPE_W(SYM_W(symbol,SYM_TYPE),TYPE_TARGET),out);
             return;
         case FK_CTOR:
-            *skip=(TB(owner,0x20)&TAGF_VIRTUAL_BASES)!=0;
-            APPEND_SYMBOL_NAME(T(owner,0x0E),out);
+            *skip=(TYPE_B(owner,TAG_CLASS_FLAGS)&TAGF_VIRTUAL_BASES)!=0;
+            APPEND_SYMBOL_NAME(TAG_W(owner,TAG_SYMBOL),out);
             return;
         case FK_DTOR:
             APPEND_CHAR('~',out);
-            APPEND_SYMBOL_NAME(T(owner,0x0E),out);
+            APPEND_SYMBOL_NAME(TAG_W(owner,TAG_SYMBOL),out);
             return;
         default:
             return;
@@ -277,19 +265,19 @@ char far * far pascal FORMAT_CALL_SIGNATURE(unsigned int expression,unsigned int
     char far *start;
     start=BCC_DEBUG_NAME+DIAG_NAME_BUFFER.count;
     /* 1.01: no EXPR_SCOPE_CLASS override of owner (2.0's first test). */
-    APPEND_FUNCTION_NAME(E(E(expression,10),10),owner,&skip,&DIAG_NAME_BUFFER);
+    APPEND_FUNCTION_NAME(EXPR_W(EXPR_W(expression,EXPR_LEFT),EXPR_LEFT),owner,&skip,&DIAG_NAME_BUFFER);
     APPEND_CHAR('(',&DIAG_NAME_BUFFER);
-    if(!CPP_MODE || S(E(E(expression,10),10),0x0E)!=FK_DTOR) {
-        argument=E(expression,12);
+    if(!CPP_MODE || SYM_W(EXPR_W(EXPR_W(expression,EXPR_LEFT),EXPR_LEFT),SYM_FUNC_KIND)!=FK_DTOR) {
+        argument=EXPR_W(expression,EXPR_RIGHT);
         if(CPP_MODE && owner) {
             if(argument)
-                argument=E(argument,10);
+                argument=EXPR_W(argument,EXPR_LEFT);
             if(skip && argument)
-                argument=E(argument,10);
+                argument=EXPR_W(argument,EXPR_LEFT);
         }
         while(argument) {
-            APPEND_TYPE_SPELLING(E(E(argument,12),8),&DIAG_NAME_BUFFER);
-            argument=E(argument,10);
+            APPEND_TYPE_SPELLING(EXPR_W(EXPR_W(argument,EXPR_RIGHT),EXPR_TYPE),&DIAG_NAME_BUFFER);
+            argument=EXPR_W(argument,EXPR_LEFT);
             if(argument)
                 APPEND_CHAR(',',&DIAG_NAME_BUFFER);
         }
@@ -306,16 +294,16 @@ char far * far pascal FORMAT_SYMBOL(register unsigned int symbol)
     unsigned char skip;
     unsigned int owner;
     start=BCC_DEBUG_NAME+DIAG_NAME_BUFFER.count;
-    owner=(SYB(symbol,6)&SYF_MEMBER)?S(S(symbol,0),4):0;
+    owner=(SYM_B(symbol,SYM_FLAGS)&SYF_MEMBER)?SYM_W(SYM_W(symbol,SYM_OWNER_CLASS),SYM_TYPE):0;
     APPEND_FUNCTION_NAME(symbol,owner,&skip,&DIAG_NAME_BUFFER);
-    if(CPP_MODE && T(S(symbol,4),2)==TK_FUNCTION) {
-        if(S(symbol,0x0E)==FK_DTOR)
+    if(CPP_MODE && TYPE_W(SYM_W(symbol,SYM_TYPE),TYPE_KIND)==TK_FUNCTION) {
+        if(SYM_W(symbol,SYM_FUNC_KIND)==FK_DTOR)
             APPEND_TEXT(STR_LPAREN_RPAREN,&DIAG_NAME_BUFFER);
         else
-            APPEND_PARAM_LIST(S(symbol,4),skip,&DIAG_NAME_BUFFER);
-        if(TB(S(symbol,4),4)&TA_CONST)
+            APPEND_PARAM_LIST(SYM_W(symbol,SYM_TYPE),skip,&DIAG_NAME_BUFFER);
+        if(TYPE_B(SYM_W(symbol,SYM_TYPE),TYPE_ATTRS)&TA_CONST)
             APPEND_TEXT(STR_CONST_3,&DIAG_NAME_BUFFER);
-        if(TB(S(symbol,4),4)&TA_VOLATILE)
+        if(TYPE_B(SYM_W(symbol,SYM_TYPE),TYPE_ATTRS)&TA_VOLATILE)
             APPEND_TEXT(STR_VOLATILE_3,&DIAG_NAME_BUFFER);
     }
     APPEND_CHAR(0,&DIAG_NAME_BUFFER);
@@ -332,20 +320,20 @@ long far pascal FORMAT_MEMBER(register unsigned int member)
     unsigned char value;
     register unsigned int type;
     start=BCC_DEBUG_NAME+DIAG_NAME_BUFFER.count;
-    switch(MB(member,4)&MBF_KIND) {
+    switch(MEMBER_B(member,MEMB_FLAGS)&MBF_KIND) {
     case MBK_STATIC:
     case MBK_FUNCTION:
-        return (long)FORMAT_SYMBOL(M(member,6));
+        return (long)FORMAT_SYMBOL(MEMBER_W(member,MEMB_VALUE));
     case MBK_FIELD:
-        type=M(member,10);
+        type=MEMBER_W(member,MEMB_CLASS);
         break;
     case MBK_ENUMERATOR:
-        type=M(member,10);
+        type=MEMBER_W(member,MEMB_CLASS);
         break;
     }
-    APPEND_SYMBOL_NAME(T(type,0x0E),&DIAG_NAME_BUFFER);
+    APPEND_SYMBOL_NAME(TAG_W(type,TAG_SYMBOL),&DIAG_NAME_BUFFER);
     APPEND_TEXT(STR_COLON_COLON,&DIAG_NAME_BUFFER);
-    reference.raw=*(char far * far *)MK_FP(NAME_POOL_SEG,M(member,2)+NAME_TEXT_OFFSET);
+    reference.raw=*(char far * far *)MK_FP(NAME_POOL_SEG,MEMBER_W(member,MEMB_NAME)+NAME_TEXT_OFFSET);
     text=MK_FP(*reference.parts.segment,reference.parts.offset);
     while((value=*text++)!=0)
         APPEND_CHAR(value,&DIAG_NAME_BUFFER);
@@ -359,16 +347,16 @@ long far pascal SPELL_SYMBOL_WITH_TYPE(register unsigned int symbol,unsigned int
 {
     unsigned int saved_type;
     char far *text;
-    saved_type=S(symbol,4);
-    S(symbol,4)=type;
+    saved_type=SYM_W(symbol,SYM_TYPE);
+    SYM_W(symbol,SYM_TYPE)=type;
     text=FORMAT_SYMBOL(symbol);
-    S(symbol,4)=saved_type;
+    SYM_W(symbol,SYM_TYPE)=saved_type;
     return (long)text;
 }
 /* The name of the class, struct, union or enum type type, as text. */
 long far pascal CLASS_NAME_OF_TYPE(unsigned int type) /* 1.01: not register */
 {
-    return (long)SYMBOL_NAME_TEXT(T(type,0x0E));
+    return (long)SYMBOL_NAME_TEXT(TAG_W(type,TAG_SYMBOL));
 }
 /* 0996: common construction spelling; canonical LONG transports the FAR slice. */
 /* Spells a compiler-generated special member of class type: kind 11 "X::operator=(...)",
@@ -379,7 +367,7 @@ long far pascal FORMAT_SPECIAL_MEMBER(unsigned int kind,unsigned int reference,u
     char far *start;
     register unsigned int symbol;
     start=BCC_DEBUG_NAME+DIAG_NAME_BUFFER.count;
-    symbol=T(type,0x0E);
+    symbol=TAG_W(type,TAG_SYMBOL);
     APPEND_SYMBOL_NAME(symbol,&DIAG_NAME_BUFFER);
     APPEND_TEXT(STR_COLON_COLON,&DIAG_NAME_BUFFER);
     if(kind==TOK_ASSIGN)
@@ -453,19 +441,19 @@ append_name:
         if(!type)
             return STR_TYPE_CONVERSION;
         APPEND_TEXT(STR_OPERATOR_3,&DIAG_NAME_BUFFER);
-        APPEND_TYPE_SPELLING(T(type,8),&DIAG_NAME_BUFFER);
+        APPEND_TYPE_SPELLING(TYPE_W(type,TYPE_TARGET),&DIAG_NAME_BUFFER);
         break;
     case FK_CTOR:
     case FK_DTOR:
         if(kind==FK_DTOR)
             APPEND_CHAR('~',&DIAG_NAME_BUFFER);
-        APPEND_SYMBOL_NAME(T(member_type,0x0E),&DIAG_NAME_BUFFER);
+        APPEND_SYMBOL_NAME(TAG_W(member_type,TAG_SYMBOL),&DIAG_NAME_BUFFER);
         break;
     default:
         return 0;
     }
-    if(type && T(type,2)==TK_FUNCTION)
-        APPEND_PARAM_LIST(type,kind==FK_CTOR && (TB(member_type,0x20)&TAGF_VIRTUAL_BASES),&DIAG_NAME_BUFFER);
+    if(type && TYPE_W(type,TYPE_KIND)==TK_FUNCTION)
+        APPEND_PARAM_LIST(type,kind==FK_CTOR && (TYPE_B(member_type,TAG_CLASS_FLAGS)&TAGF_VIRTUAL_BASES),&DIAG_NAME_BUFFER);
     APPEND_CHAR(0,&DIAG_NAME_BUFFER);
     return start;
 }

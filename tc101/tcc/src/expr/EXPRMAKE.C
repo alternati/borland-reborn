@@ -40,6 +40,8 @@
 #include "CODEGEN.H"
 #include "FRONTEND.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 /* 1.01: the type record's size word is word-aligned at 4 where 2.0 has 3 (TCC.EXE,
    CONVERT_EXPRESSION_TYPE: cmp word [es:bx+4],1), as in codegen/STMTBLK.C; FIELDS.H has
    it (tools/fields101.py). */
@@ -72,7 +74,7 @@ extern unsigned char (far pascal *GET_TYPE_KIND_HOOK)(unsigned int);
 unsigned int far pascal NEW_EXPR_NODE(signed char kind,register unsigned int type,unsigned int left,unsigned int right)
 {
     register unsigned int node;
-    node=POOL_ALLOC(&EXPR_POOL_SEG,20);
+    node=POOL_ALLOC(&EXPR_POOL_SEG,EXPR_C_RECSIZE);
     EXPR_I(node,EXPR_TYPE)=type;
     EXPR_I(node,EXPR_OP)=kind;
     EXPR_I(node,EXPR_QUAL_FLAGS)=0;
@@ -96,7 +98,7 @@ unsigned int far pascal NEW_EXPR_LEAF(signed char kind,unsigned int type,unsigne
 {
     register unsigned int node;
     register unsigned int saved_type=type;
-    node=POOL_ALLOC(&EXPR_POOL_SEG,20);
+    node=POOL_ALLOC(&EXPR_POOL_SEG,EXPR_C_RECSIZE);
     EXPR_I(node,EXPR_TYPE)=saved_type;
     EXPR_I(node,EXPR_OP)=kind;
     EXPR_I(node,EXPR_QUAL_FLAGS)=0;
@@ -118,7 +120,7 @@ extern unsigned char (far pascal *GET_TYPE_KIND_HOOK)(unsigned int);
 unsigned int far pascal NEW_EXPR_NODE_MODE(signed char kind,register unsigned int type,unsigned int left,unsigned int right,signed char mode)
 {
     register unsigned int node;
-    node=POOL_ALLOC(&EXPR_POOL_SEG,20);
+    node=POOL_ALLOC(&EXPR_POOL_SEG,EXPR_C_RECSIZE);
     EXPR_I(node,EXPR_TYPE)=type;
     EXPR_I(node,EXPR_OP)=kind;
     EXPR_I(node,EXPR_QUAL_FLAGS)=mode;
@@ -140,7 +142,7 @@ extern unsigned char (far pascal *GET_TYPE_KIND_HOOK)(unsigned int);
 unsigned int far pascal NEW_CONSTANT_EXPR(register unsigned int type,long value)
 {
     register unsigned int node;
-    node=POOL_ALLOC(&EXPR_POOL_SEG,20);
+    node=POOL_ALLOC(&EXPR_POOL_SEG,EXPR_C_RECSIZE);
     EXPR_I(node,EXPR_TYPE)=type;
     EXPR_I(node,EXPR_OP)=EOP_CONST;
     EXPR_I(node,EXPR_QUAL_FLAGS)=0;
@@ -148,7 +150,7 @@ unsigned int far pascal NEW_CONSTANT_EXPR(register unsigned int type,long value)
     EXPR_B(node,EXPR_NODE_FLAGS2)=0;
     if(type) EXPR_I(node,EXPR_KIND)=GET_TYPE_KIND_HOOK(type);
     else EXPR_I(node,EXPR_KIND)=TK_UNDEFINED;
-    *(long far *)MK_FP(EXPR_POOL_SEG,node+EXPR_LEFT)=value;
+    EXPR_L(node,EXPR_LEFT)=value;
     return node;
 }
 
@@ -163,7 +165,7 @@ extern unsigned char (far pascal *GET_TYPE_KIND_HOOK)(unsigned int);
 unsigned int far pascal NEW_REAL_CONSTANT_NODE(void far *value,unsigned int type)
 {
     register unsigned int node;
-    node=POOL_ALLOC(&EXPR_POOL_SEG,20);
+    node=POOL_ALLOC(&EXPR_POOL_SEG,EXPR_C_RECSIZE);
     EXPR_I(node,EXPR_TYPE)=type;
     EXPR_I(node,EXPR_OP)=EOP_REAL;
     EXPR_I(node,EXPR_KIND)=GET_TYPE_KIND_HOOK(type);
@@ -185,7 +187,7 @@ extern unsigned char (far pascal *GET_TYPE_KIND_HOOK)(unsigned int);
    time and saves no DI. */
 unsigned int far pascal NEW_BITFIELD_NODE(unsigned int value,unsigned int type,unsigned char left,unsigned char right)
 {
-    register unsigned int node=POOL_ALLOC(&EXPR_POOL_SEG,20);
+    register unsigned int node=POOL_ALLOC(&EXPR_POOL_SEG,EXPR_C_RECSIZE);
     EXPR_W(node,EXPR_TYPE)=type;
     EXPR_W(node,EXPR_OP)=EOP_BITFIELD;
     EXPR_W(node,EXPR_KIND)=GET_TYPE_KIND_HOOK(type);
@@ -429,7 +431,7 @@ unsigned int far pascal NARROW_INTEGER_EXPR(register unsigned int node)
 extern unsigned int EXPR_POOL_SEG;
 
 /* ---- STOVR72 (listing ovr_1d13_99b3:A62B) ---- */
-#define KIND(n) (*(unsigned int far *)MK_FP(EXPR_POOL_SEG,(n)))
+#define KIND(n) (EXPR_W(n,EXPR_OP))
 /* IS_ADDRESSABLE_NODE: 1 for operators 1, 4, 5, 6 (symbol leaves) and 0x31 (EOP_DEREF),
    i.e. nodes that name memory. */
 int far pascal IS_ADDRESSABLE_NODE(register unsigned int node)

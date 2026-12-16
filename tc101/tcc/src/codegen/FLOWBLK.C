@@ -40,6 +40,8 @@
 #include "CODEGEN.H"
 #include "BACKEND.H"
 #include "CODEOP.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern unsigned int far pascal POOL_ALLOC_REUSE(unsigned int far *,unsigned int);
@@ -50,8 +52,8 @@ extern void far * far pascal RTL_MEMSET(void far *,int,unsigned int);
    number, with no code fragment yet (CNODE_FRAGMENT 0xFFFF). Returns its offset. */
 unsigned int far pascal NEW_BLOCK(void)
 {
-    register unsigned int node=POOL_ALLOC_REUSE(&FLOW_BLOCK_POOL_SEG,0x2E);
-    RTL_MEMSET(MK_FP(FLOW_BLOCK_POOL_SEG,node),0,0x2E);
+    register unsigned int node=POOL_ALLOC_REUSE(&FLOW_BLOCK_POOL_SEG,CNODE_RECSIZE);
+    RTL_MEMSET(MK_FP(FLOW_BLOCK_POOL_SEG,node),0,CNODE_RECSIZE);
     CNODE_W(node,CNODE_FIRST_OP)=CODE_OP_NEXT_INDEX;
     CNODE_W(node,CNODE_FRAGMENT)=0xFFFF;
     return node;
@@ -83,11 +85,11 @@ unsigned int far pascal NEW_ASM_STATEMENT_BLOCK(
     /* 1.01: the block is made and marked kind 5 before the text is measured (the call to
        NEW_BLOCK comes first, then STRING_LENGTH). */
     node = NEW_BLOCK();
-    ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[0] = CNK_ASM_LABEL;
+    CNODE_W(node,CNODE_KIND) = CNK_ASM_LABEL;
     size = STRING_LENGTH(first, second) + 1;
     text = POOL_ALLOC((char far *)&STRING_POOL_SEG, size + 7);
-    ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[9] = text;
-    ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[4] = 0;
+    CNODE_W(node,CNODE_ASM_TEXT) = text;
+    CNODE_W(node,CNODE_JUMP_KIND) = 0;
     ((unsigned char far *)MK_FP(STRING_POOL_SEG, text))[0] = 0xFF;
     ((unsigned char far *)MK_FP(STRING_POOL_SEG, text))[1] = 1;
     ((unsigned char far *)MK_FP(STRING_POOL_SEG, text))[2] =
@@ -190,7 +192,7 @@ unsigned int far pascal NEW_SWITCH_BLOCK(
     unsigned int fifth, unsigned int fourth, unsigned int third,
     unsigned int second, unsigned int first)
 {
-    long value;
+    union { long value; struct { unsigned int low,high; } words; } value;
 
     /* 1.01: DI holds 'second', not 'fourth' (mov di,[bp+8]; cmp word [bp+0Ch],0), and the
        value is stored in each branch (mov [bp-4],ax; mov [bp-2],dx before the jmp). */
@@ -204,32 +206,31 @@ unsigned int far pascal NEW_SWITCH_BLOCK(
             NEW_CODE_NODE(OPC_LINE, COPF_DEAD, _DI, first);
     }
     if (ERROR_COUNT == 0) {
-        value = GENERATE_EXPRESSION(LABEL_REGISTER_NEED(_SI), 1);
+        value.value = GENERATE_EXPRESSION(LABEL_REGISTER_NEED(_SI), 1);
     } else {
-        _AX = 0;
-        ((unsigned int *)&value)[1] = _AX;
-        ((unsigned int *)&value)[0] = _AX;
+        /* match: the high word is stored first */
+        value.words.low = value.words.high = 0;
     }
     _BX = CURRENT_CODE_BLOCK;
     _ES = FLOW_BLOCK_POOL_SEG;
-    *((long far *)MK_FP(_ES, _BX + CNODE_SWITCH_LOW_OP)) = value;
+    ES_L(_BX,CNODE_SWITCH_LOW_OP) = value.value;
     _AX = CODE_OP_NEXT_INDEX;
-    _AX -= *((unsigned int far *)MK_FP(_ES, _BX + CNODE_FIRST_OP));
-    *((unsigned int far *)MK_FP(_ES, _BX + CNODE_OP_COUNT)) = _AX;
+    _AX -= ES_W(_BX,CNODE_FIRST_OP);
+    ES_W(_BX,CNODE_OP_COUNT) = _AX;
     _ES = EXPR_POOL_SEG;
     if (*((int far *)MK_FP(_ES, _SI + EXPR_KIND)) >= TK_LONG) {
         _ES = FLOW_BLOCK_POOL_SEG;
-        *((unsigned int far *)MK_FP(_ES, _BX + CNODE_FLAGS)) |= CNF_LONG_SWITCH;
-    } else if (*((int far *)MK_FP(EXPR_POOL_SEG, _SI + EXPR_KIND)) == TK_UCHAR ||
-               *((int far *)MK_FP(EXPR_POOL_SEG, _SI + EXPR_KIND)) == TK_USHORT ||
-               *((int far *)MK_FP(EXPR_POOL_SEG, _SI + EXPR_KIND)) == TK_UINT) {
+        ES_W(_BX,CNODE_FLAGS) |= CNF_LONG_SWITCH;
+    } else if (EXPR_I(_SI,EXPR_KIND) == TK_UCHAR ||
+               EXPR_I(_SI,EXPR_KIND) == TK_USHORT ||
+               EXPR_I(_SI,EXPR_KIND) == TK_UINT) {
         _BX = CURRENT_CODE_BLOCK;
         _ES = FLOW_BLOCK_POOL_SEG;
-        *((unsigned int far *)MK_FP(_ES, _BX + CNODE_FLAGS)) |= CNF_UNSIGNED_SWITCH;
+        ES_W(_BX,CNODE_FLAGS) |= CNF_UNSIGNED_SWITCH;
     }
     _ES = FLOW_BLOCK_POOL_SEG;
     _BX = CURRENT_CODE_BLOCK;
-    *((unsigned int far *)MK_FP(_ES, _BX)) = CNK_SWITCH;
+    ES_W(_BX,CNODE_KIND) = CNK_SWITCH;
     RESET_EXPR_POOL_HOOK();
     return CURRENT_CODE_BLOCK;
 }
@@ -276,28 +277,26 @@ unsigned int far pascal NEW_SCOPE_EXIT_BLOCK(unsigned int value)
     register unsigned int node = value;
 
     result = NEW_BLOCK();
-    ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, result))[0] = CNK_SCOPE_EXIT;
-    ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, result))[8] = node;
-    CURRENT_SCOPE_BLOCK = ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[8];
+    CNODE_W(result,CNODE_KIND) = CNK_SCOPE_EXIT;
+    CNODE_W(result,CNODE_SCOPE_ENTRY) = node;
+    CURRENT_SCOPE_BLOCK = CNODE_W(node,CNODE_SCOPE_PARENT);
     return result;
 }
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
 /* ---- STAOV024 (listing ovr_1d51_a076:0AEC) ---- */
-#define WORD_AT(offset) (*(unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG,(offset)))
 /* SET_SWITCH_BLOCK_INFO: finds the first switch block from 'start' along CNODE_NEXT
    (offset 12) and sets its default target 'value1' (offset 16, CNODE_TARGET, with jump
    kind 1 at offset 8) and its case list 'value2' (offset 18, CNODE_CASE_LIST). */
 void far pascal SET_SWITCH_BLOCK_INFO(unsigned int start,unsigned int value1,unsigned int value2)
 {
     register unsigned int node=start;
-    while(WORD_AT(node)!=CNK_SWITCH) node=WORD_AT(node+12);
-    WORD_AT(node+16)=value1;
-    WORD_AT(node+8)=1;
-    WORD_AT(node+18)=value2;
+    while(CNODE_W(node,CNODE_KIND)!=CNK_SWITCH) node=CNODE_W(node,CNODE_NEXT);
+    CNODE_W(node,CNODE_TARGET)=value1;
+    CNODE_W(node,CNODE_JUMP_KIND)=1;
+    CNODE_W(node,CNODE_CASE_LIST)=value2;
 }
-#undef WORD_AT
 
 extern unsigned char OPTION_SOURCE_DEBUG;
 extern unsigned char OPTION_LINE_NUMBERS;
@@ -330,8 +329,8 @@ unsigned int far pascal NEW_EXPRESSION_BLOCK(
     }
     if (fifth && ERROR_COUNT == 0)
         GENERATE_EXPRESSION(LABEL_REGISTER_NEED(fifth), 0);
-    *(unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, CURRENT_CODE_BLOCK + CNODE_OP_COUNT) =
-        CODE_OP_NEXT_INDEX - *(unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, CURRENT_CODE_BLOCK + CNODE_FIRST_OP);
+    CNODE_W(CURRENT_CODE_BLOCK,CNODE_OP_COUNT) =
+        CODE_OP_NEXT_INDEX - CNODE_W(CURRENT_CODE_BLOCK,CNODE_FIRST_OP);
     RESET_EXPR_POOL_HOOK();
     return result;
 }
@@ -406,7 +405,7 @@ unsigned int far pascal NEW_LABEL(void)
     register unsigned int value;
 
     value = NEW_BLOCK();
-    *(unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, value) = CNK_LABEL;
+    CNODE_W(value,CNODE_KIND) = CNK_LABEL;
     return value;
 }
 
@@ -436,22 +435,22 @@ void far pascal APPEND_BLOCK_CHAIN(
 {
     if (second == 0)
         return;
-    while (((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, second))[7] != 0)
-        second = ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, second))[7];
+    while (CNODE_W(second,CNODE_PREV) != 0)
+        second = CNODE_W(second,CNODE_PREV);
     MARK_VARIABLE_ACCESS(second);
-    *((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, second + CNODE_LOOP_WEIGHT)) = first;
+    CNODE_W(second,CNODE_LOOP_WEIGHT) = first;
     if (CODE_BLOCK_LIST_HEAD != 0) {
         JOIN_BLOCK_CHAINS(CODE_BLOCK_LIST_TAIL, second);
     } else {
         CODE_BLOCK_LIST_HEAD = second;
         CODE_BLOCK_LIST_TAIL = second;
     }
-    while (*((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, CODE_BLOCK_LIST_TAIL + CNODE_NEXT)) != 0) {
-        CODE_BLOCK_LIST_TAIL = *((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, CODE_BLOCK_LIST_TAIL + CNODE_NEXT));
-        *((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, CODE_BLOCK_LIST_TAIL + CNODE_LOOP_WEIGHT)) = first;
+    while (CNODE_W(CODE_BLOCK_LIST_TAIL,CNODE_NEXT) != 0) {
+        CODE_BLOCK_LIST_TAIL = CNODE_W(CODE_BLOCK_LIST_TAIL,CNODE_NEXT);
+        CNODE_W(CODE_BLOCK_LIST_TAIL,CNODE_LOOP_WEIGHT) = first;
     }
-    if (*((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, second)) == CNK_SCOPE_ENTRY &&
-        *((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, second + CNODE_TARGET)) == 0)
+    if (CNODE_W(second,CNODE_KIND) == CNK_SCOPE_ENTRY &&
+        CNODE_W(second,CNODE_TARGET) == 0)
         EMIT_STACK_CHECK();
 }
 
@@ -484,8 +483,8 @@ unsigned int far pascal NEW_RETURN_JUMP_BLOCK(
     }
     if (fifth && ERROR_COUNT == 0)
         EMIT_RETURN_VALUE(fifth);
-    *(unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, CURRENT_CODE_BLOCK + CNODE_OP_COUNT) =
-        CODE_OP_NEXT_INDEX - *(unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, CURRENT_CODE_BLOCK + CNODE_FIRST_OP);
+    CNODE_W(CURRENT_CODE_BLOCK,CNODE_OP_COUNT) =
+        CODE_OP_NEXT_INDEX - CNODE_W(CURRENT_CODE_BLOCK,CNODE_FIRST_OP);
     RESET_EXPR_POOL_HOOK();
     JOIN_BLOCK_CHAINS(result, NEW_JUMP_BLOCK(FUNCTION_RETURN_LABEL, 0, 0, 0, 0));
     return result;
@@ -556,7 +555,7 @@ static unsigned int near pascal EMIT_COND_JUMP_TRUE(
 
     switch (EXPR_I(second, EXPR_OP)) {
     case EOP_CONST:
-        if (*((long far *)MK_FP(EXPR_POOL_SEG, second + EXPR_LEFT)))
+        if (EXPR_L(second,EXPR_LEFT))
             goto nonzero;
         CNODE_W(current, CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(current, CNODE_FIRST_OP);
         CNODE_W(current, CNODE_JUMP_KIND) = JMP_NONE;
@@ -628,7 +627,7 @@ static unsigned int near pascal EMIT_COND_JUMP_FALSE(
 
     switch (EXPR_I(second, EXPR_OP)) {
     case EOP_CONST:
-        if (*((long far *)MK_FP(EXPR_POOL_SEG, second + EXPR_LEFT)))
+        if (EXPR_L(second,EXPR_LEFT))
             goto nonzero;
         CNODE_W(current, CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(current, CNODE_FIRST_OP);
         CNODE_W(current, CNODE_JUMP_KIND) = JMP_ALWAYS;
@@ -687,8 +686,6 @@ static int near pascal EXPR_REGISTER_NEED(register unsigned int node);
 extern unsigned int EXPR_POOL_SEG;
 
 /* ---- STAOV035 (listing ovr_1d51_a076:1262) ---- */
-#define WORD(o) (*(int far *)MK_FP(EXPR_POOL_SEG, (o)))
-#define BYTE(o) (*(signed char far *)MK_FP(EXPR_POOL_SEG, (o)))
 #define MIN(a,b) ((a) < (b) ? (a) : (b))
 #define MAX(a,b) ((a) > (b) ? (a) : (b))
 
@@ -704,10 +701,10 @@ extern unsigned int EXPR_POOL_SEG;
 unsigned int far pascal LABEL_REGISTER_NEED(register unsigned int node)
 {
     int a, b, c, d, e;
-    if (!node || WORD(node + 2) == 0) return node;
-    switch (WORD(node)) {
+    if (!node || EXPR_I(node,EXPR_KIND) == 0) return node;
+    switch (EXPR_I(node,EXPR_OP)) {
     case EOP_SYMBOL:
-        if (WORD(node + 4) & 0x10) BYTE(node + 6) = 1;
+        if (EXPR_I(node,EXPR_QUAL_FLAGS) & 0x10) EXPR_SC(node,EXPR_NODE_FLAGS) = 1;
     case EOP_CONST:
     case EOP_REAL:
     case EOP_REGISTER:
@@ -716,46 +713,44 @@ unsigned int far pascal LABEL_REGISTER_NEED(register unsigned int node)
         node = node; /* Preserve the original branch join. */
         return node;
     case EOP_BITFIELD:
-        WORD(node + 0x0A) = LABEL_REGISTER_NEED(WORD(node + 0x0A));
-        BYTE(node + 6) = -BYTE(WORD(node + 0x0A) + 6);
+        EXPR_I(node,EXPR_LEFT) = LABEL_REGISTER_NEED(EXPR_I(node,EXPR_LEFT));
+        EXPR_SC(node,EXPR_NODE_FLAGS) = -EXPR_SC(EXPR_I(node,EXPR_LEFT),EXPR_NODE_FLAGS);
         return node;
     case EOP_ADDR:
-        WORD(node + 0x0A) = LABEL_REGISTER_NEED(WORD(node + 0x0A));
-        if (WORD(WORD(node + 0x0A)) == EOP_AUTO || WORD(WORD(node + 0x0A)) == EOP_PARAM)
-            BYTE(node + 6) = 1;
+        EXPR_I(node,EXPR_LEFT) = LABEL_REGISTER_NEED(EXPR_I(node,EXPR_LEFT));
+        if (EXPR_I(EXPR_I(node,EXPR_LEFT),EXPR_OP) == EOP_AUTO || EXPR_I(EXPR_I(node,EXPR_LEFT),EXPR_OP) == EOP_PARAM)
+            EXPR_SC(node,EXPR_NODE_FLAGS) = 1;
         else {
             _ES = EXPR_POOL_SEG;
-            _BX = *(unsigned int far *)MK_FP(_ES, node + EXPR_LEFT);
-            _AL = *(signed char far *)MK_FP(_ES, _BX + EXPR_NODE_FLAGS);
-            *(signed char far *)MK_FP(_ES, node + EXPR_NODE_FLAGS) = _AL;
+            _BX = ES_W(node,EXPR_LEFT);
+            _AL = ES_SC(_BX,EXPR_NODE_FLAGS);
+            ES_SC(node,EXPR_NODE_FLAGS) = _AL;
         }
         node = node; /* Preserve the original branch join. */
         break;
     default:
-    WORD(node + 0x0A) = LABEL_REGISTER_NEED(WORD(node + 0x0A));
-    if (WORD(node + 0x0C))
-        WORD(node + 0x0C) = LABEL_REGISTER_NEED(WORD(node + 0x0C));
+    EXPR_I(node,EXPR_LEFT) = LABEL_REGISTER_NEED(EXPR_I(node,EXPR_LEFT));
+    if (EXPR_I(node,EXPR_RIGHT))
+        EXPR_I(node,EXPR_RIGHT) = LABEL_REGISTER_NEED(EXPR_I(node,EXPR_RIGHT));
     a = EXPR_REGISTER_NEED(node);
-    b = EXPR_REGISTER_NEED(WORD(node + 0x0A));
-    d = abs(BYTE(WORD(node + 0x0A) + 6));
-    if (WORD(node) == EOP_POSTINC || WORD(node) == EOP_POSTDEC) d += a;
-    if (WORD(node + 0x0C)) {
-        c = EXPR_REGISTER_NEED(WORD(node + 0x0C));
-        e = abs(BYTE(WORD(node + 0x0C) + 6));
+    b = EXPR_REGISTER_NEED(EXPR_I(node,EXPR_LEFT));
+    d = abs(EXPR_SC(EXPR_I(node,EXPR_LEFT),EXPR_NODE_FLAGS));
+    if (EXPR_I(node,EXPR_OP) == EOP_POSTINC || EXPR_I(node,EXPR_OP) == EOP_POSTDEC) d += a;
+    if (EXPR_I(node,EXPR_RIGHT)) {
+        c = EXPR_REGISTER_NEED(EXPR_I(node,EXPR_RIGHT));
+        e = abs(EXPR_SC(EXPR_I(node,EXPR_RIGHT),EXPR_NODE_FLAGS));
     } else {
-        BYTE(node + 6) = -MAX(a,d);
+        EXPR_SC(node,EXPR_NODE_FLAGS) = -MAX(a,d);
         break;
     }
-        BYTE(node + 6) = MAX(e,MAX(d,MAX(a,MIN(e+b,d+c))));
+        EXPR_SC(node,EXPR_NODE_FLAGS) = MAX(e,MAX(d,MAX(a,MIN(e+b,d+c))));
         if (d < e) return node;
-        if (d == e && WORD(node) >= EOP_ASSIGN && WORD(node) <= EOP_XOR_ASSIGN) return node;
-        BYTE(node + 6) = -BYTE(node + 6);
+        if (d == e && EXPR_I(node,EXPR_OP) >= EOP_ASSIGN && EXPR_I(node,EXPR_OP) <= EOP_XOR_ASSIGN) return node;
+        EXPR_SC(node,EXPR_NODE_FLAGS) = -EXPR_SC(node,EXPR_NODE_FLAGS);
 
     }
     return node;
 }
-#undef WORD
-#undef BYTE
 #undef MIN
 #undef MAX
 
@@ -768,9 +763,9 @@ extern unsigned int EXPR_POOL_SEG;
    which 2.0 wrote as OPERATOR_HELPER_NAME_TABLE, the address both have in 2.0 (DATA.H). */
 static int near pascal EXPR_REGISTER_NEED(register unsigned int node)
 {
-    return ((signed char near *)REGISTER_NEED_TABLE)[
-        *((signed char near *)(*(unsigned int far *)MK_FP(EXPR_POOL_SEG, node) + (unsigned)((char near *)OPERATOR_CLASS_TABLE - 1))) * 21 +
-        ((unsigned int far *)MK_FP(EXPR_POOL_SEG, node))[1]];
+    return REGISTER_NEED_TABLE[
+        (OPERATOR_CLASS_TABLE-1)[EXPR_W(node,EXPR_OP)] * 21 +
+        EXPR_W(node,EXPR_KIND)];
 }
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;

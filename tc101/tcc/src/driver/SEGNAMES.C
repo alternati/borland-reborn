@@ -26,6 +26,7 @@
 #include "MSG.H"
 #include "KIND.H"
 #include "SYMKIND.H"
+#include "FIELDS.H"
 
 /* Returns the lower-case assembler name ("ax", "dl" ...) of register number kind for
    an operand of type kind suffix (the pseudo-register entry whose flags field is kind and
@@ -227,7 +228,7 @@ unsigned int far pascal DEFINE_FAR_SEGMENT(void)
 unsigned int far pascal PTR_SCALE_TYPE(unsigned int node)
 {
     /* 1.01: offset added before the segment is loaded (mov bx,[bp+6]; mov es,...). */
-    return MODE_HOOK(*(unsigned int far *)MK_FP(EXPR_POOL_SEG.segment,node+2)==TK_HUGE_PTR ? TK_LONG : TK_INT);
+    return MODE_HOOK(*(unsigned int far *)MK_FP(EXPR_POOL_SEG.segment,node+EXPR_KIND)==TK_HUGE_PTR ? TK_LONG : TK_INT);
 }
 
 /* Writes one #pragma startup/exit table entry: switches the data stream to the

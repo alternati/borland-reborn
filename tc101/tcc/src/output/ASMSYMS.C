@@ -28,6 +28,8 @@
    push ds; push word [bx+558Ah]), as ASMSYMS.H declares it. */
 #include "ASMSYMS.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 /* 1.01: the COMM line is written here (2.0 calls EMIT_COMM_DECLARATION): "\t$comm\t"
    (DS:2810), "far," (DS:2818), "near," (DS:281D). */
 extern char near C56_COMM[];
@@ -35,17 +37,9 @@ extern char near C56_FAR_COMMA[];
 extern char near C56_NEAR_COMMA[];
 #include "POOL.H"
 /* Arena offsets are byte offsets into the original node/type/name records. */
-#define W(seg,record,field) (*(C56Word far *)MK_FP((seg),(record)+(field)))
-#define B(seg,record,field) (*(C56Byte far *)MK_FP((seg),(record)+(field)))
-#define NW(record,field) W(SYMBOL_POOL_SEG,record,field)
-#define NB(record,field) B(SYMBOL_POOL_SEG,record,field)
 #define PREDICATE_NODE(record) ((struct C56PredicateNode far *)MK_FP(SYMBOL_POOL_SEG,(record)))
-#define TW(record,field) W(TYPE_POOL,record,field)
-#define TB(record,field) B(TYPE_POOL,record,field)
-#define MW(record,field) W(MEMBER_SEGMENT,record,field)
-#define MB(record,field) B(MEMBER_SEGMENT,record,field)
 /* Name records hold a near pointer to their current string-segment WORD. */
-#define NAME_TEXT(record) ((char far *)MK_FP(*((C56Word near *)W(NAME_POOL_SEG,record,4)),W(NAME_POOL_SEG,record,2)))
+#define NAME_TEXT(record) ((char far *)MK_FP(*((C56Word near *)NAME_W(record,NAME_TEXT_BANK)),NAME_W(record,NAME_TEXT_OFFSET)))
 
 /* Returns nonzero when symbol node gets a C++ mangled name: in C++ mode, a class member
    (flag 16) or a function with C++ linkage (SYM_LINKAGE, offset 17, equal to 1). */
@@ -55,8 +49,8 @@ static int near pascal NEEDS_CPP_MANGLING(register unsigned int node)
        word at 16 (002D cmp word [es:si+10h],1). */
     return CPP_MODE &&
         ((PREDICATE_NODE(node)->flags&16) ||
-         (TW(PREDICATE_NODE(node)->type,2)==TK_FUNCTION &&
-          NW(node,16)==1));
+         (TYPE_W(PREDICATE_NODE(node)->type,TYPE_KIND)==TK_FUNCTION &&
+          SYM_W(node,SYM_LINKAGE)==1));
 }
 
 /* Writes the current object record buffer (skipping its first byte) as hex values after
@@ -105,16 +99,16 @@ static void near pascal DUMP_ONE(register unsigned int node)
     int state;
     char far *text;
     register unsigned int name;
-    state=NB(node,7)>>3;
+    state=SYM_B(node,SYM_STORAGE_CLASS)>>3;
     if(state!=SC_EXTERN && state!=SC_GLOBAL && state!=SC_STATIC) return;
-    if(NW(node,8)==0) return;
+    if(SYM_W(node,SYM_STORAGE)==0) return;
     name=PREPARE_SYMBOL(node);
     flags=GET_PREPARED_FLAGS(name);
-    if((NB(node,6)&6)==0 && !(flags&128)) return;
+    if((SYM_B(node,SYM_FLAGS)&6)==0 && !(flags&128)) return;
     /* Storage class: 2 external, 1 public, 3 defined here. */
-    switch(NB(node,7)>>3) {
+    switch(SYM_B(node,SYM_STORAGE_CLASS)>>3) {
     case SC_EXTERN:
-        type=NW(node,4);
+        type=SYM_W(node,SYM_TYPE);
         if(flags&128) {
             /* 1.01: "\t$comm\tname,far|near,width,count" written here, always in this
                form (no "comm far name:type" for a single scalar); kind at offset 2,
@@ -127,9 +121,9 @@ static void near pascal DUMP_ONE(register unsigned int node)
             else
                 PUT_CODE_STRING(C56_NEAR_COMMA);
             count=1;
-            while(TW(type,2)==TK_ARRAY) {
+            while(TYPE_W(type,TYPE_KIND)==TK_ARRAY) {
                 count*=TYPE_L(type,TYPE_ARRAY_COUNT);
-                type=TW(type,8);
+                type=TYPE_W(type,TYPE_TARGET);
             }
             EMIT_DECIMAL((unsigned int)TYPE_SIZE(type));
             ((C56CharacterWordTransport)PUT_CODE_CHAR)(',');
@@ -162,17 +156,17 @@ static void near pascal DUMP_ONE(register unsigned int node)
            string-literal block s@, not to the stack. Case 1 falls into case 3 on
            purpose.) */
     case SC_STATIC:
-        if(GET_SYMBOL_SEGMENT_HOOK(name)!=0 || TW(NW(node,4),2)==TK_FUNCTION ||
-                ((NB(node,6)&SYF_COMPILER_MADE)!=0 && !(NB(node,6)&SYF_USED))) break;
+        if(GET_SYMBOL_SEGMENT_HOOK(name)!=0 || TYPE_W(SYM_W(node,SYM_TYPE),TYPE_KIND)==TK_FUNCTION ||
+                ((SYM_B(node,SYM_FLAGS)&SYF_COMPILER_MADE)!=0 && !(SYM_B(node,SYM_FLAGS)&SYF_USED))) break;
         NAME_HOOK(name);
         PUT_CODE_STRING(C56_STACK_EQU);
         EMIT_SIGNED_DECIMAL(SYMBOL_INDEX_HOOK(name));
         PUT_CODE_STRING(DEBUG_SUFFIX);
         break;
     }
-    if((NB(node,7)>>3)!=SC_STATIC || GET_SYMBOL_SEGMENT_HOOK(name)==0) return;
+    if((SYM_B(node,SYM_STORAGE_CLASS)>>3)!=SC_STATIC || GET_SYMBOL_SEGMENT_HOOK(name)==0) return;
     if(flags&64) {
-        text=NAME_TEXT(NW(node,2));
+        text=NAME_TEXT(SYM_W(node,SYM_NAME));
         while(*text) {
             if(_CTYPE[(int)*text+1]&8) break;
             ++text;
@@ -181,10 +175,10 @@ static void near pascal DUMP_ONE(register unsigned int node)
     } else {
         if(OPTION_UNDERSCORES==0 || NEEDS_CPP_MANGLING(node)) return;
     }
-    NB(node,7)=(NB(node,7)&7)|8;
+    SYM_B(node,SYM_STORAGE_CLASS)=(SYM_B(node,SYM_STORAGE_CLASS)&7)|8;
     NAME_HOOK(name);
     PUT_CODE_STRING(C56_EQU);
-    NB(node,7)=(NB(node,7)&7)|24;
+    SYM_B(node,SYM_STORAGE_CLASS)=(SYM_B(node,SYM_STORAGE_CLASS)&7)|24;
     NAME_HOOK(name);
     PUT_CODE_STRING(DEBUG_SUFFIX);
 }
@@ -200,7 +194,7 @@ void far pascal DUMP_ALL(void)
     /* 1.01: counts the records (STORAGE_RECORD_COUNT, DS:6046) in DI instead of
        comparing the offset with NODE_COUNT (03C9 mov di,1 ... 03DC cmp di,[6046h]; jbe). */
     node = 0;
-    for (node += 10, i = 1; i <= STORAGE_RECORD_COUNT; i++, node += 10)
+    for (node += CSYM_PREP_RECSIZE, i = 1; i <= STORAGE_RECORD_COUNT; i++, node += CSYM_PREP_RECSIZE)
         DUMP_ONE(GET_PREPARED_SYMBOL(node));
     if (OPTION_SOURCE_DEBUG)
         DUMP_FINISH();
@@ -224,14 +218,13 @@ static void near pascal DUMP_NODE(register unsigned int node)
         return;
     kind = 0;
     if (flags & 0x20) {
-        kind = ((unsigned char far *)MK_FP(TYPE_POOL,
-                ((unsigned int far *)MK_FP(SYMBOL_POOL_SEG, node))[2]))[12] == CC_INTERRUPT ?
+        kind = TYPE_B(SYM_W(node,SYM_TYPE),TYPE_CALL_CONV) == CC_INTERRUPT ?
                0x98 : 0x18;
     }
     PUT_CODE_STRING(DEBUG_NODE_PREFIX);
     NAME_HOOK(name);
     ((C56CharacterWordTransport)PUT_CODE_CHAR)(32);
-    EMIT_DECIMAL(TW(((unsigned int far *)MK_FP(SYMBOL_POOL_SEG, node))[2], 0));
+    EMIT_DECIMAL(TYPE_W(SYM_W(node,SYM_TYPE),TYPE_DEBUG_ID));
     ((C56CharacterWordTransport)PUT_CODE_CHAR)(32);
     EMIT_DECIMAL(kind);
     PUT_CODE_STRING(DEBUG_SUFFIX);
@@ -259,32 +252,32 @@ static void near pascal DUMP_FINISH(void)
     PUT_CODE_STRING(DEBUG_SUFFIX);
     DEBUG_HEADER_DONE_HOOK();
     for(bucket=0;bucket<1024;++bucket) {
-        for(chain=NAME_HASH_TABLE[bucket];chain;chain=W(HASH_CHAIN_LINK_SEG,chain,0)) {
-            for(head=W(NAME_POOL_SEG,chain,0);head;head=NW(head,0)) {
+        for(chain=NAME_HASH_TABLE[bucket];chain;chain=HLINK_W(chain,HLINK_NEXT)) {
+            for(head=NAME_W(chain,NAME_SYMBOLS);head;head=SYM_W(head,SYM_NEXT)) {
                 node=head;
                 do {
-                    switch(NB(node,7)>>3) {
+                    switch(SYM_B(node,SYM_STORAGE_CLASS)>>3) {
                     /* 1.01: the type kind at offset 2; the tag body is the type
                        record itself (class flags byte at 20h, members at 8); the
                        symbol's inline kind at 11, function flags tested as a byte,
                        next overload at 18 (0534, 0575, 058B, 05C1, 05CF, 05E3). */
                     case SC_STATIC:
-                        if(TW(NW(node,4),2)==TK_FUNCTION) DUMP_NODE(node);
+                        if(TYPE_W(SYM_W(node,SYM_TYPE),TYPE_KIND)==TK_FUNCTION) DUMP_NODE(node);
                         break;
                     case SC_TAG:
-                        if(CPP_MODE && (EXPR_FLAGS[TW(NW(node,4),2)]&KF_STRUCT) &&
-                                (TB(NW(node,4),0x20)&1)) {
-                            for(member=TW(NW(node,4),8);member;member=MW(member,0)) {
-                                if((MB(member,4)&MBF_KIND)!=MBK_FUNCTION || (MB(member,4)&128)!=0) continue;
-                                for(associated=MW(member,6);associated;associated=NW(associated,18)) {
-                                    if((NB(associated,11)&3)==1 && (NB(associated,10)&2))
+                        if(CPP_MODE && (EXPR_FLAGS[TYPE_W(SYM_W(node,SYM_TYPE),TYPE_KIND)]&KF_STRUCT) &&
+                                (TYPE_B(SYM_W(node,SYM_TYPE),TAG_CLASS_FLAGS)&1)) {
+                            for(member=TAG_W(SYM_W(node,SYM_TYPE),TAG_MEMBERS);member;member=MEMBER_W(member,MEMB_NEXT)) {
+                                if((MEMBER_B(member,MEMB_FLAGS)&MBF_KIND)!=MBK_FUNCTION || (MEMBER_B(member,MEMB_FLAGS)&128)!=0) continue;
+                                for(associated=MEMBER_W(member,MEMB_VALUE);associated;associated=SYM_W(associated,SYM_NEXT_OVERLOAD)) {
+                                    if((SYM_B(associated,SYM_INLINE_ACCESS)&3)==1 && (SYM_B(associated,SYM_FUNC_FLAGS)&2))
                                         DUMP_NODE(associated);
                                 }
                             }
                         }
                         break;
                     }
-                } while(CPP_MODE && TW(NW(node,4),2)==TK_FUNCTION && ((node=NW(node,18))!=0));
+                } while(CPP_MODE && TYPE_W(SYM_W(node,SYM_TYPE),TYPE_KIND)==TK_FUNCTION && ((node=SYM_W(node,SYM_NEXT_OVERLOAD))!=0));
             }
         }
     }
@@ -304,10 +297,10 @@ void far pascal C56_EMIT_NAME(unsigned int name)
     if(special)
         text=MANGLE_SYMBOL_NAME(node);
     else
-        text=STRING_COPY(BCC_DEBUG_NAME,NAME_TEXT(NW(node,2)));
+        text=STRING_COPY(BCC_DEBUG_NAME,NAME_TEXT(SYM_W(node,SYM_NAME)));
     if(GET_PREPARED_FLAGS(name)&256) ((C56CharacterWordTransport)PUT_CODE_CHAR)('@');
-    if((NB(node,7)>>3)==SC_STATIC) goto output;
-    if((NB(node,7)>>3)==SC_LOCAL_STATIC) {
+    if((SYM_B(node,SYM_STORAGE_CLASS)>>3)==SC_STATIC) goto output;
+    if((SYM_B(node,SYM_STORAGE_CLASS)>>3)==SC_LOCAL_STATIC) {
         if(GET_SYMBOL_SEGMENT_HOOK(name)==DATA_SEGMENT_ID)
             PUT_CODE_STRING(C56_DATA_MARK);
         else

@@ -8,6 +8,14 @@
 /* A memory pool: its segment, how much it grows by, the smallest amount it hands out room for,
    and the bytes in use. The pool globals (TYPE_POOL, EXPR_POOL_SEG, ...) are its first word. */
 struct Pool { unsigned int segment,step,unit,used; };
+/* The whole descriptor of a pool whose global is declared as its segment word. */
+#define POOL_DESC(name) (*(struct Pool near *)&(name))
+/* Sets up the pool of a struct Pool variable (INIT_CODEGEN_POOLS, INIT_BACKEND). */
+#define INIT_POOL(pool,amount) { \
+    (pool).unit=(pool).step=(amount); \
+    (pool).used=0; \
+    POOL_INIT(&(pool).segment,(amount)); \
+}
 
 /* Entry of OPCODE_DESCRIPTOR_TABLE, one per code op and instruction: 20 bytes (2.0: 19).
    bytes8[0] is the operand size (1 byte, 2 word), bytes8[2] and [3] the operand forms, bytes8[5]
@@ -44,6 +52,8 @@ struct C24Token {
 
 /* Source position of an expression. */
 struct C21Location { unsigned int first,second,third; };
+/* The source location of expression node n (C++ layout), as one value. */
+#define EXPR_LOCATION(n) (*(struct C21Location far *)MK_FP(EXPR_POOL_SEG,(n)+EXPR_SRC_FILE))
 
 struct ParameterItem { unsigned int next,type,offset; unsigned char scope,qualifier,used; };
 

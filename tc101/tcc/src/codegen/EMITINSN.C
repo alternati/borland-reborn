@@ -33,6 +33,8 @@
 #include "BACKEND.H"
 #include "CODEOP.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 /* 1.01: the code ops above 0x73 are numbered one lower than 2.0's (2.0 inserted op 0x74,
    popf; tools/codes101.py), and CODE_OP_INFO_TABLE's entries are 20 bytes, not 19. The
    literals below are 1.01's; the comments keep 2.0's numbers. */
@@ -209,7 +211,7 @@ void far pascal EMIT_INSN_LOCAL(unsigned int value1, unsigned int value2)
     FIRST_OPERAND_REG = REG_BP;
     FIRST_OPERAND_INDEX_REG = 0xFF;
     FIRST_OPERAND_SEG_REG = 0xFF;
-    FIRST_OPERAND_VALUE = *((unsigned int far *)MK_FP(VARIABLE_TABLE_SEG, value2 + VAR_FRAME_OFFSET));
+    FIRST_OPERAND_VALUE = VAR_W(value2,VAR_FRAME_OFFSET);
     SECOND_ASM_OPERAND.kind = OPK_NONE;
     EMIT_INSN_OPTIMIZED(value1);
 }
@@ -340,13 +342,13 @@ static void near pascal FLUSH_PENDING_MARKER(register unsigned int kind)
     unsigned int first,second;
     /* 1.01: 20-byte entries, the flags long at +4 (add ax,3BA6h = CODE_OP_INFO_TABLE-4;
        read at [di+4]), computed before the pending test (TCC.EXE: imul before the test) */
-    register unsigned char near *description=CODE_OP_INFO_TABLE-4+kind*20;
+    register unsigned char near *description=CODE_OP_INFO_TABLE-OPINFO_FLAGS+kind*OPINFO_RECSIZE;
     /* 1.01: 2.0's 0x7E, 0x7F, 0xA3, 0xA2, 0xA1 */
     if(!INSN_57_PENDING) return;
     if(FIRST_ASM_OPERAND.kind==OPK_MEMORY || SECOND_ASM_OPERAND.kind==OPK_MEMORY || kind==OPC_LEAVE || kind==OPC_POP ||
        kind==OPC_IRET || kind==OPC_RET || kind==OPC_RETF ||
        (FIRST_ASM_OPERAND.kind==OPK_REGISTER && FIRST_OPERAND_REG==REG_SP)) {
-        if((*((unsigned long near *)(description+4))&OPDF_FPU)==0L) {
+        if((*((unsigned long near *)(description+OPINFO_FLAGS))&OPDF_FPU)==0L) {
             first=FIRST_ASM_OPERAND.kind;
             second=SECOND_ASM_OPERAND.kind;
             FIRST_ASM_OPERAND.kind=OPK_NONE;
@@ -426,7 +428,7 @@ static void near pascal OPERAND_FROM_NODE(char near *output,unsigned int node)
                 OW(0)=OPK_REGISTER;
                 /* 1.01: 20-byte entries; no test of OB(4)>=16 and no 0x3F mask of the
                    class (2.0 added both: TCC.EXE adds the class byte as it is) */
-                if (*((unsigned long near *)(CODE_OP_INFO_TABLE+COP_B(cell,COP_OPCODE)*20))&OPDF_FPU)
+                if (*((unsigned long near *)(CODE_OP_INFO_TABLE+COP_B(cell,COP_OPCODE)*OPINFO_RECSIZE))&OPDF_FPU)
                     OB(4)=COP_B(cell,COP_REG_CLASS)+OB(4)+0xF0;
                 return;
             }
@@ -476,22 +478,20 @@ static void near pascal ASSIGN_NODE_REGISTER(unsigned int value)
 {
     _SI = value;
     _ES = CODE_OP_POOL_SEG;
-    if (*((unsigned char far *)MK_FP(_ES, _SI + COP_REGISTER)) != 0xFF)
+    if (ES_B(_SI,COP_REGISTER) != 0xFF)
         return;
-    if (*((unsigned char far *)MK_FP(_ES, _SI)) == OPC_REG_W) {
-        _AL = *((unsigned char far *)MK_FP(CODE_OPERAND_POOL_SEG, _SI));
+    if (ES_B(_SI,COP_OPCODE) == OPC_REG_W) {
+        _AL = OPND_B(_SI,OPND_REGISTER);
     } else {
         _ES = CODE_OP_POOL_SEG;
-        if (*((unsigned char far *)MK_FP(_ES, _SI)) != OPC_VAR_W &&
-            *((unsigned char far *)MK_FP(_ES, _SI)) != OPC_VAR_HIGH_W)
+        if (ES_B(_SI,COP_OPCODE) != OPC_VAR_W &&
+            ES_B(_SI,COP_OPCODE) != OPC_VAR_HIGH_W)
             return;
-        if ((*((unsigned char far *)MK_FP(VARIABLE_TABLE_SEG,
-                *((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG, _SI)) + 0x0F)) & 2) == 0) /* 1.01: VAR_FLAGS at 0Fh */
+        if ((VAR_B(OPND_W(_SI,OPND_VARIABLE),VAR_FLAGS) & VARF_IN_REGISTER) == 0) /* 1.01: VAR_FLAGS at 0Fh */
             return;
-        _AL = *((unsigned char far *)MK_FP(VARIABLE_TABLE_SEG,
-                *((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG, _SI)) + 7));
+        _AL = VAR_B(OPND_W(_SI,OPND_VARIABLE),VAR_REGISTER);
     }
-    *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, _SI + COP_REGISTER)) = _AL;
+    COP_B(_SI,COP_REGISTER) = _AL;
 }
 
 extern unsigned int VARIABLE_TABLE_SEG;
@@ -527,8 +527,8 @@ static void near pascal ADD_NODE_TO_OPERAND(register struct Operand near *output
             output->symbol=VAR_W(OPND_W(cursor,OPND_LEFT),VAR_SYMBOL);
         break;
     case OPC_ADD_W:
-        ADD_NODE_TO_OPERAND(output,*((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG,cursor)));
-        ADD_NODE_TO_OPERAND(output,*((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG,cursor+OPND_RIGHT)));
+        ADD_NODE_TO_OPERAND(output,OPND_W(cursor,OPND_LEFT));
+        ADD_NODE_TO_OPERAND(output,OPND_W(cursor,OPND_RIGHT));
         break;
     }
 }

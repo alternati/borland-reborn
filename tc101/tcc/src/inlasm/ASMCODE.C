@@ -15,6 +15,8 @@
 #include "BACKEND.H"
 #include "CODEOP.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 extern char near STR_FIARQQ[],near STR_FJARQQ[],near STR_FIERQQ[],near STR_FISRQQ[],near STR_FJSRQQ[],
     near STR_FICRQQ[],near STR_FJCRQQ[],near STR_FIDRQQ[],near STR_FIWRQQ[];
 
@@ -75,7 +77,7 @@ void far pascal EMIT_CODE_BYTE(unsigned char value)
         ((unsigned char far *)MK_FP(CODE_BYTE_POOL_SEG,0))[OUTPUT_BUFFER_POS]=value;
         ++OUTPUT_BUFFER_POS;
     }
-    ++*(unsigned long far *)MK_FP(SEGDEF_POOL_SEG,SELECTED_SEGDEF_ENTRY+SEGDEF_SIZE);
+    ++SEGDEF_UL(SELECTED_SEGDEF_ENTRY,SEGDEF_SIZE);
 }
 
 /* Appends a little-endian word to the code buffer; segment size grows by 2. */
@@ -88,7 +90,7 @@ void far pascal EMIT_CODE_WORD(unsigned int value)
         *(unsigned int far *)MK_FP(CODE_BYTE_POOL_SEG,OUTPUT_BUFFER_POS)=value;
         OUTPUT_BUFFER_POS+=2;
     }
-    *(unsigned long far *)MK_FP(SEGDEF_POOL_SEG,SELECTED_SEGDEF_ENTRY+SEGDEF_SIZE)+=2;
+    SEGDEF_UL(SELECTED_SEGDEF_ENTRY,SEGDEF_SIZE)+=2;
 }
 
 /* Machine encoding (0..7) of register number kind. */
@@ -263,7 +265,6 @@ static void near pascal ADD_NAMED_FIXUP(char near *name)
 #define RIGHT SECOND_ASM_OPERAND
 #define OUT(n) EMIT_CODE_BYTE(n)
 #define WORD(n) EMIT_CODE_WORD(n)
-#define TEXT(n) ((char near *)(n))
 #define COMMENT(n) ADD_NAMED_FIXUP(n)
 #define FORMAT(p,n) EMIT_MODRM((p),(n))
 /* Encodes instruction number instruction with the operands LEFT and RIGHT into the code

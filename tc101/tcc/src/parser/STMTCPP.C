@@ -37,6 +37,8 @@
 #include "STRUCTS.H"
 #include "FRONTEND.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 /* 1.01: CODE_UNREACHABLE is the byte at DS:5CE2, the first byte of the C
    front end's STRUCT_RETURN_PARAM (DATA.H aliases it). */
 /* 17-byte switch context at DS:5EEC (saved and restored whole). */
@@ -695,7 +697,7 @@ static void near pascal PARSE_LABEL(void)
     unsigned int label;
 
     STMT_NO_GOTO_OR_LABEL_FLAG=0;
-    LABEL_W(0,2)=CURRENT_TOKEN_VALUE;
+    LABEL_W(0,LABEL_NAME)=CURRENT_TOKEN_VALUE;
     for(label=LABEL_LIST_HEAD; LABEL_W(label,LABEL_NAME)!=CURRENT_TOKEN_VALUE; label=LABEL_W(label,LABEL_NEXT))
         ;
     if(!label) {
@@ -767,7 +769,7 @@ static void near pascal PARSE_CASE(void)
         value=(*TOKEN_CONVERT)(value,CURRENT_SWITCH.kind);
     if(TYPE_RANGE_TABLE[CURRENT_SWITCH.kind].minimum>value || TYPE_RANGE_TABLE[CURRENT_SWITCH.kind].maximum<value)
         REPORT_CURRENT_TOKEN(MSG_CASE_CONSTANT_OUT);
-    entry=POOL_ALLOC_REUSE(&CASE_ENTRY_POOL_SEG,8);
+    entry=POOL_ALLOC_REUSE(&CASE_ENTRY_POOL_SEG,SWCASE_RECSIZE);
     SWCASE_L(entry,SWCASE_VALUE)=value;
     SWCASE_W(entry,SWCASE_TARGET)=NEW_LABEL_IF_ENABLED();
     APPEND_BLOCK_IF_NONZERO(SWCASE_W(entry,SWCASE_TARGET));
@@ -878,7 +880,7 @@ static void near pascal PARSE_GOTO(void)
     }
     else {
         IN_ERROR_RECOVERY=0;
-        LABEL_W(0,2)=CURRENT_TOKEN_VALUE;
+        LABEL_W(0,LABEL_NAME)=CURRENT_TOKEN_VALUE;
         for(label=LABEL_LIST_HEAD; LABEL_W(label,LABEL_NAME)!=CURRENT_TOKEN_VALUE; label=LABEL_W(label,LABEL_NEXT))
             ;
         if(!label) {

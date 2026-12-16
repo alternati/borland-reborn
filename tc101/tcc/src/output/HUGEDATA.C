@@ -8,6 +8,8 @@
 #include "HUGEDATA.H"
 #include "MSG.H"
 #include "FIELDS.H"
+#include "POOL.H"
+#include "FIELDS.H"
 /* Overview: data for objects bigger than one 64 KB segment (huge arrays), and the
    segment-by-segment output of initialized far data. Such an object gets a run of far
    data segments defined one after another, so their ids are consecutive: the stream
@@ -22,9 +24,6 @@
    (padding at the front can line up only one segment boundary, which is probably why
    more than 128 KB with padding is refused as "Array size too large").
    Nothing is written once NO_ERRORS_YET is cleared by an error. */
-#define T(n,o) (*(unsigned int far *)MK_FP(TYPE_POOL,(unsigned int)(n)+(o)))
-#define TL(n,o) (*(long far *)MK_FP(TYPE_POOL,(unsigned int)(n)+(o)))
-#define S(n,o) (*(unsigned int far *)MK_FP(SYMBOL_POOL_SEG,(unsigned int)(n)+(o)))
 
 /* 0000: genuinely private FAR; the adjustment is a real FAR output. */
 /* Returns the size in bytes of the (possibly multi-dimensional) array type type, plus
@@ -37,9 +36,9 @@ static long far pascal C17MEASURE(register unsigned int type,
     long length;
     long padding;
     length=1L;
-    while(T(type,TYPE_KIND)==TK_ARRAY) {
-        length*=TL(type,TYPE_PARAMS);
-        type=T(type,TYPE_TARGET);
+    while(TYPE_W(type,TYPE_KIND)==TK_ARRAY) {
+        length*=TYPE_L(type,TYPE_PARAMS);
+        type=TYPE_W(type,TYPE_TARGET);
     }
     element_size=TYPE_SIZE(type);
     length*=element_size;
@@ -87,7 +86,7 @@ void far pascal EMIT_HUGE_DATA(unsigned int symbol)
         return;
     prepared=PREPARE_SYMBOL(symbol);
     STREAM_HOOK(GET_SYMBOL_SEGMENT_HOOK(prepared));
-    remaining=C17MEASURE(S(symbol,SYM_TYPE),&adjustment);
+    remaining=C17MEASURE(SYM_W(symbol,SYM_TYPE),&adjustment);
     if(adjustment) {
         RESERVE_BYTES_HOOK(adjustment);
         chunk=0x10000L-adjustment;
@@ -123,10 +122,10 @@ unsigned int far pascal BEGIN_ARRAY_DATA(register unsigned int symbol)
         return 0;
     prepared=PREPARE_SYMBOL(symbol);
     if(GET_SYMBOL_SEGMENT_HOOK(prepared)==0xFFFF)
-        SET_SYMBOL_SEGMENT_HOOK(prepared,DEFINE_HUGE_DATA_SEGMENTS(S(symbol,SYM_TYPE)));
+        SET_SYMBOL_SEGMENT_HOOK(prepared,DEFINE_HUGE_DATA_SEGMENTS(SYM_W(symbol,SYM_TYPE)));
     previous=STREAM_HOOK(GET_SYMBOL_SEGMENT_HOOK(prepared));
     DEFINE_SYMBOL_HERE_HOOK(prepared);
-    element_size=TYPE_SIZE(T(S(symbol,SYM_TYPE),TYPE_TARGET));
+    element_size=TYPE_SIZE(TYPE_W(SYM_W(symbol,SYM_TYPE),TYPE_TARGET));
     if(LOG2_POWER_OF_TWO((unsigned long)element_size)<0)
         RESERVE_BYTES_HOOK((unsigned int)(0x10000L%element_size));
     return previous;

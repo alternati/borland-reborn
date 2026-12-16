@@ -44,6 +44,8 @@
    SCOPE_C_SYMBOLS in that order. */
 /* ---- STOVR16 (listing 7460) ---- */
 #include <dos.h>
+#include "POOL.H"
+#include "FIELDS.H"
 extern unsigned int  SCOPE_POOL_SEG;
 extern unsigned int far pascal POOL_ALLOC_REUSE(unsigned int far *,unsigned int);
 struct ListCell { unsigned int head,next,owner,reserved; };
@@ -128,7 +130,6 @@ extern int far pascal TYPE_RECORDS_COMPATIBLE(unsigned int,unsigned int,signed c
 extern char far * far pascal NAME_TEXT_COPY(unsigned int);
 static void near pascal REPORT_MULTIPLE_DECLARATION(unsigned int);
 static unsigned int near pascal MERGE_DECLARED_TYPES(unsigned int,unsigned int);
-#define TB(n) (*(unsigned char far *)MK_FP(TYPE_POOL,(n)))
 unsigned int far pascal DECLARE_SYMBOL(register unsigned int name,unsigned int scope,unsigned char storage,unsigned int kind,unsigned int type,unsigned int value,unsigned int flags)   /* declares a symbol or merges a redeclaration */
 {
     unsigned int cell;
@@ -195,8 +196,8 @@ unsigned int far pascal DECLARE_SYMBOL(register unsigned int name,unsigned int s
             } else CSYM_W(node,CSYM_TYPE)=MERGE_DECLARED_TYPES(type,CSYM_W(node,CSYM_TYPE));
         } else {
             node=DECLARE_GLOBAL_VARIABLE(name,C_GLOBAL_SCOPE,storage,kind,type,value,flags);
-            cell=POOL_ALLOC_REUSE(&CSYM_POOL_SEG,0x10);
-            RTL_MEMSET(MK_FP(CSYM_POOL_SEG,cell),0,0x10);
+            cell=POOL_ALLOC_REUSE(&CSYM_POOL_SEG,CSYM_RECSIZE);
+            RTL_MEMSET(MK_FP(CSYM_POOL_SEG,cell),0,CSYM_RECSIZE);
             CSYM_W(cell,CSYM_TYPE)=node;
             CSYM_B(cell,CSYM_CLASS)=SC_EXTERN;
             CSYM_W(cell,CSYM_NAME)=name;
@@ -213,8 +214,8 @@ unsigned int far pascal DECLARE_SYMBOL(register unsigned int name,unsigned int s
 /* create a new symbol: at file level on the name's chain (or the unnamed list) ... */
 create:
     if(scope==C_GLOBAL_SCOPE) {
-        node=POOL_ALLOC_REUSE(&CSYM_POOL_SEG,0x10);
-        RTL_MEMSET(MK_FP(CSYM_POOL_SEG,node),0,0x10);
+        node=POOL_ALLOC_REUSE(&CSYM_POOL_SEG,CSYM_RECSIZE);
+        RTL_MEMSET(MK_FP(CSYM_POOL_SEG,node),0,CSYM_RECSIZE);
         if(name) {
             CSYM_W(node,CSYM_NEXT)=NAME_W(name,NAME_SYMBOLS);
             NAME_W(name,NAME_SYMBOLS)=node;
@@ -228,7 +229,7 @@ create:
         CSYM_B(node,CSYM_NAMESPACE)=storage;
         CSYM_W(node,CSYM_SEGMENT)=value;
         CSYM_W(node,CSYM_FLAGS)=CSF_FILE_LEVEL|flags;
-        if(!isconst && TB(CSYM_W(node,CSYM_TYPE))==TK_FUNCTION) CSYM_W(node,CSYM_SEGMENT)=CODE_SEGMENT_ID;
+        if(!isconst && TYPE_B(CSYM_W(node,CSYM_TYPE),TYPE_C_KIND)==TK_FUNCTION) CSYM_W(node,CSYM_SEGMENT)=CODE_SEGMENT_ID;
         switch(kind) {
         case SC_STATIC:
             CSYM_W(node,CSYM_FLAGS)|=CSF_ASSIGNED;
@@ -247,8 +248,8 @@ create:
         return node;
     }
     /* ... or at block level at the head of the scope's symbol list */
-    node=POOL_ALLOC_REUSE(&CSYM_POOL_SEG,0x10);
-    RTL_MEMSET(MK_FP(CSYM_POOL_SEG,node),0,0x10);
+    node=POOL_ALLOC_REUSE(&CSYM_POOL_SEG,CSYM_RECSIZE);
+    RTL_MEMSET(MK_FP(CSYM_POOL_SEG,node),0,CSYM_RECSIZE);
     CSYM_W(node,CSYM_NEXT)=SCOPE_W(scope,SCOPE_C_SYMBOLS);
     SCOPE_W(scope,SCOPE_C_SYMBOLS)=node;
     CSYM_B(node,CSYM_CLASS)=kind;
@@ -265,14 +266,12 @@ create:
     }
     return node;
 }
-#undef TB
 
 /* DECLARE_GLOBAL_VARIABLE: the file-level half of a block-level extern declaration:
    finds the global symbol of that name and name space (skipping class 8) and merges
    with it, or appends a new class-2 global symbol at the end of the name's chain. */
 /* ---- DECLARE_GLOBAL_VARIABLE (listing 7A17) ---- */
 #include <dos.h>
-#define TB(n) (*(unsigned char far *)MK_FP(TYPE_POOL,(n)))
 /* 1.01: name is not a register parameter (TCC.EXE reads [bp+10h] each time) and prev is
    a register variable (xor di,di; mov di,si), isconst the only stack local. */
 static unsigned int near pascal DECLARE_GLOBAL_VARIABLE(unsigned int name,unsigned int scope,unsigned char storage,unsigned int kind,unsigned int type,unsigned int value,unsigned int flags)   /* global half of a block-level extern */
@@ -307,8 +306,8 @@ static unsigned int near pascal DECLARE_GLOBAL_VARIABLE(unsigned int name,unsign
             CSYM_W(node,CSYM_TYPE)=MERGE_DECLARED_TYPES(type,CSYM_W(node,CSYM_TYPE));
         return node;
     } else {
-        node=POOL_ALLOC_REUSE(&CSYM_POOL_SEG,0x10);
-        RTL_MEMSET(MK_FP(CSYM_POOL_SEG,node),0,0x10);
+        node=POOL_ALLOC_REUSE(&CSYM_POOL_SEG,CSYM_RECSIZE);
+        RTL_MEMSET(MK_FP(CSYM_POOL_SEG,node),0,CSYM_RECSIZE);
         if(prev==0) NAME_W(name,NAME_SYMBOLS)=node;
         else CSYM_W(prev,CSYM_NEXT)=node;
         CSYM_B(node,CSYM_CLASS)=SC_EXTERN;
@@ -317,11 +316,10 @@ static unsigned int near pascal DECLARE_GLOBAL_VARIABLE(unsigned int name,unsign
         CSYM_B(node,CSYM_NAMESPACE)=storage;
         CSYM_W(node,CSYM_FLAGS)=flags;
         if(isconst) CSYM_W(node,CSYM_SEGMENT)=0xffff;
-        else if(TB(CSYM_W(node,CSYM_TYPE))==TK_FUNCTION) CSYM_W(node,CSYM_SEGMENT)=CODE_SEGMENT_ID; else CSYM_W(node,CSYM_SEGMENT)=value;
+        else if(TYPE_B(CSYM_W(node,CSYM_TYPE),TYPE_C_KIND)==TK_FUNCTION) CSYM_W(node,CSYM_SEGMENT)=CODE_SEGMENT_ID; else CSYM_W(node,CSYM_SEGMENT)=value;
     }
     return node;
 }
-#undef TB
 
 /* REPORT_MULTIPLE_DECLARATION: reports MSG_MULTIPLE_DECLARATION for name. */
 /* ---- STOVR22 (listing 7BAC) ---- */
@@ -514,7 +512,7 @@ unsigned int far pascal ADD_STRUCT_MEMBER(unsigned int name,unsigned int head,un
             node=MEMBER_W(node,MEMB_NEXT);
         }
     }
-    created=POOL_ALLOC_REUSE(&MEMBER_SEGMENT,12);   /* 1.01: 12-byte records (mov ax,0Ch) */
+    created=POOL_ALLOC_REUSE(&MEMBER_SEGMENT,MEMB_C_RECSIZE);   /* 1.01: 12-byte records (mov ax,0Ch) */
     if(node) MEMBER_W(node,MEMB_NEXT)=created;
     else head=created;
     MEMBER_W(created,MEMB_NEXT)=0;
@@ -608,7 +606,7 @@ unsigned int far pascal DECLARE_UNNAMED_SYMBOL(unsigned int type)
 void far pascal WARN_USE_BEFORE_ASSIGN(unsigned int node)   /* warns: possible use before definition */
 {
     DIAG_NAME_BUFFER=0;
-    REPORT_WARNING(MSG_POSSIBLE_USE_BEFORE,NAME_TEXT_COPY(*(unsigned int far *)MK_FP(CSYM_POOL_SEG,node+CSYM_NAME)));
+    REPORT_WARNING(MSG_POSSIBLE_USE_BEFORE,NAME_TEXT_COPY(CSYM_W(node,CSYM_NAME)));
 }
 
 /* SYMBOL_ELEMENT_KIND: type kind of the symbol, looking through arrays to the element. */
@@ -619,7 +617,7 @@ void far pascal WARN_USE_BEFORE_ASSIGN(unsigned int node)   /* warns: possible u
 unsigned char far pascal SYMBOL_ELEMENT_KIND(unsigned int input)   /* type kind, arrays looked through */
 {
     register unsigned int node;
-    node=*(unsigned int far *)MK_FP(CSYM_POOL_SEG,input+CSYM_TYPE);
+    node=CSYM_W(input,CSYM_TYPE);
     while(TYPE_B(node,TYPE_C_KIND)==TK_ARRAY) node=TYPE_W(node,TYPE_TARGET);
     return TYPE_B(node,TYPE_C_KIND);
 }
@@ -641,14 +639,14 @@ void far pascal SET_SYMBOL_FLAG_20(unsigned int node)   /* sets flag 0x20 (proba
 #include <dos.h>
 unsigned int far pascal GET_SYMBOL_OFFSET(unsigned int node)   /* returns CSYM_OFFSET */
 {
-    return *(unsigned int far *)MK_FP(CSYM_POOL_SEG,node+CSYM_OFFSET);
+    return CSYM_W(node,CSYM_OFFSET);
 }
 
 /* ---- STOVR37 (listing 821F) ---- */
 #include <dos.h>
 unsigned int far pascal GET_SYMBOL_SEGMENT(unsigned int node)   /* returns CSYM_SEGMENT */
 {
-    return *(unsigned int far *)MK_FP(CSYM_POOL_SEG,node+CSYM_SEGMENT);
+    return CSYM_W(node,CSYM_SEGMENT);
 }
 
 /* ---- STOVR38 (listing 8233) ---- */
@@ -676,21 +674,21 @@ void far pascal SET_SYMBOL_WORD_10(unsigned int node,unsigned int value)   /* se
 #include <dos.h>
 unsigned int far pascal GET_SYMBOL_KIND(unsigned int node)   /* returns the class byte CSYM_CLASS */
 {
-    return *(unsigned char far *)MK_FP(CSYM_POOL_SEG,node+CSYM_CLASS);
+    return CSYM_B(node,CSYM_CLASS);
 }
 
 /* ---- STOVR42 (listing 828E) ---- */
 #include <dos.h>
 unsigned int far pascal GET_SYMBOL_TYPE(unsigned int node)   /* returns CSYM_TYPE */
 {
-    return *(unsigned int far *)MK_FP(CSYM_POOL_SEG,node+CSYM_TYPE);
+    return CSYM_W(node,CSYM_TYPE);
 }
 
 /* ---- STOVR43 (listing 82A2) ---- */
 #include <dos.h>
 unsigned int far pascal GET_SYMBOL_WORD_10(unsigned int node)   /* returns CSYM_VAR_ENTRY (variable table entry) */
 {
-    return *(unsigned int far *)MK_FP(CSYM_POOL_SEG,node+CSYM_VAR_ENTRY);
+    return CSYM_W(node,CSYM_VAR_ENTRY);
 }
 
 /* ---- STOVR44 (listing 82B6) ---- */

@@ -33,6 +33,8 @@
 #include "OUTPUT.H"
 #include "OVL.H"
 #include "BACKEND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 /* 1.01: built with -a (word alignment): the segment record's word after the alignment
    byte moves up one byte, so SEGDEF_NAME is +12h (push es:[si+12h] in DEFINE_SEGMENT),
    SEGDEF_PARENT_ID +1Ah, the buffer handle +14h, and the record is 1Ch bytes long
@@ -62,7 +64,7 @@ unsigned int far pascal DEFINE_SEGMENT(unsigned int flag,unsigned int name,unsig
             group=ES_W(group,SEGGRP_NEXT);
         }
         if(!group) {
-            group=POOL_ALLOC(&SEGDEF_POOL_SEG,6);
+            group=POOL_ALLOC(&SEGDEF_POOL_SEG,SEGGRP_RECSIZE);
             ++GROUP_COUNT;
             _ES=SEGDEF_POOL_SEG;
             ES_W(group,SEGGRP_INDEX)=GROUP_COUNT;
@@ -90,15 +92,15 @@ unsigned int far pascal DEFINE_SEGMENT(unsigned int flag,unsigned int name,unsig
         _ES=SEGDEF_POOL_SEG;
         record=ES_W(record,SEGDEF_NEXT);
     }
-    record=POOL_ALLOC(&SEGDEF_POOL_SEG,0x1C);   /* 1.01: 1Ch (-a), 2.0 1Bh */
-    RTL_MEMSET(MK_FP(SEGDEF_POOL_SEG,record),0,0x1C);
+    record=POOL_ALLOC(&SEGDEF_POOL_SEG,SEGDEF_RECSIZE);   /* 1.01: 1Ch (-a), 2.0 1Bh */
+    RTL_MEMSET(MK_FP(SEGDEF_POOL_SEG,record),0,SEGDEF_RECSIZE);
     _ES=SEGDEF_POOL_SEG;
     ES_W(record,SEGDEF_NAME)=name;
     ES_W(record,SEGDEF_CLASS_NAME)=other;
     ++SEGMENT_COUNT;
     ES_W(record,SEGDEF_INDEX)=SEGMENT_COUNT;
     ES_W(record,SEGDEF_GROUP)=group;
-    *((unsigned char far *)MK_FP(_ES,record+SEGDEF_ALIGN))=flag;
+    ES_B(record,SEGDEF_ALIGN)=flag;
     ES_W(record,SEGDEF_PARENT_ID)=0;
     if(SEGMENT_LIST_HEAD) {
         _BX=SEGMENT_LIST_TAIL;
@@ -125,8 +127,8 @@ unsigned int far pascal DEFINE_SEGMENT_FIXED_ID(unsigned int value1,unsigned int
     id=DEFINE_SEGMENT(value3,value4,0,0);
     if (SEGMENT_COUNT!=saved) ;
     SEGMENT_COUNT=saved;
-    *(unsigned int far *)MK_FP(SEGDEF_POOL_SEG,SEGMENT_LIST_TAIL+SEGDEF_INDEX)=value1;
-    *(unsigned int far *)MK_FP(SEGDEF_POOL_SEG,SEGMENT_LIST_TAIL+SEGDEF_PARENT_ID)=value2;
+    SEGDEF_W(SEGMENT_LIST_TAIL,SEGDEF_INDEX)=value1;
+    SEGDEF_W(SEGMENT_LIST_TAIL,SEGDEF_PARENT_ID)=value2;
     return value1;
 }
 
@@ -149,49 +151,45 @@ unsigned int far pascal SELECT_SEGMENT(register unsigned int value)
 /* Size so far (the location counter) of the selected segment. */
 long far pascal CURRENT_SEGMENT_SIZE(void)
 {
-    return *(unsigned long far *)MK_FP(SEGDEF_POOL_SEG, SELECTED_SEGDEF_ENTRY + SEGDEF_SIZE);
+    return SEGDEF_UL(SELECTED_SEGDEF_ENTRY,SEGDEF_SIZE);
 }
 
 extern unsigned int SEGMENT_LIST_HEAD;
 
 /* ---- STAOV005 (listing ovr_1d4a_a000:01CE) ---- */
-/* Returns the record of segment id value (word 2 is SEGDEF_INDEX), or 0. */
+/* Returns the record of segment id value (its SEGDEF_INDEX), or 0. */
 unsigned int far pascal FIND_SEGMENT(unsigned int value)
 {
     register unsigned int cursor,key;
     key = value;
     cursor = SEGMENT_LIST_HEAD;
     while (cursor) {
-        if (((unsigned int far *)MK_FP(SEGDEF_POOL_SEG, cursor))[2] == key)
+        if (SEGDEF_W(cursor,SEGDEF_INDEX) == key)
             return cursor;
-        cursor = ((unsigned int far *)MK_FP(SEGDEF_POOL_SEG, cursor))[0];
+        cursor = SEGDEF_W(cursor,SEGDEF_NEXT);
     }
     return 0;
 }
 
 /* ---- STAOV006 (listing ovr_1d4a_a000:01FD) ---- */
-#define W(s,o,i) (((unsigned int far *)MK_FP((s),(o)))[i])
-
 /* Appends a new empty data block to segment record value, starting at the segment's
-   current size (word 6 = low word of SEGDEF_SIZE; words 3 and 4 are SEGDEF_FIRST_BLOCK
-   and SEGDEF_LAST_BLOCK), and returns it. */
+   current size (the low word of SEGDEF_SIZE), and returns it. */
 /* 1.01: value is not declared register: block takes SI and value DI (2.0's register
    parameter takes SI). */
 static unsigned int near pascal ALLOCATE_DATA_BLOCK(unsigned int value)
 {
     unsigned int block;
-    block = POOL_ALLOC(&SEG_DATA_BLOCK_POOL_SEG, 10);
-    RTL_MEMSET(MK_FP(SEG_DATA_BLOCK_POOL_SEG, block), 0, 10);
-    W(SEG_DATA_BLOCK_POOL_SEG, block, 0) = W(SEGDEF_POOL_SEG, value, 6);
-    W(SEG_DATA_BLOCK_POOL_SEG, block, 4) = 0;
-    if (W(SEGDEF_POOL_SEG, value, 3))
-        W(SEG_DATA_BLOCK_POOL_SEG, W(SEGDEF_POOL_SEG, value, 4), 4) = block;
+    block = POOL_ALLOC(&SEG_DATA_BLOCK_POOL_SEG, SEGBLK_RECSIZE);
+    RTL_MEMSET(MK_FP(SEG_DATA_BLOCK_POOL_SEG, block), 0, SEGBLK_RECSIZE);
+    SEGBLK_W(block, SEGBLK_START) = SEGDEF_W(value, SEGDEF_SIZE);
+    SEGBLK_W(block, SEGBLK_NEXT) = 0;
+    if (SEGDEF_W(value, SEGDEF_FIRST_BLOCK))
+        SEGBLK_W(SEGDEF_W(value, SEGDEF_LAST_BLOCK), SEGBLK_NEXT) = block;
     else
-        W(SEGDEF_POOL_SEG, value, 3) = block;
-    W(SEGDEF_POOL_SEG, value, 4) = block;
+        SEGDEF_W(value, SEGDEF_FIRST_BLOCK) = block;
+    SEGDEF_W(value, SEGDEF_LAST_BLOCK) = block;
     return block;
 }
-#undef W
 
 extern unsigned int SRCFILE_POOL_SEG; extern unsigned int CODE_SEGMENT_ID;
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *, unsigned int);
@@ -216,7 +214,7 @@ void far pascal ADD_LINENUM_ENTRY(unsigned int name, unsigned int value)
         while (_SI < SEGMENT_POOL_USED) {
             _ES = SRCFILE_POOL_SEG;
             if (ES_W(_SI, SRCFILE_LINE_COUNT) != 0) {
-                _SI = POOL_ALLOC(&SRCFILE_POOL_SEG, 14);
+                _SI = POOL_ALLOC(&SRCFILE_POOL_SEG, SRCFILE_RECSIZE);
                 _ES = SRCFILE_POOL_SEG;
                 ES_W(_SI, SRCFILE_NAME) = ES_W(_DI, SRCFILE_NAME);
                 ES_W(_SI, SRCFILE_SEGMENT) = CODE_SEGMENT_ID;
@@ -227,7 +225,7 @@ void far pascal ADD_LINENUM_ENTRY(unsigned int name, unsigned int value)
                 _DI = _SI;
                 break;
             }
-            _SI += 14;
+            _SI += SRCFILE_RECSIZE;
         }
         _BX = SELECTED_SEGDEF_ENTRY;
         _ES = SEGDEF_POOL_SEG;
@@ -239,7 +237,7 @@ void far pascal ADD_LINENUM_ENTRY(unsigned int name, unsigned int value)
         } else {
             _ES = SRCFILE_POOL_SEG;
             if (ES_W(_DI, SRCFILE_FIRST_LINE) < limit) {
-                limit -= 4;
+                limit -= LINENUM_RECSIZE;
                 _ES = LINE_NUMBER_POOL_SEG;
                 _BX = limit;
                 if (ES_W(_BX, LINENUM_LINE) == value)
@@ -254,12 +252,12 @@ void far pascal ADD_LINENUM_ENTRY(unsigned int name, unsigned int value)
                         _BX = slot;
                         if (ES_W(_BX, LINENUM_LINE) == value)
                             return;
-                        slot += 4;
+                        slot += LINENUM_RECSIZE;
                     }
                 }
             }
         }
-        slot = POOL_ALLOC(&LINE_NUMBER_POOL_SEG, 4);
+        slot = POOL_ALLOC(&LINE_NUMBER_POOL_SEG, LINENUM_RECSIZE);
         _ES = SRCFILE_POOL_SEG;
         ES_W(_DI, SRCFILE_LINE_COUNT)++;
         _ES = LINE_NUMBER_POOL_SEG;
@@ -311,7 +309,7 @@ void far pascal ADD_RELOCATION(unsigned int kind, unsigned int value)
         if (ES_W(_SI, SEGBLK_LENGTH) > 0x3FE)
             _SI = ALLOCATE_DATA_BLOCK(current);
     }
-    _DI = POOL_ALLOC(&RELOCATION_POOL_SEG, 8);
+    _DI = POOL_ALLOC(&RELOCATION_POOL_SEG, RELOC_RECSIZE);
     _ES = RELOCATION_POOL_SEG;
     ES_W(_DI, RELOC_KIND) = kind;
     _ES = SEG_DATA_BLOCK_POOL_SEG;
@@ -337,11 +335,11 @@ void far pascal RESERVE_BYTES(register unsigned int count)
     register unsigned int node = SELECTED_SEGDEF_ENTRY;
     long value;
 
-    if (*((unsigned int far *)MK_FP(SEGDEF_POOL_SEG, node + SEGDEF_FIRST_BLOCK)) == 0) {
-        value = *((long far *)MK_FP(SEGDEF_POOL_SEG, node + SEGDEF_SIZE)) + count;
+    if (SEGDEF_W(node,SEGDEF_FIRST_BLOCK) == 0) {
+        value = SEGDEF_L(node,SEGDEF_SIZE) + count;
         if (value > 0x10000L)
-            REPORT_FATAL(MSG_TOO_MUCH_GLOBAL_DATA, *((unsigned int far *)MK_FP(SEGDEF_POOL_SEG, node + SEGDEF_NAME)));
-        *((long far *)MK_FP(SEGDEF_POOL_SEG, node + SEGDEF_SIZE)) = value;
+            REPORT_FATAL(MSG_TOO_MUCH_GLOBAL_DATA, SEGDEF_W(node,SEGDEF_NAME));
+        SEGDEF_L(node,SEGDEF_SIZE) = value;
     } else {
         while (count) {
             count--;
@@ -361,13 +359,13 @@ void far pascal ALIGN_SEGMENT_EVEN(int value)
         return;
     node = SELECTED_SEGDEF_ENTRY;
     if (CODE_OUTPUT_FLAGS & 4) {
-        if ((*((unsigned long far *)MK_FP(SEGDEF_POOL_SEG, node + SEGDEF_SIZE)) & 1UL) != 0L)
+        if ((SEGDEF_UL(node,SEGDEF_SIZE) & 1UL) != 0L)
             EMIT_CODE_BYTE(0);
-    } else if (*((unsigned int far *)MK_FP(SEGDEF_POOL_SEG, node + SEGDEF_FIRST_BLOCK)) == 0) {
-        *((unsigned long far *)MK_FP(SEGDEF_POOL_SEG, node + SEGDEF_SIZE)) += 1;
-        *((unsigned long far *)MK_FP(SEGDEF_POOL_SEG, node + SEGDEF_SIZE)) &= 0xFFFFFFFEUL;
+    } else if (SEGDEF_W(node,SEGDEF_FIRST_BLOCK) == 0) {
+        SEGDEF_UL(node,SEGDEF_SIZE) += 1;
+        SEGDEF_UL(node,SEGDEF_SIZE) &= 0xFFFFFFFEUL;
     } else {
-        if ((*((unsigned long far *)MK_FP(SEGDEF_POOL_SEG, node + SEGDEF_SIZE)) & 1UL) != 0L)
+        if ((SEGDEF_UL(node,SEGDEF_SIZE) & 1UL) != 0L)
             EMIT_DATA_BYTE(0);
     }
 }
@@ -407,9 +405,9 @@ void far pascal EMIT_DATA_BYTE(unsigned char value)
         RESIZE_POOL_BLOCK(HANDLE(node),delta+0x400);
     *((unsigned char far *)MK_FP(*HANDLE(node),delta))=value;
     ++SEGBLK_W(block,SEGBLK_LENGTH);
-    if (*((long far *)MK_FP(SEGDEF_POOL_SEG,node+SEGDEF_SIZE))>=0x10000L)
+    if (SEGDEF_L(node,SEGDEF_SIZE)>=0x10000L)
         REPORT_FATAL(MSG_TOO_MUCH_GLOBAL_DATA,SEGDEF_W(node,SEGDEF_NAME));
-    ++*((long far *)MK_FP(SEGDEF_POOL_SEG,node+SEGDEF_SIZE));
+    ++SEGDEF_L(node,SEGDEF_SIZE);
 }
 #undef HANDLE
 
@@ -423,8 +421,8 @@ void far pascal SET_SYMBOL_AT_CURRENT_POS(unsigned int value)
 {
     register unsigned int item;
     item = SELECTED_SEGDEF_ENTRY;
-    SET_SYMBOL_SEGMENT_HOOK(value, ((unsigned int far *)MK_FP(SEGDEF_POOL_SEG, item))[2]);
-    SET_SYMBOL_OFFSET_HOOK(value, ((unsigned int far *)MK_FP(SEGDEF_POOL_SEG, item))[6]);
+    SET_SYMBOL_SEGMENT_HOOK(value, SEGDEF_W(item,SEGDEF_INDEX));
+    SET_SYMBOL_OFFSET_HOOK(value, SEGDEF_W(item,SEGDEF_SIZE));
 }
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
@@ -439,7 +437,7 @@ void far pascal ADD_JUMP_18_NEXT_FRAGMENT_ALT(unsigned int value)
     register unsigned int node = value;
 
     ADD_JUMP(0x18, node,
-            ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[14] & 0x100);
+            CNODE_W(node,CNODE_FLAGS) & 0x100);
     START_NEXT_FRAGMENT();
 }
 

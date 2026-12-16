@@ -43,6 +43,8 @@
 #include "OVL.H"
 #include "SYMKIND.H"
 #include "TOKEN.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 static unsigned int near pascal STRIP_REFERENCE(register unsigned int value);
 extern unsigned int EXPR_POOL_SEG;
@@ -51,23 +53,21 @@ extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int first,
                                         unsigned char third);
 
 /* ---- STRIP_REFERENCE (listing ovr_1dad_add3:DD30) ---- */
-#define NODE_TYPE(v) (*((unsigned int far *)MK_FP(EXPR_POOL_SEG, (v) + 8)))
 
 /* STRIP_REFERENCE: if node value has a reference type, retypes it in place as the
    matching pointer type (same target and kind, no reference bit). Returns value. */
 static unsigned int near pascal STRIP_REFERENCE(register unsigned int value)
 {
-    if (EXPR_FLAGS[TYPE_W(NODE_TYPE(value), TYPE_KIND)] & KF_PTR_OR_SEG) {
-        if (TYPE_B(NODE_TYPE(value), TYPE_ATTRS) & TA_REFERENCE) {
-            NODE_TYPE(value) =
-                MAKE_POINTER_TYPE(TYPE_W(NODE_TYPE(value), TYPE_TARGET),
-                        TYPE_W(NODE_TYPE(value), TYPE_KIND),
+    if (EXPR_FLAGS[TYPE_W(EXPR_W(value,EXPR_TYPE), TYPE_KIND)] & KF_PTR_OR_SEG) {
+        if (TYPE_B(EXPR_W(value,EXPR_TYPE), TYPE_ATTRS) & TA_REFERENCE) {
+            EXPR_W(value,EXPR_TYPE) =
+                MAKE_POINTER_TYPE(TYPE_W(EXPR_W(value,EXPR_TYPE), TYPE_TARGET),
+                        TYPE_W(EXPR_W(value,EXPR_TYPE), TYPE_KIND),
                         0);
         }
     }
     return value;
 }
-#undef NODE_TYPE
 
 unsigned int far pascal MAKE_REFERENCE(unsigned int value);
 extern unsigned int EXPR_POOL_SEG;
@@ -164,10 +164,10 @@ static unsigned int far pascal BUILD_BASE_ADJUST_EXPR(register unsigned int node
     if (node == 0)
         return third;
     original = node;
-    while (((unsigned int far *)MK_FP(EXPR_POOL_SEG, node))[0] != EOP_CAST ||
-           ((unsigned int far *)MK_FP(EXPR_POOL_SEG, node))[5] != 0)
-        node = ((unsigned int far *)MK_FP(EXPR_POOL_SEG, node))[5];
-    ((unsigned int far *)MK_FP(EXPR_POOL_SEG, node))[5] = third;
+    while (EXPR_W(node,EXPR_OP) != EOP_CAST ||
+           EXPR_W(node,EXPR_LEFT) != 0)
+        node = EXPR_W(node,EXPR_LEFT);
+    EXPR_W(node,EXPR_LEFT) = third;
     return original;
 }
 
@@ -208,7 +208,7 @@ static void far pascal ACCUMULATE_BASE_OFFSET(register unsigned int left,unsigne
             *out=BUILD_BASE_ADJUST_EXPR(*out,*delta,MAKE_VBASE_POINTER_EXPR(BASE_W(cursor,BASE_TYPE)));
             *delta=0;
         }
-        *delta=*delta+*((int far *)MK_FP(BASE_LIST_SEG,cursor+BASE_OFFSET));
+        *delta=*delta+BASE_I(cursor,BASE_OFFSET);
     }
     *state=1;
 }
@@ -422,7 +422,6 @@ extern unsigned int far pascal REGISTER_TEMP_DESTRUCTOR(unsigned int,unsigned in
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
 
 /* ---- CONSTRUCT_TEMP_OBJECT (listing ovr_1dad_add3:E5F0) ---- */
-#define CURRENT_WORD(n) (*((unsigned int far *)MK_FP(SCOPE_POOL_SEG,CURRENT_SCOPE+(n))))
 /* CONSTRUCT_TEMP_OBJECT: constructs an object of type with argument list value.
    When node is an object of the same type without side effects, it is constructed
    in place: (node.type(value), node). Otherwise a new local temporary is used,
@@ -443,11 +442,10 @@ unsigned int far pascal CONSTRUCT_TEMP_OBJECT(unsigned int type,unsigned int val
     result=JOIN_COMMA_EXPR(BUILD_CONSTRUCTOR_CALL(temp,type,value),result);
     if (node==0) {
         result=MAKE_UNARY_NODE(TOK_STAR,result);
-        CURRENT_WORD(16)=REGISTER_TEMP_DESTRUCTOR(COPY_EXPR_TREE(temp),type,CURRENT_WORD(16));
+        SCOPE_W(CURRENT_SCOPE,SCOPE_TEMPS)=REGISTER_TEMP_DESTRUCTOR(COPY_EXPR_TREE(temp),type,SCOPE_W(CURRENT_SCOPE,SCOPE_TEMPS));
     }
     return ANALYZE_EXPRESSION(result,0,0);
 }
-#undef CURRENT_WORD
 
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned char far pascal IS_LVALUE(unsigned int);
@@ -464,7 +462,7 @@ unsigned char far pascal IS_OBJECT_RVALUE(unsigned int node)
     register unsigned int child;
     switch(EXPR_W(node,EXPR_OP)) {
     case EOP_INC: case EOP_DEC:
-        return !(*((unsigned char far *)MK_FP(EXPR_POOL_SEG,node+EXPR_NODE_FLAGS))&ENF_POSTFIX);
+        return !(EXPR_B(node,EXPR_NODE_FLAGS)&ENF_POSTFIX);
     case EOP_COMMA:
         return IS_LVALUE(EXPR_W(node,EXPR_RIGHT)) || IS_OBJECT_RVALUE(EXPR_W(node,EXPR_RIGHT));
     case EOP_QUESTION:
@@ -521,6 +519,6 @@ unchanged:
         EXPR_W(node,EXPR_LEFT)=value;
         node=JOIN_COMMA_EXPR(JOIN_COMMA_EXPR(temp,node),MAKE_ADDRESS_OF(COPY_EXPR_TREE(value)));
     }
-    *((unsigned char far *)MK_FP(EXPR_POOL_SEG,node+EXPR_NODE_FLAGS))&=0xFE;
+    EXPR_B(node,EXPR_NODE_FLAGS)&=0xFE;
     return ANALYZE_EXPRESSION(MAKE_UNARY_NODE(TOK_STAR,node),0,0);
 }

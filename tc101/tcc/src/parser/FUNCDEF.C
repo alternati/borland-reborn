@@ -33,15 +33,8 @@
 #include "TOKEN.H"
 #include "POOL.H"
 #include "SYMKIND.H"
-#define T(n,o) AT_W(TYPE_POOL,(unsigned int)(n)+(o))
-#define TB(n,o) AT_B(TYPE_POOL,(unsigned int)(n)+(o))
-#define S(n,o) AT_W(SYMBOL_POOL_SEG,(unsigned int)(n)+(o))
-#define SB(n,o) AT_B(SYMBOL_POOL_SEG,(unsigned int)(n)+(o))
-#define P(n,o) AT_W(FORMAL_POOL_SEG,(unsigned int)(n)+(o))
-#define PB(n,o) AT_B(FORMAL_POOL_SEG,(unsigned int)(n)+(o))
-#define CW(n,o) AT_W(SCOPE_POOL_SEG,(unsigned int)(n)+(o))
-#define LINK(n,o) AT_W(TAG_BODY_POOL_SEG,(unsigned int)(n)+(o))
-#define CACHE(n,o) AT_W(CACHE_POOL,(unsigned int)(n)+(o))
+#include "POOL.H"
+#include "FIELDS.H"
 
 /* 0000: old-style parameter declarations, including the real name sentinel. */
 /* Reads the parameter declarations between an old-style declarator and
@@ -66,7 +59,7 @@ static void near pascal PARSE_KR_PARAMETERS(unsigned int function)
     unsigned char modifier1;
     unsigned char modifier2;
     register unsigned int parameter;
-    TB(function,0x0D)|=FF_NO_PROTOTYPE;
+    TYPE_B(function,TYPE_FUNC_FLAGS)|=FF_NO_PROTOTYPE;
     while(TOKEN_IS_TYPE_START(&CURRENT_TOKEN_RECORD) &&
           (PEEK_TOKEN(), TOKEN_TYPE.kind)!=TOK_SCOPE) {
         initial=INT_TYPE;
@@ -84,27 +77,27 @@ static void near pascal PARSE_KR_PARAMETERS(unsigned int function)
             else if(kind==TOK_TYPEDEF)
                 DECLARE_TYPEDEF(type,declaration,name);
             else {
-                if((EXPR_FLAGS[T(type,2)]&KF_FLOATING) && (int)T(type,2)<TK_DOUBLE)
+                if((EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_FLOATING) && (int)TYPE_W(type,TYPE_KIND)<TK_DOUBLE)
                     type=DOUBLE_TYPE;
-                else if(T(type,2)==TK_FUNCTION)
+                else if(TYPE_W(type,TYPE_KIND)==TK_FUNCTION)
                     type=MAKE_POINTER_TYPE(type,0,0);
-                else if(T(type,2)==TK_ARRAY)
-                    type=MAKE_POINTER_TYPE(T(type,8),(TB(type,4)&TA_FAR_ARRAY)?TK_HUGE_PTR:0,0);
+                else if(TYPE_W(type,TYPE_KIND)==TK_ARRAY)
+                    type=MAKE_POINTER_TYPE(TYPE_W(type,TYPE_TARGET),(TYPE_B(type,TYPE_ATTRS)&TA_FAR_ARRAY)?TK_HUGE_PTR:0,0);
                 /* The record at offset 0 of the pool serves as the list end
                    with the name planted in it, so the search below always
                    stops; reaching it (parameter 0) means "not a parameter". */
-                P(0,4)=name;
-                parameter=T(function,0x0A);
-                while(P(parameter,4)!=name)
-                    parameter=P(parameter,0);
+                FORMAL_W(0,FORMAL_NAME)=name;
+                parameter=TYPE_W(function,TYPE_PARAMS);
+                while(FORMAL_W(parameter,FORMAL_NAME)!=name)
+                    parameter=FORMAL_W(parameter,FORMAL_NEXT);
                 if(!parameter)
                     REPORT_NAME_DIAGNOSTIC(MSG_NOT_PARAMETER,name);
                 else {
-                    if(!P(parameter,2))
-                        P(parameter,2)=type;
+                    if(!FORMAL_W(parameter,FORMAL_TYPE))
+                        FORMAL_W(parameter,FORMAL_TYPE)=type;
                     else
                         REPORT_NAME_DIAGNOSTIC(MSG_MULTIPLE_DECLARATION,name);
-                    PB(parameter,6)=kind==TOK_REGISTER;
+                    FORMAL_B(parameter,FORMAL_IS_REGISTER)=kind==TOK_REGISTER;
                 }
             }
             if(CURRENT_TOKEN==TOK_COMMA) {
@@ -120,9 +113,9 @@ static void near pascal PARSE_KR_PARAMETERS(unsigned int function)
         }
         REQUIRE_TOKEN_ELSE_ERROR(TOK_SEMICOLON,MSG_DECLARATION_MISSING); /* 1.01: 2.0's 0x1F */
     }
-    for(parameter=T(function,0x0A);parameter;parameter=P(parameter,0))
-        if(!P(parameter,2))
-            P(parameter,2)=INT_TYPE;
+    for(parameter=TYPE_W(function,TYPE_PARAMS);parameter;parameter=FORMAL_W(parameter,FORMAL_NEXT))
+        if(!FORMAL_W(parameter,FORMAL_TYPE))
+            FORMAL_W(parameter,FORMAL_TYPE)=INT_TYPE;
 }
 
 /* 0294: declare and compile one body, with its actual common cleanup. */
@@ -148,7 +141,7 @@ void far pascal COMPILE_FUNCTION_DEFINITION(register unsigned int type,unsigned 
     unsigned int saved_pool;
     unsigned int prepared;
     saved_pool=PARAM_SCOPE_MARK;
-    if(TB(type,4)&TA_OLD_STYLE) {
+    if(TYPE_B(type,TYPE_ATTRS)&TA_OLD_STYLE) {
         PARSE_KR_PARAMETERS(type);
         if(CURRENT_TOKEN!=TOK_LBRACE) {
             REPORT_CURRENT_TOKEN(MSG_DECLARATION_WAS);
@@ -173,19 +166,19 @@ void far pascal COMPILE_FUNCTION_DEFINITION(register unsigned int type,unsigned 
     }
     if(!symbol)
         DECLARE_FUNCTION(type,name,category,code,&symbol,&valid);
-    if(SB(symbol,6)&SYF_ASSIGNED)
+    if(SYM_B(symbol,SYM_FLAGS)&SYF_ASSIGNED)
         REPORT_CURRENT_TOKEN(MSG_BODY_HAS_ALREADY_BEEN);
     DIAG_NAME_BUFFER=0;
-    FUNCTION_NAME_TEXT=NAME_TEXT_COPY(S(symbol,2));
+    FUNCTION_NAME_TEXT=NAME_TEXT_COPY(SYM_W(symbol,SYM_NAME));
     if(NO_ERRORS_YET && PRAGMA_SAVEREGS_PENDING) {
-        TB(type,0x0D)|=0x20;
+        TYPE_B(type,TYPE_FUNC_FLAGS)|=0x20;
         PRAGMA_SAVEREGS_PENDING=0;
     }
-    SB(symbol,6)|=3;
-    if((SB(symbol,7)>>3)==SC_EXTERN)
-        SB(symbol,7)=(SB(symbol,7)&7)|8;
+    SYM_B(symbol,SYM_FLAGS)|=3;
+    if((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)==SC_EXTERN)
+        SYM_B(symbol,SYM_STORAGE_CLASS)=(SYM_B(symbol,SYM_STORAGE_CLASS)&7)|8;
     if(code==TOK_INLINE) {
-        if(SB(symbol,6)&SYF_USED)
+        if(SYM_B(symbol,SYM_FLAGS)&SYF_USED)
             REPORT_CURRENT_TOKEN(MSG_FUNCTION_DEFINED);
         RECORD_INLINE_BODY(symbol);
         COMPILE_INLINE_BODY(symbol,0);
@@ -196,7 +189,7 @@ void far pascal COMPILE_FUNCTION_DEFINITION(register unsigned int type,unsigned 
                 SET_SYMBOL_SEGMENT_HOOK(prepared,CODE_SEGMENT_ID);
         }
         BEGIN_FUNCTION_BODY(symbol,type);
-        CW(CURRENT_SCOPE,2)=BLOCK_NEST_LEVEL+1;
+        SCOPE_W(CURRENT_SCOPE,SCOPE_NEST_LEVEL)=BLOCK_NEST_LEVEL+1;
         if(!CURRENT_CLASS_TYPE) {
             if(category==FK_CTOR && CURRENT_TOKEN==TOK_COLON)
                 while(CURRENT_TOKEN!=TOK_LBRACE && CURRENT_TOKEN!=TOK_EOF)
@@ -247,35 +240,35 @@ void far pascal DECLARE_PARAMETERS(unsigned int parameter,unsigned char existing
     int position;
     register unsigned int symbol;
     position=0;
-    for(;parameter;parameter=P(parameter,0)) {
+    for(;parameter;parameter=FORMAL_W(parameter,FORMAL_NEXT)) {
         ++position;
-        if(!CPP_MODE && !P(parameter,4))
+        if(!CPP_MODE && !FORMAL_W(parameter,FORMAL_NAME))
             REPORT_DIAGNOSTIC(MSG_PARAMETER_D_MISSING,(long)position,0L);
-        symbol=BCC_TYPE_CREATE(P(parameter,4),5);
-        SB(symbol,6)|=SYF_ASSIGNED;
-        if(PRAGMA_ARGSUSED_PENDING || (CPP_MODE && PB(parameter,7)))
-            SB(symbol,6)|=SYF_USED;
-        if(CPP_MODE && (EXPR_FLAGS[T(P(parameter,2),2)]&KF_STRUCT) &&
-           (TB(P(parameter,2),4)&TA_CTOR)) {
-            S(symbol,4)=MAKE_POINTER_TYPE(P(parameter,2),0,1);
-            SB(symbol,6)|=SYF_COMPILER_MADE;
+        symbol=BCC_TYPE_CREATE(FORMAL_W(parameter,FORMAL_NAME),5);
+        SYM_B(symbol,SYM_FLAGS)|=SYF_ASSIGNED;
+        if(PRAGMA_ARGSUSED_PENDING || (CPP_MODE && FORMAL_B(parameter,FORMAL_IMPLICIT)))
+            SYM_B(symbol,SYM_FLAGS)|=SYF_USED;
+        if(CPP_MODE && (EXPR_FLAGS[TYPE_W(FORMAL_W(parameter,FORMAL_TYPE),TYPE_KIND)]&KF_STRUCT) &&
+           (TYPE_B(FORMAL_W(parameter,FORMAL_TYPE),TYPE_ATTRS)&TA_CTOR)) {
+            SYM_W(symbol,SYM_TYPE)=MAKE_POINTER_TYPE(FORMAL_W(parameter,FORMAL_TYPE),0,1);
+            SYM_B(symbol,SYM_FLAGS)|=SYF_COMPILER_MADE;
         } else
-            S(symbol,4)=P(parameter,2);
-        SB(symbol,7)=(SB(symbol,7)&7)|0x30;
-        S(symbol,8)=0;
-        if(PB(parameter,6))
-            SB(symbol,6)|=SYF_REGISTER;
+            SYM_W(symbol,SYM_TYPE)=FORMAL_W(parameter,FORMAL_TYPE);
+        SYM_B(symbol,SYM_STORAGE_CLASS)=(SYM_B(symbol,SYM_STORAGE_CLASS)&7)|0x30;
+        SYM_W(symbol,SYM_STORAGE)=0;
+        if(FORMAL_B(parameter,FORMAL_IS_REGISTER))
+            SYM_B(symbol,SYM_FLAGS)|=SYF_REGISTER;
         if(!existing)
             REGISTER_SYMBOL_VARIABLE(symbol);
-        type=P(parameter,2);
-        while(EXPR_FLAGS[T(type,2)]&KF_PTR_OR_SEG)
-            type=T(type,8);
+        type=FORMAL_W(parameter,FORMAL_TYPE);
+        while(EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_PTR_OR_SEG)
+            type=TYPE_W(type,TYPE_TARGET);
         /* 1.01: the member list is in the union's own type record (TCC.EXE:
            mov si,[es:bx+8] on the type record, no tag body) */
-        if(T(type,2)==TK_ENUM && (TB(type,4)&TA_PARAM_ENUM))
-            for(symbol=TYPE_W(type,TAG_MEMBERS);symbol;symbol=S(symbol,10)) {
-                S(symbol,0)=CW(CURRENT_SCOPE,4);
-                CW(CURRENT_SCOPE,4)=symbol;
+        if(TYPE_W(type,TYPE_KIND)==TK_ENUM && (TYPE_B(type,TYPE_ATTRS)&TA_PARAM_ENUM))
+            for(symbol=TYPE_W(type,TAG_MEMBERS);symbol;symbol=SYM_W(symbol,SYM_NEXT_ENUMERATOR)) {
+                SYM_W(symbol,SYM_NEXT)=SCOPE_W(CURRENT_SCOPE,SCOPE_NAMES);
+                SCOPE_W(CURRENT_SCOPE,SCOPE_NAMES)=symbol;
             }
     }
 }
@@ -289,16 +282,16 @@ void far pascal DECLARE_PARAMETERS(unsigned int parameter,unsigned char existing
 void far pascal DECLARE_HIDDEN_RETURN_PARAM(register unsigned int type,unsigned char existing)
 {
     register unsigned int size;
-    if(T(type,2)==TK_NEAR_PTR && TB(type,0x0E)==PTM_MEMBER)
+    if(TYPE_W(type,TYPE_KIND)==TK_NEAR_PTR && TYPE_B(type,TYPE_PTR_MODE)==PTM_MEMBER)
         type=MEMBER_PTR_CLASS_TYPE;
-    size=(unsigned int)TYPE_SIZE(T(type,8));
+    size=(unsigned int)TYPE_SIZE(TYPE_W(type,TYPE_TARGET));
     if(size==1 || size==2 || size==4) {
-        if(!(TB(T(type,8),4)&TA_CTOR))
+        if(!(TYPE_B(TYPE_W(type,TYPE_TARGET),TYPE_ATTRS)&TA_CTOR))
             return;
     }
-    P(HIDDEN_RETURN_PARAM_RECORD,2)=MAKE_POINTER_TYPE(T(type,8),TK_FAR_PTR,0);
+    FORMAL_W(HIDDEN_RETURN_PARAM_RECORD,FORMAL_TYPE)=MAKE_POINTER_TYPE(TYPE_W(type,TYPE_TARGET),TK_FAR_PTR,0);
     DECLARE_PARAMETERS(HIDDEN_RETURN_PARAM_RECORD,existing);
-    SB(CW(CURRENT_SCOPE,4),6)|=SYF_USED;
+    SYM_B(SCOPE_W(CURRENT_SCOPE,SCOPE_NAMES),SYM_FLAGS)|=SYF_USED;
 }
 
 /* 074F: initialize the genuine80-byte context, retaining four overlapping WORDs. */
@@ -327,12 +320,12 @@ void far pascal BEGIN_FUNCTION_BODY(unsigned int owner,unsigned int function)
     LOOP_NEST_FACTOR=1;
     CURRENT_FUNCTION_TYPE=function;
     if(CPP_MODE) {
-        SWITCH_STATE_SCOPE=CW(GLOBAL_SCOPE,16);
-        LOOP_CONTEXT=CW(GLOBAL_SCOPE,16);
-        LOOP_BREAK_SCOPE=CW(GLOBAL_SCOPE,16);
-        for(entry=CACHE_HEAD;entry;entry=CACHE(entry,0))
-            if(CACHE(entry,2)==BCC_TREE_SPECIAL.root) {
-                RETURN_FORM_SEEN=CACHE(entry,4);
+        SWITCH_STATE_SCOPE=SCOPE_W(GLOBAL_SCOPE,SCOPE_TEMPS);
+        LOOP_CONTEXT=SCOPE_W(GLOBAL_SCOPE,SCOPE_TEMPS);
+        LOOP_BREAK_SCOPE=SCOPE_W(GLOBAL_SCOPE,SCOPE_TEMPS);
+        for(entry=CACHE_HEAD;entry;entry=FNCACHE_W(entry,FNCACHE_NEXT))
+            if(FNCACHE_W(entry,FNCACHE_FUNCTION)==BCC_TREE_SPECIAL.root) {
+                RETURN_FORM_SEEN=FNCACHE_W(entry,FNCACHE_LIST);
                 break;
             }
     }
@@ -344,18 +337,18 @@ void far pascal BEGIN_FUNCTION_BODY(unsigned int owner,unsigned int function)
     PUSH_SCOPE(1);
     BCC_TREE_LINK=CURRENT_SCOPE;
     APPEND_SCOPE_ENTER_BLOCK();
-    type=T(function,8);
-    if((EXPR_FLAGS[T(type,2)]&KF_STRUCT) ||
-       ((EXPR_FLAGS[T(type,2)]&KF_PTR_OR_SEG) && T(T(type,8),2)==TK_FUNCTION &&
-        T(type,2)==TK_NEAR_PTR && TB(type,0x0E)==PTM_MEMBER))
+    type=TYPE_W(function,TYPE_TARGET);
+    if((EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_STRUCT) ||
+       ((EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_PTR_OR_SEG) && TYPE_W(TYPE_W(type,TYPE_TARGET),TYPE_KIND)==TK_FUNCTION &&
+        TYPE_W(type,TYPE_KIND)==TK_NEAR_PTR && TYPE_B(type,TYPE_PTR_MODE)==PTM_MEMBER))
         DECLARE_HIDDEN_RETURN_PARAM(function,0);
-    DECLARE_PARAMETERS(T(function,0x0A),0);
+    DECLARE_PARAMETERS(TYPE_W(function,TYPE_PARAMS),0);
     /* 1.01: no test of symbol flag 0x10 and no Windows mode (TCC.EXE tests only
        the name and the parameter list) */
-    if(S(owner,2)==MAIN_SYMBOL && T(function,0x0A)) {
-        SB(SETARGV_SYMBOL,6)|=SYF_USED;
-        if(P(P(T(function,0x0A),0),0))
-            SB(SETENVP_SYMBOL,6)|=SYF_USED;
+    if(SYM_W(owner,SYM_NAME)==MAIN_SYMBOL && TYPE_W(function,TYPE_PARAMS)) {
+        SYM_B(SETARGV_SYMBOL,SYM_FLAGS)|=SYF_USED;
+        if(FORMAL_W(FORMAL_W(TYPE_W(function,TYPE_PARAMS),FORMAL_NEXT),FORMAL_NEXT))
+            SYM_B(SETENVP_SYMBOL,SYM_FLAGS)|=SYF_USED;
     }
     PRAGMA_ARGSUSED_PENDING=0;
 }
@@ -368,7 +361,7 @@ void far pascal BEGIN_FUNCTION_BODY(unsigned int owner,unsigned int function)
 void far pascal END_FUNCTION_BODY(void)
 {
     if(CPP_MODE) {
-        RELEASE_SCOPE_OBJECTS(CW(CW(CURRENT_SCOPE,0),16));
+        RELEASE_SCOPE_OBJECTS(SCOPE_W(SCOPE_W(CURRENT_SCOPE,SCOPE_PARENT),SCOPE_TEMPS));
         if(NO_ERRORS_YET)
             FLUSH_PENDING_INITIALIZERS(1);
     }

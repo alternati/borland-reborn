@@ -20,11 +20,12 @@
 #include "CODEGEN.H"
 #include "BACKEND.H"
 #include "CODEOP.H"
+#include "POOL.H"
+#include "FIELDS.H"
 extern unsigned int VARIABLE_TABLE_SEG;
 extern void far pascal EMIT_INSN_REG(unsigned int,unsigned char);
-#define ARG(r) (*((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG,(r))))
 /* 1.01: VAR_FLAGS is at 0Fh of the variable entry (test byte [es:bx+0Fh],2; 2.0: 0Eh). */
-#define SYMBOL_FLAGS(r) (*((unsigned char far *)MK_FP(VARIABLE_TABLE_SEG,(r)+VAR_FLAGS)))
+#define SYMBOL_FLAGS(r) (VAR_B(r,VAR_FLAGS))
 /* EMIT_EVAL_STACK_INSN: emits the instruction(s) for floating op 'node' (CODE_OP_POOL_SEG
    offset) whose value must stay on the 8087 stack because it is used again. Does nothing
    for an op with COP_FLAGS 0x80. Called from EMIT_BLOCK_INSTRUCTIONS through
@@ -38,20 +39,20 @@ static void near pascal EMIT_EVAL_STACK_INSN(register unsigned int node)
         /* A store whose target is a variable leaf (table flag 1) held in a register: one
            instruction 0x68 does it. Otherwise first emit 0x8C with register 0 (probably a copy of
            the stack top, so the stored value stays on the stack) and then the store itself. */
-        child=ARG(node)*4;
-        if((*((unsigned long near *)(CODE_OP_INFO_TABLE+COP_B(child,COP_OPCODE)*20))&OPDF_LEAF)!=0L) { /* 1.01: 20-byte entries (mov dx,14h) */
-            symbol=ARG(child);
+        child=OPND_W(node,OPND_LEFT)*4;
+        if((*((unsigned long near *)(CODE_OP_INFO_TABLE+COP_B(child,COP_OPCODE)*OPINFO_RECSIZE))&OPDF_LEAF)!=0L) { /* 1.01: 20-byte entries (mov dx,14h) */
+            symbol=OPND_W(child,OPND_VARIABLE);
             if((SYMBOL_FLAGS(symbol)&2)!=0) {
-                EMIT_INSN_NODE(OPC_FST_FLT,ARG(node));
+                EMIT_INSN_NODE(OPC_FST_FLT,OPND_W(node,OPND_LEFT));
                 return;
             }
         }
         EMIT_INSN_REG(OPC_FLD_ST,0); /* 1.01: 2.0's 0x8C (2.0 inserted op 0x74) */
-        EMIT_INSN_NODE(COP_B(node,COP_OPCODE),ARG(node));
+        EMIT_INSN_NODE(COP_B(node,COP_OPCODE),OPND_W(node,OPND_LEFT));
     } else if(OPTION_FAST_FLOAT!=0) {
-        EMIT_INSN_NODE(COP_B(node,COP_OPCODE)-2,ARG(node));
+        EMIT_INSN_NODE(COP_B(node,COP_OPCODE)-2,OPND_W(node,OPND_LEFT));
     } else {
-        EMIT_INSN_NODE(COP_B(node,COP_OPCODE),ARG(node));
-        EMIT_INSN_NODE(COP_B(node,COP_OPCODE)-5,ARG(node));
+        EMIT_INSN_NODE(COP_B(node,COP_OPCODE),OPND_W(node,OPND_LEFT));
+        EMIT_INSN_NODE(COP_B(node,COP_OPCODE)-5,OPND_W(node,OPND_LEFT));
     }
 }

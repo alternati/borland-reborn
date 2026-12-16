@@ -33,9 +33,10 @@
 #include "POOL.H"
 #include "SYMKIND.H"
 #include "TOKEN.H"
-#define VALUE(n) (*(long far *)MK_FP(EXPR_POOL_SEG,(n)+10))
+#include "STRUCTS.H"
+#include "POOL.H"
+#include "FIELDS.H"
 #define RANK(k) KIND_SIZE_TABLE[(k)*4]
-#define PAYLOAD(n) (*(struct NodePayload far *)MK_FP(EXPR_POOL_SEG,(n)+20))
 #define TOKEN_WORD (*(unsigned int near *)&CURRENT_TOKEN_RECORD)
 
 /* MAKE_DEREF_NODE: builds an analysed *node whose type is node's pointer target. */
@@ -44,7 +45,7 @@ unsigned int far pascal MAKE_DEREF_NODE(unsigned int node)
     register unsigned int result;
 
     result=MAKE_UNARY_NODE(TOK_STAR,node);
-    PAYLOAD(result)=PAYLOAD(node);
+    EXPR_LOCATION(result)=EXPR_LOCATION(node);
     EXPR_W(result,EXPR_TYPE)=TYPE_W(EXPR_W(node,EXPR_TYPE),TYPE_TARGET);
     EXPR_B(result,EXPR_NODE_FLAGS)|=ENF_ANALYZED;
     return result;
@@ -88,7 +89,7 @@ static unsigned int near pascal C7CHAIN(unsigned int expression,unsigned int typ
     } else
         last=0;
     result=MAKE_UNARY_NODE(TOK_AMPERSAND,node);
-    PAYLOAD(result)=PAYLOAD(node);
+    EXPR_LOCATION(result)=EXPR_LOCATION(node);
     while(EXPR_W(node,EXPR_OP)==EOP_DOT)
         node=EXPR_W(node,EXPR_LEFT);
     kind=0;
@@ -392,7 +393,7 @@ static void near pascal C7RANGE(register unsigned int node,unsigned int type)
     long value;
 
     if(kind==TK_CHAR || kind==TK_UCHAR) {
-        value=VALUE(node);
+        value=EXPR_L(node,EXPR_VALUE);
         if(TYPE_RANGE_TABLE[kind].minimum<=value && TYPE_RANGE_TABLE[kind].maximum>=value)
             EXPR_W(node,EXPR_TYPE)=type;
     }

@@ -35,9 +35,9 @@
 #include "POOL.H"
 #include "BACKEND.H"
 #include "CODEOP.H"
+#include "POOL.H"
+#include "FIELDS.H"
 extern char near STR_PADD[],near STR_PSUB[],near STR_PSBA[],near STR_PADA[],near STR_PSBP[];
-#define PAYLOAD_WORD(n,o) (*(unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG,(n)*4+(o)))
-#define INSTRUCTION_FLAGS(n) (*(unsigned char far *)MK_FP(CODE_OP_POOL_SEG,(n)*4+1))
 
 /* GENERATE_OPERATOR: generates operator or leaf node 'input' (casts, op 0x35, go to
    GENERATE_CONVERSION) and returns its result op pair packed in a long. Unknown rules
@@ -102,7 +102,7 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
             result.words.low=NEW_CODE_NODE(OPC_IND_W,0,first,second);
         } else {
             result.words.high=NEW_VARIABLE_NODE(OPC_VAR_HIGH_W,EXPR_W(node,EXPR_LEFT),EXPR_W(node,EXPR_RIGHT)+2,EXPR_B(node,EXPR_QUAL_FLAGS));
-            result.words.low=NEW_PLAIN_CODE_NODE(OPC_VAR_W,PAYLOAD_WORD(result.words.high,OPND_LEFT),EXPR_W(node,EXPR_RIGHT));
+            result.words.low=NEW_PLAIN_CODE_NODE(OPC_VAR_W,OPND_W(((result.words.high))*4,OPND_LEFT),EXPR_W(node,EXPR_RIGHT));
         }
         break;
     case 4:
@@ -299,13 +299,13 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
         first=NEW_CODE_NODE(OPC_COPY_B,0,left.words.low,0);
         right.words.low=NEW_CODE_NODE(CODE_OP_FOR_NODE(node),0,first,right.words.low);
         result.words.low=NEW_CODE_NODE(OPC_MOV_B,COPF_IN_PLACE,left.words.low,right.words.low);
-        INSTRUCTION_FLAGS(left.words.low)&=0xFB;
+        COP_B(((left.words.low))*4,COP_FLAGS)&=0xFB;
         break;
     case 34:
         first=NEW_CODE_NODE(OPC_COPY_W,0,left.words.low,0);
         right.words.low=NEW_CODE_NODE(CODE_OP_FOR_NODE(node),0,first,right.words.low);
         result.words.low=NEW_CODE_NODE(OPC_MOV_W,COPF_IN_PLACE,left.words.low,right.words.low);
-        INSTRUCTION_FLAGS(left.words.low)&=0xFB;
+        COP_B(((left.words.low))*4,COP_FLAGS)&=0xFB;
         break;
     case 35:
         first=NEW_CODE_NODE(OPC_COPY_B,0,left.words.low,0);
@@ -314,7 +314,7 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
         NEW_CODE_NODE(OPC_CBW,COPF_PAIR_FIRST,first,0);
         right.words.low=NEW_CODE_NODE(CODE_OP_FOR_NODE(node),COPF_PAIR_SECOND,first,right.words.low);
         result.words.low=NEW_CODE_NODE(OPC_MOV_B,COPF_IN_PLACE,left.words.low,right.words.low);
-        INSTRUCTION_FLAGS(left.words.low)&=0xFB;
+        COP_B(((left.words.low))*4,COP_FLAGS)&=0xFB;
         break;
     case 36:
         first=NEW_CODE_NODE(OPC_COPY_B,0,left.words.low,0);
@@ -322,14 +322,14 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
         right.words.low=NEW_CODE_NODE(CODE_OP_FOR_NODE(node),0x30,first,right.words.low);
         right.words.low=NEW_CODE_NODE(OPC_REG_B,0,REG_AH,0);
         result.words.low=NEW_CODE_NODE(OPC_MOV_B,COPF_IN_PLACE,left.words.low,right.words.low);
-        INSTRUCTION_FLAGS(left.words.low)&=0xFB;
+        COP_B(((left.words.low))*4,COP_FLAGS)&=0xFB;
         break;
     case 37:
         first=NEW_CODE_NODE(OPC_COPY_B,0,left.words.low,0);
         first=NEW_CODE_NODE(OPC_MOV_W_B,0,first,0);
         right.words.low=NEW_CODE_NODE(OPC_DIV_B,0,first,right.words.low);
         result.words.low=NEW_CODE_NODE(OPC_MOV_B,COPF_IN_PLACE,left.words.low,right.words.low);
-        INSTRUCTION_FLAGS(left.words.low)&=0xFB;
+        COP_B(((left.words.low))*4,COP_FLAGS)&=0xFB;
         break;
     case 38:
         first=NEW_CODE_NODE(OPC_COPY_B,0,left.words.low,0);
@@ -337,7 +337,7 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
         right.words.low=NEW_CODE_NODE(OPC_DIV_B,0,first,right.words.low);
         right.words.low=NEW_CODE_NODE(OPC_REG_B,0,REG_AH,0);
         result.words.low=NEW_CODE_NODE(OPC_MOV_B,COPF_IN_PLACE,left.words.low,right.words.low);
-        INSTRUCTION_FLAGS(left.words.low)&=0xFB;
+        COP_B(((left.words.low))*4,COP_FLAGS)&=0xFB;
         break;
     /* 39: in-place shift. 40/41: the value of the left or right operand as it is. 42: SUB
        word. 43: pointer difference: huge pointers through a helper; otherwise the difference

@@ -8,12 +8,8 @@
 #include "MSG.H"
 #include "POOL.H"
 #include "SYMKIND.H"
-#define E(n,o) AT_W(EXPR_POOL_SEG,(unsigned int)(n)+(o))
-#define EB(n,o) AT_B(EXPR_POOL_SEG,(unsigned int)(n)+(o))
-#define T(n,o) AT_W(TYPE_POOL,(unsigned int)(n)+(o))
-#define TB(n,o) AT_B(TYPE_POOL,(unsigned int)(n)+(o))
-#define S(n,o) AT_W(SYMBOL_POOL_SEG,(unsigned int)(n)+(o))
-#define M(n,o) AT_W(MEMBER_SEGMENT,(unsigned int)(n)+(o))
+#include "POOL.H"
+#include "FIELDS.H"
 
 /* Overview: two small helpers of the unary & operator (expr/UNARYOP.C).
    MAKE_MEMBER_POINTER turns &X::f, the address of a member function, into a
@@ -55,31 +51,31 @@ unsigned int far pascal MAKE_MEMBER_POINTER(unsigned int expression,unsigned cha
     register unsigned int child;
     if(!CPP_MODE)
         return expression;
-    child=E(expression,10);
-    symbol=E(child,10);
+    child=EXPR_W(expression,EXPR_LEFT);
+    symbol=EXPR_W(child,EXPR_LEFT);
     if(CPP_MODE)
         QUEUE_DEFERRED_SYMBOL(symbol);
     /* 1.01: field names for the type and symbol fields that moved (TCC.EXE reads
        [es:bx+6], writes [es:bx+0Eh], tests [es:bx+14h]; 2.0 3, 13, 21). */
-    if(fresh || !T(E(child,8),TYPE_MEMBER_CLASS))
+    if(fresh || !TYPE_W(EXPR_W(child,EXPR_TYPE),TYPE_MEMBER_CLASS))
         return expression;
     if(!SYMBOL_ACCESSIBLE(symbol,CURRENT_CLASS_TYPE))
         return REPORT_EXPR_ERROR(MSG_NOT_ACCESSIBLE /* 1.01: 2.0 0xB6 */,FORMAT_SYMBOL(symbol),0L,expression);
-    if(!E(child,14))
+    if(!EXPR_W(child,EXPR_SCOPE_CLASS))
         return REPORT_EXPR_ERROR_PLAIN(MSG_USE_TAKE_ADDRESS,expression);
     result=ALLOC_EXPR_NODE();
-    E(result,0)=EOP_MEMBER_PTR;
-    E(result,8)=MAKE_POINTER_TYPE(E(child,8),TK_NEAR_PTR,0);
-    TB(E(result,8),TYPE_PTR_MODE)=PTM_MEMBER;
-    E(result,14)=symbol;
-    type=S(S(symbol,0),4);
-    E(result,10)=GET_BASE_OFFSET(E(child,14),type);
-    if(S(symbol,SYM_VIRTUAL_INDEX)) {
+    EXPR_W(result,EXPR_OP)=EOP_MEMBER_PTR;
+    EXPR_W(result,EXPR_TYPE)=MAKE_POINTER_TYPE(EXPR_W(child,EXPR_TYPE),TK_NEAR_PTR,0);
+    TYPE_B(EXPR_W(result,EXPR_TYPE),TYPE_PTR_MODE)=PTM_MEMBER;
+    EXPR_W(result,EXPR_SCOPE_CLASS)=symbol;
+    type=SYM_W(SYM_W(symbol,SYM_OWNER_CLASS),SYM_TYPE);
+    EXPR_W(result,EXPR_LEFT)=GET_BASE_OFFSET(EXPR_W(child,EXPR_SCOPE_CLASS),type);
+    if(SYM_W(symbol,SYM_VIRTUAL_INDEX)) {
         member=BCC_MEMBER_LOOKUP(type);
-        E(result,12)=M(member,6);
+        EXPR_W(result,EXPR_RIGHT)=MEMBER_W(member,MEMB_VALUE);
     } else
-        E(result,12)=0;
-    EB(result,6)|=ENF_ANALYZED;
+        EXPR_W(result,EXPR_RIGHT)=0;
+    EXPR_B(result,EXPR_NODE_FLAGS)|=ENF_ANALYZED;
     FREE_EXPR_NODE(expression);
     FREE_EXPR_NODE(child);
     return result;
@@ -95,14 +91,14 @@ unsigned int far pascal MAKE_INITIALIZED_TEMP(register unsigned int expression)
 {
     unsigned int symbol;
     register unsigned int record; /* 1.01: in SI, expression in DI (TCC.EXE) */
-    symbol=CREATE_TEMP_SYMBOL(E(expression,8),1);
+    symbol=CREATE_TEMP_SYMBOL(EXPR_W(expression,EXPR_TYPE),1);
     if(NO_ERRORS_YET || CURRENT_SCOPE==GLOBAL_SCOPE) {
-        record=POOL_ALLOC_REUSE(&INIT_RECORD_POOL_SEG,6);
-        AT_W(INIT_RECORD_POOL_SEG,record)=PENDING_INIT_LIST;
+        record=POOL_ALLOC_REUSE(&INIT_RECORD_POOL_SEG,MINIT_RECSIZE);
+        MINIT_W(record,MINIT_NEXT)=PENDING_INIT_LIST;
         PENDING_INIT_LIST=record;
-        AT_W(INIT_RECORD_POOL_SEG,record+2)=symbol;
+        MINIT_W(record,MINIT_TARGET)=symbol;
         expression=MAKE_LIST_NODE(expression,0);
-        AT_W(INIT_RECORD_POOL_SEG,record+4)=PACK_EXPR_TREE(expression);
+        MINIT_W(record,MINIT_EXPR)=PACK_EXPR_TREE(expression);
     }
     FREE_EXPR_TREE(expression);
     return ANALYZE_EXPRESSION(MAKE_SYMBOL_NODE(symbol),0,0);

@@ -30,6 +30,8 @@
 #include "MSG.H"
 #include "POOL.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 /* LOWER_OP48_TO_TEMP_SYMBOL: replaces the member pointer constant "expression" by a new
    static temporary (CREATE_TEMP_SYMBOL, storage class set to 4) and queues an
    initialiser record {next, symbol, packed value list} on PENDING_INIT_LIST. The value
@@ -43,11 +45,11 @@ static void far pascal LOWER_OP48_TO_TEMP_SYMBOL(unsigned int expression)
     register unsigned int arguments;
     /* 1.01: record is a register variable (DI) and expression stays on the stack */
     register unsigned int record;
-    record=POOL_ALLOC_REUSE(&INIT_RECORD_POOL_SEG,6);
-    AT_W(INIT_RECORD_POOL_SEG,record)=PENDING_INIT_LIST;
+    record=POOL_ALLOC_REUSE(&INIT_RECORD_POOL_SEG,MINIT_RECSIZE);
+    MINIT_W(record,MINIT_NEXT)=PENDING_INIT_LIST;
     PENDING_INIT_LIST=record;
-    AT_W(INIT_RECORD_POOL_SEG,record+2)=CREATE_TEMP_SYMBOL(MEMBER_PTR_CLASS_TYPE,1);
-    SYM_B(AT_W(INIT_RECORD_POOL_SEG,record+2),SYM_STORAGE_CLASS)=(SYM_B(AT_W(INIT_RECORD_POOL_SEG,record+2),SYM_STORAGE_CLASS)&7)|(SC_LOCAL_STATIC<<3);
+    MINIT_W(record,MINIT_TARGET)=CREATE_TEMP_SYMBOL(MEMBER_PTR_CLASS_TYPE,1);
+    SYM_B(MINIT_W(record,MINIT_TARGET),SYM_STORAGE_CLASS)=(SYM_B(MINIT_W(record,MINIT_TARGET),SYM_STORAGE_CLASS)&7)|(SC_LOCAL_STATIC<<3);
     arguments=0;
     symbol=EXPR_W(expression,EXPR_SCOPE_CLASS);
     type=SYM_W(symbol,SYM_TYPE);
@@ -75,11 +77,11 @@ static void far pascal LOWER_OP48_TO_TEMP_SYMBOL(unsigned int expression)
         EXPR_B(arguments,EXPR_NODE_FLAGS)|=ENF_ANALYZED;
     }
     EXPR_W(expression,EXPR_OP)=EOP_SYMBOL;
-    EXPR_W(expression,EXPR_LEFT)=AT_W(INIT_RECORD_POOL_SEG,record+2);
+    EXPR_W(expression,EXPR_LEFT)=MINIT_W(record,MINIT_TARGET);
     EXPR_W(expression,EXPR_SCOPE_CLASS)=0;
     EXPR_W(expression,EXPR_RIGHT)=0;
     EXPR_W(expression,EXPR_TYPE)=MEMBER_PTR_CLASS_TYPE;
-    AT_W(INIT_RECORD_POOL_SEG,record+4)=PACK_EXPR_TREE(arguments);
+    MINIT_W(record,MINIT_EXPR)=PACK_EXPR_TREE(arguments);
     C0MARK(1);
 }
 /* MAKE_STEP_CONSTANT: the amount ++ and -- add for a value of type: 1.0 for floating

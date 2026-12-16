@@ -49,6 +49,8 @@
 #include "FRONTEND.H"
 #include "SYMKIND.H"
 #include "TOKEN.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 /* CO031: the preprocessor lexer (token scanner, number, character and
    string scanning, macro-argument reading and the pool replay helpers).
@@ -205,7 +207,7 @@ reclass:
             /* HLINK_TOKEN is the keyword token of the name (0 if it is not
                a keyword).  In strict ANSI mode keywords are not recognised
                while reading text for the preprocessor. */
-            c = *(int far *)MK_FP(HASH_CHAIN_LINK_SEG, CURRENT_SYMBOL + HLINK_TOKEN);
+            c = HLINK_I(CURRENT_SYMBOL,HLINK_TOKEN);
             if (c == 0)
                 return TOKEN_TYPE = TOK_IDENT;
             if (MACRO_MODE && LANGUAGE_MODE == LANG_ANSI)
@@ -1383,14 +1385,14 @@ extern long (far pascal *TOKEN_CONVERT)(long value, int type);
 static int near pascal LEX_CHARACTER(void)
 {
     int c;
-    long value;
+    union { long value; char bytes[4]; } constant;
     register int count;
 
-    value = 0;    /* 1.01: both words cleared (1C74, 1C79) */
+    constant.value = 0;    /* 1.01: both words cleared (1C74, 1C79) */
     count = 0;
     while ((c = DECODE_ESCAPE_CHAR(39)) != -1) {
         if (count < 2)
-            ((char *)&value)[count] = c;
+            constant.bytes[count] = c;
         count++;
     }
     if (count > 2) {
@@ -1399,17 +1401,17 @@ static int near pascal LEX_CHARACTER(void)
     if (count == 1) {
         TOKEN_TYPE = TOK_CHAR_CONST;
         if (UNSIGNED_CHAR != 0)
-            value = (unsigned char)value;
+            constant.value = (unsigned char)constant.value;
         else
-            value = (signed char)value;
+            constant.value = (signed char)constant.value;
     }
     /* 1.01: the value is cut to an int (mov ax,[bp-6]; cwd) unless
        cmp byte [355Dh],4 at 1CD9 finds 4 there: DS:355D is
        KIND_SIZE_TABLE+14h, probably int's size if the table has 4 bytes
        per kind (TK_INT * 4); 2.0 always passes (int)value */
     if (KIND_SIZE_TABLE[20] != 4)
-        value = (int)value;
-    TOKEN_CONST_VALUE = TOKEN_CONVERT(value, TK_INT);
+        constant.value = (int)constant.value;
+    TOKEN_CONST_VALUE = TOKEN_CONVERT(constant.value, TK_INT);
     TOKEN_AUX = 5;
     return count == 1 ? TOK_CHAR_CONST : TOK_INT_CONST;
 }

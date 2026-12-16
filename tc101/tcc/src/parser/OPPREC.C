@@ -36,6 +36,8 @@
 #include "STRUCTS.H"
 #include "FRONTEND.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 /* The pseudo-codes (see above).  They share the operator stack with the token codes; the
    tokens of these numbers are never pushed. */
 #define STACK_POSTINC 0x59
@@ -108,7 +110,9 @@ static unsigned int near pascal POP_OPERAND(void)
 /* ---- PUSH_OPERATOR (listing CD89) ---- */
 #include <dos.h>
 extern void far pascal REPORT_CURRENT_TOKEN(unsigned int);
-#define STK(i) (*(unsigned int far *)MK_FP(OPERATOR_STACK_POOL,OPERATOR_STACK_OFFSET+(i)*2))
+/* The operator stack: entry i, and the operator on top (TOK_NONE when the stack is empty). */
+#define OPERATOR_STACK(i) (*(unsigned int far *)MK_FP(OPERATOR_STACK_POOL,OPERATOR_STACK_OFFSET+(i)*2))
+#define OPERATOR_STACK_TOP() (OPERATOR_STACK_DEPTH<=0 ? TOK_NONE : OPERATOR_STACK(OPERATOR_STACK_DEPTH-1))
 
 /* Pushes an operator code; more than 0x80 is "expression too complex". */
 static void near pascal PUSH_OPERATOR(unsigned int op)
@@ -117,15 +121,13 @@ static void near pascal PUSH_OPERATOR(unsigned int op)
         REPORT_CURRENT_TOKEN(MSG_EXPRESSION_TOO);
         IN_ERROR_RECOVERY=1;
     } else {
-        STK(OPERATOR_STACK_DEPTH)=op;
+        OPERATOR_STACK(OPERATOR_STACK_DEPTH)=op;
         OPERATOR_STACK_DEPTH++;
     }
 }
-#undef STK
 
 /* ---- POP_OPERATOR (listing CDC3) ---- */
 #include <dos.h>
-#define STK(i) (*(unsigned int far *)MK_FP(OPERATOR_STACK_POOL,OPERATOR_STACK_OFFSET+(i)*2))
 
 /* Pops an operator code; TOK_NONE (and a syntax error) if the stack is empty. */
 static unsigned int near pascal POP_OPERATOR(void)
@@ -136,9 +138,8 @@ static unsigned int near pascal POP_OPERATOR(void)
         return TOK_NONE; /* 1.01: no token is 0x81, not 2.0's 0x82 (mov ax,81h) */
     }
     OPERATOR_STACK_DEPTH--;
-    return STK(OPERATOR_STACK_DEPTH);
+    return OPERATOR_STACK(OPERATOR_STACK_DEPTH);
 }
-#undef STK
 
 /* ---- REDUCE_OPERATOR (listing CDFA) ---- */
 #include <dos.h>
@@ -147,8 +148,6 @@ extern unsigned int far pascal MAKE_BINARY_NODE(unsigned int,unsigned int,unsign
 extern unsigned int far pascal MAKE_INT_CONSTANT(unsigned int,long);
 extern unsigned int far pascal MAKE_CONDITIONAL_NODE(unsigned int,unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_UNARY_NODE(unsigned int,unsigned int);
-#define STK(i) (*(unsigned int far *)MK_FP(OPERATOR_STACK_POOL,OPERATOR_STACK_OFFSET+(i)*2))
-#define TOP() (OPERATOR_STACK_DEPTH<=0 ? TOK_NONE : STK(OPERATOR_STACK_DEPTH-1))
 #define FLOATOP(n) ((EXPR_W(n,EXPR_OP)==EOP_SHL || EXPR_W(n,EXPR_OP)==EOP_SHR) && !(EXPR_B(n,EXPR_NODE_FLAGS)&ENF_PARENS))
 #define MIXED(n) (op!=TOK_INT_CONST && C18_OPERATOR_TOKENS[EXPR_W(n,EXPR_OP)]!=op && \
     BINARY_PRECEDENCE_BY_TOKEN[C18_OPERATOR_TOKENS[EXPR_W(n,EXPR_OP)]]>=BINARY_PRECEDENCE_BY_TOKEN[TOK_SHL] && \
@@ -177,7 +176,7 @@ static void near pascal REDUCE_OPERATOR(void)
     node=0;
     switch(op) {
     case TOK_RPAREN:
-        if(TOP()==TOK_LPAREN) POP_OPERATOR();
+        if(OPERATOR_STACK_TOP()==TOK_LPAREN) POP_OPERATOR();
         else {
             REPORT_CURRENT_TOKEN(MSG_UNEXPECTED_CHECK);
             IN_ERROR_RECOVERY=1;
@@ -220,7 +219,7 @@ static void near pascal REDUCE_OPERATOR(void)
         EXPR_W(node,EXPR_LEFT)=third;
         break;
     case TOK_COLON:
-        if(TOP()!=TOK_QUESTION) {
+        if(OPERATOR_STACK_TOP()!=TOK_QUESTION) {
             REPORT_CURRENT_TOKEN(MSG_UNEXPECTED_FOUND);
             IN_ERROR_RECOVERY=1;
         } else {
@@ -340,8 +339,6 @@ static void near pascal REDUCE_OPERATOR(void)
     }
     if(node) OPERAND_LIST_HEAD=MAKE_LIST_NODE(node,OPERAND_LIST_HEAD);
 }
-#undef STK
-#undef TOP
 #undef FLOATOP
 #undef MIXED
 
@@ -382,8 +379,7 @@ extern void far pascal REPORT_TOKEN_DIAGNOSTIC(struct C24Token far *,unsigned in
 extern void far pascal DECLARE_FUNCTION(unsigned int,unsigned int,unsigned int,unsigned int, unsigned int far *,unsigned char far *);
 extern unsigned int far pascal REPORT_EXPR_ERROR(unsigned int,char far *,long,unsigned int);
 extern unsigned int far pascal MAKE_SYMBOL_NODE(unsigned int);
-#define LW(l) (*(unsigned int far *)MK_FP(NAME_POOL_SEG,(l)))
-#define LOCATION(n) (*(struct C77Record6 far *)MK_FP(EXPR_POOL_SEG,(n)+20))
+#define LOCATION(n) (*(struct C77Record6 far *)MK_FP(EXPR_POOL_SEG,(n)+EXPR_SRC_FILE))
 
 /* Makes the expression node for an identifier.  type is the symbol found
    by name lookup (0 if none), token the identifier's token record and
@@ -408,8 +404,8 @@ unsigned int far pascal BUILD_IDENTIFIER_NODE(unsigned int type,struct C24Token 
         DECLARE_FUNCTION(IMPLICIT_FUNC_TYPE,token->name,0,TOK_EXTERN,&type,&created);
         if(SCOPE_W(CURRENT_SCOPE,SCOPE_NAMES)!=GLOBAL_SCOPE_NAMES) {
             SCOPE_W(CURRENT_SCOPE,SCOPE_NAMES)=SYM_W(type,SYM_NEXT);
-            SYM_W(type,SYM_NEXT)=LW(SYM_W(type,SYM_NAME));
-            LW(SYM_W(type,SYM_NAME))=type;
+            SYM_W(type,SYM_NEXT)=NAME_W(SYM_W(type,SYM_NAME),NAME_SYMBOLS);
+            NAME_W(SYM_W(type,SYM_NAME),NAME_SYMBOLS)=type;
         }
         CURRENT_LINKAGE=saved;
     }
@@ -426,7 +422,6 @@ unsigned int far pascal BUILD_IDENTIFIER_NODE(unsigned int type,struct C24Token 
     LOCATION(node)=where;
     return node;
 }
-#undef LW
 #undef LOCATION
 
 /* ---- PARSE_IDENTIFIER (listing D54F) ---- */
@@ -633,8 +628,6 @@ unsigned int far pascal PARSE_ARGUMENT_LIST(unsigned int flag);
 #include <dos.h>
 extern unsigned int far pascal BUILD_THIS_NODE(unsigned int);
 extern void far pascal SKIP_TO_SYNC_TOKEN(unsigned int);
-#define STK(i) (*(unsigned int far *)MK_FP(OPERATOR_STACK_POOL,OPERATOR_STACK_OFFSET+(i)*2))
-#define TOP() (OPERATOR_STACK_DEPTH<=0 ? TOK_NONE : STK(OPERATOR_STACK_DEPTH-1))
 
 /* Parses one expression and returns its tree.  flag nonzero allows the
    comma operator at the top level (a comma expression); otherwise a comma
@@ -849,7 +842,7 @@ static unsigned int near pascal PARSE_EXPRESSION_PREC(unsigned char flag,unsigne
                 break;
             case TOK_LBRACKET:
                 brackets++;
-                if(expect && (TOP()==TOK_DELETE || TOP()==STACK_GLOBAL_DELETE)) tok=STACK_DELETE_ARRAY;
+                if(expect && (OPERATOR_STACK_TOP()==TOK_DELETE || OPERATOR_STACK_TOP()==STACK_GLOBAL_DELETE)) tok=STACK_DELETE_ARRAY;
                 expect=1;
                 prec=BINARY_PRECEDENCE_BY_TOKEN[TOK_LBRACKET];
                 break;
@@ -863,7 +856,7 @@ static unsigned int near pascal PARSE_EXPRESSION_PREC(unsigned char flag,unsigne
                     tok=TOK_NONE;
                 } else {
                     brackets--;
-                    expect=TOP()==STACK_DELETE_ARRAY;
+                    expect=OPERATOR_STACK_TOP()==STACK_DELETE_ARRAY;
                     prec=BINARY_PRECEDENCE_BY_TOKEN[tok];
                 }
                 break;
@@ -933,7 +926,7 @@ static unsigned int near pascal PARSE_EXPRESSION_PREC(unsigned char flag,unsigne
                 expect=1;
             }
             /* Reduce what binds tighter, then push this token's part. */
-            while(!IN_ERROR_RECOVERY && STACK_PRECEDENCE_BY_OP[TOP()]<=prec) REDUCE_OPERATOR();
+            while(!IN_ERROR_RECOVERY && STACK_PRECEDENCE_BY_OP[OPERATOR_STACK_TOP()]<=prec) REDUCE_OPERATOR();
             if(IN_ERROR_RECOVERY) prec=0x7E;
             else switch(kind) {
             case 0:
@@ -979,8 +972,6 @@ static unsigned int near pascal PARSE_EXPRESSION_PREC(unsigned char flag,unsigne
     }
     return result;
 }
-#undef STK
-#undef TOP
 
 /* ---- X022_00 (listing DF68) ---- */
 #include <dos.h>
@@ -1029,18 +1020,16 @@ unsigned int far pascal PARSE_ARGUMENT_LIST(unsigned int flag)
 
 /* ---- RESET_EXPR_PARSER (listing E011) ---- */
 #include <dos.h>
-#define POOL(name) (*(struct Pool near *)&(name))
 extern unsigned int far pascal POOL_INIT(unsigned int far *,unsigned int);
 
 /* Resets the operator stack pool and both stacks for a new compile
    (called from INIT_PARSER). */
 void far pascal RESET_EXPR_PARSER(void)
 {
-    POOL(OPERATOR_STACK_POOL).unit=POOL(OPERATOR_STACK_POOL).step=0;
-    POOL(OPERATOR_STACK_POOL).used=0;
+    POOL_DESC(OPERATOR_STACK_POOL).unit=POOL_DESC(OPERATOR_STACK_POOL).step=0;
+    POOL_DESC(OPERATOR_STACK_POOL).used=0;
     POOL_INIT(&OPERATOR_STACK_POOL,0);
     OPERATOR_STACK_OFFSET=0;
     OPERAND_LIST_HEAD=0;
     OPERAND_LIST_BASE=0;
 }
-#undef POOL

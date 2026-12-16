@@ -24,6 +24,8 @@
 #include "BACKEND.H"
 #include "CODEOP.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 
 
@@ -31,7 +33,6 @@ extern unsigned int EXPR_POOL_SEG;
 extern unsigned long far pascal GENERATE_EXPRESSION(unsigned int,unsigned int);
 
 /* ---- GENERATE_ARGUMENTS_BY_WEIGHT (listing ovr_1dea_b42c:42C0) ---- */
-#define SCORE(n) (*((signed char far *)MK_FP(EXPR_POOL_SEG,(n)+6)))
 #define LOW(v) (((volatile unsigned int far *)&(v))[0])
 #define HIGH(v) (((volatile unsigned int far *)&(v))[1])
 /* GENERATE_ARGUMENTS_BY_WEIGHT: generates the 'count' argument expressions in 'nodes',
@@ -44,13 +45,13 @@ static void near pascal GENERATE_ARGUMENTS_BY_WEIGHT(int count,unsigned int far 
     register int i,score;
     for(i=0;(int)i<count;++i) {
         LOW(results[i])=HIGH(results[i])=0;
-        SCORE(nodes[i])=abs((int)SCORE(nodes[i]));
+        EXPR_SC(nodes[i],EXPR_NODE_FLAGS)=abs((int)EXPR_SC(nodes[i],EXPR_NODE_FLAGS));
     }
     for(;;) {
         score=-1;
         for(i=0;(int)i<count;++i) {
-            if(LOW(results[i])==0 && (int)SCORE(nodes[i])>(int)score) {
-                score=(int)SCORE(nodes[i]);
+            if(LOW(results[i])==0 && (int)EXPR_SC(nodes[i],EXPR_NODE_FLAGS)>(int)score) {
+                score=(int)EXPR_SC(nodes[i],EXPR_NODE_FLAGS);
                 best=i;
             }
         }
@@ -58,7 +59,6 @@ static void near pascal GENERATE_ARGUMENTS_BY_WEIGHT(int count,unsigned int far 
         results[best]=GENERATE_EXPRESSION(nodes[best],1);
     }
 }
-#undef SCORE
 #undef LOW
 #undef HIGH
 
@@ -75,8 +75,6 @@ extern int (far pascal *SYMBOL_INDEX_HOOK)(unsigned int);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int,unsigned char,unsigned int,unsigned int);
 extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int,long);
 #define NODE(r) ((struct Node far *)MK_FP(EXPR_POOL_SEG,(r)))
-#define LOW(v) (*((unsigned int near *)&(v)))
-#define HIGH(v) (*(((unsigned int near *)&(v))+1))
 /* GENERATE_INTRINSIC_CALL: generates call node 'input' when it calls an intrinsic; returns
    the result op pair (0 when the callee is not an intrinsic, so the caller makes a normal
    call). The argument nodes are collected into args[] from the last to the first. */
@@ -91,7 +89,7 @@ static long far pascal GENERATE_INTRINSIC_CALL(unsigned int input,unsigned int u
     unsigned long values[4];
     register unsigned int cursor;
     register int index;
-    LOW(result)=HIGH(result)=0;
+    LOW_WORD(result)=HIGH_WORD(result)=0;
     if(EXPR_W(EXPR_W(input,EXPR_LEFT),EXPR_OP)!=EOP_SYMBOL) return result;
     head=EXPR_W(input,EXPR_LEFT);
     symbol=EXPR_W(head,EXPR_LEFT);
@@ -130,24 +128,24 @@ static long far pascal GENERATE_INTRINSIC_CALL(unsigned int input,unsigned int u
     switch(SYMBOL_INDEX_HOOK(symbol)) {
     case 1:
         temp=values[0];
-        LOW(temp)=NEW_CODE_NODE(OPC_CWD,0,LOW(temp),0);
-        HIGH(temp)=NEW_CODE_NODE(OPC_REG_W,0,REG_DX,0);
-        LOW(temp)=NEW_CODE_NODE(OPC_XOR_W,0,LOW(temp),HIGH(temp));
-        LOW(result)=NEW_CODE_NODE(OPC_SUB_W,0,LOW(temp),HIGH(temp));
+        LOW_WORD(temp)=NEW_CODE_NODE(OPC_CWD,0,LOW_WORD(temp),0);
+        HIGH_WORD(temp)=NEW_CODE_NODE(OPC_REG_W,0,REG_DX,0);
+        LOW_WORD(temp)=NEW_CODE_NODE(OPC_XOR_W,0,LOW_WORD(temp),HIGH_WORD(temp));
+        LOW_WORD(result)=NEW_CODE_NODE(OPC_SUB_W,0,LOW_WORD(temp),HIGH_WORD(temp));
         break;
     case 2:
-        LOW(result)=NEW_CODE_NODE(OPC_OUT_B,0,LOW(values[0]),LOW(values[1]));
+        LOW_WORD(result)=NEW_CODE_NODE(OPC_OUT_B,0,LOW_WORD(values[0]),LOW_WORD(values[1]));
         break;
     case 3:
-        NEW_CODE_NODE(OPC_IN_B,0,NEW_CODE_NODE(OPC_REG_W,0,REG_AX,0),LOW(values[0]));
-        LOW(result)=NEW_CONSTANT_NODE(OPC_FROM_AX,0L);
+        NEW_CODE_NODE(OPC_IN_B,0,NEW_CODE_NODE(OPC_REG_W,0,REG_AX,0),LOW_WORD(values[0]));
+        LOW_WORD(result)=NEW_CONSTANT_NODE(OPC_FROM_AX,0L);
         break;
     case 4:
-        LOW(result)=NEW_CODE_NODE(OPC_OUT_W,0,LOW(values[0]),LOW(values[1]));
+        LOW_WORD(result)=NEW_CODE_NODE(OPC_OUT_W,0,LOW_WORD(values[0]),LOW_WORD(values[1]));
         break;
     case 5:
-        NEW_CODE_NODE(OPC_IN_W,0,NEW_CODE_NODE(OPC_REG_W,0,REG_AX,0),LOW(values[0]));
-        LOW(result)=NEW_CONSTANT_NODE(OPC_FROM_AX,0L);
+        NEW_CODE_NODE(OPC_IN_W,0,NEW_CODE_NODE(OPC_REG_W,0,REG_AX,0),LOW_WORD(values[0]));
+        LOW_WORD(result)=NEW_CONSTANT_NODE(OPC_FROM_AX,0L);
         break;
     case 0:
         if(EXPR_W(args[0],EXPR_OP)==EOP_CONST) {
@@ -155,22 +153,22 @@ static long far pascal GENERATE_INTRINSIC_CALL(unsigned int input,unsigned int u
                 REPORT_FATAL(MSG_BAD_CALL_INTRINSIC);
                 return result;
             }
-            LOW(result)=NEW_CONSTANT_NODE(OPC_INT,(long)(EXPR_W(args[0],EXPR_LEFT)&255));
+            LOW_WORD(result)=NEW_CONSTANT_NODE(OPC_INT,(long)(EXPR_W(args[0],EXPR_LEFT)&255));
         } else {
             temp=values[0];
-            value1=NEW_CODE_NODE(OPC_SHL_W,0,LOW(temp),NEW_CONSTANT_NODE(OPC_CONST_B,1L));
+            value1=NEW_CODE_NODE(OPC_SHL_W,0,LOW_WORD(temp),NEW_CONSTANT_NODE(OPC_CONST_B,1L));
             value1=NEW_CODE_NODE(OPC_SHL_W,0,value1,NEW_CONSTANT_NODE(OPC_CONST_B,1L));
             NEW_CODE_NODE(OPC_PUSHF,0,0,0);
             NEW_CODE_NODE(OPC_CLI,0,0,0);
             value3=NEW_CONSTANT_NODE(OPC_CONST_W,0L);
             value2=NEW_CODE_NODE(OPC_IND_W_NEXT,0,value1,value3);
             value1=NEW_CODE_NODE(OPC_IND_W,0,value1,value3);
-            LOW(result)=NEW_CODE_NODE(OPC_CALL_IND_FAR,0,value1,value2);
+            LOW_WORD(result)=NEW_CODE_NODE(OPC_CALL_IND_FAR,0,value1,value2);
         }
         break;
     case 6:
         EMIT_INLINE_ARGUMENTS(cursor);
-        LOW(result)=1;
+        LOW_WORD(result)=1;
         break;
     default:
         REPORT_FATAL(MSG_BAD_CALL_INTRINSIC);
@@ -178,12 +176,10 @@ static long far pascal GENERATE_INTRINSIC_CALL(unsigned int input,unsigned int u
     /* 'flag' is never set above, so this POP DS (0x7F of register 13) is never generated. A
        far pointer result (kind 15) takes its high word from op 0xC7. */
     if(flag) NEW_CODE_NODE(OPC_POP,0,NEW_CODE_NODE(OPC_REG_W,0,REG_DS,0),0);
-    if(description->result==15) HIGH(result)=NEW_CONSTANT_NODE(OPC_FROM_ES,0L);
+    if(description->result==15) HIGH_WORD(result)=NEW_CONSTANT_NODE(OPC_FROM_ES,0L);
     return result;
 }
 #undef NODE
-#undef LOW
-#undef HIGH
 
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int,long);
@@ -211,8 +207,8 @@ static void near pascal EMIT_INLINE_ARGUMENTS(unsigned int value)
     }
     _ES=EXPR_POOL_SEG;
     if((ES_W(_SI,EXPR_KIND)==TK_SHORT || ES_W(_SI,EXPR_KIND)==TK_INT) &&
-       *((unsigned int far *)MK_FP(EXPR_POOL_SEG,_SI))==EOP_CONST &&
-       ES_L(_SI,EXPR_LEFT)>=0L && *((long far *)MK_FP(EXPR_POOL_SEG,_SI+EXPR_LEFT))<=255L) type=TK_CHAR;
+       EXPR_W(_SI,EXPR_OP)==EOP_CONST &&
+       ES_L(_SI,EXPR_LEFT)>=0L && EXPR_L(_SI,EXPR_LEFT)<=255L) type=TK_CHAR;
     else { _ES=EXPR_POOL_SEG;type=ES_B(_SI,EXPR_KIND); }
     _ES=EXPR_POOL_SEG;
     switch(ES_W(_SI,EXPR_OP)) {
@@ -292,18 +288,18 @@ extern unsigned int EXPR_POOL_SEG;
    the error until the error limit (-j) stops the compile; with no limit it would not end. */
 static void near pascal CHECK_EMIT_ARGUMENT_LIST(register unsigned int value)
 {
-    if (*((unsigned int far *)MK_FP(EXPR_POOL_SEG, value)) == EOP_LIST) {
-        CHECK_EMIT_ARGUMENT_LIST(*((unsigned int far *)MK_FP(EXPR_POOL_SEG, value + EXPR_LEFT)));
-        value = *((unsigned int far *)MK_FP(EXPR_POOL_SEG, value + EXPR_RIGHT));
+    if (EXPR_W(value,EXPR_OP) == EOP_LIST) {
+        CHECK_EMIT_ARGUMENT_LIST(EXPR_W(value,EXPR_LEFT));
+        value = EXPR_W(value,EXPR_RIGHT);
     }
     for (;;) {
-        switch (*((int far *)MK_FP(EXPR_POOL_SEG, value))) {
+        switch (EXPR_I(value,EXPR_OP)) {
         case EOP_ADDR:
         case EOP_CONST:
         case EOP_REAL:
             return;
         case EOP_CAST:
-            value = *((unsigned int far *)MK_FP(EXPR_POOL_SEG, value + EXPR_LEFT));
+            value = EXPR_W(value,EXPR_LEFT);
             break;
         default:
             REPORT_ERROR(MSG_ILLEGAL_PARAMETER_EMIT);

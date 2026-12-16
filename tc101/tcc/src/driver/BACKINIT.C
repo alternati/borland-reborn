@@ -43,11 +43,6 @@ extern unsigned int far pascal POOL_INIT(unsigned int far *,unsigned int);
 extern void far pascal INIT_CODEGEN_POOLS(char far *);
 
 /* ---- STOVR139 (listing ovr_1d32_9d6d:D6E6) ---- */
-#define INIT_POOL(pool,amount) { \
-    (pool).unit=(pool).step=(amount); \
-    (pool).used=0; \
-    POOL_INIT(&(pool).segment,(amount)); \
-}
 /* Sets up the back end for a module. filename is the module's source name (from
    BEGIN_BACKEND_PHASE); it is passed on to INIT_CODEGEN_POOLS. Allocates two owner
    tags: CURRENT_OWNER_TAG and BACKEND_OWNER_TAG. The second becomes the heap's default
@@ -69,7 +64,6 @@ void far pascal INIT_BACKEND(char far *filename)
     INIT_POOL(BACKEND_SPARE_POOL_SEG,0);
     INIT_CODEGEN_POOLS(filename);
 }
-#undef INIT_POOL
 
 extern unsigned int CURRENT_OWNER_TAG,BACKEND_OWNER_TAG;
 extern void (far pascal *FINISH_OUTPUT_HOOK)(void);

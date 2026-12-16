@@ -26,6 +26,8 @@
 #include "CODEGEN.H"
 #include "BACKEND.H"
 #include "CODEOP.H"
+#include "POOL.H"
+#include "FIELDS.H"
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern unsigned char OPTION_SOURCE_DEBUG;
 extern void (far pascal *BLOCK_START_HOOK)(unsigned int);
@@ -49,7 +51,7 @@ void far pascal EMIT_FUNCTION_BODY(void)
         _ES=FLOW_BLOCK_POOL_SEG;
         switch (ES_W(_SI,CNODE_KIND)) {
         case CNK_ASM_LABEL:
-            EMIT_ASM_STATEMENT(*((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG,_SI+CNODE_ASM_TEXT)));
+            EMIT_ASM_STATEMENT(CNODE_W(_SI,CNODE_ASM_TEXT));
             _ES=FLOW_BLOCK_POOL_SEG;
             if (ES_W(_SI,CNODE_JUMP_KIND)&JMP_KIND_MASK) {
                 EMIT();
@@ -96,7 +98,7 @@ void far pascal EMIT_FUNCTION_BODY(void)
             _ES=FLOW_BLOCK_POOL_SEG;
             if (ES_W(_SI,CNODE_FLAGS)&2) {
                 EMIT_INSN_REG_IMM(OPC_SHL_W,REG_BX,1);
-                RETURN_BLOCK_WORD20_HOOK(*((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG,_SI+CNODE_SWITCH_TABLE)));
+                RETURN_BLOCK_WORD20_HOOK(CNODE_W(_SI,CNODE_SWITCH_TABLE));
             } else {
                 _ES=FLOW_BLOCK_POOL_SEG;
                 EMIT();

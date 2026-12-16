@@ -16,6 +16,8 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "FIELDS.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 extern int far PARSE_ASSIGNMENT_EXPR(unsigned int type);
 extern unsigned int far pascal ANALYZE_AND_DECAY(unsigned int,unsigned int);
@@ -34,10 +36,10 @@ static void far pascal CONST_EXPR_VALUE_BODY(unsigned int type, long far *result
 
     node = PARSE_ASSIGNMENT_EXPR(type);
     node = SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(node,INT_TYPE),0);
-    if (*(unsigned int far *)MK_FP(EXPR_POOL_SEG, node) == 0) {
+    if (EXPR_W(node,EXPR_OP) == 0) {
         *result = 1L;
     } else if (IS_CONSTANT_EXPR(node)) {
-        *result = *(long far *)MK_FP(EXPR_POOL_SEG, node + EXPR_LEFT);
+        *result = EXPR_L(node,EXPR_LEFT);
     } else {
         REPORT_CURRENT_TOKEN(MSG_CONSTANT_EXPRESSION);
     }

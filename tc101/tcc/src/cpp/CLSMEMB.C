@@ -30,6 +30,8 @@
 
 /* ---- TBITFLD (listing A5B0) ---- */
 #include <dos.h>
+#include "POOL.H"
+#include "FIELDS.H"
 extern unsigned int far *BCC_TYPE_PTR;
 extern long  TYPE_SIZE_LOW;
 extern long far pascal TYPE_SIZE(unsigned int);
@@ -156,8 +158,8 @@ static unsigned int near pascal TYPE_REVERSE(unsigned int member)
 
     previous = 0;
     while (member != 0) {
-        next = *(unsigned int far *)MK_FP(MEMBER_SEGMENT, member);
-        *(unsigned int far *)MK_FP(MEMBER_SEGMENT, member) = previous;
+        next = MEMBER_W(member,MEMB_NEXT);
+        MEMBER_W(member,MEMB_NEXT) = previous;
         previous = member;
         member = next;
     }
@@ -383,8 +385,7 @@ skip_separator:
 extern unsigned int far pascal BCC_TYPE_CREATE(unsigned int,unsigned int);
 /* TYPE_WRAP: declares an enumerator name with value of enum type type in the current
    scope: storage class 15 (int enumerator), value in SYM_STORAGE (word 8), linked into
-   the enum's list of enumerators (TAG_MEMBERS) through the symbol's word 0x0A
-   (SYM_FUNC_FLAGS reused as a link). */
+   the enum's list of enumerators (TAG_MEMBERS) through SYM_NEXT_ENUMERATOR. */
 static void near pascal TYPE_WRAP(register unsigned int type,unsigned int name,long value)
 {
     register unsigned int node;
@@ -394,7 +395,7 @@ static void near pascal TYPE_WRAP(register unsigned int type,unsigned int name,l
     SYM_W(node,SYM_STORAGE)=(unsigned int)value;
     SYM_B(node,SYM_FLAGS)|=SYF_ASSIGNED;
     /* 1.01: the enumerator list is a field of the type record itself */
-    SYM_W(node,SYM_FUNC_FLAGS)=TYPE_W(type,TAG_MEMBERS);
+    SYM_W(node,SYM_NEXT_ENUMERATOR)=TYPE_W(type,TAG_MEMBERS);
     TYPE_W(type,TAG_MEMBERS)=node;
 }
 
@@ -437,27 +438,26 @@ unsigned int far pascal ENUM_BUILD(void far *outer, unsigned char nested)
     scoped = 0;
     ADVANCE_TOKEN();
     if (nested != 0)
-        /* 1.01: the name is the word at +0Ah of outer (2.0 +9) */
-        result = DECLARE_TAG(*(unsigned int far *)((unsigned char far *)outer + 0x0A));
+        result = DECLARE_TAG(((struct C24Token far *)outer)->name);
     else
         result = ALLOC_SYMBOL_ENTRY(0, 1);
     expression = CREATE_TYPE(TK_ENUM);
     /* 1.01: no tag body: the enum's type record is its own body */
-    *(unsigned int far *)MK_FP(TYPE_POOL, expression + TYPE_TAG_BODY) = expression;
-    *(unsigned int far *)MK_FP(SYMBOL_POOL_SEG, result + SYM_TYPE) = expression;
-    *(unsigned char far *)MK_FP(SYMBOL_POOL_SEG, result + SYM_STORAGE_CLASS) =
-        (*(unsigned char far *)MK_FP(SYMBOL_POOL_SEG, result + SYM_STORAGE_CLASS) & 0xF8) | 2;
-    *(unsigned char far *)MK_FP(SYMBOL_POOL_SEG, result + SYM_STORAGE_CLASS) =
-        (*(unsigned char far *)MK_FP(SYMBOL_POOL_SEG, result + SYM_STORAGE_CLASS) & 7) |
+    TYPE_W(expression,TYPE_TAG_BODY) = expression;
+    SYM_W(result,SYM_TYPE) = expression;
+    SYM_B(result,SYM_STORAGE_CLASS) =
+        (SYM_B(result,SYM_STORAGE_CLASS) & 0xF8) | 2;
+    SYM_B(result,SYM_STORAGE_CLASS) =
+        (SYM_B(result,SYM_STORAGE_CLASS) & 7) |
         (((nested != 0 ? 0x0B : 8) & 0x1F) << 3);
-    *(unsigned int far *)MK_FP(TYPE_POOL, expression + TAG_MEMBERS) = 0;
-    *(unsigned int far *)MK_FP(TYPE_POOL, expression + TAG_SYMBOL) = result;
-    *(unsigned int far *)MK_FP(TYPE_POOL, expression + TAG_ENUM_BASE) = INT_TYPE;
+    TAG_W(expression,TAG_MEMBERS) = 0;
+    TAG_W(expression,TAG_SYMBOL) = result;
+    TAG_W(expression,TAG_ENUM_BASE) = INT_TYPE;
     if (PARAM_LIST_DEPTH != 0)
-        *(unsigned char far *)MK_FP(TYPE_POOL, expression + TYPE_ATTRS) |= TA_PARAM_ENUM;
+        TYPE_B(expression,TYPE_ATTRS) |= TA_PARAM_ENUM;
     else if (CPP_MODE != 0 && BCC_TREE_FLAG != 0) {
         scoped = 1;
-        *(unsigned char far *)MK_FP(TYPE_POOL, expression + TYPE_ATTRS) |= TA_MEMBER_ENUM;
+        TYPE_B(expression,TYPE_ATTRS) |= TA_MEMBER_ENUM;
     }
     current = -1L;
     minimum = 0x7FFFL;
@@ -499,8 +499,7 @@ unsigned int far pascal ENUM_BUILD(void far *outer, unsigned char nested)
         }
     }
     if (scoped != 0)
-        *(unsigned char far *)MK_FP(MEMBER_SEGMENT,
-            *(unsigned int far *)MK_FP(TYPE_POOL, STRUCT_BODY_TYPE + TAG_MEMBERS) + 4) |= 0x20;
+        MEMBER_B(TAG_W(STRUCT_BODY_TYPE,TAG_MEMBERS),MEMB_FLAGS) |= 0x20;
     /* 1.01: the ranges are TYPE_RANGE_TABLE's entries 1 (char) and 2 (unsigned
        char), which 2.0 reads as BCC_ENUM_MIN_LO, BCC_ENUM_MAX_LO and INT_LIMIT */
     if (ENUMS_AS_INT_FLAG != 0)
@@ -511,7 +510,7 @@ unsigned int far pascal ENUM_BUILD(void far *outer, unsigned char nested)
         selected = CHAR_TYPE;
     else
         selected = INT_TYPE;
-    *(unsigned int far *)MK_FP(TYPE_POOL, expression + TAG_ENUM_BASE) = selected;
+    TAG_W(expression,TAG_ENUM_BASE) = selected;
     REQUIRE_TOKEN_ELSE_ERROR(TOK_RBRACE, MSG_EXPECTED_230);  /* 1.01: 2.0's 0xE6 */
     return expression;
 }

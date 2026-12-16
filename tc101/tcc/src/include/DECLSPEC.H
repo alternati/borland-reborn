@@ -16,7 +16,14 @@ extern unsigned int far *BCC_TYPE_PTR;
 
 extern struct C16Spec EXPR_TEMP2;
 /* Real saved parser context at STRUCT_BODY_TYPE, copied as 42 bytes in 1.01 (2Ah; 2.0: 44). */
-struct C16Context { unsigned char bytes[42]; };
+struct C16Context {
+    unsigned int body_type,list;         /* STRUCT_BODY_TYPE, ACTIVE_LIST */
+    unsigned int size_low,size_high;     /* TYPE_SIZE_LOW, a long */
+    int align_bits;                      /* BITFIELD_ALIGN_BITS */
+    unsigned char declaration[26];       /* CLASS_KEY_TOKEN to PARSE_CLASS */
+    unsigned int modifier;               /* near or far token of the class, TOK_NONE without */
+    unsigned char rest[4];
+};
 /* Real19-byte token image; name is the unaligned WORD at+9. */
 struct C16Token {
     unsigned int kind;

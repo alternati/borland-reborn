@@ -8,7 +8,7 @@
    (statement starts, casts, sizeof, parameter lists).  It works on a token
    record (CURRENT_TOKEN_RECORD or the lookahead TOKEN_TYPE record) rather
    than just the token code, because for an identifier it needs the name
-   word at offset 9 (0Ah in 1.01) of the record to ask TYPE_LOOKUP whether that name is a
+   word of the record (struct C24Token) to ask TYPE_LOOKUP whether that name is a
    typedef or class name.  TYPE_FLAGS is the per-token flag table; bit 0x08
    marks the type keywords.  CPP_MODE is the
    C++ mode flag (INIT_PARSER sets it from OPTION_FLAGS bit 0).  The
@@ -16,6 +16,7 @@
 
 #include "DATA.H"
 #include "TOKEN.H"
+#include "STRUCTS.H"
 extern int far pascal TYPE_LOOKUP(unsigned int name);
 
 /* Nonzero if the token record starts a type name: an identifier (TOK_IDENT,
@@ -27,8 +28,6 @@ extern int far pascal TYPE_LOOKUP(unsigned int name);
 static int far pascal TOKEN_IS_TYPE_START_BODY(unsigned int far *node)
 {
     if (node[0] == TOK_IDENT)
-        /* 1.01: the name word is at offset 0Ah of the token record, not 9
-           (push word [es:bx+0Ah]: the word is aligned under -a). */
-        return TYPE_LOOKUP(*(unsigned int far *)((char far *)node + 0x0A)) != 0;
+        return TYPE_LOOKUP(((struct C24Token far *)node)->name) != 0;
     return (TYPE_FLAGS[node[0]] & 8) || (CPP_MODE & (node[0] == TOK_TILDE));
 }

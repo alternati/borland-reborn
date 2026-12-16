@@ -3,6 +3,11 @@
 #ifndef FRONTEND_H
 #define FRONTEND_H
 
+/* The C parser's next token: the one PEEK read ahead (TOKEN_PUSHED_BACK), else a new one. */
+#define C_NEXT_TOKEN() (TOKEN_PUSHED_BACK ? (TOKEN_PUSHED_BACK=0,TOKEN_TYPE) : LEX_NEXT_TOKEN())
+/* Hex digit of n at bit s as a letter, 'a' for 0 to 'p' for 15 (the inline assembler's text). */
+#define HEX_LETTER(n,s) ((unsigned char)(((n)>>(s))&15)+'a')
+
 struct C21Location;
 struct C24Token;
 struct C77Record6;

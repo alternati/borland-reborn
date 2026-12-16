@@ -22,6 +22,7 @@
 #include <dos.h>
 #include "STRUCTS.H"
 #include "OVL.H"
+#include "FIELDS.H"
 
 /* 14-byte slot; bytes 12..13 are not accessed by this unit. */
 struct C82Node { unsigned int key,flag,serial,mark,context,next; };
@@ -42,7 +43,7 @@ extern unsigned int far pascal POOL_ALLOC(unsigned int far *pool,unsigned int si
 unsigned int far pascal NEW_SERIAL_NODE(unsigned int key)
 {
     register unsigned int node;
-    node=POOL_ALLOC(&SRCFILE_POOL_SEG.segment,14);
+    node=POOL_ALLOC(&SRCFILE_POOL_SEG.segment,SRCFILE_RECSIZE);
     NODE(node)->key=key;
     NODE(node)->context=CODE_SEGMENT_ID ? CODE_SEGMENT_ID : 1;
     NODE(node)->next=0;
@@ -60,7 +61,7 @@ unsigned int far pascal CLONE_NODE_KEEP_SERIAL(unsigned int key)
     register unsigned int old,node;
     old=FIND_NODE_BY_SERIAL(key);
     if(!old) return 0;
-    node=POOL_ALLOC(&SRCFILE_POOL_SEG.segment,14);
+    node=POOL_ALLOC(&SRCFILE_POOL_SEG.segment,SRCFILE_RECSIZE);
     NODE(node)->key=NODE(old)->key;
     NODE(node)->context=CODE_SEGMENT_ID;
     while(NODE(old)->next) old=NODE(old)->next;
@@ -81,7 +82,7 @@ unsigned int far pascal CLONE_NODE_NEW_SERIAL(unsigned int key)
     old=FIND_NODE_BY_SERIAL(key);
     if(!old) return 0;
     if(NODE(old)->context!=CODE_SEGMENT_ID) return NEW_SERIAL_NODE(NODE(old)->key);
-    node=POOL_ALLOC(&SRCFILE_POOL_SEG.segment,14);
+    node=POOL_ALLOC(&SRCFILE_POOL_SEG.segment,SRCFILE_RECSIZE);
     NODE(node)->key=NODE(old)->key;
     NODE(node)->context=NODE(old)->context;
     while(NODE(old)->next) old=NODE(old)->next;
@@ -98,7 +99,7 @@ unsigned int far pascal FIND_NODE_BY_SERIAL(unsigned int key)
 {
     register unsigned int node,found;
     found=0;
-    for(node=2;node<SRCFILE_POOL_SEG.unit;node+=14)
+    for(node=2;node<SRCFILE_POOL_SEG.unit;node+=SRCFILE_RECSIZE)
         if(NODE(node)->serial==key) found=node;
     return found;
 }

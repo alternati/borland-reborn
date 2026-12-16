@@ -4,6 +4,12 @@
    FIELDS.H's, code ops and instruction numbers are in CODEOP.H. */
 #ifndef BACKEND_H
 #define BACKEND_H
+/* The two words of a long or far pointer variable.  The volatile pair makes TCC read the words
+   again at every use, as the original does in some functions. */
+#define LOW_WORD(v) (((unsigned int near *)&(v))[0])
+#define HIGH_WORD(v) (((unsigned int near *)&(v))[1])
+#define VOLATILE_LOW(v) (((volatile unsigned int near *)&(v))[0])
+#define VOLATILE_HIGH(v) (((volatile unsigned int near *)&(v))[1])
 /* Register numbers (COP_REGISTER, VAR_REGISTER, struct Operand's registers, the register
    arguments of the EMIT_INSN_ functions).  From REGISTER_ENCODING_TABLE (the numbers an
    instruction holds) and REG_CLASS_MASK_TABLE, where bit n is register n.  0 to 7 are the
@@ -68,6 +74,10 @@
 #define CNK_LABEL 3
 #define CNK_SWITCH 4
 #define CNK_ASM_LABEL 5
+/* CNODE_KIND of a switch table, a record of the same pool that is on SWITCH_TABLE_LIST and not
+   among the blocks (EMIT_SWITCH_TABLES, SWITCH.C). */
+#define SWT_VALUES 1               /* the case values, then their labels, scanned by the code */
+#define SWT_JUMPS 2                /* labels, indexed by the selector */
 #define CNF_LONG_SWITCH 4          /* the selector is a long */
 #define CNF_PENDING 8              /* the next block is resolved later
                                       (RESOLVE_PENDING_NEXT_BLOCK) */

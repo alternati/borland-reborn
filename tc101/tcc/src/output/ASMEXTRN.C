@@ -9,6 +9,8 @@
 #include "DATA.H"
 #include "POOL.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 
 
@@ -16,8 +18,8 @@
    -B where TASM assembles it). They are reached through the back end's hook table, not
    called by name. ASMSYMS.C does the same work on the C++ symbol records; this file
    reads the C front end's records (CSYM_POOL_SEG). Text goes out through
-   PUT_CODE_STRING/PUT_CODE_CHAR; most literal strings are named by their DS offset
-   (TEXT(0x....)), with their contents noted below.
+   PUT_CODE_STRING/PUT_CODE_CHAR; most literal strings are DATA.H's STR_ names,
+   with their contents noted below.
    - EMIT_HEX_BYTE_LIST writes a debug record as "?debug C xx,xx,..." lines, the TASM
      directive that copies bytes into an object COMENT record.
    - EMIT_ASM_EXTERNALS walks the module's symbol records (the C_GLOBAL_SCOPE list in
@@ -91,7 +93,6 @@ extern unsigned char (far pascal *SYMBOL_ELEMENT_KIND_HOOK)(unsigned int);
 extern void far pascal PUT_CODE_CHAR(unsigned int);
 extern void far pascal PUT_CODE_STRING(char far *);
 extern void far pascal EMIT_SIGNED_DECIMAL(unsigned int);
-#define TEXT(n) ((char near *)(n))
 /* End-of-module declarations for every used or assigned symbol (flags 0xC0):
    external (class 2): "\textrn\tname:type" with the type word from ASM_TYPE_NAME_TABLE
    ("near" for a function placed in a segment), or a COMM declaration for a communal
@@ -124,19 +125,19 @@ void far pascal EMIT_ASM_EXTERNALS(void)
             /* Note: case 1 has no break and continues into case 3. */
         switch ((unsigned int)ES_B(_SI,CSYM_CLASS)) {
         case SC_EXTERN:
-            PUT_CODE_STRING(TEXT(STR_EXTRN));
+            PUT_CODE_STRING(STR_EXTRN);
             NAME_HOOK(_SI);
             PUT_CODE_CHAR(0x3A);
             number=SYMBOL_ELEMENT_KIND_HOOK(_SI);
             if (number==18 && CSYM_W(_SI,CSYM_SEGMENT)!=0xFFFF)
-                PUT_CODE_STRING(TEXT(STR_NEAR_3));
+                PUT_CODE_STRING(STR_NEAR_3);
             else PUT_CODE_STRING(ASM_TYPE_NAME_TABLE[number-1]);
-            PUT_CODE_STRING(TEXT(STR_CR_NL));
+            PUT_CODE_STRING(STR_CR_NL);
             break;
         case SC_GLOBAL:
-            PUT_CODE_STRING(TEXT(STR_PUBLIC_2));
+            PUT_CODE_STRING(STR_PUBLIC_2);
             NAME_HOOK(_SI);
-            PUT_CODE_STRING(TEXT(STR_CR_NL));
+            PUT_CODE_STRING(STR_CR_NL);
         case SC_STATIC:
             _ES=CSYM_POOL_SEG;
             if (ES_W(_SI,CSYM_SEGMENT)==0) {
@@ -144,10 +145,10 @@ void far pascal EMIT_ASM_EXTERNALS(void)
                 _ES=TYPE_POOL;
                 if (ES_B(_BX,TYPE_C_KIND)!=TK_FUNCTION) {
                     NAME_HOOK(_SI);
-                    PUT_CODE_STRING(TEXT(STR_EQU_S));
+                    PUT_CODE_STRING(STR_EQU_S);
                     _ES=CSYM_POOL_SEG;
                     EMIT_SIGNED_DECIMAL(ES_W(_SI,CSYM_OFFSET));
-                    PUT_CODE_STRING(TEXT(STR_CR_NL));
+                    PUT_CODE_STRING(STR_CR_NL);
                 }
             }
             break;
@@ -173,11 +174,11 @@ void far pascal EMIT_ASM_EXTERNALS(void)
         _ES=CSYM_POOL_SEG;
         ES_B(_SI,CSYM_CLASS)=SC_GLOBAL;
         NAME_HOOK(_SI);
-        PUT_CODE_STRING(TEXT(STR_EQU));
+        PUT_CODE_STRING(STR_EQU);
         _ES=CSYM_POOL_SEG;
         ES_B(_SI,CSYM_CLASS)=SC_STATIC;
         NAME_HOOK(_SI);
-        PUT_CODE_STRING(TEXT(STR_CR_NL));
+        PUT_CODE_STRING(STR_CR_NL);
 next:
         _ES=CSYM_POOL_SEG;
         _SI=ES_W(_SI,CSYM_NEXT);
@@ -185,7 +186,6 @@ next:
     /* first: the head of the symbol list walked above. */
     if (OPTION_SOURCE_DEBUG) EMIT_ASM_FUNCTION_DEBUG(first);
 }
-#undef TEXT
 
 extern signed char  OPTION_MEMORY_MODEL;
 extern void (far pascal *DEBUG_HEADER_DONE_HOOK)(void);
@@ -195,7 +195,6 @@ extern void far pascal PUT_CODE_CHAR(unsigned int);
 extern void far pascal EMIT_DECIMAL(unsigned int);
 
 /* ---- EMIT_ASM_FUNCTION_DEBUG (listing ovr_1dbb_afa6:FD26) ---- */
-#define RECORD_TYPE(r) FAR_W(CSYM_POOL_SEG,(r),CSYM_TYPE)
 /* With -v: writes "\t?debug\tC EA01mm" (a Turbo Debugger header comment: class EAh,
    version 01, memory model with the -u flag in bit 3), calls DEBUG_HEADER_DONE_HOOK, then
    one "\t?debug\tF name typeindex flags" line per function of class 3 in the list
@@ -213,20 +212,19 @@ static void near pascal EMIT_ASM_FUNCTION_DEBUG(unsigned int records)
     DEBUG_HEADER_DONE_HOOK();
     for(record=records;record!=0;record=CSYM_W(record,CSYM_NEXT)) {
         if(CSYM_B(record,CSYM_CLASS)!=SC_STATIC) continue;
-        if(TYPE_B(RECORD_TYPE(record),TYPE_C_KIND)!=TK_FUNCTION) continue;  /* 1.01: TYPE_C_KIND (cmp byte [es:bx],12h) */
+        if(TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_KIND)!=TK_FUNCTION) continue;  /* 1.01: TYPE_C_KIND (cmp byte [es:bx],12h) */
         flag=0;
         if(CSYM_W(record,CSYM_FLAGS)&CSF_DEFINED)
-            flag |= TYPE_B(RECORD_TYPE(record),TYPE_C_PTR_QUALS)==4 ? 0x98 : 0x18;
+            flag |= TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_PTR_QUALS)==4 ? 0x98 : 0x18;
         PUT_CODE_STRING(STR_DEBUG_F);
         PUT_CODE_STRING(NAME_TEXT_COPY(CSYM_W(record,CSYM_NAME)));
         PUT_CODE_CHAR(0x20);
-        EMIT_DECIMAL(TYPE_W(RECORD_TYPE(record),TYPE_C_DEBUG_INDEX));
+        EMIT_DECIMAL(TYPE_W(CSYM_W(record,CSYM_TYPE),TYPE_C_DEBUG_INDEX));
         PUT_CODE_CHAR(0x20);
         EMIT_DECIMAL(flag);
         PUT_CODE_STRING(STR_CR_NL);
     }
 }
-#undef RECORD_TYPE
 
 extern unsigned int NAME_POOL_SEG;
 extern unsigned char (far pascal *SYMBOL_ELEMENT_KIND_HOOK)(unsigned int);
@@ -235,8 +233,6 @@ extern void far pascal PUT_CODE_CHAR(unsigned int);
 extern void far pascal EMIT_DECIMAL(unsigned int);
 
 /* ---- EMIT_ASM_SYMBOL_NAME (listing ovr_1dbb_afa6:FE31) ---- */
-#define TEXT(n) ((char near *)(n))
-#define NAME_WORD(r,n) FAR_W(NAME_POOL_SEG,FAR_W(CSYM_POOL_SEG,(r),CSYM_NAME),(n))
 /* Writes the assembly spelling of symbol record node. Class 4: "d@+n" (in the data
    segment) or "b@+n" (BSS), with "w" before the "+" when SYMBOL_ELEMENT_KIND_HOOK gives
    a kind above 2. Other classes: the name is copied to BCC_DEBUG_NAME (DS:5F50); class 3
@@ -248,13 +244,14 @@ extern void far pascal EMIT_DECIMAL(unsigned int);
 void far pascal EMIT_ASM_SYMBOL_NAME(register unsigned int node)
 {
     char far *p;
-    p=STRING_COPY(TEXT(BCC_DEBUG_NAME),(char far *)MK_FP(
-        *((unsigned int near *)NAME_WORD(node,4)),NAME_WORD(node,2)));
+    p=STRING_COPY(BCC_DEBUG_NAME,(char far *)MK_FP(
+        *((unsigned int near *)NAME_W(CSYM_W(node,CSYM_NAME),NAME_TEXT_BANK)),
+        NAME_W(CSYM_W(node,CSYM_NAME),NAME_TEXT_OFFSET)));
     if (CSYM_B(node,CSYM_CLASS)==SC_STATIC)
         PUT_CODE_STRING(p);
     else if (CSYM_B(node,CSYM_CLASS)==SC_LOCAL_STATIC) {
-        if (CSYM_W(node,CSYM_SEGMENT)==DATA_SEGMENT_ID) PUT_CODE_STRING(TEXT(STR_D));
-        else PUT_CODE_STRING(TEXT(STR_B));
+        if (CSYM_W(node,CSYM_SEGMENT)==DATA_SEGMENT_ID) PUT_CODE_STRING(STR_D);
+        else PUT_CODE_STRING(STR_B);
         if (SYMBOL_ELEMENT_KIND_HOOK(node)>TK_UCHAR) PUT_CODE_CHAR(0x77);
         PUT_CODE_CHAR(0x2B);
         EMIT_DECIMAL(CSYM_W(node,CSYM_OFFSET));
@@ -271,5 +268,3 @@ void far pascal EMIT_ASM_SYMBOL_NAME(register unsigned int node)
         PUT_CODE_STRING(p);
     }
 }
-#undef TEXT
-#undef NAME_WORD

@@ -8,6 +8,8 @@
 #include "DIAG.H"
 #include "TOKEN.H"
 #include "POOL.H"
+#include "POOL.H"
+#include "FIELDS.H"
 /* Overview: the parser's front door to the message printers. Parser code reports through
    REPORT_DIAGNOSTIC (position of the current token), REPORT_DIAGNOSTIC_LINE (line only),
    REPORT_NAME_DIAGNOSTIC (a name as the %s argument) or REPORT_TOKEN_DIAGNOSTIC /
@@ -24,8 +26,6 @@
    same buffer.
    The file also holds the error-recovery skips used by the statement and declaration
    parsers: SKIP_TO_SYNC_TOKEN and SKIP_BRACE_GROUP. */
-#define S(n,o) AT_W(SYMBOL_POOL_SEG,(unsigned int)(n)+(o))
-#define M(n,o) AT_W(MEMBER_SEGMENT,(unsigned int)(n)+(o))
 #define NAME(n) (*(struct C25Name far *)MK_FP(NAME_POOL_SEG,(n)))
 
 /* 0000: bounded append; count advances only when an actual byte is stored. */
@@ -162,11 +162,11 @@ char far * far pascal NAME_TEXT_COPY(register unsigned int name)
 /* The name of a symbol (SYM_NAME, offset 2) as text, or "" if it has none. */
 char far * far pascal SYMBOL_NAME_TEXT(register unsigned int symbol)
 {
-    return S(symbol,2)==0?C25_EMPTY_NAME:NAME_TEXT_COPY(S(symbol,2));
+    return SYM_W(symbol,SYM_NAME)==0?C25_EMPTY_NAME:NAME_TEXT_COPY(SYM_W(symbol,SYM_NAME));
 }
 /* 02ED */
 /* The name of a class member (MEMB_NAME, offset 2) as text, or "" if it has none. */
 char far * far pascal MEMBER_NAME_TEXT(register unsigned int member)
 {
-    return M(member,2)==0?C25_EMPTY_NAME:NAME_TEXT_COPY(M(member,2));
+    return MEMBER_W(member,MEMB_NAME)==0?C25_EMPTY_NAME:NAME_TEXT_COPY(MEMBER_W(member,MEMB_NAME));
 }

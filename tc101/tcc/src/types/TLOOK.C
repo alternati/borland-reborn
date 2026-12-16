@@ -20,6 +20,9 @@
 
 #include <dos.h>
 #include "DATA.H"
+#include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 extern int far FIND_SYMBOL_IN_SCOPES(unsigned int type);
 extern int far FIND_NAME_IN_LIST(unsigned int type, unsigned int context);
@@ -48,16 +51,16 @@ have_type:
 found:
     if (node == 0)
         goto fallback_check;
-    /* storage class 8: probably a typedef; its SYM_TYPE is the answer */
-    if ((int)((unsigned char far *)MK_FP(SYMBOL_POOL_SEG, node))[7] >> 3 == 8)
+    /* a typedef; its SYM_TYPE is the answer */
+    if ((int)SYM_B(node,SYM_STORAGE_CLASS) >> 3 == SC_TYPEDEF)
         goto load_value;
     if (CPP_MODE == 0)
         goto fallback_check;
-    /* C++ only: storage class 11, probably a class name, also names a type */
-    if (((int)*(unsigned char far *)MK_FP(_ES,node+7) >> 3) != 11)
+    /* C++ only: a class name also names a type */
+    if (((int)ES_B(node,SYM_STORAGE_CLASS) >> 3) != SC_TAG)
         goto fallback_check;
 load_value:
-    return ((unsigned int far *)MK_FP(SYMBOL_POOL_SEG, node))[2];
+    return SYM_W(node,SYM_TYPE);
 fallback_check:
     /* C++ only: an unhidden struct/union/enum tag name names its type too */
     if (CPP_MODE == 0)

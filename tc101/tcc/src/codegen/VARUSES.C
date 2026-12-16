@@ -19,8 +19,10 @@
 #include "POOL.H"
 #include "BACKEND.H"
 #include "CODEOP.H"
+#include "POOL.H"
+#include "FIELDS.H"
 extern unsigned int FLOW_BLOCK_POOL_SEG; extern unsigned int VARIABLE_TABLE_SEG;
-#define FLAGS(r) (*((unsigned long near *)(CODE_OP_INFO_TABLE + FAR_B(CODE_OP_POOL_SEG,(r),COP_OPCODE)*20))) /* 1.01: 20-byte op info entries (mov dx,14h) */
+#define FLAGS(r) (*((unsigned long near *)(CODE_OP_INFO_TABLE + COP_B(r,COP_OPCODE)*OPINFO_RECSIZE))) /* 1.01: 20-byte op info entries (mov dx,14h) */
 
 /* TALLY_WEIGHTED_USES: fills the weight counters described above for the current function. */
 void far pascal TALLY_WEIGHTED_USES(void)
@@ -32,7 +34,7 @@ void far pascal TALLY_WEIGHTED_USES(void)
         if (CNODE_W(node,CNODE_KIND)==CNK_CODE || CNODE_W(node,CNODE_KIND)==CNK_SWITCH) {
             entry=CNODE_W(node,CNODE_FIRST_OP)*4;
             for (count=0; CNODE_W(node,CNODE_OP_COUNT)>count;
-                 entry+=4,++count,position+=2) {
+                 entry+=COP_RECSIZE,++count,position+=2) {
                 if (COP_B(entry,COP_FLAGS)&COPF_DEAD) continue;
                 /* A variable leaf: count a use. Op 0x0F is probably the byte-sized leaf (char), which
                    cannot live in SI or DI (no byte halves). */

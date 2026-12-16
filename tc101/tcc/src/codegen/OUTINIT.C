@@ -33,11 +33,6 @@ extern unsigned char COMPILER_MODE,OPTION_COMPILE_VIA_ASM;
 extern char far *OPTION_OBJECT_NAME;
 extern unsigned int far pascal POOL_INIT(unsigned int far *,unsigned int);
 extern void far pascal CREATE_ASM_OUTPUT_FAR(char far *);
-#define INIT_POOL(pool,amount) { \
-    (pool).unit=(pool).step=(amount); \
-    (pool).used=0; \
-    POOL_INIT(&(pool).segment,(amount)); \
-}
 /* INIT_CODEGEN_POOLS: initialises the code-output pools and globals listed above and opens
    'filename' as the assembly or object output. */
 void far pascal INIT_CODEGEN_POOLS(char far *filename)

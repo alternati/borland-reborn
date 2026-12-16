@@ -47,6 +47,8 @@
 
 /* ---- INPOP (listing 2460) ---- */
 #include <dos.h>
+#include "POOL.H"
+#include "FIELDS.H"
 extern unsigned int INPUT_INDEX; extern unsigned int INPUT_LIMIT;
 /* Pops the input stack: makes the outer context current and reloads the
    buffer variables from its saved read position.  The caller releases the
@@ -101,7 +103,7 @@ unsigned int far pascal OPEN_SOURCE_FILE(char far *path)
     register int handle;
     handle=RTL_OPEN(path,0);
     if(handle==-1) return 0;
-    context=POOL_ALLOC(&CONTEXT_SEG,0x1016);
+    context=POOL_ALLOC(&CONTEXT_SEG,CTX_FILE_RECSIZE);
     CTX_W(context,CTX_FILE_HANDLE)=handle;
     CTX_W(context,CTX_LENGTH)=0;
     CTX_W(context,CTX_BUFFER_SEG_VAR)=(unsigned int)&CONTEXT_SEG;
@@ -141,7 +143,6 @@ static int near pascal RETURN_MINUS_ONE_STUB(void)
 extern unsigned int far pascal CLONE_NODE_NEW_SERIAL(unsigned int);
 extern void far pascal REPLAY_PREAMBLE(void);
 static void near pascal BCC_INPUT_POP(void);
-#define C(o,n) FAR_W(CONTEXT_SEG,(o),(n))
 
 /* Returns 1 if a context was popped and reading can go on, 0 at the end of
    the main file (or with an empty stack).  String and macro contexts are
@@ -157,7 +158,7 @@ unsigned int far pascal POP_INPUT_CONTEXT(unsigned int quiet)
 {
     register unsigned int context;
     if(CONTEXT_PTR==0) return 0;
-    if(C(CONTEXT_PTR,0)==201) {
+    if(CTX_W(CONTEXT_PTR,CTX_KIND)==201) {
         CONTEXT_SEG_USED=0;
         CONTEXT_SEG_UNIT=CONTEXT_PTR;
         BCC_INPUT_POP();
@@ -166,7 +167,7 @@ unsigned int far pascal POP_INPUT_CONTEXT(unsigned int quiet)
     context=CONTEXT_PTR;
     /* The original tests 201 again here although the test above already returned for it:
        without this case label the switch compiles differently. */
-    switch(C(CONTEXT_PTR,0)) {
+    switch(CTX_W(CONTEXT_PTR,CTX_KIND)) {
     case 201:
     case 202:
         CONTEXT_SEG_USED=0;
@@ -174,18 +175,18 @@ unsigned int far pascal POP_INPUT_CONTEXT(unsigned int quiet)
         BCC_INPUT_POP();
         return 1;
     }
-    if(C(context,20)!=LINE_RECORD && !quiet) REPORT_ERROR(MSG_UNEXPECTED_END_FILE_42,FAR_W(LINE_POOL,LINE_RECORD,-2));
-    LINE_RECORD=C(context,20);
-    RTL_CLOSE(C(CONTEXT_PTR,0));
-    if(C(CONTEXT_PTR,10)==0) return 0;
-    CURRENT_LINE=C(context,14);
+    if(CTX_W(context,CTX_SAVED_LINE_RECORD)!=LINE_RECORD && !quiet) REPORT_ERROR(MSG_UNEXPECTED_END_FILE_42,FAR_W(LINE_POOL,LINE_RECORD,-2));
+    LINE_RECORD=CTX_W(context,CTX_SAVED_LINE_RECORD);
+    RTL_CLOSE(CTX_W(CONTEXT_PTR,CTX_FILE_HANDLE));
+    if(CTX_W(CONTEXT_PTR,CTX_PREV)==0) return 0;
+    CURRENT_LINE=CTX_W(context,CTX_SAVED_LINE);
     /* 1.01: the serial node is restored only when not quiet and debug output is
        wanted (cmp word [bp+6],0; cmp byte OPTION_LINE_NUMBERS / OPTION_SOURCE_DEBUG /
        COMPILER_MODE before push word [es:si+10h]), as OPEN_SOURCE_FILE makes it. */
     if(!quiet && (OPTION_LINE_NUMBERS || OPTION_SOURCE_DEBUG || COMPILER_MODE))
-        LEX_FILE_SERIAL_NODE=CLONE_NODE_NEW_SERIAL(C(context,16));
+        LEX_FILE_SERIAL_NODE=CLONE_NODE_NEW_SERIAL(CTX_W(context,CTX_SAVED_SERIAL_NODE));
     LOGICAL_LINE=CURRENT_LINE;
-    CURRENT_FILE_NAME=C(context,12);
+    CURRENT_FILE_NAME=CTX_W(context,CTX_SAVED_FILE_NAME);
     CONTEXT_SEG_USED=0;
     CONTEXT_SEG_UNIT=CONTEXT_PTR;
     BCC_INPUT_POP();
@@ -195,13 +196,11 @@ unsigned int far pascal POP_INPUT_CONTEXT(unsigned int quiet)
        FREE_MACRO_CONTEXT_LIST straight to mov ax,1). */
     return 1;
 }
-#undef C
 
 /* ---- PUSH_MACRO_EXPANSION (listing 26CB) ---- */
 /* CO032 0x026B PUSH_MACRO_EXPANSION: push a macro-expansion input context for a token. */
 #include <dos.h>
 extern unsigned int HASH_CHAIN_LINK_SEG;
-#define C(o,n) FAR_W(CONTEXT_SEG,(o),(n))
 
 /* macro: the name record (HASH_CHAIN_LINK_SEG) of the macro, or 0 for an
    anonymous text such as an argument being pre-expanded; its definition is
@@ -218,25 +217,24 @@ void far pascal PUSH_MACRO_EXPANSION(unsigned int macro,unsigned int arguments,u
     if(macro) HLINK_W(macro,HLINK_MACRO)=0;
     if(FREE_MACRO_CONTEXT_LIST) {
         context=FREE_MACRO_CONTEXT_LIST;
-        FREE_MACRO_CONTEXT_LIST=C(context,10);
+        FREE_MACRO_CONTEXT_LIST=CTX_W(context,CTX_PREV);
     } else {
-        context=POOL_ALLOC(&CONTEXT_SEG,18);
-        C(context,0)=202;
+        context=POOL_ALLOC(&CONTEXT_SEG,CTX_MACRO_RECSIZE);
+        CTX_W(context,CTX_KIND)=202;
     }
-    C(context,4)=0;
-    C(context,6)=(unsigned int)((token&1)?&POOL_F:&POOL_E);
+    CTX_W(context,CTX_READ_POS)=0;
+    CTX_W(context,CTX_BUFFER_SEG_VAR)=(unsigned int)((token&1)?&POOL_F:&POOL_E);
     cursor=(unsigned char far *)MK_FP((token&1)?POOL_F:POOL_E,token);
     ++cursor;
     length=0;
     while(*cursor!=0 && (*cursor&0x80)==0) { ++cursor; ++length; }
-    C(context,2)=length;
-    C(context,14)=macro;
-    C(context,16)=token;
-    C(context,12)=arguments;
-    C(context,8)=token+1;
+    CTX_W(context,CTX_LENGTH)=length;
+    CTX_W(context,CTX_MACRO_HLINK)=macro;
+    CTX_W(context,CTX_MACRO_DEF)=token;
+    CTX_W(context,CTX_MACRO_ARGS)=arguments;
+    CTX_W(context,CTX_BUFFER_BASE)=token+1;
     BCC_INPUT_PUSH(context);
 }
-#undef C
 
 /* ---- INBYTE (listing 279D) ---- */
 #include <dos.h>
@@ -261,7 +259,7 @@ static void near pascal PUSH_ARGUMENT_TEXT(unsigned int offset)
         context=FREE_MACRO_CONTEXT_LIST;
         FREE_MACRO_CONTEXT_LIST=CTX_W(context,CTX_PREV);
     } else {
-        context=POOL_ALLOC(&CONTEXT_SEG,18);
+        context=POOL_ALLOC(&CONTEXT_SEG,CTX_MACRO_RECSIZE);
         CTX_W(context,CTX_KIND)=202;
     }
     CTX_W(context,CTX_READ_POS)=0;
@@ -291,7 +289,7 @@ static void near pascal PUSH_ARGUMENT_TOKENS(unsigned int offset)
         context=FREE_MACRO_CONTEXT_LIST;
         FREE_MACRO_CONTEXT_LIST=CTX_W(context,CTX_PREV);
     } else {
-        context=POOL_ALLOC(&CONTEXT_SEG,18);
+        context=POOL_ALLOC(&CONTEXT_SEG,CTX_MACRO_RECSIZE);
         CTX_W(context,CTX_KIND)=202;
     }
     CTX_W(context,CTX_READ_POS)=0;
@@ -323,7 +321,7 @@ void far pascal BCC_INPUT_STRING(char far *text)
 {
     unsigned int node;
     STRING_DATA=FP_SEG(text);
-    node=POOL_ALLOC(&CONTEXT_SEG,12);
+    node=POOL_ALLOC(&CONTEXT_SEG,CTX_STRING_RECSIZE);
     CTX_W(node,CTX_KIND)=201;
     CTX_W(node,CTX_BUFFER_SEG_VAR)=(unsigned int)&STRING_DATA;
     CTX_W(node,CTX_BUFFER_BASE)=FP_OFF(text);
@@ -340,7 +338,7 @@ void far pascal BCC_INPUT_STRING(char far *text)
 void far pascal BCC_INPUT_STRING_PTR(register unsigned int segment_word,unsigned int offset)
 {
     register unsigned int context;
-    context=POOL_ALLOC(&CONTEXT_SEG,12);
+    context=POOL_ALLOC(&CONTEXT_SEG,CTX_STRING_RECSIZE);
     CTX_W(context,CTX_KIND)=201;
     CTX_W(context,CTX_BUFFER_SEG_VAR)=segment_word;
     CTX_W(context,CTX_BUFFER_BASE)=offset;
@@ -355,14 +353,13 @@ void far pascal BCC_INPUT_STRING_PTR(register unsigned int segment_word,unsigned
 #include <dos.h>
 extern unsigned char MACRO_MARK_FC_PENDING;
 void far pascal BCC_INPUT_STRING(char far *);   /* 0x04A6 */
-#define C(o,n) FAR_W(CONTEXT_SEG,(o),(n))
 #define CONTEXT(o) ((unsigned int far *)MK_FP(CONTEXT_SEG,(o)))
-#define SEGMENT_OF(w) (*(unsigned int near *)(w))
+#define SEGMENT_OF(w) (*(unsigned int near *)(w))   /* w: near address of a segment variable */
 #define BUFFER_SEGMENT SEGMENT_OF(INPUT_BUFFER)
 #define DATA_SEGMENT FP_SEG((void far *)&STRING_DATA)
 /* Skip to macro argument number (value&0x7F); argument offsets are in POOL_A. */
 #define FIND_ARGUMENT() \
-    argument=C(context,12); \
+    argument=CTX_W(context,CTX_MACRO_ARGS); \
     value&=0x7F; \
     while(value>1) { \
         argument+=2; \
@@ -383,25 +380,25 @@ unsigned char far pascal INPUT_REFILL(void)
     int value;
     unsigned int argument;
     do {
-        switch(C(CONTEXT_PTR,0)) {
+        switch(CTX_W(CONTEXT_PTR,CTX_KIND)) {
         default:
             /* 1.01: no test for a buffer already in the data segment (TCC.EXE
                pushes the handle right after the jmp, no cmp [bx],ds). */
-            value=RTL_READ(C(CONTEXT_PTR,0),
-                       MK_FP(SEGMENT_OF(C(CONTEXT_PTR,6)),C(CONTEXT_PTR,8)),4096);
+            value=RTL_READ(CTX_W(CONTEXT_PTR,CTX_FILE_HANDLE),
+                       MK_FP(SEGMENT_OF(CTX_W(CONTEXT_PTR,CTX_BUFFER_SEG_VAR)),CTX_W(CONTEXT_PTR,CTX_BUFFER_BASE)),4096);
             if(value>0) {
-                C(CONTEXT_PTR,18)+=C(CONTEXT_PTR,2);
-                C(CONTEXT_PTR,2)=value;
-                C(CONTEXT_PTR,4)=1;
-                INPUT_INDEX=C(CONTEXT_PTR,8);
-                INPUT_LIMIT=C(CONTEXT_PTR,8)+value;
+                CTX_W(CONTEXT_PTR,CTX_FILE_POS)+=CTX_W(CONTEXT_PTR,CTX_LENGTH);
+                CTX_W(CONTEXT_PTR,CTX_LENGTH)=value;
+                CTX_W(CONTEXT_PTR,CTX_READ_POS)=1;
+                INPUT_INDEX=CTX_W(CONTEXT_PTR,CTX_BUFFER_BASE);
+                INPUT_LIMIT=CTX_W(CONTEXT_PTR,CTX_BUFFER_BASE)+value;
                 return AT_B(BUFFER_SEGMENT,INPUT_INDEX++);
             }
             STRING_DATA=DATA_SEGMENT;
-            C(CONTEXT_PTR,6)=(unsigned int)&STRING_DATA;
-            C(CONTEXT_PTR,4)=1;
-            C(CONTEXT_PTR,2)=2;
-            C(CONTEXT_PTR,8)=(unsigned int)EOF_BUFFER_TEXT;
+            CTX_W(CONTEXT_PTR,CTX_BUFFER_SEG_VAR)=(unsigned int)&STRING_DATA;
+            CTX_W(CONTEXT_PTR,CTX_READ_POS)=1;
+            CTX_W(CONTEXT_PTR,CTX_LENGTH)=2;
+            CTX_W(CONTEXT_PTR,CTX_BUFFER_BASE)=(unsigned int)EOF_BUFFER_TEXT;
             INPUT_BUFFER=(unsigned int)&STRING_DATA;
             INPUT_INDEX=(unsigned int)(EOF_BUFFER_TEXT+1);
             INPUT_LIMIT=(unsigned int)(EOF_BUFFER_TEXT+2);
@@ -412,7 +409,7 @@ unsigned char far pascal INPUT_REFILL(void)
         case 202:
             context=CONTEXT_PTR;
             if((value=AT_B(BUFFER_SEGMENT,INPUT_LIMIT))==0) {
-                if(C(context,14)) HLINK_W(C(context,14),HLINK_MACRO)=C(context,16);
+                if(CTX_W(context,CTX_MACRO_HLINK)) HLINK_W(CTX_W(context,CTX_MACRO_HLINK),HLINK_MACRO)=CTX_W(context,CTX_MACRO_DEF);
                 --MACRO_EXPANSION_DEPTH;
                 if(MACRO_EXPANSION_DEPTH==0) {
                     POOL_A_USED=0;
@@ -425,7 +422,7 @@ unsigned char far pascal INPUT_REFILL(void)
                     BCC_INPUT_POP();
                 } else {
                     BCC_INPUT_POP();
-                    C(context,10)=FREE_MACRO_CONTEXT_LIST;
+                    CTX_W(context,CTX_PREV)=FREE_MACRO_CONTEXT_LIST;
                     FREE_MACRO_CONTEXT_LIST=context;
                 }
                 break;
@@ -471,27 +468,27 @@ unsigned char far pascal INPUT_REFILL(void)
                 value=AT_B(BUFFER_SEGMENT,cursor++);
                 break;
             case 26:
-                if(C(context,16)==0) value=0;
+                if(CTX_W(context,CTX_MACRO_DEF)==0) value=0;
                 break;
             case 251:
                 break;
             default:
                 value&=0x7F;    /* the original masks twice (again in FIND_ARGUMENT) */
                 FIND_ARGUMENT();
-                if(AT_B(SEGMENT_OF(C(context,6)),cursor)==254)
+                if(AT_B(SEGMENT_OF(CTX_W(context,CTX_BUFFER_SEG_VAR)),cursor)==254)
                     PUSH_ARGUMENT_TOKENS(FAR_W(POOL_A,argument,MARG_TEXT_OFFSET));
                 else PUSH_ARGUMENT_TEXT(argument+2);
                 value=0;
                 break;
             }
             /* Set up the next chunk, up to the next marker or the end. */
-            C(context,8)=cursor;
+            CTX_W(context,CTX_BUFFER_BASE)=cursor;
             if(CONTEXT(context)==CONTEXT(CONTEXT_PTR)) INPUT_INDEX=cursor;
-            while(AT_B(SEGMENT_OF(C(context,6)),cursor)!=0 &&
-                  (AT_B(SEGMENT_OF(C(context,6)),cursor)&0x80)==0 &&
-                  AT_B(SEGMENT_OF(C(context,6)),cursor)!=26) ++cursor;
-            C(context,4)=0;
-            C(context,2)=cursor-C(context,8);
+            while(AT_B(SEGMENT_OF(CTX_W(context,CTX_BUFFER_SEG_VAR)),cursor)!=0 &&
+                  (AT_B(SEGMENT_OF(CTX_W(context,CTX_BUFFER_SEG_VAR)),cursor)&0x80)==0 &&
+                  AT_B(SEGMENT_OF(CTX_W(context,CTX_BUFFER_SEG_VAR)),cursor)!=26) ++cursor;
+            CTX_W(context,CTX_READ_POS)=0;
+            CTX_W(context,CTX_LENGTH)=cursor-CTX_W(context,CTX_BUFFER_BASE);
             if(CONTEXT(context)==CONTEXT(CONTEXT_PTR)) INPUT_LIMIT=cursor;
             if(value!=0) return value;
             break;
@@ -504,7 +501,6 @@ unsigned char far pascal INPUT_REFILL(void)
     } while(INPUT_INDEX>=INPUT_LIMIT);
     return AT_B(BUFFER_SEGMENT,INPUT_INDEX++);
 }
-#undef C
 #undef CONTEXT
 #undef SEGMENT_OF
 #undef BUFFER_SEGMENT
@@ -575,7 +571,7 @@ int far pascal COPY_STRING_LITERAL(signed char quote,EMIT emit,unsigned int diag
 /* Returns the byte position reached in the current file. */
 unsigned long far pascal INPUT_POSITION(void)
 {
-    return (unsigned int)(CTX_W(CURRENT_FILE_CONTEXT,CTX_FILE_POS) + (CONTEXT_PTR==CURRENT_FILE_CONTEXT ? INPUT_INDEX-((unsigned int far *)MK_FP(CONTEXT_SEG,CURRENT_FILE_CONTEXT))[4] : ((unsigned int far *)MK_FP(CONTEXT_SEG,CURRENT_FILE_CONTEXT))[2]));
+    return (unsigned int)(CTX_W(CURRENT_FILE_CONTEXT,CTX_FILE_POS) + (CONTEXT_PTR==CURRENT_FILE_CONTEXT ? INPUT_INDEX-((unsigned int far *)MK_FP(CONTEXT_SEG,CURRENT_FILE_CONTEXT))[CTX_BUFFER_BASE/2] : ((unsigned int far *)MK_FP(CONTEXT_SEG,CURRENT_FILE_CONTEXT))[CTX_READ_POS/2])); /* match: read by index, not CTX_W */
 }
 
 /* ---- INOPEN (listing 2ECF) ---- */
@@ -592,7 +588,7 @@ void far pascal SEEK_ECHO_FILE(unsigned int line,unsigned int source,long positi
     /* 1.01: no test for a string or macro context (200..203), and no early
        return: TCC.EXE stores 0 and goes on to the seeks. */
     if(LEX_FILE_SERIAL_NODE==source)
-        INPUT_ACTIVE=*((unsigned int far *)MK_FP(CONTEXT_SEG,CURRENT_FILE_CONTEXT));
+        INPUT_ACTIVE=CTX_W(CURRENT_FILE_CONTEXT,CTX_FILE_HANDLE);
     else
         INPUT_ACTIVE=0;
     INPUT_FILE_POS=RTL_LSEEK(INPUT_ACTIVE,0L,1);

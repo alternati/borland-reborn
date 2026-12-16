@@ -2,7 +2,6 @@
 #define CPPCALL_H
 #include "DATA.H"
 extern unsigned int EXPR_POOL_SEG; extern unsigned int SCOPE_POOL_SEG;
-struct C18Location { unsigned int words[3]; };
 
 extern unsigned int far pascal RESOLVE_SYMBOL_REFERENCE(unsigned int,unsigned int);
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);

@@ -36,6 +36,8 @@
 #include "OUTPUT.H"
 #include "OVL.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 static void near pascal EMIT_SEGMENT_END(void);
 extern unsigned int STRING_POOL_SEG;
@@ -48,7 +50,6 @@ extern void far pascal PUT_CODE_CHAR(unsigned int);
 extern void far pascal PUT_FAR_STRING(unsigned int,unsigned int);
 
 /* ---- STAOV189 (listing ovr_1de3_b3c8:3C80) ---- */
-#define TEXT(n) ((char near *)(n))
 /* Makes segment id value the one the text is written into, writing the segment header
    first (and the file header on first use, ASM_OUTPUT_FLAGS bit 0). value 0 only closes
    the open segment. DEBUG_STATE is -1 during the switch and then holds the new
@@ -72,26 +73,25 @@ unsigned int far pascal EMIT_PROC_BEGIN(register unsigned int value)
         outer=SEGDEF_W(entry,SEGDEF_PARENT_ID)&0x7FFF;
         if (outer) entry=FIND_SEGMENT(outer);
         PUT_FAR_STRING(SEGDEF_W(entry,SEGDEF_NAME),(unsigned)&STRING_POOL_SEG);
-        PUT_CODE_STRING(TEXT(STR_SEGMENT));
-        if (SEGDEF_B(entry,SEGDEF_ALIGN)==16) PUT_CODE_STRING(TEXT(STR_PARA));
-        else if (SEGDEF_SC(entry,SEGDEF_ALIGN)>1) PUT_CODE_STRING(TEXT(STR_WORD));
-        else PUT_CODE_STRING(TEXT(STR_BYTE));
-        PUT_CODE_STRING(TEXT(STR_PUBLIC));
+        PUT_CODE_STRING(STR_SEGMENT);
+        if (SEGDEF_B(entry,SEGDEF_ALIGN)==16) PUT_CODE_STRING(STR_PARA);
+        else if (SEGDEF_SC(entry,SEGDEF_ALIGN)>1) PUT_CODE_STRING(STR_WORD);
+        else PUT_CODE_STRING(STR_BYTE);
+        PUT_CODE_STRING(STR_PUBLIC);
         if (FAR_B(STRING_POOL_SEG,SEGDEF_W(entry,SEGDEF_CLASS_NAME),STRPOOL_CHAR)) {
             PUT_CODE_CHAR('\'');
             PUT_FAR_STRING(SEGDEF_W(entry,SEGDEF_CLASS_NAME),(unsigned)&STRING_POOL_SEG);
             PUT_CODE_CHAR('\'');
         }
-        PUT_CODE_STRING(TEXT(STR_CRLF_3));
+        PUT_CODE_STRING(STR_CRLF_3);
         DEBUG_STATE=SEGDEF_W(entry,SEGDEF_INDEX);
         if (outer) {
             PUT_FAR_STRING(SEGDEF_W(SELECTED_SEGDEF_ENTRY,SEGDEF_NAME),(unsigned)&STRING_POOL_SEG);
-            PUT_CODE_STRING(TEXT(STR_SEGMENT_VIRTUAL));
+            PUT_CODE_STRING(STR_SEGMENT_VIRTUAL);
         }
     }
     return value;
 }
-#undef TEXT
 
 void far pascal EMIT_DECIMAL(register unsigned int value);
 static void far pascal RESERVE_DATA_BYTES(unsigned int amount);
@@ -99,7 +99,6 @@ extern void far cdecl REPORT_FATAL(unsigned int,unsigned int);
 extern void far pascal PUT_CODE_STRING(char far *);
 
 /* ---- RESERVE_DATA_BYTES (listing ovr_1de3_b3c8:3DAD) ---- */
-#define TEXT(n) ((char near *)(n))
 /* Writes "\tdb\t<amount> dup (0)" (or "dup (?)" if the segment has no initialized data
    yet) and grows the segment. More than 64 KB in a segment is fatal. */
 static void far pascal RESERVE_DATA_BYTES(unsigned int amount)
@@ -109,11 +108,10 @@ static void far pascal RESERVE_DATA_BYTES(unsigned int amount)
     total=SEGDEF_L(record,SEGDEF_SIZE)+amount;
     if(total>0x10000L) REPORT_FATAL(MSG_TOO_MUCH_GLOBAL_DATA,SEGDEF_W(record,SEGDEF_NAME));
     SEGDEF_L(record,SEGDEF_SIZE)=total;
-    PUT_CODE_STRING(TEXT(STR_DB_2));
+    PUT_CODE_STRING(STR_DB_2);
     EMIT_DECIMAL(amount);
-    PUT_CODE_STRING(SEGDEF_W(record,SEGDEF_FIRST_BLOCK)!=0 ? TEXT(STR_DUP_0) : TEXT(STR_DUP));
+    PUT_CODE_STRING(SEGDEF_W(record,SEGDEF_FIRST_BLOCK)!=0 ? STR_DUP_0 : STR_DUP);
 }
-#undef TEXT
 
 void far pascal ALIGN_ASM_DATA_EVEN(int value);
 
@@ -124,7 +122,7 @@ void far pascal ALIGN_ASM_DATA_EVEN(int value)
     if (value >= 2) {
         /* 1.01: the record is held in SI (push si; mov si,[SELECTED_SEGDEF_ENTRY]) */
         register unsigned int node = SELECTED_SEGDEF_ENTRY;
-        if ((*(unsigned long far *)MK_FP(SEGDEF_POOL_SEG, node + SEGDEF_SIZE) & 1UL) != 0)
+        if ((SEGDEF_UL(node,SEGDEF_SIZE) & 1UL) != 0)
             RESERVE_DATA_BYTES(1);
     }
 }
@@ -138,14 +136,14 @@ void far pascal EMIT_DB_DATA(unsigned char value)
 {
     register unsigned int node = SELECTED_SEGDEF_ENTRY;
     /* 1.01: marks and writes the byte first, then checks and grows the size */
-    *((unsigned int far *)MK_FP(SEGDEF_POOL_SEG, node + SEGDEF_FIRST_BLOCK)) = 1;
+    SEGDEF_W(node,SEGDEF_FIRST_BLOCK) = 1;
     PUT_CODE_STRING((char near *)(STR_DB_2));
     EMIT_SIGNED_DECIMAL((unsigned int)value);
     PUT_CODE_STRING((char near *)(STR_CRLF_3));
-    if (*((long far *)MK_FP(SEGDEF_POOL_SEG, node + SEGDEF_SIZE)) >= 0x10000L) {
-            REPORT_FATAL(MSG_TOO_MUCH_GLOBAL_DATA, *((unsigned int far *)MK_FP(SEGDEF_POOL_SEG, node + SEGDEF_NAME)));
+    if (SEGDEF_L(node,SEGDEF_SIZE) >= 0x10000L) {
+            REPORT_FATAL(MSG_TOO_MUCH_GLOBAL_DATA, SEGDEF_W(node,SEGDEF_NAME));
     }
-    *((unsigned long far *)MK_FP(SEGDEF_POOL_SEG, node + SEGDEF_SIZE)) += 1;
+    SEGDEF_UL(node,SEGDEF_SIZE) += 1;
 }
 
 void far pascal EMIT_PROC_OR_LABEL(unsigned int value);
@@ -162,7 +160,6 @@ extern void far pascal PUT_CODE_STRING(char far *);
 extern void far pascal PUT_FAR_STRING(unsigned int,unsigned int);
 
 /* ---- EMIT_PROC_OR_LABEL (listing ovr_1de3_b3c8:3ECA) ---- */
-#define TEXT(n) ((char near *)(n))
 /* Places symbol value at the current position and, for kinds 1 and 3 (public or
    defined here), writes its label: a function (element kind 18) gets
    "\tassume\tcs:<group or code segment>" and "name\tproc\tfar" or "near" (FLAG_HOOK bit 0
@@ -173,7 +170,7 @@ void far pascal EMIT_PROC_OR_LABEL(unsigned int value)
     SET_SYMBOL_AT_CURRENT_POS(_DI);
     if (GET_SYMBOL_KIND_HOOK(_DI)==SC_GLOBAL || GET_SYMBOL_KIND_HOOK(_DI)==SC_STATIC) {
         if (SYMBOL_ELEMENT_KIND_HOOK(_DI)==TK_FUNCTION) {
-            PUT_CODE_STRING(TEXT(STR_ASSUME_CS));
+            PUT_CODE_STRING(STR_ASSUME_CS);
             _SI=FIND_SEGMENT(CODE_SEGMENT_ID);
             _ES=SEGDEF_POOL_SEG;
             if ((int)ES_W(_SI,SEGDEF_PARENT_ID)>0) _SI=FIND_SEGMENT(ES_W(_SI,SEGDEF_PARENT_ID));
@@ -186,22 +183,21 @@ void far pascal EMIT_PROC_OR_LABEL(unsigned int value)
                 _AX=ES_W(_SI,SEGDEF_NAME);
             }
             PUT_FAR_STRING(_AX,(unsigned)&STRING_POOL_SEG);
-            PUT_CODE_STRING(TEXT(STR_CRLF_3));
+            PUT_CODE_STRING(STR_CRLF_3);
             NAME_HOOK(_DI);
-            PUT_CODE_STRING(TEXT(STR_PROC));
-            if (FLAG_HOOK(TYPE_HOOK(_DI))&1) PUT_CODE_STRING(TEXT(STR_FAR_2));
-            else PUT_CODE_STRING(TEXT(STR_NEAR_2));
+            PUT_CODE_STRING(STR_PROC);
+            if (FLAG_HOOK(TYPE_HOOK(_DI))&1) PUT_CODE_STRING(STR_FAR_2);
+            else PUT_CODE_STRING(STR_NEAR_2);
         } else {
             NAME_HOOK(_DI);
-            PUT_CODE_STRING(TEXT(STR_LABEL));
+            PUT_CODE_STRING(STR_LABEL);
             /* 1.01: the table starts at kind 1 ("byte" at DS:558C; the
                displacement is 558A, table-2, the word before is DEBUG_STATE) */
             PUT_CODE_STRING(ASM_TYPE_NAME_TABLE[SYMBOL_ELEMENT_KIND_HOOK(_DI)-1]);
         }
-        PUT_CODE_STRING(TEXT(STR_CRLF_3));
+        PUT_CODE_STRING(STR_CRLF_3);
     }
 }
-#undef TEXT
 
 void far pascal EMIT_PROC_ENDP(void);
 
@@ -286,7 +282,7 @@ void far pascal ADD_JUMP_18_NEXT_FRAGMENT(unsigned int value)
     register unsigned int node = value;
 
     ADD_JUMP(0x18, node,
-            ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[14] & 0x100);
+            CNODE_W(node,CNODE_FLAGS) & 0x100);
     START_NEXT_FRAGMENT();
 }
 

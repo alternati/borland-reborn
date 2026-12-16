@@ -37,6 +37,8 @@
 #include "DATA.H"
 #include "POOL.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 
 
@@ -57,8 +59,6 @@ extern void far pascal OBJ_PUT_INDEX(unsigned int);
 extern void far pascal OBJ_PUT_WORD(unsigned int);
 
 /* ---- STOVR123 (listing ovr_1d2b_9c35:C350) ---- */
-#define KIND(n) FAR_B(CSYM_POOL_SEG,n,CSYM_CLASS)
-#define TYPE(n) CSYM_W(n,CSYM_TYPE)
 /* End-of-module symbol records for a C compile (see the overview). offset is added to
    the offset of symbols without a segment, which are placed in the data segment
    (probably after its initialized data). External indexes count from 1 in list order
@@ -75,7 +75,7 @@ void far pascal EMIT_OBJ_SYMBOLS(unsigned int offset)
     previous=0;
     count=1;
     for(record=head;record;record=CSYM_W(record,CSYM_NEXT)) {
-        if(KIND(record)==SC_EXTERN && (CSYM_W(record,CSYM_FLAGS)&CSF_USED)) {
+        if(CSYM_B(record,CSYM_CLASS)==SC_EXTERN && (CSYM_W(record,CSYM_FLAGS)&CSF_USED)) {
             CSYM_W(record,CSYM_OFFSET)=count++;
             if(CSYM_W(record,CSYM_FLAGS)&CSF_COMMUNAL) format=0xB0; else format=0x8C;
             if(previous && previous!=format) {
@@ -86,12 +86,12 @@ void far pascal EMIT_OBJ_SYMBOLS(unsigned int offset)
             WRITE_LINKER_NAME(record);
             OBJ_PUT_BYTE(0);
             if(CSYM_W(record,CSYM_FLAGS)&CSF_COMMUNAL) {
-                item=TYPE(record);
+                item=CSYM_W(record,CSYM_TYPE);
                 if(CSYM_W(record,CSYM_SEGMENT)!=BSS_SEGMENT_ID) {
                     OBJ_PUT_BYTE(0x61);
                     extent=1UL;
                     while(TYPE_B(item,TYPE_C_KIND)==TK_ARRAY) {
-                        extent*=*(unsigned long far *)MK_FP(TYPE_POOL,item+TYPE_C_SIZE);
+                        extent*=TYPE_UL(item,TYPE_C_SIZE);
                         item=TYPE_W(item,TYPE_TARGET);
                     }
                     if(extent<=127UL) OBJ_PUT_BYTE((unsigned char)extent);
@@ -110,10 +110,10 @@ void far pascal EMIT_OBJ_SYMBOLS(unsigned int offset)
             }
             if(OPTION_SOURCE_DEBUG) {
                 OBJ_WRITE_RECORD((unsigned char)format);
-                EMIT_TYPE_DEBUG_INFO(TYPE(record));
+                EMIT_TYPE_DEBUG_INFO(CSYM_W(record,CSYM_TYPE));
                 OBJ_RESET_RECORD();
                 OBJ_PUT_WORD(0xE000);
-                OBJ_PUT_INDEX(TYPE_W(TYPE(record),TYPE_C_DEBUG_INDEX));
+                OBJ_PUT_INDEX(TYPE_W(CSYM_W(record,CSYM_TYPE),TYPE_C_DEBUG_INDEX));
                 OBJ_WRITE_RECORD(0x88);
                 OBJ_RESET_RECORD();
             } else if(!(count&127)) {
@@ -131,7 +131,7 @@ void far pascal EMIT_OBJ_SYMBOLS(unsigned int offset)
         OBJ_WRITE_RECORD(0x8C);
     } else if(previous) OBJ_WRITE_RECORD((unsigned char)previous);
     for(record=head;record;record=CSYM_W(record,CSYM_NEXT)) {
-        if(KIND(record)==SC_GLOBAL) {
+        if(CSYM_B(record,CSYM_CLASS)==SC_GLOBAL) {
             OBJ_RESET_RECORD();
             value=CSYM_W(record,CSYM_SEGMENT);
             if(!value) {
@@ -148,7 +148,7 @@ void far pascal EMIT_OBJ_SYMBOLS(unsigned int offset)
             OBJ_PUT_BYTE(0);
             OBJ_WRITE_RECORD(0x90);
             if(OPTION_SOURCE_DEBUG) {
-                type=TYPE(record);
+                type=CSYM_W(record,CSYM_TYPE);
                 EMIT_TYPE_DEBUG_INFO(type);
                 OBJ_RESET_RECORD();
                 OBJ_PUT_WORD(0xE100);
@@ -163,12 +163,12 @@ void far pascal EMIT_OBJ_SYMBOLS(unsigned int offset)
             /* 1.01: no export COMENT (A000h) for _export functions here; 2.0 added it
                with Windows support (TCC.EXE goes from OBJ_WRITE_RECORD(88h) straight to
                the loop step). */
-        } else if(KIND(record)==SC_STATIC) {
+        } else if(CSYM_B(record,CSYM_CLASS)==SC_STATIC) {
             if(!CSYM_W(record,CSYM_SEGMENT)) {CSYM_W(record,CSYM_SEGMENT)=DATA_SEGMENT_ID;CSYM_W(record,CSYM_OFFSET)+=offset;}
             /* 1.01: overlay code only (cmp byte OPTION_OVERLAY_CODE,0); 2.0 also tests
                OPTION_WINDOWS_MODE. */
             if(OPTION_OVERLAY_CODE) {
-                if(TYPE_B(TYPE(record),TYPE_C_KIND)==TK_FUNCTION && (TYPE_B(TYPE(record),TYPE_C_FUNC_FLAGS)&FF_FAR) && (CSYM_W(record,CSYM_FLAGS)&CSF_ADDRESS_TAKEN)) {
+                if(TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_KIND)==TK_FUNCTION && (TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_FUNC_FLAGS)&FF_FAR) && (CSYM_W(record,CSYM_FLAGS)&CSF_ADDRESS_TAKEN)) {
                     OBJ_RESET_RECORD();
                     value=CSYM_W(record,CSYM_SEGMENT);
                     handle=FIND_SEGMENT(value);
@@ -187,30 +187,30 @@ void far pascal EMIT_OBJ_SYMBOLS(unsigned int offset)
        tags (storage 7). */
     if(OPTION_SOURCE_DEBUG) {
         for(record=head;record;record=CSYM_W(record,CSYM_NEXT))
-            if(KIND(record)==SC_STATIC) EMIT_TYPE_DEBUG_INFO(TYPE(record));
+            if(CSYM_B(record,CSYM_CLASS)==SC_STATIC) EMIT_TYPE_DEBUG_INFO(CSYM_W(record,CSYM_TYPE));
         OBJ_RESET_RECORD(); OBJ_PUT_WORD(0xE600);
         count=1;
         for(record=head;record;record=CSYM_W(record,CSYM_NEXT)) {
-            if(KIND(record)==SC_STATIC) {
+            if(CSYM_B(record,CSYM_CLASS)==SC_STATIC) {
                 if(!(count&63)) {OBJ_WRITE_RECORD(0x88);OBJ_RESET_RECORD();OBJ_PUT_WORD(0xE600);count=1;}
                 EMIT_DEBUG_SYMBOL_ENTRY(record);
                 ++count;
             }
         }
         for(record=head;record;record=CSYM_W(record,CSYM_NEXT)) {
-            if(KIND(record)==SC_TYPEDEF && TYPE_W(TYPE(record),TYPE_C_DEBUG_INDEX)) {
+            if(CSYM_B(record,CSYM_CLASS)==SC_TYPEDEF && TYPE_W(CSYM_W(record,CSYM_TYPE),TYPE_C_DEBUG_INDEX)) {
                 if(!(count&63)) {OBJ_WRITE_RECORD(0x88);OBJ_RESET_RECORD();OBJ_PUT_WORD(0xE600);count=1;}
                 ++count;
                 WRITE_DEBUG_NAME(CSYM_W(record,CSYM_NAME));
-                OBJ_PUT_INDEX(TYPE_W(TYPE(record),TYPE_C_DEBUG_INDEX));
+                OBJ_PUT_INDEX(TYPE_W(CSYM_W(record,CSYM_TYPE),TYPE_C_DEBUG_INDEX));
                 OBJ_PUT_BYTE(6);
             }
         }
         for(record=head;record;record=CSYM_W(record,CSYM_NEXT)) {
-            if(KIND(record)==SC_TAG && TYPE(record) && TYPE_W(TYPE(record),TYPE_C_DEBUG_INDEX) && CSYM_W(record,CSYM_NAME)) {
+            if(CSYM_B(record,CSYM_CLASS)==SC_TAG && CSYM_W(record,CSYM_TYPE) && TYPE_W(CSYM_W(record,CSYM_TYPE),TYPE_C_DEBUG_INDEX) && CSYM_W(record,CSYM_NAME)) {
                 if(!(count&63)) {OBJ_WRITE_RECORD(0x88);OBJ_RESET_RECORD();OBJ_PUT_WORD(0xE600);count=1;}
                 WRITE_DEBUG_NAME(CSYM_W(record,CSYM_NAME));
-                OBJ_PUT_INDEX(TYPE_W(TYPE(record),TYPE_C_DEBUG_INDEX));
+                OBJ_PUT_INDEX(TYPE_W(CSYM_W(record,CSYM_TYPE),TYPE_C_DEBUG_INDEX));
                 OBJ_PUT_BYTE(7);
                 ++count;
             }
@@ -218,8 +218,6 @@ void far pascal EMIT_OBJ_SYMBOLS(unsigned int offset)
         if(count>1) OBJ_WRITE_RECORD(0x88);
     }
 }
-#undef KIND
-#undef TYPE
 
 static void near pascal EMIT_ENUM_DEBUG_INFO(unsigned int node);
 static void near pascal EMIT_STRUCT_DEBUG_INFO(unsigned int node,unsigned int kind);
@@ -234,7 +232,7 @@ extern void far pascal OBJ_PUT_WORD(unsigned int);
 
 /* ---- STOVR124 (listing ovr_1d2b_9c35:C952) ---- */
 #define K(n) TYPE_B(n,TYPE_C_KIND)
-#define NODE_NAME(n) ((char far *)MK_FP(*(unsigned int near *)FAR_W(NAME_POOL_SEG,FAR_W(CSYM_POOL_SEG,FAR_W(TYPE_POOL,n,TYPE_C_TAG_SYMBOL),CSYM_NAME),NAME_TEXT_BANK),FAR_W(NAME_POOL_SEG,FAR_W(CSYM_POOL_SEG,FAR_W(TYPE_POOL,n,TYPE_C_TAG_SYMBOL),CSYM_NAME),NAME_TEXT_OFFSET)))
+#define NODE_NAME(n) ((char far *)MK_FP(*(unsigned int near *)NAME_W(CSYM_W(TYPE_W(n,TYPE_C_TAG_SYMBOL),CSYM_NAME),NAME_TEXT_BANK),NAME_W(CSYM_W(TYPE_W(n,TYPE_C_TAG_SYMBOL),CSYM_NAME),NAME_TEXT_OFFSET)))
 /* Writes the debug record (COMENT E3h) of C type node once, giving it the next debug
    index; types it refers to are written first (recursively). Record: index, name (the
    tag name or ""), size, then a type code: 22h enum (range 8000h..7FFFh, with its
@@ -439,7 +437,6 @@ extern unsigned int far pascal FIND_SEGMENT(unsigned int);
 extern void far pascal OBJ_PUT_WORD(unsigned int);
 
 /* ---- STOVR128 (listing ovr_1d2b_9c35:CE60) ---- */
-#define TYPE(n) FAR_W(CSYM_POOL_SEG,n,CSYM_TYPE)
 /* Appends one static symbol to an E6h list: name, type index, flag byte (18h/98h for
    functions with flag 0x20), group, segment and offset. Functions are skipped in
    assembly mode. */
@@ -447,20 +444,19 @@ static void near pascal EMIT_DEBUG_SYMBOL_ENTRY(register unsigned int node)
 {
     unsigned char flags=0;
     register unsigned int item;
-    if(TYPE_B(TYPE(node),TYPE_C_KIND)==TK_FUNCTION) {
+    if(TYPE_B(CSYM_W(node,CSYM_TYPE),TYPE_C_KIND)==TK_FUNCTION) {
         if(COMPILER_MODE) return;
         if(CSYM_W(node,CSYM_FLAGS)&CSF_DEFINED)
-            flags|=TYPE_B(TYPE(node),TYPE_C_CALL_CONV)==CC_INTERRUPT ? 0x98 : 0x18;
+            flags|=TYPE_B(CSYM_W(node,CSYM_TYPE),TYPE_C_CALL_CONV)==CC_INTERRUPT ? 0x98 : 0x18;
     }
     WRITE_DEBUG_NAME(CSYM_W(node,CSYM_NAME));
-    OBJ_PUT_INDEX(TYPE_W(TYPE(node),TYPE_C_DEBUG_INDEX));
+    OBJ_PUT_INDEX(TYPE_W(CSYM_W(node,CSYM_TYPE),TYPE_C_DEBUG_INDEX));
     OBJ_PUT_BYTE(flags);
     item=FIND_SEGMENT(CSYM_W(node,CSYM_SEGMENT));
     OBJ_PUT_INDEX(SEGDEF_W(item,SEGDEF_GROUP) ? SEGDEF_W(SEGDEF_W(item,SEGDEF_GROUP),SEGDEF_GROUP) : 0);
     OBJ_PUT_INDEX(SEGDEF_W(item,SEGDEF_INDEX));
     OBJ_PUT_WORD(CSYM_W(node,CSYM_OFFSET));
 }
-#undef TYPE
 
 extern unsigned int NAME_POOL_SEG;
 extern unsigned char OPTION_UNDERSCORES;
@@ -615,7 +611,7 @@ void far pascal EMIT_LOCALS_DEBUG_INFO(void)
     register unsigned int item;
     register int count;
     /* 1.01: variable table entries are 1Eh bytes (add si,1Eh), 2.0's 29. */
-    for(item=2;item<VARIABLE_TABLE_END;item+=30) {
+    for(item=2;item<VARIABLE_TABLE_END;item+=VAR_RECSIZE) {
         if(VAR_B(item,VAR_SYMBOL_KIND)==SC_PARAM) {
             _ES=VARIABLE_TABLE_SEG;
             if(CSYM_W(ES_W(item,VAR_SYMBOL),CSYM_NAME))
@@ -627,7 +623,7 @@ void far pascal EMIT_LOCALS_DEBUG_INFO(void)
     count=1;
     item=VARIABLE_TABLE_END;
     while(item>2) {
-        item-=30;
+        item-=VAR_RECSIZE;
         if(VAR_B(item,VAR_SYMBOL_KIND)!=SC_PARAM) continue;
         if(!CSYM_W(VAR_W(item,VAR_SYMBOL),CSYM_NAME)) continue;
         if(VAR_W(item,VAR_SCOPE_BLOCK)!=FUNCTION_OUTER_SCOPE_BLOCK) continue;
@@ -656,7 +652,7 @@ extern void far pascal OBJ_WRITE_RECORD(unsigned char);
 static void near pascal EMIT_DEBUG_SYMBOLS_END(void)
 {
     unsigned int saved;
-    saved=*(unsigned int far *)MK_FP(SEGDEF_POOL_SEG,SELECTED_SEGDEF_ENTRY+SEGDEF_SIZE);
+    saved=SEGDEF_W(SELECTED_SEGDEF_ENTRY,SEGDEF_SIZE);
     OBJ_RESET_RECORD();
     OBJ_PUT_WORD(0xE700);
     OBJ_PUT_WORD(saved);
@@ -671,8 +667,6 @@ extern void far pascal OBJ_PUT_INDEX(unsigned int);
 extern void far pascal OBJ_PUT_WORD(unsigned int);
 
 /* ---- STOVR135 (listing ovr_1d2b_9c35:D41E) ---- */
-#define KIND(n) FAR_B(CSYM_POOL_SEG,n,CSYM_CLASS)
-#define TYPE(n) CSYM_W(n,CSYM_TYPE)
 /* Debug records for all module-level symbols without writing EXTDEF/PUBDEF (probably
    for assembly output, where TASM writes those): EBh for used externals and ECh for
    publics, each with type; then the E6h lists of statics, typedefs and tags as in
@@ -684,26 +678,26 @@ void far pascal EMIT_GLOBALS_DEBUG_INFO(void)
     register int count;
     head=SCOPE_W(C_GLOBAL_SCOPE,SCOPE_C_SYMBOLS);
     for(record=head;record;record=CSYM_W(record,CSYM_NEXT)) {
-        if(KIND(record)==SC_EXTERN && (CSYM_W(record,CSYM_FLAGS)&CSF_USED)) {
-            EMIT_TYPE_DEBUG_INFO(TYPE(record));
+        if(CSYM_B(record,CSYM_CLASS)==SC_EXTERN && (CSYM_W(record,CSYM_FLAGS)&CSF_USED)) {
+            EMIT_TYPE_DEBUG_INFO(CSYM_W(record,CSYM_TYPE));
             OBJ_RESET_RECORD(); OBJ_PUT_WORD(0xeb00);
             WRITE_LINKER_NAME(record);
-            OBJ_PUT_INDEX(TYPE_W(TYPE(record),TYPE_C_DEBUG_INDEX));
+            OBJ_PUT_INDEX(TYPE_W(CSYM_W(record,CSYM_TYPE),TYPE_C_DEBUG_INDEX));
             OBJ_WRITE_RECORD(0x88);
-        } else if(KIND(record)==SC_GLOBAL) {
-            EMIT_TYPE_DEBUG_INFO(TYPE(record));
+        } else if(CSYM_B(record,CSYM_CLASS)==SC_GLOBAL) {
+            EMIT_TYPE_DEBUG_INFO(CSYM_W(record,CSYM_TYPE));
             OBJ_RESET_RECORD(); OBJ_PUT_WORD(0xec00);
             WRITE_LINKER_NAME(record);
-            OBJ_PUT_INDEX(TYPE_W(TYPE(record),TYPE_C_DEBUG_INDEX));
-            OBJ_PUT_BYTE((TYPE_B(TYPE(record),TYPE_C_KIND)==TK_FUNCTION && (CSYM_W(record,CSYM_FLAGS)&CSF_DEFINED)) ?
-                (TYPE_B(TYPE(record),TYPE_C_CALL_CONV)==CC_INTERRUPT ? 0x98 : 0x18) : 0);
+            OBJ_PUT_INDEX(TYPE_W(CSYM_W(record,CSYM_TYPE),TYPE_C_DEBUG_INDEX));
+            OBJ_PUT_BYTE((TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_KIND)==TK_FUNCTION && (CSYM_W(record,CSYM_FLAGS)&CSF_DEFINED)) ?
+                (TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_CALL_CONV)==CC_INTERRUPT ? 0x98 : 0x18) : 0);
             OBJ_WRITE_RECORD(0x88);
-        } else if(KIND(record)==SC_STATIC) EMIT_TYPE_DEBUG_INFO(TYPE(record));
+        } else if(CSYM_B(record,CSYM_CLASS)==SC_STATIC) EMIT_TYPE_DEBUG_INFO(CSYM_W(record,CSYM_TYPE));
     }
     OBJ_RESET_RECORD(); OBJ_PUT_WORD(0xe600);
     count=1;
     for(record=head;record;record=CSYM_W(record,CSYM_NEXT)) {
-        if(KIND(record)==SC_STATIC) {
+        if(CSYM_B(record,CSYM_CLASS)==SC_STATIC) {
             if(!(count&0x3f)) {
                 OBJ_WRITE_RECORD(0x88); OBJ_RESET_RECORD(); OBJ_PUT_WORD(0xe600);
                 count=1;
@@ -713,33 +707,31 @@ void far pascal EMIT_GLOBALS_DEBUG_INFO(void)
         }
     }
     for(record=head;record;record=CSYM_W(record,CSYM_NEXT)) {
-        if(KIND(record)==SC_TYPEDEF && TYPE_W(TYPE(record),TYPE_C_DEBUG_INDEX)) {
+        if(CSYM_B(record,CSYM_CLASS)==SC_TYPEDEF && TYPE_W(CSYM_W(record,CSYM_TYPE),TYPE_C_DEBUG_INDEX)) {
             if(!(count&0x3f)) {
                 OBJ_WRITE_RECORD(0x88); OBJ_RESET_RECORD(); OBJ_PUT_WORD(0xe600);
                 count=1;
             }
             ++count;
             WRITE_DEBUG_NAME(CSYM_W(record,CSYM_NAME));
-            OBJ_PUT_INDEX(TYPE_W(TYPE(record),TYPE_C_DEBUG_INDEX));
+            OBJ_PUT_INDEX(TYPE_W(CSYM_W(record,CSYM_TYPE),TYPE_C_DEBUG_INDEX));
             OBJ_PUT_BYTE(6);
         }
     }
     for(record=head;record;record=CSYM_W(record,CSYM_NEXT)) {
-        if(KIND(record)==SC_TAG && TYPE(record) && TYPE_W(TYPE(record),TYPE_C_DEBUG_INDEX) && CSYM_W(record,CSYM_NAME)) {
+        if(CSYM_B(record,CSYM_CLASS)==SC_TAG && CSYM_W(record,CSYM_TYPE) && TYPE_W(CSYM_W(record,CSYM_TYPE),TYPE_C_DEBUG_INDEX) && CSYM_W(record,CSYM_NAME)) {
             if(!(count&0x3f)) {
                 OBJ_WRITE_RECORD(0x88); OBJ_RESET_RECORD(); OBJ_PUT_WORD(0xe600);
                 count=1;
             }
             WRITE_DEBUG_NAME(CSYM_W(record,CSYM_NAME));
-            OBJ_PUT_INDEX(TYPE_W(TYPE(record),TYPE_C_DEBUG_INDEX));
+            OBJ_PUT_INDEX(TYPE_W(CSYM_W(record,CSYM_TYPE),TYPE_C_DEBUG_INDEX));
             OBJ_PUT_BYTE(7);
             ++count;
         }
     }
     if(count>1) OBJ_WRITE_RECORD(0x88);
 }
-#undef KIND
-#undef TYPE
 
 extern unsigned int NAME_POOL_SEG;
 extern void far pascal OBJ_PUT_NAME(char far *);

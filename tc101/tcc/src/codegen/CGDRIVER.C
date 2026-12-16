@@ -21,6 +21,8 @@
 #include "DATA.H"
 #include "CODEGEN.H"
 #include "BACKEND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 void far pascal BACKEND_NOOP_HOOK(void);
 void far pascal LOWER_SWITCHES(void);
@@ -97,8 +99,8 @@ void far pascal LOWER_SWITCHES(void)
     SWITCH_TABLE_LIST = 0;
     node = CODE_BLOCK_LIST_HEAD;
     while (node != 0) {
-        next = ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[6];
-        if (*(unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node) == CNK_SWITCH)
+        next = CNODE_W(node,CNODE_NEXT);
+        if (CNODE_W(node,CNODE_KIND) == CNK_SWITCH)
             LOWER_SWITCH(node);
         node = next;
     }

@@ -39,6 +39,8 @@
 #include "BACKEND.H"
 #include "CODEOP.H"
 #include "SYMKIND.H"
+#include "POOL.H"
+#include "FIELDS.H"
 
 static void near pascal ASSIGN_PARAM_OFFSETS(void);
 static void near pascal EMIT_REGISTER_PARAM_MOVES(void);
@@ -305,7 +307,7 @@ unsigned int far pascal ASSIGN_LOCAL_OFFSETS(unsigned int node,unsigned int amou
 {
     unsigned int child,maximum;
     register unsigned int cursor,needed;
-    for(cursor=2;cursor<VARIABLE_TABLE_END;cursor+=0x1E) {  /* 1.01: entries are 1Eh bytes */
+    for(cursor=2;cursor<VARIABLE_TABLE_END;cursor+=VAR_RECSIZE) {  /* 1.01: entries are 1Eh bytes */
         _ES=VARIABLE_TABLE_SEG;
         if(ES_W(cursor,VAR_SCOPE_BLOCK)!=node) continue;
         _ES=VARIABLE_TABLE_SEG;
@@ -367,20 +369,20 @@ void far pascal COMPUTE_PARAMS_SIZE(void)
     _SI = 2;
     while (_SI < VARIABLE_TABLE_END) {
         _ES = VARIABLE_TABLE_SEG;
-        if (*((unsigned char far *)MK_FP(_ES, _SI + VAR_SYMBOL_KIND)) == SC_PARAM) {
+        if (ES_B(_SI,VAR_SYMBOL_KIND) == SC_PARAM) {
             _ES = VARIABLE_TABLE_SEG;
-            if (*((unsigned char far *)MK_FP(_ES, _SI + VAR_TYPE_KIND)) == TK_FLOAT &&
+            if (ES_B(_SI,VAR_TYPE_KIND) == TK_FLOAT &&
                 CODEGEN_PARAM_LIST == 0) {
                 _DI += 8;
             } else {
                 _ES = VARIABLE_TABLE_SEG;
-                _AX = SIZE_OF_TYPE_CHECKED_HOOK(*((unsigned int far *)MK_FP(_ES, _SI + VAR_TYPE)));
+                _AX = SIZE_OF_TYPE_CHECKED_HOOK(ES_W(_SI,VAR_TYPE));
                 _DI += _AX;
                 if (_DI & 1)
                     _DI++;
             }
         }
-        _SI += 0x1E;    /* 1.01: entries are 1Eh bytes */
+        _SI += VAR_RECSIZE;    /* 1.01: entries are 1Eh bytes */
     }
     CODEGEN_PARAMS_SIZE = _DI;
 }
@@ -408,7 +410,7 @@ static void near pascal ASSIGN_PARAM_OFFSETS(void)
     PARAM_FRAME_BASE=base;
     if (CODEGEN_CALL_CONV==CC_PASCAL) position=CODEGEN_PARAMS_SIZE;
     else position=0;
-    for (item=2;item<VARIABLE_TABLE_END;item+=0x1E) {
+    for (item=2;item<VARIABLE_TABLE_END;item+=VAR_RECSIZE) {
         if (VAR_B(item,VAR_SYMBOL_KIND)!=SC_PARAM) continue;
         type=VAR_W(item,VAR_TYPE);
         if (VAR_B(item,VAR_TYPE_KIND)==TK_FLOAT && CODEGEN_PARAM_LIST==0) size=8;
@@ -443,7 +445,7 @@ static void near pascal EMIT_REGISTER_PARAM_MOVES(void)
 {
     unsigned int first;
     unsigned char selected;
-    for (_SI=2;_SI<VARIABLE_TABLE_END;_SI+=0x1E) {
+    for (_SI=2;_SI<VARIABLE_TABLE_END;_SI+=VAR_RECSIZE) {
         _ES=VARIABLE_TABLE_SEG;
         if (ES_B(_SI,VAR_SYMBOL_KIND)!=SC_PARAM) continue;
         _ES=VARIABLE_TABLE_SEG;
@@ -455,7 +457,7 @@ static void near pascal EMIT_REGISTER_PARAM_MOVES(void)
         _BX<<=2;
         _ES=CODE_OP_POOL_SEG;
         ES_B(_BX,COP_REGISTER)=REG_NONE;
-        _DI=NEW_VARIABLE_NODE(OPC_VAR_FLT,*((unsigned int far *)MK_FP(VARIABLE_TABLE_SEG,_SI)),0,0);
+        _DI=NEW_VARIABLE_NODE(OPC_VAR_FLT,VAR_W(_SI,VAR_SYMBOL),0,0);
         _BX=_DI;
         _BX<<=2;
         _ES=CODE_OP_POOL_SEG;
@@ -464,7 +466,7 @@ static void near pascal EMIT_REGISTER_PARAM_MOVES(void)
         EMIT_INSN_NODE(OPC_FSTP_FLT,_DI);
         EMIT_INSN_NO_OPERANDS(OPC_FWAIT);
     }
-    for (_SI=2;_SI<VARIABLE_TABLE_END;_SI+=0x1E) {
+    for (_SI=2;_SI<VARIABLE_TABLE_END;_SI+=VAR_RECSIZE) {
         _ES=VARIABLE_TABLE_SEG;
         if (ES_B(_SI,VAR_SYMBOL_KIND)!=SC_PARAM) continue;
         _ES=VARIABLE_TABLE_SEG;
@@ -485,7 +487,7 @@ static void near pascal EMIT_REGISTER_PARAM_MOVES(void)
                 ES_B(_BX,COP_REGISTER)=REG_NONE;
                 EMIT_INSN_REG_NODE(OPC_MOV_W,selected,_DI);  /* 1.01: MOV word 0x9B (2.0 0x9C) */
             } else {
-                _DI=NEW_VARIABLE_NODE(OPC_VAR_B,*((unsigned int far *)MK_FP(VARIABLE_TABLE_SEG,_SI)),0,0);
+                _DI=NEW_VARIABLE_NODE(OPC_VAR_B,VAR_W(_SI,VAR_SYMBOL),0,0);
                 _BX=_DI;
                 _BX<<=2;
                 _ES=CODE_OP_POOL_SEG;

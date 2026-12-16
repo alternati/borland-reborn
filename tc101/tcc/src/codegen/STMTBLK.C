@@ -24,7 +24,8 @@
 #include <dos.h>
 #include "STMTBLK.H"
 #include "POOL.H"
-#define STORAGE_FLAGS(n) (*(unsigned char far *)MK_FP(STORAGE_POOL_SEG,((n)&0xFFFE)+8))
+#include "POOL.H"
+#include "FIELDS.H"
 /* 1.01: the type record's words are word-aligned: target 8, parameters 0x0A, calling
    convention 0x0C and function flags 0x0D where 2.0 has 7, 9, 0x0B and 0x0C (TCC.EXE,
    START_FUNCTION_STATE: push word [es:si+8], [es:si+0Ah]; mov al,[es:si+0Ch], [es:si+0Dh]);
@@ -299,7 +300,7 @@ void far pascal REGISTER_SYMBOL_VARIABLE(unsigned int symbol)
 
     storage=PREPARE_SYMBOL(symbol);
     SET_SYMBOL_VARIABLE_HOOK(storage,NO_ERRORS_YET ?
-        FIND_OR_ADD_VARIABLE(storage,TYPE_B(SYM_W(symbol,SYM_TYPE),TYPE_KIND),STORAGE_FLAGS(storage)) : 0);
+        FIND_OR_ADD_VARIABLE(storage,TYPE_B(SYM_W(symbol,SYM_TYPE),TYPE_KIND),PSTOR_B(storage&0xFFFE,PSTOR_FLAGS)) : 0);
 }
 
 /* 0548: return the previous stream after all output-side effects. */
