@@ -1117,11 +1117,18 @@ def response(modules, data_first=False):
     objs = ["ORDER"] + resident + ["GLUE"] + ["/o", "OVRORDER"] + stubs + ["/o-", "DGROUP"]
     if data_first:
         objs = ["ORDER", "DGROUP"] + objs[1:-2]
-    lines = []
-    for k in range(0, len(objs), 6):
-        lines.append(" ".join(objs[k:k + 6]))
+    # /o and /o- stay on one line with the name after them: at a line's end they would cost the
+    # line its "+", and TLINK would take the next line for the program's name
+    words, lines = [], []
+    for o in objs:
+        if words and words[-1] in ("/o", "/o-"):
+            words[-1] += " " + o
+        else:
+            words.append(o)
+    for k in range(0, len(words), 6):
+        lines.append(" ".join(words[k:k + 6]))
     text = "/c /m /s " + " +\r\n".join(lines) + "\r\ntcc.exe\r\ntcc.map\r\n\r\n"
-    text = text.replace(" /o +", " /o").replace("+\r\n/o ", "/o ")
+    text = text.replace("+\r\n/o ", "/o ")
     (OUT / "run" / "LINK.RSP").write_bytes(text.encode("latin1"))
     return text
 

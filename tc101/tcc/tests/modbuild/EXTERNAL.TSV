@@ -5,6 +5,11 @@
 # says what each adds).  Turbo C++ 1.01 is a year older: most stop with errors (GCC
 # extensions, templates, AT&T headers, newer C++), which both compilers must report alike.
 # A .C file here is C++ (GCC's and cfront's convention), compiled as T.CPP.
+# Left out, as bc20/bcc leaves out two others: files on which Borland's own TCC.EXE changes its
+# result when only the memory around it changes, so a build with another layout cannot be
+# compared by them (docs/FINDINGS.md has the evidence).  modtest names them in every full run.
+#left-out	gcc	gcc/testsuite/gcc.c-torture/compile/limits-declparen.c	the parser's stack runs down into the variables
+#left-out	gcc	gcc/testsuite/g++.old-deja/g++.ext/bound1.C	the code generator reads and writes far past the end of its tables
 # suite	path	switches
 gcc	gcc/testsuite/g++.old-deja/g++.other/ptrmem8.C	-ml
 gcc	gcc/testsuite/g++.old-deja/g++.robertl/eb109.C	-ml
@@ -380,7 +385,6 @@ gcc	gcc/testsuite/g++.old-deja/g++.pt/deduct7.C	-ml
 gcc	gcc/testsuite/gcc.c-torture/compile/20010328-1.c	-ml
 gcc	gcc/testsuite/gcc.c-torture/compile/20010510-1.c	-ml
 gcc	gcc/testsuite/gcc.c-torture/compile/20030216-1.c	-ml
-gcc	gcc/testsuite/gcc.c-torture/compile/limits-declparen.c	-ml
 gcc	gcc/testsuite/gcc.c-torture/compile/limits-exprparen.c	-ml
 gcc	gcc/testsuite/gcc.c-torture/compile/pr100241-1.c	-ml
 gcc	gcc/testsuite/gcc.c-torture/compile/pr17408.c	-ml
@@ -487,7 +491,6 @@ gcc	gcc/testsuite/g++.old-deja/g++.brendan/sizeof1.C	-ml
 gcc	gcc/testsuite/g++.old-deja/g++.brendan/sorry1.C	-ml
 gcc	gcc/testsuite/g++.old-deja/g++.bugs/900211_04.C	-ml
 gcc	gcc/testsuite/g++.old-deja/g++.bugs/900331_02.C	-ml
-gcc	gcc/testsuite/g++.old-deja/g++.ext/bound1.C	-ml
 gcc	gcc/testsuite/g++.old-deja/g++.jason/access10.C	-ml
 gcc	gcc/testsuite/g++.old-deja/g++.jason/access15.C	-ml
 gcc	gcc/testsuite/g++.old-deja/g++.jason/init4.C	-ml

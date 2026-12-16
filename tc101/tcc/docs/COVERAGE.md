@@ -1,15 +1,15 @@
 # Code coverage of the test corpus
 
 Which of TCC.EXE's code the modding build's test corpus runs (`tools/modtrace.py`):
-Borland's TCC.EXE runs the 1716 compiles of `tools/modtest.py` (858 files, each with its
+Borland's TCC.EXE runs the 1684 compiles of `tools/modtest.py` (842 files, each with its
 own switches) in a tracing emu2, which records every instruction that runs. The modding
 build is checked by these compiles, so code they never run is not checked by them.
 
 | Part | Code bytes | Ran | Share |
 |---|---|---|---|
-| resident | 28978 | 22440 | 77% |
-| overlays | 353037 | 298394 | 84% |
-| all | 382015 | 320834 | 83% |
+| resident | 28978 | 22402 | 77% |
+| overlays | 353037 | 297869 | 84% |
+| all | 382015 | 320271 | 83% |
 
 Modules by share of code that ran (lowest first):
 
@@ -43,23 +43,23 @@ Modules by share of code that ran (lowest first):
 | HPDESC | 537 | 51% |
 | OVREXMEM | 1604 | 51% |
 | INTRINS | 1934 | 51% |
+| OOMHAND | 68 | 52% |
 | OPTIONS | 3717 | 53% |
 | RGETENV | 147 | 54% |
 | CONFIG | 1051 | 56% |
 | HEAPMAIN | 2320 | 58% |
 | RPUTS | 57 | 59% |
 | ASMSTMT | 2443 | 59% |
+| BITFIELD | 1513 | 59% |
 | CGCALL | 2421 | 60% |
-| BITFIELD | 1513 | 60% |
 | HPDOSIO | 126 | 61% |
 | POOLINIT | 120 | 61% |
 | RSTRCHR | 135 | 62% |
 | RADDSL | 92 | 63% |
+| CGOPER | 5716 | 64% |
 | CPPIFEXP | 307 | 65% |
 | HPALLOCH | 154 | 65% |
-| CGOPER | 5716 | 67% |
 | PREPROC | 5444 | 67% |
-| OOMHAND | 68 | 67% |
 | TYPEREC | 2818 | 68% |
 | EMITBIN | 350 | 68% |
 | RSCAT | 144 | 69% |
@@ -79,14 +79,14 @@ Modules by share of code that ran (lowest first):
 | FRAME | 2857 | 76% |
 | SYMSCAN | 657 | 76% |
 | CODEOP | 324 | 77% |
-| RHAPI | 3270 | 78% |
+| CGEXPR | 8298 | 77% |
+| RHAPI | 3270 | 77% |
 | HPFREEHB | 110 | 78% |
 | LEXER | 9346 | 78% |
 | HPEMSREL | 10 | 80% |
 | HPEXTREL | 10 | 80% |
 | MANGLE | 2876 | 80% |
 | TYPESIZE | 1531 | 80% |
-| CGEXPR | 8298 | 80% |
 | POOLS | 337 | 80% |
 | EXPRMAKE | 3980 | 81% |
 | OPPREC | 4966 | 81% |
@@ -94,9 +94,9 @@ Modules by share of code that ran (lowest first):
 | RLSEEK | 35 | 82% |
 | REGVARS | 1482 | 83% |
 | HPRESIZE | 689 | 83% |
+| CODEPASS | 4413 | 83% |
 | EXTDECL | 5520 | 84% |
 | CONSTFLD | 6467 | 84% |
-| CODEPASS | 4413 | 84% |
 | OVRMGR | 2480 | 84% |
 | CDECL | 10808 | 84% |
 | NAMEPOOL | 540 | 84% |
@@ -171,6 +171,7 @@ Modules by share of code that ran (lowest first):
 | JUMPOPT | 2138 | 95% |
 | PEEPHOLE | 1663 | 95% |
 | INITPOOL | 1027 | 95% |
+| RHSETCUR | 48 | 95% |
 | REXEC | 97 | 95% |
 | CTORBODY | 2089 | 95% |
 | TRUNCVAL | 253 | 96% |
@@ -181,6 +182,7 @@ Modules by share of code that ran (lowest first):
 | OUTINIT | 480 | 96% |
 | LDRNDFLT | 90 | 96% |
 | HPGROW | 61 | 96% |
+| OBJSEGS | 1813 | 96% |
 | CPPSCOPE | 3316 | 97% |
 | EMITHIST | 328 | 97% |
 | CPPCTOR | 7959 | 97% |
@@ -189,9 +191,9 @@ Modules by share of code that ran (lowest first):
 | IMPLMEMB | 3055 | 97% |
 | LD2ULONG | 46 | 97% |
 | BLKLAYOT | 2846 | 97% |
+| HPRING | 194 | 97% |
 | ACCESS | 1261 | 98% |
 | CPPFINAL | 3465 | 98% |
-| OBJSEGS | 1813 | 98% |
 | LOOKAHD | 1037 | 98% |
 | FLOWBLK | 3865 | 98% |
 | HPSHRINK | 170 | 98% |
@@ -202,15 +204,14 @@ Modules by share of code that ran (lowest first):
 | SRCSEGS | 377 | 98% |
 | ASMDATA | 1497 | 99% |
 | HPFREETG | 159 | 99% |
+| HPSLICE | 298 | 99% |
 | CODENODE | 733 | 100% |
 | VARUSES | 689 | 100% |
 | BACKINIT | 412 | 100% |
-| HPSLICE | 298 | 100% |
 | RSTRTOD | 289 | 100% |
 | HPINITBK | 270 | 100% |
 | CGDRIVER | 268 | 100% |
 | OVRLOAD | 214 | 100% |
-| HPRING | 194 | 100% |
 | HPGATHHI | 194 | 100% |
 | HPGATHLO | 194 | 100% |
 | BYTEPOOL | 175 | 100% |
@@ -249,7 +250,6 @@ Modules by share of code that ran (lowest first):
 | LD2LONG | 52 | 100% |
 | RNEWNODE | 51 | 100% |
 | RSTRLOW | 48 | 100% |
-| RHSETCUR | 48 | 100% |
 | LMULOVF | 48 | 100% |
 | ULONG2LD | 47 | 100% |
 | FILETIME | 47 | 100% |

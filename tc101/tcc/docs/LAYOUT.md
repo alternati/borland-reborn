@@ -33,6 +33,10 @@ project has no such list.
 | ASMCODE.C, the floating-point emulator's fixup names | 519D..51D5 | STR_FIARQQ, STR_FJARQQ, STR_FIERQQ, STR_FISRQQ, STR_FJSRQQ, STR_FICRQQ, STR_FJCRQQ, STR_FIDRQQ, STR_FIWRQQ |
 | CGOPER.C, the huge pointer helpers' names | 3B7A..3B92 | STR_PADD, STR_PSUB, STR_PSBA, STR_PADA, STR_PSBP |
 
+The tracer still lists five words of INLINEXP.C (00AAh, 00ACh, 00AEh) as used for addresses with no
+fixup. They are not: each is a field's offset in a record on the stack (`les bx,[bp+6]`,
+`es:[bx+0AAh]`), which lies in DGROUP like everything on the stack.
+
 The stack limit matters most: with the old number, a DGROUP grown by more than 2BCh bytes
 would have let the recursive parsers run the stack down into the data.
 
@@ -116,24 +120,29 @@ DGROUP.ASM unless one of these joins them. One case that the table cannot show:
 
 Each is `link.py --mod` with the options shown, then `modtest.py` against Borland's TCC.EXE.
 
-| Build (1688 compiles each) | Compiles identical | Differ |
-|---|---|---|
-| `--pad-code 16` | 1684 | limits-declparen.c, bound1.C (`-c` and `-S` of each) |
-| `--pad-data 1` | 1686 | limits-declparen.c (both) |
-| `--pad-data 16` | 1688 | |
-| `--pad-data 256` | 1686 | limits-declparen.c (both) |
-| `--pad-data 16 --pad-at ASM_KEYWORD_TABLE` (the middle) | 1686 | limits-declparen.c (both) |
-| `--pad-data 16 --pad-at END` | 1686 | limits-declparen.c (both) |
-| OPTIONS.C and a new source, with strings and variables | 1686 | limits-declparen.c (both) |
+| Build (1684 compiles each) | Compiles identical |
+|---|---|
+| `--pad-code 16` | 1684 |
+| `--pad-data 1` | 1684 |
+| `--pad-data 16` | 1684 |
+| `--pad-data 256` | 1684 |
+| `--pad-data 16 --pad-at ASM_KEYWORD_TABLE` (the middle) | 1684 |
+| `--pad-data 16 --pad-at END` | 1684 |
+| OPTIONS.C and a new source, with strings and variables | 1684 |
 
-## The compiles that differ
+`tools/modedits.py` (README, "The modding build") tests changed and new sources in the same way.
 
-Two files of GCC's test suite, in these builds and in those of the README's first table. In both,
-Borland's TCC.EXE goes outside its own data, so its result depends on what happens to lie there.
+## The compiles that differed
+
+Two files of GCC's test suite, left out of the corpus since: in both, Borland's TCC.EXE goes
+outside its own data, so its result depends on what happens to lie there, and the original gives
+more than one result itself ([FINDINGS.md](FINDINGS.md)). With them in the corpus the same seven
+builds gave 1684, 1686, 1688, 1686, 1686, 1686 and 1686 of 1688, and every difference was in
+them. What was traced:
 
 **`limits-declparen.c`**, traced in the original and in the `--pad-code 16` build (`-c` and `-S`)
-and in the `--pad-data 1` build (`-c`). The file nests parentheses thousands deep in a declaration. PARSE_DECLARATOR_TREE
-calls itself for each, and in 1.01 it has no stack check (2.0 added one). In the original SP
+and in the `--pad-data 1` build (`-c`). The file nests parentheses thousands deep in a
+declaration. PARSE_DECLARATOR_TREE calls itself for each, and in 1.01 it has no stack check (2.0 added one). In the original SP
 falls to DS:7CDA, where the stack's bottom is DS:8670, and the variables below it are
 overwritten; the program then runs bytes that are not code. The traced builds do the same
 and end elsewhere. The other builds in which it differs (some never end) were not traced; that
@@ -142,7 +151,8 @@ the cause is the same there is inferred.
 **`bound1.C -c`**, traced in the original and in `--pad-code 16`. Up to the first difference the
 two run the same instructions. There both take record 085Ch of the variable table
 (VARIABLE_TABLE_SEG, DS:809E), which has room for 100h bytes and never more than 0D4h in use. No
-instruction writes the byte read there (085Ch+0Fh) during the compile; it is 9Ah in one and E9h in the other, and the two go different ways.
+instruction writes the byte read there (085Ch+0Fh) during the compile; it is
+9Ah in one and E9h in the other, and the two go different ways.
 The padded build ends with "Size of '' is unknown or zero". In the build with a function added to
 STORAGE.C the bad number is another, record 040Eh of the C symbol pool, also past its end: the
 word read there is the operand it writes (the original's 000Ah).

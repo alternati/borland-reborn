@@ -12,7 +12,8 @@ The corpus is the project's own C sources (every source Turbo C++ 1.01 builds, e
 switches its /* opts: */ line gives, as object code and with -S as assembly), Borland's own
 example programs and class library where scripts/setup-toolchains.py installed them
 (tests/modbuild/BORLAND.TSV lists them with their switches), files of GCC's and cfront's
-test suites where tools/fetch-testsuites.py fetched them (tests/modbuild/EXTERNAL.TSV), the
+test suites where tools/fetch-testsuites.py fetched them (tests/modbuild/EXTERNAL.TSV, which
+also names the two it leaves out; every full run prints them), the
 sources of an outside program built by Turbo C++ 1.01 when one is given (its own FILES.TSV
 lists them with their switches; nothing of it is in this repository), and the tests in
 tests/modbuild/, if any.  The include path is in the run directory's TURBOC.CFG (config).  A test there gives its switches in its first lines,
@@ -102,6 +103,14 @@ def corpus():
         steps = [modes.group(1).split()] if modes else [["-c"], ["-S"]]
         out.append((path.stem, path, opts, steps))
     return out
+
+
+def left_out():
+    """[(name, reason)]: the files EXTERNAL.TSV leaves out, since Borland's TCC.EXE itself does
+    not give one result for them (docs/FINDINGS.md)."""
+    lines = (ROOT / "tests" / "modbuild" / "EXTERNAL.TSV").read_text().splitlines()
+    rows = [line.split("\t") for line in lines if line.startswith("#left-out\t")]
+    return [(f"{suite}:{rel}", reason) for _, suite, rel, reason in rows]
 
 
 def source_bytes(path):
@@ -290,6 +299,9 @@ def main():
             if line:
                 differ += 1
                 print(line, flush=True)
+    if not only:
+        for name, reason in left_out():
+            print(f"left out, not compiled: {name} ({reason}; docs/FINDINGS.md)")
     print(f"{len(jobs) - differ}/{len(jobs)} compiles identical")
     if differ:
         raise SystemExit(1)

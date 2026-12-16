@@ -78,6 +78,7 @@ def trace(emu2, workers):
         shutil.rmtree(WORK)
     WORK.mkdir(parents=True)
     modtest.headers(WORK)
+    modtest.WORK = WORK     # so no outside program that a modtest run copied is in the corpus
     for exe, path in (("TCC.EXE", modtest.ORIGINAL), ("TLINK.EXE", modtest.TC101 / "BIN" / "TLINK.EXE"),
                       ("TASM.EXE", modtest.TASM)):
         shutil.copy(path, WORK / exe)

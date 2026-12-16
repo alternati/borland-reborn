@@ -132,17 +132,24 @@ cd tc101/tcc
 ../../.venv/bin/python tools/modtest.py [EXE] [--corpus-dir DIR]
 ```
 
-The corpus (2026-12-10, 1716 compiles of 858 files, each as `-c` and as `-S`):
+The corpus (1684 compiles of 842 files, each as `-c` and as `-S`):
 
 | Part | Files | Compiles | Clean in Borland's TCC |
 |---|---|---|---|
 | this project's sources (every one TCC 1.01 builds, its `/* opts: */` switches; DIAGFMT.C with its context source in front, as the build does) | 183 | 366 | all |
 | Borland's examples and class library from the Turbo C++ 1.01 disks ([tests/modbuild/BORLAND.TSV](tests/modbuild/BORLAND.TSV)) | 116 | 232 | 228 (INTRO23.C and PLOTEMP1.C are the manual's error examples) |
-| GCC's torture tests and g++.old-deja, cfront 3.0.3's demos ([tests/modbuild/EXTERNAL.TSV](tests/modbuild/EXTERNAL.TSV), bc20/bcc's list) | 545 | 1090 | 308 (the rest stop with errors, alike) |
-| an external TC++ 1.01 program corpus (optional, `--corpus-dir` or `$TC101_PROGRAM_CORPUS`; not in this repository) | 14 | 28 | all |
+| GCC's torture tests and g++.old-deja, cfront 3.0.3's demos ([tests/modbuild/EXTERNAL.TSV](tests/modbuild/EXTERNAL.TSV), bc20/bcc's list) | 543 | 1086 | 307 (the rest stop with errors, alike) |
 
-Result: **1716/1716 compiles identical**, in about a minute on 12 cores. 20 of the compiles run
-TASM through TCC (inline assembly and `-B`).
+Result: **1684/1684 compiles identical** (2026-12-16), in about a minute on 12 cores. 20 of the
+compiles run TASM through TCC (inline assembly and `-B`).
+
+Two of GCC's files are left out, `limits-declparen.c` and `bound1.C`: Borland's own TCC.EXE does not
+give one result for them, as what it does depends on the memory around it
+([docs/FINDINGS.md](docs/FINDINGS.md)). Each full run names them. The exact link is the same bytes,
+so it agreed on them too, when they were in.
+
+An outside program built by Turbo C++ 1.01 can be added with `--corpus-dir` or
+`$TC101_PROGRAM_CORPUS`; no count here includes one.
 
 What the environment needs, found on the way:
 
@@ -225,7 +232,8 @@ added, since every address of data, in the code and in DGROUP itself, is a name
 side). A handler in the option, directive and pragma tables is a line `dw 0h ; @code FUNCTION`;
 a new one needs a function that is not static, in the same overlay as the table's other
 handlers. MESSAGES.C's texts are not in DGROUP and may change length too (with their array's size
-and the file's own check of the total). After TLINK all of DGROUP is compared with the original's, each byte at its new place.
+and the file's own check of the total). After TLINK all of DGROUP is compared with the original's,
+each byte at its new place.
 
 It stops, naming what is in the way, on:
 
@@ -236,20 +244,40 @@ It stops, naming what is in the way, on:
   table uses (the option handlers in OPTIONS.C, for one). Its callers may be edited freely;
 - a matched source left out, a new one with no `link:` line, a name nothing defines.
 
-Results (2026-12-16), each against Borland's TCC.EXE with modtest (1688 compiles, without the
-optional program corpus):
+[tools/modedits.py](tools/modedits.py), carried from bc20/bcc's, is the permanent test of all this:
+
+```sh
+sh ../../exhume/tools/setup-emu2-trace.sh             # once: the tracing emu2
+../../.venv/bin/python tools/modedits.py
+```
+
+It changes its own copy of `src/`: a resident and an overlay function grow (COMPILER_MAIN_ENTRY,
+COMPILE_ONE_FILE), a context source and the source compiled behind it grow (MSGGET.C, DIAGFMT.C),
+and two new sources join ([tests/modedit](tests/modedit)), one resident and one overlaid, each with
+a string, initialised and zeroed data. The new functions check their data and their callers'
+strings on every call, and end the compiler with exit code 7 if anything is wrong. The test then
+
+1. links the copy and runs modtest over the whole corpus;
+2. runs one compile in the tracing emu2: the four added calls and both new functions must be among
+   the instructions that ran;
+3. links the copy twice more with one value that does not hold, as negative controls: every compile
+   tried must then fail with exit code 7.
+
+Result (2026-12-16): 1684/1684 identical, all six ran, 6 of 6 compiles failed in each control.
+
+Single edits made by hand (2026-12-16), each against Borland's TCC.EXE with modtest (1684 compiles):
 
 | Change | Code | Compiles identical |
 |---|---|---|
 | none | | the EXE is identical |
-| one overlay function (APPLY_OPTION, OPTIONS.C) | +26 bytes | 1686 |
-| one resident function (COMPILER_MAIN_ENTRY, RMAIN13C.C) | +23 | 1687 |
-| DIAGFMT.C, compiled behind its context source | +9 | 1688 |
-| that context source itself (MSGGET.C) | +12 | 1688 |
-| two functions of the code generator's shared overlay (EMITBLK.C, REGMOVOP.C) | +10, +11 | 1688 |
-| a function put before the others of a resident module (HPADDFRE.C) | +15 | 1685 |
+| one overlay function (APPLY_OPTION, OPTIONS.C) | +26 bytes | 1684 |
+| one resident function (COMPILER_MAIN_ENTRY, RMAIN13C.C) | +23 | 1684 |
+| DIAGFMT.C, compiled behind its context source | +9 | 1684 |
+| that context source itself (MSGGET.C) | +12 | 1684 |
+| two functions of the code generator's shared overlay (EMITBLK.C, REGMOVOP.C) | +10, +11 | 1684 |
+| a function put before the others of a resident module (HPADDFRE.C) | +15 | 1684 |
 | a new function in an overlay (STORAGE.C), called from main | +15, +30 | 1684 |
-| two new sources, one resident and one overlaid, called from main | +18, +22, +60 | 1685 |
+| two new sources, one resident and one overlaid, called from main | +18, +22, +60 | 1684 |
 
 The layout is tested without any edit by `--pad-data N`, which puts N bytes into DGROUP (early,
 before the name `--pad-at` gives, or at its END), and `--pad-code N`, which puts N bytes before
@@ -257,22 +285,15 @@ the code of every segment and overlay. A changed source (OPTIONS.C) and a new on
 initialised and zeroed variables of their own, which check each other's values as the compiler
 runs, test data of that kind:
 
-| Build (1688 compiles each) | Compiles identical | Differ |
-|---|---|---|
-| `--pad-code 16` | 1684 | limits-declparen.c, bound1.C (`-c` and `-S` of each) |
-| `--pad-data 1` | 1686 | limits-declparen.c (both) |
-| `--pad-data 16` | 1688 | |
-| `--pad-data 256` | 1686 | limits-declparen.c (both) |
-| `--pad-data 16 --pad-at ASM_KEYWORD_TABLE` (the middle) | 1686 | limits-declparen.c (both) |
-| `--pad-data 16 --pad-at END` | 1686 | limits-declparen.c (both) |
-| OPTIONS.C and a new source, with strings and variables | 1686 | limits-declparen.c (both) |
+| Build (1684 compiles each) | Compiles identical |
+|---|---|
+| `--pad-code 16` | 1684 |
+| `--pad-data 1` | 1684 |
+| `--pad-data 16` | 1684 |
+| `--pad-data 256` | 1684 |
+| `--pad-data 16 --pad-at ASM_KEYWORD_TABLE` (the middle) | 1684 |
+| `--pad-data 16 --pad-at END` | 1684 |
+| OPTIONS.C and a new source, with strings and variables | 1684 |
 
-The compiles that differ, in both tables, are all of two GCC tests on which Borland's own TCC.EXE
-runs past its own memory, so that what it does depends on what lies there. This was traced in the
-original and in some of the builds; that the rest differ for the same reason is inferred
-([docs/LAYOUT.md](docs/LAYOUT.md), "The compiles that differ", says which):
-
-- `limits-declparen.c`: the stack overflows. 1.01 has no stack check in the declaration parser,
-  and thousands of nested parentheses run the stack 996h bytes down into the variables;
-- `bound1.C`: the code generator uses a record number far past the end of a table, and with `-S`
-  also writes there, into the code of an overlay.
+With the two files that are left out now, some of the builds in both tables gave 1684 to 1687 of
+1688; every difference was in those two.
