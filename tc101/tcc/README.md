@@ -188,5 +188,71 @@ prints `Error bad.c 1: Declaration syntax ERROR` where Borland's prints `error`.
 it a scratch build overwrites the matched object (rebuild it, then run the gate).
 
 The banner itself is not a source's: it is in DGROUP, which `tools/gendata.py` writes from
-TCC.EXE (src/data/DGROUP.ASM). A change of any length, and DGROUP made from sources, are the
-modding build's (stage 8).
+TCC.EXE (src/data/DGROUP.ASM). A change of any length is the modding build's, below.
+
+## The modding build
+
+`tools/link.py --mod` links sources changed by any size, TLINK placing everything (Exhume's
+`docs/link.md`, "The modding build"; carried from bc20/bcc's modlink.py). The matched sources
+and objects are not touched: work in a copy of `src/`.
+
+```sh
+cd tc101/tcc
+mkdir -p build-source/MYMOD && cp -r src build-source/MYMOD/src    # then edit the copy
+../../.venv/bin/python tools/link.py --mod --src build-source/MYMOD/src --out build-source/MYMOD/out
+../../.venv/bin/python tools/modtest.py build-source/MYMOD/out/run/TCC.EXE --work build-source/MYMOD/test
+```
+
+Without `--src` it takes `src/`, without `--out` it writes `build-source/MODLINK/run/TCC.EXE`.
+It needs the snapshot that an identical exact link leaves in `build-source/LINK/base` (after
+the gate has verified every source). Changed sources are found by their hash against it and
+compiled with their own `/* opts: */`; with none changed the result is TCC.EXE byte for byte,
+which `gate.py check --all` checks (`mod_link` in [exhume.toml](exhume.toml)).
+
+A new source joins a module's code segment with a line `/* link: with STEM */`, STEM being that
+module's file name; functions it offers other segments get stub entries by themselves.
+
+What a change of size moves, and [tools/modchange.py](tools/modchange.py) moves with it: each
+module's place in its segment, labels other modules use inside a changed one (found again by
+the bytes of their function), the overlays' stub entries, the stubs' paragraphs, and the near
+code offsets in the option, directive, pragma and overlay event tables. After TLINK the segment
+table, the stubs and the map are compared with what was worked out.
+
+It stops, naming what is in the way, on:
+
+- **data of its own in a changed or new source** (a string, a static or global variable), or a
+  change of DGROUP.ASM that moves anything: DGROUP's near pointers to data are still numbers.
+  MESSAGES.C's texts are not in DGROUP and may change length (with their array's size and the
+  file's own check of the total);
+- **an edited function that only its address names**: a static one another module or a data
+  table uses (the option handlers in OPTIONS.C, for one). Its callers may be edited freely;
+- a matched source left out, a new one with no `link:` line, a name nothing defines.
+
+Results (2026-12-16), each against Borland's TCC.EXE with modtest (1688 compiles, without the
+optional program corpus):
+
+| Change | Code | Compiles identical |
+|---|---|---|
+| none | | the EXE is identical |
+| one overlay function (APPLY_OPTION, OPTIONS.C) | +26 bytes | 1686 |
+| one resident function (COMPILER_MAIN_ENTRY, RMAIN13C.C) | +23 | 1687 |
+| DIAGFMT.C, compiled behind its context source | +9 | 1688 |
+| that context source itself (MSGGET.C) | +12 | 1688 |
+| two functions of the code generator's shared overlay (EMITBLK.C, REGMOVOP.C) | +10, +11 | 1688 |
+| a function put before the others of a resident module (HPADDFRE.C) | +15 | 1685 |
+| a new function in an overlay (STORAGE.C), called from main | +15, +30 | 1684 |
+| two new sources, one resident and one overlaid, called from main | +18, +22, +60 | 1685 |
+
+The compiles that differ are all of two GCC tests on which Borland's own TCC.EXE goes wrong too:
+
+- `limits-declparen.c` (both compiles; the overlay, STORAGE.C, new-source and HPADDFRE.C builds):
+  the original runs into an invalid opcode. With DOS's environment 16 bytes longer the original
+  itself hangs, as the changed builds do (tried with `-S`).
+- `bound1.C -S` (the resident, STORAGE.C, new-source and HPADDFRE.C builds): traced in the
+  original and in the resident build, a call in CGOPER to ovr145's stub entry 0034h reads 0834h
+  by the time it runs, and both run a stub's header as code. What overwrites the call is not
+  known, and the other three builds were not traced.
+- `bound1.C -c` (the STORAGE.C build only): the original writes a wrong instruction,
+  `mov ds:[0Ch],dx` for `mov [bp-2],dx`; this build writes another address there. **Open**:
+  where the value comes from is not known, and moving the original in memory did not change it,
+  so an address this build should have moved is not ruled out.

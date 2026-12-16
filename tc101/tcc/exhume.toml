@@ -55,6 +55,9 @@ c_command = "BCC -c {opts} -IC:\\ {file}"
 [gate]
 link = "{python} {root}/tools/link.py"
 exact_exe = "LINK/run/TCC.EXE"
+# The modding build (README): sources changed by any size; with none changed, the exact EXE.
+mod_link = "{python} {root}/tools/link.py --mod"
+mod_exe = "MODLINK/run/TCC.EXE"
 
 # Two spellings of one helper, as in bc20/bcc/exhume.toml; addresses remain fully verified.
 [names.extern_aliases]

@@ -7,6 +7,9 @@
         tools/exediff.py against toolchain/TC101/BIN/TCC.EXE.  gate.py's exact link ([gate]).
         --obj links another object in a module's place and --out writes elsewhere: the
         liveness test (README, "It is live"), for a change that keeps every length.
+    ../../.venv/bin/python tools/link.py --mod [--src DIR] [--out DIR] [--no-run]
+        build-source/MODLINK/run/TCC.EXE: the modding build, for sources changed by any size
+        ("--mod" below; README, "The modding build").  gate.py's mod_link ([gate]).
 
 Result: TCC.EXE, byte for byte.  TCC.EXE (linked 18 September 1990) was linked by a TLINK
 build no release has: every TLINK that links it (3.0 of Turbo C++ 1.00, 3.01 of 1.01, 4.0 and
@@ -57,6 +60,16 @@ run into build-source/LINK/src (nothing here is committed but this script):
   fixups get the frame or binding the original's have (target_frames, bind_segments,
   OFFSET_ZERO);
 - the link date: SETDATE.COM sets DOS's date to TCC.EXE's __EXEDATE__ before TLINK runs.
+
+--mod (Exhume's docs/link.md, "The modding build").  An exact link that comes out identical
+leaves a snapshot, build-source/LINK/base: the objects and their sources' hashes.  --mod works
+out everything above from the snapshot's objects, then compiles the sources that are not the
+snapshot's (of src/, or of --src DIR, a copy of it) and moves what their sizes move
+(apply_changes, tools/modchange.py): each module's offset in its segment, the labels other
+modules use inside a changed one, the overlays' entries, the stubs' paragraphs that
+bind_segments stores, and the near code offsets that data holds as numbers.  What has no safe
+place stops it, by name.  After TLINK, check_layout() compares the program's segment table,
+stubs and map with what was worked out.  With nothing changed the EXE is the exact link's.
 """
 import argparse
 import os
@@ -75,8 +88,10 @@ sys.path.insert(0, str(EXHUME / "tools"))
 sys.path.insert(0, str(REPO / "bc20" / "bcc" / "tools"))   # omfedit.py, bc20/bcc's OMF helpers
 import config      # noqa: E402
 import omfedit     # noqa: E402
+import modchange   # noqa: E402
 
 OUT = ROOT / "build-source" / "LINK"
+BASE = OUT / "base"     # the snapshot the modding build starts from
 REPLACED = {}   # --obj: stem -> object linked in place of the matched one
 CFG = config.load(str(ROOT / "exhume.toml"))
 
@@ -104,8 +119,8 @@ def w16(b, i):
 # ---------------------------------------------------------------- the original EXE
 
 class Original:
-    def __init__(self):
-        d = self.data = CFG.exe
+    def __init__(self, data=None):
+        d = self.data = CFG.exe if data is None else data
         h = struct.unpack_from("<14H", d, 0)
         self.hdr = h[4] * 16
         self.end = (h[2] - 1) * 512 + h[1] if h[1] else h[2] * 512
@@ -400,17 +415,36 @@ def main():
                     help="link with the TLINK as shipped, not early_tlink()'s copy (7277 bytes differ)")
     ap.add_argument("--obj", action="append", default=[], metavar="STEM=PATH",
                     help="link PATH in place of STEM's matched object (liveness: a same-length change)")
-    ap.add_argument("--out", help="output directory instead of build-source/LINK")
+    ap.add_argument("--mod", action="store_true", help="the modding build: sources changed by any size")
+    ap.add_argument("--src", metavar="DIR", help="with --mod: a copy of src/ with changes, instead of src/ itself")
+    ap.add_argument("--out", help="output directory instead of build-source/LINK (--mod: build-source/MODLINK)")
     args = ap.parse_args()
+    if args.src and not args.mod:
+        ap.error("--src needs --mod: the exact link has only the matched sources")
+    if args.mod and (args.obj or args.raw or args.released or args.tlink != "TC101"):
+        ap.error("--mod goes with --src, --out and --no-run only")
     global OUT
+    if args.mod:
+        OUT = ROOT / "build-source" / "MODLINK"
     if args.out:
         OUT = Path(args.out).resolve()
+    if args.mod and OUT == BASE.parent:
+        ap.error("--out: the modding build cannot replace the exact link it starts from")
     for spec in args.obj:
         stem, _, path = spec.partition("=")
         if not path or not Path(path).is_file():
             raise SystemExit(f"--obj {spec}: want STEM=PATH of an object file")
         REPLACED[stem.upper()] = Path(path).resolve()
-    if OUT.exists():
+    tree, changed, new = CFG, {}, {}
+    if args.mod:
+        for d in ("src", "obj", "run", "tlink"):    # build/ keeps the changed sources' objects
+            shutil.rmtree(OUT / d, ignore_errors=True)
+        tree = modchange.tree_config(CFG, args.src)
+        changed, new = modchange.compile_changed(tree, ROOT, BASE, OUT / "build")
+        print("changed sources:", " ".join(sorted(changed)) or "none")
+        if new:
+            print("new sources:", " ".join(sorted(new)))
+    elif OUT.exists():
         shutil.rmtree(OUT)
     for d in ("src", "obj", "run"):
         (OUT / d).mkdir(parents=True)
@@ -464,7 +498,7 @@ def main():
     for m in modules:
         if m.gap:
             continue
-        r = omfedit.read(REPLACED.get(m.stem.upper(), CFG.obj(m.stem)))
+        r = omfedit.read(BASE / f"{m.stem}.OBJ" if args.mod else REPLACED.get(m.stem.upper(), CFG.obj(m.stem)))
         objects[m.stem] = r
         for n, _, _ in omfedit.publics(r):
             publics[n] = m.stem
@@ -475,7 +509,8 @@ def main():
         needed.update(m.region.externs)
     for _, region in glue:
         needed.update(region.externs)
-    data_text = (ROOT / "src" / "data" / "DGROUP.ASM").read_bytes().decode("latin1")
+    data_source = Path(tree.src) / "data" / "DGROUP.ASM"
+    data_text = data_source.read_bytes().decode("latin1")
     for n in re.findall(r"public\t(\S+)", data_text):
         publics.setdefault(n, "DGROUP")
     needed.update(re.findall(r"extrn\t(\S+):far", data_text))
@@ -587,6 +622,18 @@ def main():
         if where_ in chosen and chosen[where_] != n:
             ALIAS[n] = chosen[where_]
 
+    entries = {i: list(zip(names, ORIG.stub[i]["entries"])) for i, names in entry_names.items()}
+    stub_paras = {i: st["para"] for i, st in ORIG.stub.items()}
+    if args.mod:
+        if unresolved or gaps:
+            modchange.stop(f"the exact link has names or code without a source: {unresolved} {[m.stem for m in gaps]}")
+        moved = apply_changes(modules, layout, objects, changed, new, publics, public_at, where, syms, aliases,
+                              defines, entries, glue, data_text, modchange.sources.by_stem(tree))
+        objects, defines, place = moved.objects, moved.defines, moved.place
+        entries, stub_paras = moved.entries, moved.stub_paras
+        (OUT / "run" / "ADDED-PUBLICS.TXT").write_text("".join(
+            f"{s}\t{n}\t{o:04X}\n" for s in sorted(defines) for n, o in sorted(defines[s], key=lambda x: x[1])))
+
     write_order(modules)
     write_glue(glue)
     write_marks()
@@ -596,7 +643,7 @@ def main():
                                              .encode("latin1"))
     if ALIAS:
         print("aliases:", ", ".join(f"{a}={b}" for a, b in sorted(ALIAS.items())))
-    prepare_objects(modules, objects, defines, entry_names, place)
+    prepare_objects(modules, objects, defines, entries, place, stub_paras)
     print(f"modules: {sum(1 for m in modules if not m.gap)} compiled, {len(gaps)} from the original's bytes:")
     for m in gaps:
         print(f"  {m.stem}: {'ovr' if m.overlay else 'seg'}{m.index:03d} {m.org:04X}..{m.org + m.size:04X} "
@@ -608,14 +655,24 @@ def main():
     rsp = response(modules)
     tasm = [s.stem for s in (OUT / "src").glob("*.ASM")]
     assemble(tasm)
-    entry_publics(entry_names)
+    entry_publics(entries)
+    if args.mod:
+        check_data(OUT / "obj" / "DGROUP.OBJ")
+        move_near_code(moved)
     link(args.tlink, args.tlink == "TC101" and not args.released)
     out = OUT / "run" / "TCC.EXE"
+    if args.mod:
+        data_hash = modchange.modding.load_snapshot(str(BASE), modchange.HOW)["sources"]["DGROUP"][1]
+        finish_mod(out, moved, bool(changed or new) or modchange.source_hash(str(data_source), tree) != data_hash)
+        return
     if out.exists() and not args.raw:
         shutil.copyfile(out, OUT / "run" / "TCC-TLINK.EXE")
         reorder(out)
     if out.exists():
         subprocess.run([sys.executable, str(EXHUME / "tools" / "exediff.py"), str(out), "--config", str(ROOT / "exhume.toml")])
+        if OUT == BASE.parent and not REPLACED and out.read_bytes() == ORIG.data:
+            modchange.write_snapshot(CFG, BASE, {m.stem: m.src for m in modules if not m.gap},
+                                     {"DGROUP": (OUT / "obj" / "DGROUP.OBJ", data_source)})
 
 
 def offset_of(name, m, objects, defines):
@@ -746,12 +803,9 @@ def write_gap(m, publics=True):
     write(m.stem, lines)
 
 
-def write_order(modules):
-    # No DOSSEG (as C0 has none): TLINK orders classes and segments by first sight, so this
-    # module names them all in the original's order: the resident code, the overlay manager's
-    # group, the stub class, DGROUP (_DATA, _BSS, _BSSEND, _STACK) and the end marker after it.
-    lines = ["; ORDER.ASM: the original's segment order (generated by tools/link.py)"]
-    prev_end = 0
+def resident_alignments():
+    """[(table index, TASM alignment)] of the resident code segments, in the original's order."""
+    out, prev_end = [], 0
     for i, (para, mx, fl, mn) in enumerate(ORIG.segs):
         if fl != 1 or i in ORIG.stub:
             continue
@@ -761,8 +815,18 @@ def write_order(modules):
         align = "byte"
         if start != prev_end:
             align = "word" if start - prev_end == 1 and start % 2 == 0 else "para"
-        lines += [f"SEG{i:03d}\tsegment {align} public 'CODE'", f"SEG{i:03d}\tends"]
+        out.append((i, align))
         prev_end = para * 16 + mx
+    return out
+
+
+def write_order(modules):
+    # No DOSSEG (as C0 has none): TLINK orders classes and segments by first sight, so this
+    # module names them all in the original's order: the resident code, the overlay manager's
+    # group, the stub class, DGROUP (_DATA, _BSS, _BSSEND, _STACK) and the end marker after it.
+    lines = ["; ORDER.ASM: the original's segment order (generated by tools/link.py)"]
+    for i, align in resident_alignments():
+        lines += [f"SEG{i:03d}\tsegment {align} public 'CODE'", f"SEG{i:03d}\tends"]
     for seg, cls, align in [("OVRHEAD", "OVRINFO", "para"), ("OVRSTUB0", "STUBSEG", "para"),
                             ("_DATA", "DATA", "para"), ("_BSS", "BSS", "word"), ("_BSSEND", "BSSEND", "byte")]:
         lines += [f"{seg}\tsegment {align} public '{cls}'", f"{seg}\tends"]
@@ -894,7 +958,7 @@ def rename_externs(records, mapping):
     return out
 
 
-def prepare_objects(modules, objects, defines, entry_names, place):
+def prepare_objects(modules, objects, defines, overlay_entries, place, stub_paras):
     for m in modules:
         if m.gap:
             continue
@@ -909,7 +973,7 @@ def prepare_objects(modules, objects, defines, entry_names, place):
             records, count = omfedit.retarget_offsets(records, extern_name, absolute)
             if count != 1:
                 raise SystemExit(f"{m.stem}: expected one offset reference to {extern_name}, found {count}")
-        paras = {n: ORIG.stub[i]["para"] for n, i in SEGMENT_BOUND.get(m.stem, ())}
+        paras = {n: stub_paras[i] for n, i in SEGMENT_BOUND.get(m.stem, ())}
         if not m.overlay:
             paras.update({n: ORIG.segs[i][0] for n, i in GROUP_SEGMENTS.items()})
         records, count = bind_segments(records, paras)
@@ -923,7 +987,7 @@ def prepare_objects(modules, objects, defines, entry_names, place):
             # The overlay's publics are OVRORDER's (entry_publics); a name of this overlay
             # that is no entry (the original had it inside one module) is reached
             # segment-relative instead, as a public would be a stub entry
-            entries = set(entry_names.get(m.index, ()))
+            entries = {n for n, _ in overlay_entries.get(m.index, ())}
             near = {n: (place[n][1] - m.org) & 0xFFFF for n in omfedit.externs(records)
                     if n in place and place[n][0] == m.index and n not in entries}
             records, count = segment_relative(records, ci, near)
@@ -976,7 +1040,7 @@ def segment_relative(records, ci, near):
     return out, count
 
 
-def entry_publics(entry_names):
+def entry_publics(entries):
     """Every overlay's publics, in OVRORDER.OBJ (the first, empty, piece of each overlay
     segment, so an offset there is the segment's): TLINK gives each public of an overlay
     segment a stub entry, numbered from the last public listed, so they are listed in the
@@ -986,9 +1050,8 @@ def entry_publics(entry_names):
     records = omfedit.read(path)
     index = {name: k for k, (name, _, _) in enumerate(omfedit.segments(records), 1)}
     defs = []
-    for i in sorted(entry_names):
-        offsets = ORIG.stub[i]["entries"]
-        for name, off in reversed(list(zip(entry_names[i], offsets))):
+    for i in sorted(entries):
+        for name, off in reversed(entries[i]):
             defs.append((name, index[f"OVR{i:03d}"], off))
     omfedit.write(omfedit.add_publics(records, defs), path)
 
@@ -1087,6 +1150,290 @@ def reorder(path):
     Path(path).write_bytes(bytes(new))
     print(f"reorder: {count} relocations and {len(ORIG.stub)} overlay records in the original's order "
           f"({size - covered} bytes of the stream between records)")
+
+
+# ---------------------------------------------------------------- the modding build (--mod)
+
+class Moved:
+    """The exact link's plan with the changed and new sources in it (apply_changes)."""
+
+
+def apply_changes(modules, layout, base, changed, new, publics, public_at, where, syms, aliases,
+                  defines, entries, glue, data_text, paths):
+    """Put the changed and new objects into the plan made from the snapshot's objects, and move
+    what their sizes move.  modules is brought up to date (org, size, new modules at the end of
+    the segment they join); everything else is returned as a Moved.  paths: {stem: source}."""
+    out, stop = Moved(), modchange.stop
+    out.modules = modules
+    by_stem = {m.stem: m for m in modules}
+    out.objects = dict(base)
+    out.objects.update({s: omfedit.read(p) for s, p in changed.items()})
+    movers = {}
+    for s in changed:
+        first = modchange.first_function(by_stem[s].src)    # in src/
+        movers[s] = modchange.Mover(s, CFG, base[s], out.objects[s], [o for _, o in by_stem[s].functions],
+                                    first and first == modchange.first_function(paths[s]))
+    for stem, (path, anchor) in new.items():
+        index = by_stem[anchor].index
+        out.objects[stem] = omfedit.read(path)
+        by_stem[stem] = Module(stem, index, 0, 0, 0, path)
+        modules.insert(max(k for k, x in enumerate(modules) if x.index == index) + 1, by_stem[stem])
+    edited = sorted(set(changed) | set(new))
+
+    def at(m, offset, name):
+        """Where an offset of the original's module m is now."""
+        return movers[m.stem].place(offset, name) if m.stem in movers else offset
+
+    # ---- sizes, and each module's place in its segment (m.org and m.size stay the
+    # original's until the end: layout looks addresses up with them)
+    members, size, org = defaultdict(list), {}, {}
+    for m in modules:
+        members[m.index].append(m)
+        _, size[m.stem] = modchange.code_segment(CFG, m.stem, out.objects[m.stem])
+        if m.stem not in edited and size[m.stem] != m.size:
+            stop(f"{m.stem}: the snapshot's object has {size[m.stem]} bytes of code, its target {m.size}")
+    out.resident_start, end = {}, 0
+    for i, align in resident_alignments():
+        unit = {"byte": 1, "word": 2, "para": 16}[align]
+        start = out.resident_start[i] = (end + unit - 1) // unit * unit
+        end = start + sum(size[m.stem] for m in members[i])
+    for i, ms in members.items():
+        cursor = out.resident_start.get(i, 0) % 16
+        for m in ms:
+            org[m.stem] = cursor
+            cursor += size[m.stem]
+        if cursor > 0xFFF0:
+            stop(f"{ms[0].segname} would be {cursor} bytes: a code segment holds 64 KB")
+
+    # ---- names: who defines and who uses what now
+    final = {}
+    for stem, records in out.objects.items():
+        ci, _ = modchange.code_segment(CFG, stem, records)
+        for n, s, o in omfedit.publics(records):
+            if s == ci:
+                if n in final:
+                    stop(f"{n} is defined in both {final[n][0]} and {stem}")
+                final[n] = (stem, o)
+    for stem in edited:
+        had = {n for n, _, _ in omfedit.publics(base[stem])} if stem in base else set()
+        for n in sorted({n for n, (s, _) in final.items() if s == stem} - had):
+            if n in publics and publics[n] not in by_stem:
+                stop(f"{stem} defines {n}, a name of {publics[n]}")
+            if n in ALIAS:
+                stop(f"{stem} defines {n}, which is another name of {ALIAS[n]} in the original: use a new name")
+    users = defaultdict(set)
+    for stem, records in out.objects.items():
+        for n in omfedit.externs(records):
+            users[ALIAS.get(n, n)].add(stem)
+    for n in {n for _, region in glue for n in region.externs}:
+        users[ALIAS.get(n, n)].add("GLUE")
+    for n in re.findall(r"extrn\t(\S+):far", data_text):
+        users[ALIAS.get(n, n)].add("DGROUP")
+
+    # ---- labels other modules use that are no public of the object
+    out.defines, added = defaultdict(list), {}
+
+    def define(n, m, o):
+        added[n] = m.stem
+        out.defines[m.stem].append((n, at(m, o, n)))
+
+    for stem, labels in defines.items():
+        for n, o in labels:
+            if n in final:
+                continue
+            if n in users or stem not in movers:
+                define(n, by_stem[stem], o)
+                continue
+            try:        # only an entry of the original's, which nothing uses: kept if it is there
+                define(n, by_stem[stem], o)
+            except SystemExit:
+                del added[n]
+    for n in sorted(users):     # public in the matched object, not in the changed one
+        if publics.get(n) in movers and n not in final and n not in added:
+            stem = publics[n]
+            o = next((o for x, _, o in omfedit.publics(base[stem]) if x == n), None)
+            if o is not None:
+                define(n, by_stem[stem], o)
+    bound = {n for names in SEGMENT_BOUND.values() for n, _ in names}
+    missing = set()
+    for stem in edited:
+        before = set(omfedit.externs(base[stem])) if stem in base else set()
+        for n in omfedit.externs(out.objects[stem]):
+            if n not in before and (n in bound or n in GROUP_SEGMENTS and by_stem[stem].overlay):
+                stop(f"{stem} uses {n}: only {', '.join(SEGMENT_BOUND) if n in bound else 'resident code'} can "
+                     "reach that segment (tools/link.py, SEGMENT_BOUND and GROUP_SEGMENTS)")
+            known = ALIAS.get(n, n)
+            if n in bound or known in final or known in added or n in publics and publics[n] not in by_stem:
+                continue
+            target, m, o = aliases.get(n, n), None, None    # a name no source used until now
+            if target in where:
+                m, o = where[target]
+            elif target in syms:
+                m, o = layout.address(syms[target])
+            if m is None:
+                missing.add(f"{n} ({stem})")
+                continue
+            known = public_at.get((m.stem, o)) if m.overlay else None
+            if known in final or known in added:
+                ALIAS[n] = known
+                users[known].add(stem)
+            else:
+                define(n, m, o)
+    if missing:
+        stop("nothing defines " + ", ".join(sorted(missing)))
+
+    # ---- the overlays: where each name is, and the stub entries
+    out.place = {n: (by_stem[s].index, org[s] + o) for n, (s, o) in final.items() if by_stem[s].overlay}
+    out.place.update({n: (by_stem[s].index, org[s] + o) for s, labels in out.defines.items() if by_stem[s].overlay
+                      for n, o in labels})
+    out.entries = {}
+    for i, old in entries.items():
+        out.entries[i] = []
+        for n, _ in old:
+            if out.place.get(n, (None,))[0] == i:
+                out.entries[i].append((n, out.place[n][1]))
+            else:
+                print(f"  ovr{i:03d}: no stub entry for {n}, which the changed sources no longer have there")
+    for n in sorted(set(users) & set(out.place) - bound):
+        i, o = out.place[n]
+        outside = sorted(u for u in users[n] if u not in by_stem or by_stem[u].index != i)
+        if outside and n not in {x for x, _ in out.entries[i]}:
+            print(f"  ovr{i:03d}: a new stub entry for {n} (used by {', '.join(outside[:4])})")
+            out.entries[i].append((n, o))
+
+    # ---- the stubs' paragraphs (bind_segments): a header of 20h bytes and 5 for each entry
+    out.stub_paras, para = {}, min(st["para"] for st in ORIG.stub.values())
+    for i in sorted(ORIG.stub):
+        out.stub_paras[i] = para
+        para += (0x20 + 5 * len(out.entries.get(i, ORIG.stub[i]["entries"])) + 15) // 16
+
+    # ---- the near code offsets that data holds as numbers
+    out.words = {seg: {} for seg in NEAR_BASE}
+    for seg, offset, index, value, what in modchange.near_code_words(lambda s, o: ORIG.word(near_base(ORIG, s) + o)):
+        m, o = layout.at(index, value)
+        if m is None:
+            stop(f"{what} holds {value:04X}, no code of segment {index}")
+        name = next((n for n, x in m.functions if x == o), None)
+        now = final[name][1] if name in final and final[name][0] == m.stem else \
+            at(m, o, f"{name or f'{m.stem}+{o:04X}'} (the near pointer in {what})")
+        out.words[seg][offset] = (value, org[m.stem] + now)
+    for m in modules:
+        m.org, m.size = org[m.stem], size[m.stem]
+    return out
+
+
+# the segments of modchange.NEAR_CODE, and the module that holds each
+NEAR_BASE = {"_DATA": "DGROUP", "OVRSEG3": "GLUE"}
+
+
+def near_base(exe, seg):
+    return exe.dgroup if seg == "_DATA" else exe.segs[GROUP_SEGMENTS["TCC_SEG_48"]][0] * 16
+
+
+def move_near_code(moved):
+    for seg, stem in NEAR_BASE.items():
+        path, words = OUT / "obj" / f"{stem}.OBJ", moved.words[seg]
+        omfedit.write(modchange.patch_words(omfedit.read(path), seg, words, stem), path)
+        count = sum(old != now for old, now in words.values())
+        if count:
+            print(f"  {stem}: {count} near code offset(s) moved (tools/modchange.py, NEAR_CODE)")
+
+
+def check_data(path):
+    """The data segment may be edited only where nothing in it moves: its near pointers to
+    data are still numbers (tools/gendata.py)."""
+    new, old = omfedit.read(path), omfedit.read(BASE / "DGROUP.OBJ")
+    now, was = ({n: o for n, _, o in omfedit.publics(r)} for r in (new, old))
+    why = "Nothing in DGROUP can move yet: its near pointers to data are still numbers"
+    for n in was:
+        if now.get(n) != was[n]:
+            modchange.stop(f"DGROUP.ASM: {n} was at DS:{was[n]:04X} and "
+                           + (f"is at DS:{now[n]:04X}. " if n in now else "is gone. ") + why)
+    if omfedit.segments(new) != omfedit.segments(old):
+        modchange.stop("DGROUP.ASM: a segment changed size. " + why)
+
+
+def finish_mod(path, moved, edited):
+    text = (OUT / "run" / "LINK.TXT").read_text(errors="replace")
+    if not path.exists() or re.search(r"Error|Fatal|Undefined|Warning", text):
+        path.unlink(missing_ok=True)
+        modchange.stop("TLINK failed:\n" + text[-3000:])
+    shutil.copyfile(path, OUT / "run" / "TCC-TLINK.EXE")
+    made = path.with_suffix(".NEW")
+    path.rename(made)               # TCC.EXE is there only once it has passed the checks
+    reorder_mod(made)
+    check_layout(made, moved)
+    same = made.read_bytes() == ORIG.data
+    if not edited and not same:
+        modchange.stop(f"no source is changed, and the result is not the exact link's ({made})")
+    made.rename(path)
+    print(f"modding build: {path}, {path.stat().st_size} bytes (the original: {len(ORIG.data)}"
+          f"{', identical' if same else ''})")
+
+
+def reorder_mod(path):
+    """reorder() for a program whose sizes may differ: the overlay records in the original's
+    order, each with the room TLINK gave it (its size to the next paragraph, at times one or
+    more over), the rest of the room 0 (nothing reads it: Exhume's clear_overlay_padding);
+    the relocation table and each overlay's fixup words in the original's order where they are
+    the original's, else as TLINK wrote them, since nothing depends on their order."""
+    new, old = bytearray(path.read_bytes()), ORIG.data
+    now = Original(bytes(new))
+
+    def relocations(d):
+        count, table = w16(d, 6), w16(d, 0x18)
+        return [bytes(d[table + 4 * k:table + 4 * k + 4]) for k in range(count)]
+    if sorted(relocations(new)) == sorted(relocations(old)):
+        table = w16(new, 0x18)
+        new[table:table + 4 * w16(new, 6)] = b"".join(relocations(old))
+    fbov = now.end
+    size, = struct.unpack_from("<I", new, fbov + 4)
+    if new[fbov:fbov + 4] != b"FBOV" or len(new) != fbov + 16 + size:
+        modchange.stop("the overlay stream is not at the end of the program")
+    records = lambda exe, i: (exe.stub[i]["code"], [bytes(exe.data[k:k + 2]) for k in range(
+        exe.stub[i]["base"] + len(exe.stub[i]["code"]),
+        exe.stub[i]["base"] + len(exe.stub[i]["code"]) + 2 * len(exe.stub[i]["fixups"]), 2)])
+    order = lambda exe: sorted(exe.stub, key=lambda i: (exe.stub[i]["fpos"], len(exe.stub[i]["code"]) > 0, i))
+    ends = [now.stub[i]["fpos"] for i in order(now)[1:]] + [size]
+    room = {i: end - now.stub[i]["fpos"] for i, end in zip(order(now), ends)}
+    stream = bytearray()
+    for i in order(ORIG):
+        code, fixups = records(now, i)
+        was = records(ORIG, i)[1]
+        record = code + b"".join(was if sorted(was) == sorted(fixups) else fixups)
+        struct.pack_into("<I", new, now.hdr + now.stub[i]["para"] * 16 + 4, len(stream))
+        stream += record + bytes(room[i] - len(record))
+    path.write_bytes(bytes(new[:fbov + 16] + stream))
+
+
+def check_layout(path, moved):
+    """Compare what TLINK made with what apply_changes worked out."""
+    stop, now = modchange.stop, Original(path.read_bytes())
+    if [s[2] for s in now.segs] != [s[2] for s in ORIG.segs]:
+        stop("the segment table does not have the original's segments")
+    first = min(ORIG.stub)
+    distance = lambda exe, i: exe.segs[i][0] - exe.stub[first]["para"]
+    for i, st in now.stub.items():
+        if st["entries"] != ([o for _, o in moved.entries[i]] if i in moved.entries else ORIG.stub[i]["entries"]):
+            stop(f"ovr{i:03d}: its stub entries are not the ones worked out")
+        if distance(now, i) != moved.stub_paras[i] - moved.stub_paras[first]:
+            stop(f"ovr{i:03d}: its stub is not at the paragraph worked out")
+    for i in GROUP_SEGMENTS.values():
+        if distance(now, i) != distance(ORIG, i):
+            stop(f"segment {i}, of the overlay manager, is not at the original's distance from the stubs")
+    made = modchange.read_map(OUT / "run" / "TCC.MAP")
+    pieces = defaultdict(list)
+    for m in moved.modules:
+        pieces[m.index, m.segname].append((m.org, m.size))
+    for (i, seg), want in pieces.items():
+        head, *got = made.get((seg, ":OVY" if i in ORIG.stub else "CODE"), [(0, 0, 0, "")])
+        if [(offset, length) for _, offset, length, _ in got] != want or \
+                i not in ORIG.stub and head[0] * 16 + head[1] != moved.resident_start[i]:
+            stop(f"{seg}: TLINK's map does not have its modules where they were worked out to be")
+    for seg, words in moved.words.items():
+        for offset, (_, value) in words.items():
+            if now.word(near_base(now, seg) + offset) != value:
+                stop(f"{seg}:{offset:04X} does not hold the near code offset {value:04X}")
 
 
 LINK_DATE = (1990, 9, 18)
