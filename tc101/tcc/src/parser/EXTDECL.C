@@ -15,11 +15,11 @@
    C0SELECT's two "class 3" stores are cross-jumped into one; TCC.EXE keeps
    both); the "no storage class" token is 0x81 (2.0 0x82) throughout. */
 #include <dos.h>
-#include "BUILD.H"
 #include "EXTDECL.H"
 #include "MSG.H"
 #include "TOKEN.H"
 #include "POOL.H"
+extern char near STR_FRIEND_5[],near STR_VIRTUAL_5[];
 /* Overview: the top level of the C++ front end's parse (it also compiles C
    when CPP_MODE, the C++ language flag, is clear).
    PARSE_EXTERNAL_DECLARATIONS is called once per compile (from
@@ -526,12 +526,10 @@ static void near pascal C0DECL(void)
         if(CURRENT_TOKEN!=TOK_IDENT || (PEEK_TOKEN(),TOKEN_TYPE)!=0x67) {
             PARSE_DECL_SPECIFIERS(0,&token,&friend_flag,&virtual_flag,&type,&attributes,&specified);
             if(friend_flag || virtual_flag || token==0x39 || token==0x38)
-                /* match: DS:0702 and DS:0709 are the strings "friend" and "virtual", but they stay numbers:
-                   with a name (a fixup) BC compiles this ?: differently.  The modding build
-                   keeps these two words right only while the data before 0709h keeps its size.
-                   1.01: the strings are at DS:06B0 and DS:06B7 (mov ax,6B0h / 6B7h). */
-                REPORT_DIAGNOSTIC(MSG_STORAGE_CLASS_NOT_258,friend_flag ? (char far *)MK_FP(_DS,DS_NUM(0x6B0)) :
-                    virtual_flag ? (char far *)MK_FP(_DS,DS_NUM(0x6B7)) : NAME_TEXT_COPY(TOKEN_NAMES[token]),0L);
+                /* 2.0's source has these two strings as numbers (with names BC 2.0 compiles this
+                   ?: differently); 1.01's compiler gives the same code for both. */
+                REPORT_DIAGNOSTIC(MSG_STORAGE_CLASS_NOT_258,friend_flag ? (char far *)STR_FRIEND_5 :
+                    virtual_flag ? (char far *)STR_VIRTUAL_5 : NAME_TEXT_COPY(TOKEN_NAMES[token]),0L);
         }
     }
     implicit=type==0;

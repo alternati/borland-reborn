@@ -1,0 +1,100 @@
+--- a/src/cpu.c
++++ b/src/cpu.c
+@@ -16,6 +16,16 @@
+ #include "trace.h"
+ #include "record.h"
+ static void do_instruction(uint8_t code);
++/* emu2-code.patch (Turbo C++ 1.01, tools/modtrace.py): the numbers inside instructions carry
++   the file offset they were loaded from too, so a DGROUP address written in the code shows.
++   trace_imm: the file offset (+1) of the last immediate or 16-bit displacement fetched */
++static uint32_t trace_imm;
++/* a 16-bit displacement used through DGROUP: an address of an item */
++static void trace_disp(uint16_t v, unsigned seg)
++{
++    if(trace_on && v >= 0x40 && seg == trace_dgroup)
++        trace_use(trace_imm);
++}
+ static void trace_settle(unsigned cs, uint16_t at, const uint16_t *old_v, const uint32_t *old_t);
+ 
+ static uint16_t wregs[8];
+@@ -226,6 +236,7 @@
+     int rec = rec_active;   /* an instruction's own bytes are not data the call reads */
+     rec_active = 0;
+     uint16_t x = GetMemW(CS, ip);
++    trace_imm = trace_prov[(sregs[CS] * 16 + ip) & 0xFFFFF];
+     rec_active = rec;
+     ip += 2;
+     return x;
+@@ -371,6 +382,13 @@
+ static uint32_t GetModRMAddress(unsigned ModRM)
+ {
+     uint16_t disp = GetModRMOffset(ModRM);
++    if(trace_on && ((ModRM & 0xC0) == 0x80 || (ModRM & 0xC7) == 0x06) && (ModRM & 0xC7) != 0x86)
++    {
++        int bp = (ModRM & 0xC7) == 0x82 || (ModRM & 0xC7) == 0x83;
++        uint32_t at = sregs[CS] * 16 + (uint16_t)(ip - 2);
++        trace_disp(memory[at & 0xFFFFF] | (memory[(at + 1) & 0xFFFFF] << 8),
++                   sregs[segment_override != NoSeg ? segment_override : (bp ? SS : DS)]);
++    }
+     if(trace_on && (trace_ea_t[0] || trace_ea_t[1]))
+     {
+         int bp = (ModRM & 0xC7) == 0x02 || (ModRM & 0xC7) == 0x03 || (ModRM & 0xC7) == 0x42 ||
+@@ -519,6 +537,9 @@
+     default:
+         keep = (op >= 0x40 && op <= 0x5F) || (op >= 0xB8 && op <= 0xBF);
+     }
++    int added = op == 0x05 ? AX : op == 0x81 && m >= 0xC0 && m < 0xC8 ? m & 7 : -1;
++    if(added >= 0 && !trace_rt[added])
++        trace_rt[added] = trace_imm;        /* a table's base added to an index */
+     if(keep)
+         return;
+     for(int r = 0; r < 8; r++)
+@@ -820,7 +841,7 @@
+     break;
+ #define MOV_WRi(reg)                                                           \
+     wregs[reg] = FETCH_W();                                                    \
+-    trace_rt[reg] = 0;                                                         \
++    trace_rt[reg] = trace_imm;                                                 \
+     break;
+ 
+ #define SEG_OVERRIDE(seg)                                                      \
+@@ -1277,12 +1298,14 @@
+ static void i_mov_aldisp(void)
+ {
+     uint16_t addr = FETCH_W();
++    trace_disp(addr, sregs[segment_override != NoSeg ? segment_override : DS]);
+     wregs[AX] = (wregs[AX] & 0xFF00) | GetMemDSB(addr);
+ }
+ 
+ static void i_mov_axdisp(void)
+ {
+     uint16_t addr = FETCH_W();
++    trace_disp(addr, sregs[segment_override != NoSeg ? segment_override : DS]);
+     wregs[AX] = GetMemDSW(addr);
+     trace_rt[AX] = trace_last_rd;
+ }
+@@ -1290,12 +1313,14 @@
+ static void i_mov_dispal(void)
+ {
+     uint16_t addr = FETCH_W();
++    trace_disp(addr, sregs[segment_override != NoSeg ? segment_override : DS]);
+     PutMemDSB(addr, wregs[AX] & 0xFF);
+ }
+ 
+ static void i_mov_dispax(void)
+ {
+     uint16_t addr = FETCH_W();
++    trace_disp(addr, sregs[segment_override != NoSeg ? segment_override : DS]);
+     trace_wt = trace_rt[AX];
+     PutMemDSW(addr, wregs[AX]);
+ }
+@@ -1465,6 +1490,9 @@
+     if(ModRM < 0xc0)
+         ModRMAddress = GetModRMAddress(ModRM);
+     uint16_t dest = FETCH_W();
++    trace_wt = trace_imm;
++    if(ModRM >= 0xc0)
++        trace_rt[ModRM & 7] = trace_imm;
+     SET_wr16();
+ }
+ 

@@ -10,7 +10,8 @@ in build-source/LINK/base: each object that verified and the hash of its source.
   (/* link: with STEM */, as in bc20/bcc's tools/modlink.py).
 - Mover: where an offset of the matched object is in the changed one, found by the bytes of
   the function it is in.  It stops, naming the label, rather than guess.
-- NEAR_CODE, near_code_words(): the near code offsets that data holds as plain words.
+- NEAR_CODE, near_code_words(): the near code offsets that the overlay manager's data holds as
+  plain words; code_words(): those of DGROUP.ASM (; @code NAME); pad_data(): --pad-data.
 - read_map(), patch_words(): TLINK's map, and words written into an assembled object.
 """
 import copy
@@ -147,27 +148,30 @@ def compile_context(cfg, root, modcontext, stem, path, find, changed, base, outd
     staged.write_text(f"/* opts: {cfg.directives(str(path))[1]} */ " + text, encoding="latin1")
     compile_one(cfg, outdir, stem, str(staged))
     obj = Path(outdir) / stem / f"{stem}.OBJ"
+    owned = [f"{n} bytes in {s}" for s, c, n in omfedit.segments(omfedit.read(obj)) if n and not cfg.is_code_class(c)]
+    if owned:
+        stop(f"{stem} is compiled with other sources in front (/* context: ... */) and cut from them, which works "
+             f"only without data of its own; it defines {', '.join(owned)} (a string, or an initialised, static or "
+             "global variable). Define it in another source and declare it extern here")
     objects = [Path(changed.get(h.stem.upper(), Path(base) / f"{h.stem.upper()}.OBJ")).read_bytes() for h in helpers]
     obj.write_bytes(modcontext.split(obj.read_bytes(), path, helpers, objects,
                                      modcontext.body_aliases([cfg.src]), find))
 
 
 def code_segment(cfg, stem, records):
-    """(index, size) of an object's one code segment.  Stops on anything else it defines: data
-    of its own would be linked before DGROUP.ASM's and move all of it."""
+    """(index, size) of an object's one code segment.  It may define data of its own in
+    DGROUP's _DATA and _BSS, which the link puts after DGROUP.ASM's."""
     code = None
     for i, (name, cls, length) in enumerate(omfedit.segments(records), 1):
         if cfg.is_code_class(cls):
             if code:
                 stop(f"{stem} has two code segments, {name} and another")
             code = (i, length)
-        elif length:
-            stop(f"{stem} defines {length} bytes of data of its own in {name} (a string, or an initialised, "
-                 "static or global variable): DGROUP cannot grow yet, its near pointers are still numbers "
-                 "(src/data/DGROUP.ASM). Use data that DGROUP.ASM already names")
+        elif length and (name, cls) not in (("_DATA", "DATA"), ("_BSS", "BSS")):
+            stop(f"{stem} defines {length} bytes in {name} (class {cls}): only code, _DATA and _BSS have a place")
     comdef = [k for k, _ in records if k in (0xB0, 0xB8)]
     if comdef:
-        stop(f"{stem} defines a communal variable: DGROUP cannot grow yet")
+        stop(f"{stem} defines a communal variable: compile it without -Fc, or give it an initial value")
     if not code:
         stop(f"{stem} has no code segment")
     return code
@@ -283,19 +287,22 @@ class Mover:
 
 # ---------------------------------------------------------------- near code offsets in data
 
-# The near code offsets that data holds as numbers.  Every near call through memory in the
-# program goes through one of these tables, through the heap's hooks (DS:22..2E of the heap's
-# own segment, which RHINIT fills at run time from code) or through a near argument
-# (DRVLINK): found by listing the near indirect calls of every object.
+# The near code offsets that data outside DGROUP holds as numbers.  Every near call through
+# memory in the program goes through this table, through DGROUP's COMMAND_OPTION_TABLE, the -Q
+# option table, DIRECTIVE_TABLE and PRAGMA_TABLE (map/data-pointers.tsv, kind code), through
+# the heap's hooks (DS:22..2E of the heap's own segment, which RHINIT fills at run time from
+# code) or through a near argument (DRVLINK): found by listing the near indirect calls of every
+# object.
 # (segment, first record, records, record size, the pointer's place in it, table index of the
 # code segment it points into, what it is)
 NEAR_CODE = [
-    ("_DATA", 0x1704, 126, 8, 2, 100, "COMMAND_OPTION_TABLE"),
-    ("_DATA", 0x1AFC, 3, 8, 2, 100, "the option table after COMMAND_OPTION_TABLE"),
-    ("_DATA", 0x1D0E, 12, 6, 4, 102, "DIRECTIVE_TABLE"),
-    ("_DATA", 0x1D56, 9, 4, 0, 102, "PRAGMA_TABLE"),
     ("OVRSEG3", 0x26, 7, 2, 0, 2, "OVR_EVENT_HANDLERS"),       # __OVRGROUP:0066, OVRMGR.ASM
 ]
+
+
+# Static functions that data points at and targets/ has no line for (the matched source has
+# them; the target counts them into the function before): {name: (module, offset in it)}
+STATIC_CODE = {"HANDLE_NEGATED_FLAG_OPTION": ("OPTIONS", 0x0408), "HANDLE_EMS_OPTION": ("OPTIONS", 0x0DC2)}
 
 
 def near_code_words(read):
@@ -308,6 +315,41 @@ def near_code_words(read):
             if read(seg, at):
                 out.append((seg, at, index, read(seg, at), f"{what}[{k}]"))
     return out
+
+
+CODE_WORD = re.compile(r"^([ \t]*dw[ \t]+)\w+([ \t]*; @code (\w+))[ \t]*\r?$", re.M)
+
+
+def code_names(text):
+    """The functions that DGROUP.ASM's near pointers into code name: lines dw NUMBER ; @code NAME."""
+    names = [m.group(3) for m in CODE_WORD.finditer(text)]
+    tagged = [line for line in text.splitlines() if "; @code" in line and not line.lstrip().startswith(";")]
+    if len(names) != len(tagged):
+        stop("DGROUP.ASM: a near pointer into code is one word by itself, dw NUMBER ; @code NAME: "
+             + next(line.strip() for line in tagged if not CODE_WORD.match(line)))
+    return sorted(set(names))
+
+
+def code_words(text, offsets):
+    """DGROUP.ASM with those pointers at their new offsets."""
+    return CODE_WORD.sub(lambda m: f"{m.group(1)}0{offsets[m.group(3)]:04X}h{m.group(2)}", text)
+
+
+def pad_data(text, size, at):
+    """DGROUP.ASM with size zero bytes at its PAD-POINT line, before the name at, or at the end."""
+    if not size:
+        return text
+    lines = text.replace("\r\n", "\n").split("\n")
+    mark = "; PAD-POINT" if not at else "; END-OF-DATA" if at.upper() == "END" else f"{at}\tlabel\tbyte"
+    found = [k for k, line in enumerate(lines) if line.startswith(mark) and (line == mark or line[0] == ";")]
+    if len(found) != 1:
+        stop(f"--pad-data: DGROUP.ASM has {len(found)} lines {mark!r}")
+    k = found[0]
+    while at and "\tlabel\t" in lines[k - 1]:
+        k -= 1      # the other names of the same place
+    if [x for x in lines[:k] if x.startswith("_DATA\t\tends")]:
+        stop(f"--pad-at {at}: not in _DATA")
+    return "\n".join(lines[:k] + [f"\t\tdb\t{size} dup (0)\t; --pad-data test padding"] + lines[k:])
 
 
 def patch_words(records, segment, words, stem):

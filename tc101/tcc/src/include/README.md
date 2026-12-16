@@ -186,7 +186,8 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
   **TOK_NONE** 0x82 -> 0x81 (the merged parser/OPPREC.C found it as `mov ax,81h`, `cmp
   [bp-6],81h` and a switch table ending at 81h); every other name is below 0x75 and keeps its
   number. A note at the head of the file gives the shift.
-- **BUILD.H**: STACK_FLOOR's default is 1.01's, 0x892C: TCC.EXE has seven stack checks
+- **BUILD.H**: STACK_FLOOR is 1.01's, 0x892C, written as the name STACK_LIMIT (same bytes), so that
+  it follows the stack in the modding build (docs/LAYOUT.md): TCC.EXE has seven stack checks
   (`81 FC 2C 89`, `cmp sp,892Ch`: ANALYZE_EXPRESSION, SUBSTITUTE_PARAMETERS, LOWER_EXPR_TREE,
   SIMPLIFY_NODE, STEVALN, FOLD_EXPRESSION, GENERATE_EXPRESSION) and no other value; BCC.EXE
   has eight with 8F0Ch, the eighth in PARSE_DECLARATOR_TREE (CDECLR.C), which has none in

@@ -218,12 +218,20 @@ the bytes of their function), the overlays' stub entries, the stubs' paragraphs,
 code offsets in the option, directive, pragma and overlay event tables. After TLINK the segment
 table, the stubs and the map are compared with what was worked out.
 
+Data may change size too. Changed and new sources may define strings and variables: they come
+after the original's data. Items of [DGROUP.ASM](src/data/DGROUP.ASM) may grow and new ones be
+added, since every address of data, in the code and in DGROUP itself, is a name
+([docs/LAYOUT.md](docs/LAYOUT.md) says how they were found, and which items must stay side by
+side). A handler in the option, directive and pragma tables is a line `dw 0h ; @code FUNCTION`;
+a new one needs a function that is not static, in the same overlay as the table's other
+handlers. MESSAGES.C's texts are not in DGROUP and may change length too (with their array's size
+and the file's own check of the total). After TLINK all of DGROUP is compared with the original's, each byte at its new place.
+
 It stops, naming what is in the way, on:
 
-- **data of its own in a changed or new source** (a string, a static or global variable), or a
-  change of DGROUP.ASM that moves anything: DGROUP's near pointers to data are still numbers.
-  MESSAGES.C's texts are not in DGROUP and may change length (with their array's size and the
-  file's own check of the total);
+- **anything put before DS:0022 in DGROUP.ASM**: the start-up words there have fixed offsets;
+- **data of its own in a source with a `/* context: */` line** (DIAGFMT.C, for one), which is
+  compiled behind another source and cut out: define the data in another source;
 - **an edited function that only its address names**: a static one another module or a data
   table uses (the option handlers in OPTIONS.C, for one). Its callers may be edited freely;
 - a matched source left out, a new one with no `link:` line, a name nothing defines.
@@ -243,16 +251,28 @@ optional program corpus):
 | a new function in an overlay (STORAGE.C), called from main | +15, +30 | 1684 |
 | two new sources, one resident and one overlaid, called from main | +18, +22, +60 | 1685 |
 
-The compiles that differ are all of two GCC tests on which Borland's own TCC.EXE goes wrong too:
+The layout is tested without any edit by `--pad-data N`, which puts N bytes into DGROUP (early,
+before the name `--pad-at` gives, or at its END), and `--pad-code N`, which puts N bytes before
+the code of every segment and overlay. A changed source (OPTIONS.C) and a new one with strings,
+initialised and zeroed variables of their own, which check each other's values as the compiler
+runs, test data of that kind:
 
-- `limits-declparen.c` (both compiles; the overlay, STORAGE.C, new-source and HPADDFRE.C builds):
-  the original runs into an invalid opcode. With DOS's environment 16 bytes longer the original
-  itself hangs, as the changed builds do (tried with `-S`).
-- `bound1.C -S` (the resident, STORAGE.C, new-source and HPADDFRE.C builds): traced in the
-  original and in the resident build, a call in CGOPER to ovr145's stub entry 0034h reads 0834h
-  by the time it runs, and both run a stub's header as code. What overwrites the call is not
-  known, and the other three builds were not traced.
-- `bound1.C -c` (the STORAGE.C build only): the original writes a wrong instruction,
-  `mov ds:[0Ch],dx` for `mov [bp-2],dx`; this build writes another address there. **Open**:
-  where the value comes from is not known, and moving the original in memory did not change it,
-  so an address this build should have moved is not ruled out.
+| Build (1688 compiles each) | Compiles identical | Differ |
+|---|---|---|
+| `--pad-code 16` | 1684 | limits-declparen.c, bound1.C (`-c` and `-S` of each) |
+| `--pad-data 1` | 1686 | limits-declparen.c (both) |
+| `--pad-data 16` | 1688 | |
+| `--pad-data 256` | 1686 | limits-declparen.c (both) |
+| `--pad-data 16 --pad-at ASM_KEYWORD_TABLE` (the middle) | 1686 | limits-declparen.c (both) |
+| `--pad-data 16 --pad-at END` | 1686 | limits-declparen.c (both) |
+| OPTIONS.C and a new source, with strings and variables | 1686 | limits-declparen.c (both) |
+
+The compiles that differ, in both tables, are all of two GCC tests on which Borland's own TCC.EXE
+runs past its own memory, so that what it does depends on what lies there. This was traced in the
+original and in some of the builds; that the rest differ for the same reason is inferred
+([docs/LAYOUT.md](docs/LAYOUT.md), "The compiles that differ", says which):
+
+- `limits-declparen.c`: the stack overflows. 1.01 has no stack check in the declaration parser,
+  and thousands of nested parentheses run the stack 996h bytes down into the variables;
+- `bound1.C`: the code generator uses a record number far past the end of a table, and with `-S`
+  also writes there, into the code of an overlay.

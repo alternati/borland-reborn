@@ -1,0 +1,920 @@
+# offset	target	kind	evidence  (tools/findptrs.py)
+0B54	DATA_0BCA	data	next to a pointer field of C33_TYPE_NAMES, in its range
+0B56	DATA_0BD4	data	field of a 2-byte record in C33_TYPE_NAMES
+0B58	DATA_0BD9	data	field of a 2-byte record in C33_TYPE_NAMES
+0B5A	DATA_0BE7	data	field of a 2-byte record in C33_TYPE_NAMES
+0B5C	DATA_0BED	data	field of a 2-byte record in C33_TYPE_NAMES
+0B5E	DATA_0BFC	data	field of a 2-byte record in C33_TYPE_NAMES
+0B60	DATA_0C00	data	field of a 2-byte record in C33_TYPE_NAMES
+0B62	DATA_0C0D	data	field of a 2-byte record in C33_TYPE_NAMES
+0B64	DATA_0C12	data	field of a 2-byte record in C33_TYPE_NAMES
+0B66	DATA_0C20	data	field of a 2-byte record in C33_TYPE_NAMES
+0B68	DATA_0C26	data	field of a 2-byte record in C33_TYPE_NAMES
+0B6A	DATA_0C2D	data	field of a 2-byte record in C33_TYPE_NAMES
+0B6C	DATA_0C39	data	field of a 2-byte record in C33_TYPE_NAMES
+0B6E	DATA_0C3E	data	field of a 2-byte record in C33_TYPE_NAMES
+0B70	DATA_0C43	data	field of a 2-byte record in C33_TYPE_NAMES
+0B72	DATA_0C48	data	field of a 2-byte record in C33_TYPE_NAMES
+0B74	DATA_0C4C	data	field of a 2-byte record in C33_TYPE_NAMES
+0B76	DATA_0C51	data	field of a 2-byte record in C33_TYPE_NAMES
+0B78	DATA_0C59	data	field of a 2-byte record in C33_TYPE_NAMES
+0B7A	DATA_0C6D	data	field of a 2-byte record in C33_TYPE_NAMES
+0B7C	DATA_0C75	data	field of a 2-byte record in C33_TYPE_NAMES
+0B7E	DATA_0C7C	data	field of a 2-byte record in C33_TYPE_NAMES
+14AC	DATA_1B1C	data	next to a pointer field of SESSION_PHASE, in its range
+14B0	DATA_1B1D	data	next to a pointer field of SESSION_PHASE, in its range
+14B4	DATA_1B1F	data	next to a pointer field of SESSION_PHASE, in its range
+14B8	DATA_1B20	data	next to a pointer field of SESSION_PHASE, in its range
+14BC	DATA_1B22	data	field of a 4-byte record in SESSION_PHASE
+14C0	DATA_1B24	data	field of a 4-byte record in SESSION_PHASE
+14C4	DATA_1B26	data	field of a 4-byte record in SESSION_PHASE
+14C8	DATA_1B28	data	field of a 4-byte record in SESSION_PHASE
+14CC	DATA_1B2A	data	field of a 4-byte record in SESSION_PHASE
+14D0	DATA_1B2E	data	field of a 4-byte record in SESSION_PHASE
+14D4	DATA_1B30	data	field of a 4-byte record in SESSION_PHASE
+14D8	DATA_1B33	data	field of a 4-byte record in SESSION_PHASE
+14DC	DATA_1B36	data	field of a 4-byte record in SESSION_PHASE
+14E0	DATA_1B39	data	field of a 4-byte record in SESSION_PHASE
+14E4	DATA_1B3C	data	field of a 4-byte record in SESSION_PHASE
+14E8	DATA_1B3F	data	field of a 4-byte record in SESSION_PHASE
+14EC	DATA_1B42	data	field of a 4-byte record in SESSION_PHASE
+14F0	DATA_1B45	data	field of a 4-byte record in SESSION_PHASE
+14F4	DATA_1B48	data	field of a 4-byte record in SESSION_PHASE
+14F8	DATA_1B4C	data	field of a 4-byte record in SESSION_PHASE
+14FC	DATA_1B50	data	field of a 4-byte record in SESSION_PHASE
+1500	DATA_1B52	data	field of a 4-byte record in SESSION_PHASE
+1504	DATA_1B54	data	field of a 4-byte record in SESSION_PHASE
+1508	DATA_1B56	data	field of a 4-byte record in SESSION_PHASE
+150C	DATA_1B58	data	field of a 4-byte record in SESSION_PHASE
+1510	DATA_1B5A	data	field of a 4-byte record in SESSION_PHASE
+1514	DATA_1B5C	data	field of a 4-byte record in SESSION_PHASE
+1518	DATA_1B5E	data	field of a 4-byte record in SESSION_PHASE
+151C	DATA_1B60	data	field of a 4-byte record in SESSION_PHASE
+1520	DATA_1B63	data	field of a 4-byte record in SESSION_PHASE
+1524	DATA_1B66	data	field of a 4-byte record in SESSION_PHASE
+1528	DATA_1B68	data	field of a 4-byte record in SESSION_PHASE
+152C	DATA_1B6A	data	field of a 4-byte record in SESSION_PHASE
+1530	DATA_1B6D	data	field of a 4-byte record in SESSION_PHASE
+1534	DATA_1B70	data	field of a 4-byte record in SESSION_PHASE
+1538	DATA_1B73	data	field of a 4-byte record in SESSION_PHASE
+153C	DATA_1B61	data	next to a pointer field of SESSION_PHASE, in its range
+1540	DATA_1B64	data	next to a pointer field of SESSION_PHASE, in its range
+1544	DATA_1B49	data	next to a pointer field of SESSION_PHASE, in its range
+1548	DATA_1B4D	data	next to a pointer field of SESSION_PHASE, in its range
+154C	DATA_1B76	data	field of a 4-byte record in SESSION_PHASE
+1550	DATA_1B78	data	field of a 4-byte record in SESSION_PHASE
+1554	DATA_1B7A	data	field of a 4-byte record in SESSION_PHASE
+1558	DATA_1B7D	data	field of a 4-byte record in SESSION_PHASE
+155C	DATA_1B2C	data	next to a pointer field of SESSION_PHASE, in its range
+1560	DATA_1B80	data	field of a 4-byte record in SESSION_PHASE
+1564	DATA_1B83	data	field of a 4-byte record in SESSION_PHASE
+1568	DATA_1B86	data	field of a 4-byte record in SESSION_PHASE
+156C	DATA_1B8A	data	field of a 4-byte record in SESSION_PHASE
+1570	DATA_1B8D	data	field of a 4-byte record in SESSION_PHASE
+1574	DATA_1B93	data	field of a 4-byte record in SESSION_PHASE
+1578	DATA_1B9A	data	field of a 4-byte record in SESSION_PHASE
+157C	DATA_1BA1	data	field of a 4-byte record in SESSION_PHASE
+1580	DATA_1BA8	data	field of a 4-byte record in SESSION_PHASE
+1584	DATA_1BAC	data	field of a 4-byte record in SESSION_PHASE
+1588	DATA_1BB5	data	field of a 4-byte record in SESSION_PHASE
+158C	DATA_1BBE	data	field of a 4-byte record in SESSION_PHASE
+1590	DATA_1BC6	data	field of a 4-byte record in SESSION_PHASE
+1594	DATA_1BD0	data	field of a 4-byte record in SESSION_PHASE
+1598	DATA_1BD7	data	field of a 4-byte record in SESSION_PHASE
+159C	DATA_1BDC	data	field of a 4-byte record in SESSION_PHASE
+15A0	DATA_1BE4	data	field of a 4-byte record in SESSION_PHASE
+15A4	DATA_1BE8	data	field of a 4-byte record in SESSION_PHASE
+15A8	DATA_1BEC	data	field of a 4-byte record in SESSION_PHASE
+15AC	DATA_1BF0	data	field of a 4-byte record in SESSION_PHASE
+15B0	DATA_1BF5	data	field of a 4-byte record in SESSION_PHASE
+15B4	DATA_1BF9	data	field of a 4-byte record in SESSION_PHASE
+15B8	DATA_1BFD	data	field of a 4-byte record in SESSION_PHASE
+15BC	DATA_1C03	data	field of a 4-byte record in SESSION_PHASE
+15C0	DATA_1C0B	data	field of a 4-byte record in SESSION_PHASE
+15C4	DATA_1C0F	data	field of a 4-byte record in SESSION_PHASE
+15C8	DATA_1C14	data	field of a 4-byte record in SESSION_PHASE
+15CC	DATA_1C1E	data	field of a 4-byte record in SESSION_PHASE
+15D0	DATA_1C26	data	field of a 4-byte record in SESSION_PHASE
+15D4	DATA_1C2B	data	field of a 4-byte record in SESSION_PHASE
+15D8	DATA_1C32	data	field of a 4-byte record in SESSION_PHASE
+15DC	DATA_1C3C	data	field of a 4-byte record in SESSION_PHASE
+15E0	DATA_1C42	data	field of a 4-byte record in SESSION_PHASE
+15E4	DATA_1C49	data	field of a 4-byte record in SESSION_PHASE
+15E8	DATA_1C52	data	field of a 4-byte record in SESSION_PHASE
+15EC	DATA_1C57	data	field of a 4-byte record in SESSION_PHASE
+15F0	DATA_1C5C	data	field of a 4-byte record in SESSION_PHASE
+15F4	DATA_1C61	data	field of a 4-byte record in SESSION_PHASE
+15F8	DATA_1C67	data	field of a 4-byte record in SESSION_PHASE
+15FC	DATA_1C6C	data	field of a 4-byte record in SESSION_PHASE
+1600	DATA_1C71	data	field of a 4-byte record in SESSION_PHASE
+1604	DATA_1C7A	data	field of a 4-byte record in SESSION_PHASE
+1608	DATA_1C82	data	field of a 4-byte record in SESSION_PHASE
+160C	DATA_1C85	data	field of a 4-byte record in SESSION_PHASE
+1610	DATA_1C8C	data	field of a 4-byte record in SESSION_PHASE
+1614	DATA_1C91	data	field of a 4-byte record in SESSION_PHASE
+1618	DATA_1C98	data	field of a 4-byte record in SESSION_PHASE
+161C	DATA_1C9E	data	field of a 4-byte record in SESSION_PHASE
+1620	DATA_1CA2	data	field of a 4-byte record in SESSION_PHASE
+1624	DATA_1CA7	data	field of a 4-byte record in SESSION_PHASE
+1628	DATA_1CAA	data	field of a 4-byte record in SESSION_PHASE
+162C	DATA_1CAE	data	field of a 4-byte record in SESSION_PHASE
+1630	DATA_1CB3	data	field of a 4-byte record in SESSION_PHASE
+1634	DATA_1CBC	data	field of a 4-byte record in SESSION_PHASE
+1638	DATA_1CC3	data	field of a 4-byte record in SESSION_PHASE
+163C	DATA_1CC9	data	field of a 4-byte record in SESSION_PHASE
+1640	DATA_1CD0	data	field of a 4-byte record in SESSION_PHASE
+1644	DATA_1CD7	data	field of a 4-byte record in SESSION_PHASE
+1648	DATA_1CDE	data	field of a 4-byte record in SESSION_PHASE
+164C	DATA_1CE5	data	field of a 4-byte record in SESSION_PHASE
+1650	DATA_1CED	data	field of a 4-byte record in SESSION_PHASE
+1654	DATA_1CF3	data	field of a 4-byte record in SESSION_PHASE
+1658	DATA_1CFC	data	field of a 4-byte record in SESSION_PHASE
+1706	HANDLE_SUBTABLE_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1708	DATA_18CC	data	in a pointer field of COMMAND_OPTION_TABLE (8-byte records)
+170E	HANDLE_SUBTABLE_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1710	DATA_190C	data	in a pointer field of COMMAND_OPTION_TABLE (8-byte records)
+1716	HANDLE_SUBTABLE_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1718	DATA_1984	data	in a pointer field of COMMAND_OPTION_TABLE (8-byte records)
+171E	HANDLE_SUBTABLE_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1720	DATA_19EC	data	next to a pointer field of COMMAND_OPTION_TABLE, in its range
+1726	HANDLE_SUBTABLE_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1728	DATA_1A1C	data	in a pointer field of COMMAND_OPTION_TABLE (8-byte records)
+172E	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1730	OPTION_TARGET_CPU	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1736	SET_OPTION_VALUE	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1738	OPTION_TARGET_CPU	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+173E	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1740	COMMENT_NESTED	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1746	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1748	OPTION_OPTIMIZE_SPEED	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+174E	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1750	UNSIGNED_CHAR	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1756	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1758	OPTION_STACK_CHECK	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+175E	HANDLE_SUBTABLE_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1760	DATA_194C	data	next to a pointer field of COMMAND_OPTION_TABLE, in its range
+1766	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1768	OPTION_SUPPRESS_RELOADS	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+176E	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1770	BCC_PACK_FLAG	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1776	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1778	OPTION_ENUMS_AS_INT	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+177E	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1780	OPTION_MERGE_STRINGS	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1786	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1788	OPTION_STANDARD_FRAME	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+178E	HANDLE_SUBTABLE_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1790	DATA_1884	data	in a pointer field of COMMAND_OPTION_TABLE (8-byte records)
+1796	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1798	OPTION_UNDERSCORES	data	field of a 16-byte record in COMMAND_OPTION_TABLE
+179E	HANDLE_SUBTABLE_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+17A0	DATA_1AAC	data	next to a pointer field of COMMAND_OPTION_TABLE, in its range
+17A6	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+17A8	OPTION_LINE_NUMBERS	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+17AE	SET_STRING_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+17B0	OPTION_OUTPUT_DIR	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+17B6	SET_STRING_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+17B8	OPTION_OBJECT_NAME	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+17BE	SET_BYTE_NUMBER_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+17C0	OPTION_WARNING_LIMIT	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+17C6	SET_BYTE_NUMBER_OPTION	code	field of a 8-byte record in COMMAND_OPTION_TABLE
+17C8	NAME_LIMIT	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+17CE	SET_BYTE_NUMBER_OPTION	code	field of a 8-byte record in COMMAND_OPTION_TABLE
+17D0	OPTION_ERROR_LIMIT	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+17D6	HANDLE_WARNING_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+17DE	HANDLE_SUBTABLE_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+17E0	DATA_189C	data	next to a pointer field of COMMAND_OPTION_TABLE, in its range
+17E6	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+17E8	OPTION_COMPILE_VIA_ASM	data	field of a 16-byte record in COMMAND_OPTION_TABLE
+17EE	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+17F0	COMPILER_MODE	data	field of a 24-byte record in COMMAND_OPTION_TABLE
+17F6	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+17F8	DATA_22B1	data	in a pointer field of COMMAND_OPTION_TABLE (8-byte records)
+17FE	SET_STRING_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1800	TASM_PROGRAM_NAME	data	field of a 24-byte record in COMMAND_OPTION_TABLE
+1806	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1808	DATA_168D	data	next to a pointer field of COMMAND_OPTION_TABLE, in its range
+180E	HANDLE_FLAG_OPTION	code	field of a 8-byte record in COMMAND_OPTION_TABLE
+1810	DATA_22B2	data	in a pointer field of COMMAND_OPTION_TABLE (8-byte records)
+1816	HANDLE_NEGATED_FLAG_OPTION	code	handler of an option 'M' record in COMMAND_OPTION_TABLE, read in the table
+1818	DATA_22BD	data	in a pointer field of COMMAND_OPTION_TABLE (8-byte records)
+181E	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1820	C51_SKIP_LINK	data	field of a 4-byte record in COMMAND_OPTION_TABLE
+1826	SET_STRING_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1828	LINK_OUTPUT_NAME	data	field of a 4-byte record in COMMAND_OPTION_TABLE
+182E	DEFINE_MACROS_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1836	BCC_SET_OPTION_INCLUDE	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+183E	BCC_SET_OPTION_LIBRARY_PATH	code	field of a 8-byte record in COMMAND_OPTION_TABLE (beside its code pointers)
+1846	UNDEFINE_MACRO_OPTION	code	field of a 12-byte record in COMMAND_OPTION_TABLE
+184E	BCC_SET_OPTION_LIBRARY	code	field of a 12-byte record in COMMAND_OPTION_TABLE
+1856	ADD_NAME_LIST_OPTION	code	field of a 16-byte record in COMMAND_OPTION_TABLE
+185E	HANDLE_FLAG_OPTION	code	field of a 12-byte record in COMMAND_OPTION_TABLE
+1860	OPTION_FLAGS	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1866	HANDLE_FLAG_OPTION	code	field of a 12-byte record in COMMAND_OPTION_TABLE
+1868	OPTION_NO_AUTODEPEND	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+186E	HANDLE_SUBTABLE_OPTION	code	field of a 20-byte record in COMMAND_OPTION_TABLE
+1870	DATA_1A84	data	in a pointer field of COMMAND_OPTION_TABLE (8-byte records)
+1876	HANDLE_SUBTABLE_OPTION	code	field of a 12-byte record in COMMAND_OPTION_TABLE
+1878	DATA_1AFC	data	in a pointer field of COMMAND_OPTION_TABLE (8-byte records)
+1886	SET_OPTION_VALUE	code	field of a 16-byte record in COMMAND_OPTION_TABLE
+1888	OPTION_CALLING_CONVENTION	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+188E	SET_OPTION_VALUE	code	field of a 12-byte record in COMMAND_OPTION_TABLE
+1890	OPTION_CALLING_CONVENTION	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+189E	SET_OPTION_VALUE	code	field of a 8-byte record in COMMAND_OPTION_TABLE (beside its code pointers)
+18A0	OPTION_OVERLAY_CODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+18A6	SET_OPTION_VALUE	code	field of a 12-byte record in COMMAND_OPTION_TABLE
+18A8	OPTION_OVERLAY_CODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+18AE	SET_OPTION_VALUE	code	field of a 20-byte record in COMMAND_OPTION_TABLE
+18B0	OPTION_OVERLAY_CODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+18B6	SET_OPTION_VALUE	code	field of a 16-byte record in COMMAND_OPTION_TABLE
+18B8	OPTION_OVERLAY_CODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+18BE	HANDLE_FLAG_OPTION	code	field of a 20-byte record in COMMAND_OPTION_TABLE
+18C0	OPTION_LINK_OVERLAY	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+18CE	SET_OPTION_VALUE	code	field of a 32-byte record in COMMAND_OPTION_TABLE
+18D0	LANGUAGE_MODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+18D6	SET_OPTION_VALUE	code	field of a 16-byte record in COMMAND_OPTION_TABLE
+18D8	LANGUAGE_MODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+18DE	SET_OPTION_VALUE	code	field of a 24-byte record in COMMAND_OPTION_TABLE
+18E0	LANGUAGE_MODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+18E6	SET_OPTION_VALUE	code	field of a 16-byte record in COMMAND_OPTION_TABLE
+18E8	LANGUAGE_MODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+18EE	SET_OPTION_VALUE	code	field of a 24-byte record in COMMAND_OPTION_TABLE
+18F0	LANGUAGE_MODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+18F6	SET_OPTION_VALUE	code	field of a 16-byte record in COMMAND_OPTION_TABLE
+18F8	LANGUAGE_MODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+18FE	RESTORE_OPTION_DEFAULT	code	field of a 20-byte record in COMMAND_OPTION_TABLE
+1900	LANGUAGE_MODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+190E	SET_OPTION_VALUE	code	field of a 24-byte record in COMMAND_OPTION_TABLE
+1910	OPTION_FLOAT_MODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1916	SET_OPTION_VALUE	code	field of a 16-byte record in COMMAND_OPTION_TABLE
+1918	OPTION_FLOAT_MODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+191E	SET_OPTION_VALUE	code	field of a 24-byte record in COMMAND_OPTION_TABLE
+1920	OPTION_FLOAT_MODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1926	SET_OPTION_VALUE	code	field of a 16-byte record in COMMAND_OPTION_TABLE
+1928	OPTION_FLOAT_MODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+192E	SET_OPTION_VALUE	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1930	OPTION_FLOAT_MODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1936	RESTORE_OPTION_DEFAULT	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1938	OPTION_FLOAT_MODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+193E	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1940	OPTION_FAST_FLOAT	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+194E	SET_OPTION_VALUE	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1950	OPTIMIZE_ENABLED	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1956	SET_OPTION_VALUE	code	field of a 16-byte record in COMMAND_OPTION_TABLE
+1958	OPTIMIZE_ENABLED	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+195E	SET_OPTION_VALUE	code	field of a 8-byte record in COMMAND_OPTION_TABLE (beside its code pointers)
+1960	OPTIMIZE_ENABLED	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1966	SET_OPTION_VALUE	code	field of a 16-byte record in COMMAND_OPTION_TABLE
+1968	OPTIMIZE_ENABLED	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+196E	SET_OPTION_VALUE	code	field of a 24-byte record in COMMAND_OPTION_TABLE
+1970	OPTIMIZE_ENABLED	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1976	RESTORE_OPTION_DEFAULT	code	field of a 16-byte record in COMMAND_OPTION_TABLE
+1978	OPTIMIZE_ENABLED	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1986	SET_OPTION_VALUE	code	field of a 16-byte record in COMMAND_OPTION_TABLE
+1988	OPTION_MEMORY_MODEL	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+198E	SET_OPTION_VALUE	code	field of a 32-byte record in COMMAND_OPTION_TABLE
+1990	OPTION_MEMORY_MODEL	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1996	SET_OPTION_VALUE	code	field of a 16-byte record in COMMAND_OPTION_TABLE
+1998	OPTION_MEMORY_MODEL	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+199E	SET_OPTION_VALUE	code	field of a 24-byte record in COMMAND_OPTION_TABLE
+19A0	OPTION_MEMORY_MODEL	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+19A6	SET_OPTION_VALUE	code	field of a 12-byte record in COMMAND_OPTION_TABLE
+19A8	OPTION_MEMORY_MODEL	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+19AE	SET_OPTION_VALUE	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+19B0	OPTION_MEMORY_MODEL	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+19B6	HANDLE_SUBTABLE_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+19B8	DATA_19D4	data	next to a pointer field of COMMAND_OPTION_TABLE, in its range
+19BE	HANDLE_SUBTABLE_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+19C0	DATA_19D4	data	next to a pointer field of COMMAND_OPTION_TABLE, in its range
+19C6	HANDLE_SUBTABLE_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+19C8	DATA_19D4	data	next to a pointer field of COMMAND_OPTION_TABLE, in its range
+19D6	IGNORE_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+19DE	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+19E0	OPTION_DS_NOT_SS	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+19EE	SET_OPTION_VALUE	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+19F0	OPTION_REGISTER_VARS	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+19F6	SET_OPTION_VALUE	code	field of a 12-byte record in COMMAND_OPTION_TABLE
+19F8	OPTION_REGISTER_VARS	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+19FE	SET_OPTION_VALUE	code	field of a 20-byte record in COMMAND_OPTION_TABLE
+1A00	OPTION_REGISTER_VARS	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1A06	SET_OPTION_VALUE	code	field of a 12-byte record in COMMAND_OPTION_TABLE
+1A08	OPTION_REGISTER_VARS	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1A0E	RESTORE_OPTION_DEFAULT	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1A10	OPTION_REGISTER_VARS	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1A1E	SET_STRING_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1A20	C52_BSS_NAME_OPTION	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1A26	SET_STRING_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1A28	C52_BSS_GROUP_OPTION	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1A2E	SET_STRING_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1A30	C52_BSS_CLASS_OPTION	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1A36	SET_STRING_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1A38	C52_CODE_NAME_OPTION	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1A3E	SET_STRING_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1A40	C52_CODE_GROUP_OPTION	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1A46	SET_STRING_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1A48	C52_CODE_CLASS_OPTION	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1A4E	SET_STRING_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1A50	C52_DATA_NAME_OPTION	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1A56	SET_STRING_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1A58	C52_DATA_GROUP_OPTION	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1A5E	SET_STRING_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1A60	C52_DATA_CLASS_OPTION	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1A66	SET_STRING_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1A68	C52_FAR_NAME_OPTION	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1A6E	SET_STRING_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1A70	C52_FAR_GROUP_OPTION	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1A76	SET_STRING_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1A78	C52_FAR_CLASS_OPTION	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1A86	SET_OPTION_VALUE	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1A88	VTABLE_MODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1A8E	SET_OPTION_VALUE	code	field of a 20-byte record in COMMAND_OPTION_TABLE
+1A90	VTABLE_MODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1A96	SET_OPTION_VALUE	code	field of a 16-byte record in COMMAND_OPTION_TABLE
+1A98	VTABLE_MODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1A9E	SET_OPTION_VALUE	code	field of a 24-byte record in COMMAND_OPTION_TABLE
+1AA0	VTABLE_MODE	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1AAE	SET_OPTION_VALUE	code	field of a 32-byte record in COMMAND_OPTION_TABLE
+1AB0	OPTION_SOURCE_DEBUG	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1AB6	SET_OPTION_VALUE	code	field of a 16-byte record in COMMAND_OPTION_TABLE
+1AB8	OPTION_SOURCE_DEBUG	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1ABE	RESTORE_OPTION_DEFAULT	code	field of a 12-byte record in COMMAND_OPTION_TABLE
+1AC0	OPTION_SOURCE_DEBUG	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1AC6	SET_OPTION_VALUE	code	field of a 16-byte record in COMMAND_OPTION_TABLE
+1AC8	OPTION_EXPAND_INLINES	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1ACE	SET_OPTION_VALUE	code	field of a 24-byte record in COMMAND_OPTION_TABLE
+1AD0	OPTION_EXPAND_INLINES	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1AD6	RESTORE_OPTION_DEFAULT	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1AD8	OPTION_EXPAND_INLINES	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1ADE	HANDLE_FLAG_OPTION	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1AE0	OPTION_EXPAND_INLINES	data	field of a 8-byte record in COMMAND_OPTION_TABLE
+1AE6	SET_OPTION_VALUE	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1AE8	DATA_22BB	data	in a pointer field of COMMAND_OPTION_TABLE (8-byte records)
+1AEE	SET_OPTION_VALUE	code	field of a 4-byte record in COMMAND_OPTION_TABLE
+1AF0	DATA_22BB	data	in a pointer field of COMMAND_OPTION_TABLE (8-byte records)
+1AFE	HANDLE_EMS_OPTION	code	handler of 'e' in the -Q option table (8-byte records), read in the table
+1B06	HANDLE_EXT_MEMORY_OPTION	code	field of a 12-byte record in COMMAND_OPTION_TABLE
+1B0E	HANDLE_FLAG_OPTION	code	field of a 32-byte record in COMMAND_OPTION_TABLE
+1B10	C31_MEMORY_OPTION	data	field of a 24-byte record in COMMAND_OPTION_TABLE
+1D0E	STR_PRAGMA	data	field of a 6-byte record in DIRECTIVE_TABLE
+1D12	PARSE_PRAGMA	code	field of a 12-byte record in DIRECTIVE_TABLE
+1D14	DATA_1D85	data	field of a 6-byte record in DIRECTIVE_TABLE
+1D18	PARSE_ERROR_DIRECTIVE	code	field of a 12-byte record in DIRECTIVE_TABLE (beside its code pointers)
+1D1A	DATA_1D8B	data	field of a 6-byte record in DIRECTIVE_TABLE
+1D1E	DIRECTIVE_INCLUDE	code	field of a 12-byte record in DIRECTIVE_TABLE
+1D20	STR_DEFINE	data	field of a 6-byte record in DIRECTIVE_TABLE
+1D24	BCC_PARSE_MACRO	code	field of a 18-byte record in DIRECTIVE_TABLE
+1D26	DATA_1D9A	data	field of a 6-byte record in DIRECTIVE_TABLE
+1D2A	PARSE_UNDEF	code	field of a 12-byte record in DIRECTIVE_TABLE
+1D2C	DATA_1DA0	data	field of a 6-byte record in DIRECTIVE_TABLE
+1D30	PARSE_CONDITIONAL	code	field of a 18-byte record in DIRECTIVE_TABLE
+1D32	DATA_1DA3	data	field of a 6-byte record in DIRECTIVE_TABLE
+1D36	PARSE_IFDEF_DIRECTIVE	code	field of a 12-byte record in DIRECTIVE_TABLE
+1D38	DATA_1DA9	data	field of a 6-byte record in DIRECTIVE_TABLE
+1D3C	PARSE_IFNDEF_DIRECTIVE	code	field of a 12-byte record in DIRECTIVE_TABLE (beside its code pointers)
+1D3E	DATA_1DB0	data	field of a 6-byte record in DIRECTIVE_TABLE
+1D42	PARSE_ELSE	code	field of a 12-byte record in DIRECTIVE_TABLE
+1D44	DATA_1DB5	data	field of a 6-byte record in DIRECTIVE_TABLE
+1D48	PARSE_ELIF	code	field of a 12-byte record in DIRECTIVE_TABLE (beside its code pointers)
+1D4A	DATA_1DBA	data	field of a 6-byte record in DIRECTIVE_TABLE
+1D4E	PARSE_ENDIF	code	field of a 12-byte record in DIRECTIVE_TABLE
+1D50	STR_LINE	data	field of a 6-byte record in DIRECTIVE_TABLE
+1D54	BCC_PARSE_LINE	code	field of a 18-byte record in DIRECTIVE_TABLE
+1D56	PRAGMA_WARN	code	field of a 4-byte record in PRAGMA_TABLE
+1D58	DATA_1DF2	data	field of a 4-byte record in PRAGMA_TABLE
+1D5A	CHECK_NAME_CONTEXT	code	field of a 4-byte record in PRAGMA_TABLE
+1D5C	DATA_1DF7	data	field of a 4-byte record in PRAGMA_TABLE
+1D5E	PRAGMA_SAVEREGS	code	field of a 4-byte record in PRAGMA_TABLE
+1D60	DATA_1DFE	data	field of a 4-byte record in PRAGMA_TABLE
+1D62	PRAGMA_OPTION	code	field of a 4-byte record in PRAGMA_TABLE
+1D64	DATA_1E07	data	field of a 4-byte record in PRAGMA_TABLE
+1D66	PRAGMA_STARTUP	code	field of a 4-byte record in PRAGMA_TABLE (beside its code pointers)
+1D68	DATA_1E0E	data	field of a 4-byte record in PRAGMA_TABLE
+1D6A	PRAGMA_EXIT	code	field of a 4-byte record in PRAGMA_TABLE
+1D6C	DATA_1E16	data	field of a 4-byte record in PRAGMA_TABLE
+1D6E	PRAGMA_ARGSUSED	code	field of a 4-byte record in PRAGMA_TABLE
+1D70	DATA_1E1B	data	field of a 4-byte record in PRAGMA_TABLE
+1D72	PRAGMA_NORETVAL	code	field of a 4-byte record in PRAGMA_TABLE
+1D74	DATA_1E24	data	field of a 4-byte record in PRAGMA_TABLE
+1D76	PRAGMA_CODESEG	code	field of a 4-byte record in PRAGMA_TABLE
+1D78	DATA_1E2D	data	field of a 4-byte record in PRAGMA_TABLE
+2256	DATA_22DA	data	field of a 2-byte record in C51_DOS_LIBRARIES
+2258	DATA_22E2	data	field of a 2-byte record in C51_DOS_LIBRARIES
+225A	DATA_22E9	data	field of a 2-byte record in C51_DOS_LIBRARIES
+225C	DATA_22F3	data	field of a 2-byte record in C51_DOS_LIBRARIES
+225E	DATA_22E2	data	field of a 2-byte record in C51_DOS_LIBRARIES
+2260	DATA_22E9	data	field of a 2-byte record in C51_DOS_LIBRARIES
+2262	DATA_22FB	data	field of a 2-byte record in C51_DOS_LIBRARIES
+2264	DATA_2303	data	field of a 2-byte record in C51_DOS_LIBRARIES
+2266	DATA_230A	data	field of a 2-byte record in C51_DOS_LIBRARIES
+2268	DATA_2314	data	field of a 2-byte record in C51_DOS_LIBRARIES
+226A	DATA_231C	data	field of a 2-byte record in C51_DOS_LIBRARIES
+226C	DATA_2323	data	next to a pointer field of C51_DOS_LIBRARIES, in its range
+226E	DATA_232D	data	field of a 2-byte record in C51_DOS_LIBRARIES
+2270	DATA_2335	data	field of a 2-byte record in C51_DOS_LIBRARIES
+2272	DATA_233C	data	field of a 2-byte record in C51_DOS_LIBRARIES
+2274	DATA_2346	data	field of a 2-byte record in C51_DOS_LIBRARIES
+2276	DATA_234E	data	field of a 2-byte record in C51_DOS_LIBRARIES
+2278	DATA_2355	data	field of a 2-byte record in C51_DOS_LIBRARIES
+227A	DATA_235F	data	field of a 2-byte record in C51_OS2_LIBRARIES
+227C	DATA_2369	data	field of a 2-byte record in C51_OS2_LIBRARIES
+227E	DATA_2372	data	field of a 2-byte record in C51_OS2_LIBRARIES
+2280	DATA_237D	data	field of a 2-byte record in C51_OS2_LIBRARIES
+2282	DATA_2369	data	field of a 2-byte record in C51_OS2_LIBRARIES
+2284	DATA_2372	data	field of a 2-byte record in C51_OS2_LIBRARIES
+2286	DATA_2387	data	field of a 2-byte record in C51_OS2_LIBRARIES
+2288	DATA_2391	data	field of a 2-byte record in C51_OS2_LIBRARIES
+228A	DATA_239A	data	field of a 2-byte record in C51_OS2_LIBRARIES
+228C	DATA_23A5	data	field of a 2-byte record in C51_OS2_LIBRARIES
+228E	DATA_23AF	data	field of a 2-byte record in C51_OS2_LIBRARIES
+2290	DATA_23B8	data	field of a 2-byte record in C51_OS2_LIBRARIES
+2292	DATA_23C3	data	field of a 2-byte record in C51_OS2_LIBRARIES
+2294	DATA_23CD	data	field of a 2-byte record in C51_OS2_LIBRARIES
+2296	DATA_23D6	data	field of a 2-byte record in C51_OS2_LIBRARIES
+2298	DATA_23E1	data	field of a 2-byte record in C51_OS2_LIBRARIES
+229A	DATA_23EB	data	field of a 2-byte record in C51_OS2_LIBRARIES
+229C	DATA_23F4	data	field of a 2-byte record in C51_OS2_LIBRARIES
+25A2	DATA_268F	data	field of a 8-byte record in PSEUDO_REGISTER_TABLE
+25AA	DATA_2693	data	field of a 8-byte record in PSEUDO_REGISTER_TABLE
+25B2	DATA_2697	data	field of a 8-byte record in PSEUDO_REGISTER_TABLE
+25BA	DATA_269B	data	field of a 8-byte record in PSEUDO_REGISTER_TABLE
+25C2	DATA_269F	data	field of a 8-byte record in PSEUDO_REGISTER_TABLE
+25CA	DATA_26A3	data	field of a 8-byte record in PSEUDO_REGISTER_TABLE
+25D2	DATA_26A7	data	field of a 8-byte record in PSEUDO_REGISTER_TABLE
+25DA	DATA_26AB	data	field of a 8-byte record in PSEUDO_REGISTER_TABLE
+25E2	DATA_26AF	data	field of a 8-byte record in PSEUDO_REGISTER_TABLE
+25EA	DATA_26B3	data	field of a 8-byte record in PSEUDO_REGISTER_TABLE
+25F2	DATA_26B7	data	next to a pointer field of PSEUDO_REGISTER_TABLE, in its range
+25FA	DATA_26BB	data	next to a pointer field of PSEUDO_REGISTER_TABLE, in its range
+2602	DATA_26BF	data	field of a 8-byte record in PSEUDO_REGISTER_TABLE
+260A	DATA_26C3	data	field of a 8-byte record in PSEUDO_REGISTER_TABLE
+2612	DATA_26C7	data	field of a 8-byte record in PSEUDO_REGISTER_TABLE
+261A	DATA_26CB	data	field of a 8-byte record in PSEUDO_REGISTER_TABLE
+2622	DATA_26CF	data	field of a 8-byte record in PSEUDO_REGISTER_TABLE
+262A	DATA_26D3	data	field of a 8-byte record in PSEUDO_REGISTER_TABLE
+2632	DATA_26D7	data	field of a 8-byte record in PSEUDO_REGISTER_TABLE
+263A	DATA_26DB	data	field of a 8-byte record in PSEUDO_REGISTER_TABLE
+2642	DATA_26DF	data	field of a 8-byte record in PSEUDO_REGISTER_TABLE
+2872	DATA_2C42	data	next to a pointer field of ASM_KEYWORD_TABLE, in its range
+2876	DATA_2C44	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+287A	DATA_2C48	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+287E	DATA_2C4C	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2882	DATA_2C50	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2886	DATA_2C54	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+288A	DATA_2C58	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+288E	DATA_2C5C	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2892	DATA_2C5F	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2896	DATA_2C62	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+289A	DATA_2C66	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+289E	DATA_2C69	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28A2	DATA_2C6C	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28A6	DATA_2C6F	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28AA	DATA_2C75	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+28AE	DATA_2C78	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28B2	DATA_2C7B	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28B6	DATA_2C80	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28BA	DATA_2C84	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28BE	DATA_2C87	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28C2	DATA_2C8A	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28C6	DATA_2C8E	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28CA	DATA_2C92	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28CE	DATA_2C96	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28D2	DATA_2C9A	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28D6	DATA_2C9E	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28DA	DATA_2CA3	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28DE	DATA_2CA9	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28E2	DATA_2CAF	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28E6	DATA_2CB2	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28EA	DATA_2CB6	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28EE	DATA_2CB9	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28F2	DATA_2CBD	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28F6	DATA_2CC1	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+28FA	DATA_2C59	data	next to a pointer field of ASM_KEYWORD_TABLE, in its range
+28FE	DATA_2CC4	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2902	DATA_2CC8	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2906	DATA_2CCB	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+290A	DATA_2CCE	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+290E	DATA_2CD2	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2912	DATA_2CD5	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2916	DATA_2CD8	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+291A	DATA_2CDB	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+291E	DATA_2CE1	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2922	DATA_2CE4	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2926	DATA_2CEA	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+292A	DATA_2CED	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+292E	DATA_2CF3	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2932	DATA_2CF9	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2936	DATA_2CFE	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+293A	DATA_2D03	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+293E	DATA_2D09	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2942	DATA_2D0D	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2946	DATA_2D12	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+294A	DATA_2D18	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+294E	DATA_2D1D	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2952	DATA_2D23	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2956	DATA_2D28	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+295A	DATA_2D2E	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+295E	DATA_2D35	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2962	DATA_2D3D	data	next to a pointer field of ASM_KEYWORD_TABLE, in its range
+2966	DATA_2D43	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+296A	DATA_2D48	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+296E	DATA_2D4E	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2972	DATA_2D54	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2976	DATA_2D5B	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+297A	DATA_2D60	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+297E	DATA_2D66	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2982	DATA_2D6C	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2986	DATA_2D72	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+298A	DATA_2D79	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+298E	DATA_2D7F	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2992	DATA_2D86	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2996	DATA_2D8B	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+299A	DATA_2D91	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+299E	DATA_2D99	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29A2	DATA_2D9F	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29A6	DATA_2DA4	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29AA	DATA_2DAA	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29AE	DATA_2DB0	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29B2	DATA_2DB7	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29B6	DATA_2DBB	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29BA	DATA_2DC0	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29BE	DATA_2DC6	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29C2	DATA_2DCD	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29C6	DATA_2DD4	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29CA	DATA_2DDB	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29CE	DATA_2DE2	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29D2	DATA_2DE9	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29D6	DATA_2DEF	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29DA	DATA_2DF4	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29DE	DATA_2DF9	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29E2	DATA_2DFF	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29E6	DATA_2E06	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29EA	DATA_2E0D	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29EE	DATA_2E13	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29F2	DATA_2E1A	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29F6	DATA_2E1F	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+29FA	DATA_2E26	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+29FE	DATA_2E2D	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A02	DATA_2E35	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A06	DATA_2E3C	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A0A	DATA_2E43	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2A0E	DATA_2E49	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A12	DATA_2E4F	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A16	DATA_2E57	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A1A	DATA_2E5E	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A1E	DATA_2E64	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2A22	DATA_2E6B	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2A26	DATA_2E71	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2A2A	DATA_2E75	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2A2E	DATA_2E7B	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2A32	DATA_2E82	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A36	DATA_2E87	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A3A	DATA_2E8D	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A3E	DATA_2E92	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A42	DATA_2E98	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A46	DATA_2E9E	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A4A	DATA_2EA5	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A4E	DATA_2EAA	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A52	DATA_2EB0	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A56	DATA_2EB5	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A5A	DATA_2EBA	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A5E	DATA_2EC2	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A62	DATA_2EC8	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A66	DATA_2ED0	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A6A	DATA_2D7A	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2A6E	DATA_2D8C	data	next to a pointer field of ASM_KEYWORD_TABLE, in its range
+2A72	DATA_2ED4	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A76	DATA_2ED7	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A7A	DATA_2EDB	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A7E	DATA_2EDF	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A82	DATA_2EE4	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A86	DATA_2E53	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2A8A	DATA_2EE9	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A8E	DATA_2EEE	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A92	DATA_2EF3	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A96	DATA_2EF6	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A9A	DATA_2EFA	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2A9E	DATA_2EFD	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2AA2	DATA_2F01	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2AA6	DATA_2F04	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2AAA	DATA_2F09	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2AAE	DATA_2F0C	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2AB2	DATA_2F0F	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2AB6	DATA_2F13	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2ABA	DATA_2F16	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2ABE	DATA_2F1A	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2AC2	DATA_2F1E	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2AC6	DATA_2F22	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2ACA	DATA_2F27	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2ACE	DATA_2F2B	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2AD2	DATA_2F30	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2AD6	DATA_2F34	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2ADA	DATA_2F38	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2ADE	DATA_2F3C	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2AE2	DATA_2F41	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2AE6	DATA_2F45	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2AEA	DATA_2F4A	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2AEE	DATA_2F4E	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2AF2	DATA_2F52	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2AF6	DATA_2F56	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2AFA	DATA_2F5A	data	field of a 2-byte record in ASM_KEYWORD_TABLE
+2AFE	DATA_2F5D	data	field of a 2-byte record in ASM_KEYWORD_TABLE
+2B02	DATA_2F60	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B06	DATA_2F64	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B0A	DATA_2F68	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B0E	DATA_2F6B	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B12	DATA_2F6E	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2B16	DATA_2F73	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B1A	DATA_2F77	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B1E	DATA_2F7B	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B22	DATA_2F7F	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B26	DATA_2F85	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B2A	DATA_2F89	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B2E	DATA_2F8E	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B32	DATA_2F93	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B36	DATA_2F99	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B3A	DATA_2F9F	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B3E	DATA_2FA4	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B42	DATA_2FAA	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B46	DATA_2FB1	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B4A	DATA_2FB8	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B4E	DATA_2FBE	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B52	DATA_2FC2	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B56	DATA_2FC6	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B5A	DATA_2FCB	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B5E	DATA_2FD1	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B62	DATA_2D8D	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2B66	DATA_2FD7	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B6A	DATA_2FDC	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B6E	DATA_2FE0	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B72	DATA_2E5B	data	next to a pointer field of ASM_KEYWORD_TABLE, in its range
+2B76	DATA_2FE4	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B7A	DATA_2FE8	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B7E	DATA_2FED	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B82	DATA_2FF3	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B86	DATA_2FF9	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B8A	DATA_2FFD	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B8E	DATA_3002	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B92	DATA_3007	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B96	DATA_300B	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B9A	DATA_3010	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2B9E	DATA_3016	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2BA2	DATA_301C	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2BA6	DATA_3020	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2BAA	DATA_3024	data	next to a pointer field of ASM_KEYWORD_TABLE, in its range
+2BAE	DATA_3028	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2BB2	DATA_302D	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2BB6	DATA_3033	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2BBA	DATA_3039	data	next to a pointer field of ASM_KEYWORD_TABLE, in its range
+2BBE	DATA_2EEF	data	next to a pointer field of ASM_KEYWORD_TABLE, in its range
+2BC2	DATA_303E	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2BC6	DATA_3042	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2BCA	DATA_3046	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2BCE	DATA_304B	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2BD2	DATA_304F	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2BD6	DATA_3053	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2BDA	DATA_3057	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2BDE	DATA_305C	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2BE2	DATA_3062	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2BE6	DATA_3068	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2BEA	DATA_306C	data	field of a 2-byte record in ASM_KEYWORD_TABLE
+2BEE	DATA_3072	data	field of a 2-byte record in ASM_KEYWORD_TABLE
+2BF2	DATA_2D40	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2BF6	DATA_3076	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2BFA	DATA_307B	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2BFE	DATA_307E	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2C02	DATA_3081	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2C06	DATA_3085	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2C0A	DATA_3089	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2C0E	DATA_308D	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2C12	DATA_3092	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2C16	DATA_3098	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2C1A	DATA_2DAC	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2C1E	DATA_309E	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2C22	DATA_30A3	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2C26	DATA_30A8	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2C2A	DATA_2EAB	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2C2E	DATA_2CDC	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2C32	DATA_30AD	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2C36	DATA_30B2	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2C3A	DATA_30B7	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+3408	DATA_3420	data	STORAGE_CLASS_NAMES[2], extern, read: the bytes 20 34 27 34 pass for text
+340A	DATA_3427	data	field of a 10-byte record in STORAGE_CLASS_NAMES
+340C	DATA_3427	data	STORAGE_CLASS_NAMES[4], static again, read: as 3408
+340E	DATA_342E	data	STORAGE_CLASS_NAMES[5], auto, read: as 3408
+3414	DATA_3433	data	field of a 10-byte record in STORAGE_CLASS_NAMES
+341E	DATA_343B	data	field of a 10-byte record in STORAGE_CLASS_NAMES
+3DD6	DATA_4D21	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3DEA	DATA_4D21	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3DFE	DATA_4D21	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3E12	DATA_4D21	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3E26	DATA_4D25	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3E3A	DATA_4D25	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3E4E	DATA_4D25	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3E62	DATA_4D2A	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3E76	DATA_4D2A	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3E8A	DATA_4D2E	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3E9E	DATA_4D2E	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3EB2	DATA_4D2E	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3EC6	DATA_4D2E	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3EDA	DATA_4D32	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+3EEE	DATA_4D32	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+3F02	DATA_4D32	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+3F16	DATA_4D37	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+3F2A	DATA_4D37	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+3F3E	DATA_4D37	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+3F52	DATA_4D3D	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+3F66	DATA_4D3D	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3F7A	DATA_4D41	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3F8E	DATA_4D41	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3FA2	DATA_4D46	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3FB6	DATA_4D46	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3FCA	DATA_4D46	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3FDE	DATA_4D4B	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+3FF2	DATA_4D4B	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+4006	DATA_4D50	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+401A	DATA_4D50	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+402E	DATA_4D50	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+4042	DATA_4D55	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+4056	DATA_4D55	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+406A	DATA_4D55	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+407E	DATA_4D4C	data	next to a pointer field of OPCODE_DESC_BYTE8, in its range
+4092	DATA_4D4C	data	next to a pointer field of OPCODE_DESC_BYTE8, in its range
+40A6	DATA_4D4C	data	next to a pointer field of OPCODE_DESC_BYTE8, in its range
+40BA	DATA_4D4C	data	next to a pointer field of OPCODE_DESC_BYTE8, in its range
+40CE	DATA_4D4B	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+40E2	DATA_4D4B	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+40F6	DATA_4D5B	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+410A	DATA_4D5B	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+411E	DATA_4D5F	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+4132	DATA_4D5F	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+4146	DATA_4D63	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+415A	DATA_4D63	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+416E	DATA_4D67	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+4182	DATA_4D67	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+4196	DATA_4D6B	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+41AA	DATA_4D6B	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+41BE	DATA_4D6E	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+41D2	DATA_4D6E	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+41E6	DATA_4D72	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+41FA	DATA_4D72	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+420E	DATA_4D76	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+4222	DATA_4D7B	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+4236	DATA_4D7B	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+424A	DATA_4D7F	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+425E	DATA_4D83	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+4272	DATA_4D87	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+4286	DATA_4D8D	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+429A	DATA_4D8D	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+42AE	DATA_4D91	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+42C2	DATA_4D91	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+42D6	DATA_4D95	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+42EA	DATA_4D95	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+42FE	DATA_4D95	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+4312	DATA_4D9A	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+4326	DATA_4D9A	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+433A	DATA_4D9A	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+434E	DATA_4DA0	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+4362	DATA_4DA0	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+4376	DATA_4DA0	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+438A	DATA_4DA5	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+439E	DATA_4DA5	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+43B2	DATA_4DA5	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+43C6	DATA_4DA9	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+43DA	DATA_4DA9	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+43EE	DATA_4DAD	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+4402	DATA_4DAD	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+4416	DATA_4DAD	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+443E	DATA_4DB2	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+4452	DATA_4DB2	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+4466	DATA_4DB6	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+447A	DATA_4DB6	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+448E	DATA_4DB9	data	field of a 5-byte record in OPCODE_DESC_BYTE8
+44A2	DATA_4DBD	data	field of a 5-byte record in OPCODE_DESC_BYTE8
+44B6	DATA_4DC3	data	field of a 5-byte record in OPCODE_DESC_BYTE8
+44CA	DATA_4DC3	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+44DE	DATA_4DC3	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+44F2	DATA_4DC3	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+4506	DATA_4DC8	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+451A	DATA_4DCB	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+452E	DATA_4DC8	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+4542	DATA_4DC8	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+456A	DATA_4DCE	data	field of a 5-byte record in OPCODE_DESC_BYTE8
+457E	DATA_4DD4	data	field of a 5-byte record in OPCODE_DESC_BYTE8
+4592	DATA_4DD8	data	field of a 5-byte record in OPCODE_DESC_BYTE8
+45A6	DATA_4DD8	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+45BA	DATA_4DDC	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+45CE	DATA_4DDC	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+45E2	DATA_4DDC	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+45F6	DATA_4DE2	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+460A	DATA_4DE2	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+461E	DATA_4DE7	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+4632	DATA_4DE7	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+4646	DATA_4DE7	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+465A	DATA_4DEC	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+466E	DATA_4DF1	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+4682	DATA_4DA5	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+4696	DATA_4DF6	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+46AA	DATA_4DFC	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+46BE	DATA_4E03	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+46D2	DATA_4E09	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+46E6	DATA_4E14	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+46FA	DATA_4E1F	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+470E	DATA_4E25	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+4722	DATA_4E25	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+4736	DATA_4E2A	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+474A	DATA_4E2E	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+475E	DATA_4E32	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+4772	DATA_4E32	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+4786	DATA_4E32	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+479A	DATA_4E36	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+47AE	DATA_4E32	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+47C2	DATA_4E32	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+47D6	DATA_4E32	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+47EA	DATA_4E32	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+47FE	DATA_4E32	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+4812	DATA_4E32	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+4826	DATA_4E3B	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+483A	DATA_4E3B	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+484E	DATA_4E3F	data	field of a 10-byte record in OPCODE_DESC_BYTE8
+4862	DATA_4DC8	data	next to a pointer field of OPCODE_DESC_BYTE8, in its range
+4876	DATA_4D22	data	next to a pointer field of OPCODE_DESC_BYTE8, in its range
+488A	DATA_4E44	data	field of a 4-byte record in OPCODE_DESC_BYTE8
+489E	DATA_4E48	data	field of a 4-byte record in OPCODE_DESC_BYTE8
+48B2	DATA_4E4C	data	field of a 4-byte record in OPCODE_DESC_BYTE8
+48C6	DATA_4E51	data	field of a 5-byte record in OPCODE_DESC_BYTE8
+48DA	DATA_4E32	data	next to a pointer field of OPCODE_DESC_BYTE8, in its range
+48EE	DATA_4E56	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+4902	DATA_4E5A	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+4B32	DATA_4E5E	data	field of a 4-byte record in OPCODE_DESC_BYTE8
+4B46	DATA_4E62	data	field of a 4-byte record in OPCODE_DESC_BYTE8
+4B5A	DATA_4E67	data	field of a 4-byte record in OPCODE_DESC_BYTE8
+4B6E	DATA_4E6D	data	field of a 4-byte record in OPCODE_DESC_BYTE8
+4B82	DATA_4E73	data	field of a 4-byte record in OPCODE_DESC_BYTE8
+4B96	DATA_4E79	data	field of a 4-byte record in OPCODE_DESC_BYTE8
+4BAA	DATA_4E7F	data	field of a 4-byte record in OPCODE_DESC_BYTE8
+4BBE	DATA_4E85	data	field of a 4-byte record in OPCODE_DESC_BYTE8
+4BD2	DATA_4E8B	data	field of a 4-byte record in OPCODE_DESC_BYTE8
+4BE6	DATA_4E91	data	field of a 4-byte record in OPCODE_DESC_BYTE8
+4BFA	DATA_4E95	data	field of a 4-byte record in OPCODE_DESC_BYTE8
+4C0E	DATA_4E99	data	field of a 4-byte record in OPCODE_DESC_BYTE8
+4C22	DATA_4E9D	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+4C36	DATA_4EA1	data	field of a 20-byte record in OPCODE_DESC_BYTE8
+4F3E	DATA_4F8D	data	field of a 2-byte record in SIGNED_COMPARE_JUMP_KIND
+4F40	DATA_4F8D	data	field of a 2-byte record in SIGNED_COMPARE_JUMP_KIND
+4F42	DATA_4F94	data	field of a 2-byte record in SIGNED_COMPARE_JUMP_KIND
+4F44	DATA_4F9A	data	field of a 2-byte record in SIGNED_COMPARE_JUMP_KIND
+4F46	DATA_4FA1	data	field of a 2-byte record in SIGNED_COMPARE_JUMP_KIND
+4F48	DATA_4FA7	data	field of a 2-byte record in SIGNED_COMPARE_JUMP_KIND
+4F4A	DATA_4FAE	data	field of a 2-byte record in SIGNED_COMPARE_JUMP_KIND
+4F4C	DATA_4FAE	data	field of a 2-byte record in SIGNED_COMPARE_JUMP_KIND
+4F4E	DATA_4FB5	data	field of a 2-byte record in SIGNED_COMPARE_JUMP_KIND
+4F50	DATA_4FBC	data	field of a 2-byte record in SIGNED_COMPARE_JUMP_KIND
+5020	DATA_5066	data	next to a pointer field of JUMP_MNEMONIC_TEXT, in its range
+5022	DATA_506A	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+5024	DATA_506D	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+5026	DATA_5070	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+5028	DATA_5073	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+502A	DATA_5076	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+502C	DATA_507A	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+502E	DATA_507E	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+5030	DATA_5082	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+5032	DATA_5086	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+5034	DATA_5089	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+5036	DATA_508D	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+5038	DATA_5090	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+503A	DATA_5094	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+503C	DATA_5097	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+503E	DATA_509B	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+5040	DATA_509E	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+5042	DATA_50A2	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+5044	DATA_50A5	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+5046	DATA_50A9	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+5048	DATA_50AF	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+504A	DATA_50B6	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+504C	DATA_50BB	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
+558C	DATA_55B6	data	next to a pointer field of ASM_TYPE_NAME_TABLE, in its range
+558E	DATA_55B6	data	next to a pointer field of ASM_TYPE_NAME_TABLE, in its range
+5590	STR_WORD	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
+5592	STR_WORD	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
+5594	STR_WORD	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
+5596	STR_WORD	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
+5598	STR_WORD	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
+559A	STR_WORD	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
+559C	DATA_55C0	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
+559E	DATA_55C6	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
+55A0	DATA_55C6	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
+55A2	STR_WORD	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
+55A4	STR_WORD	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
+55A6	STR_WORD	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
+55A8	DATA_55C0	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
+55AA	DATA_55C0	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
+55AE	STR_FAR_2	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
+55B0	STR_WORD	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
+55B2	STR_WORD	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
+5664	DATA_56B4	data	field of a 10-byte record in INTRINSIC_TABLE
+566E	DATA_56BC	data	field of a 10-byte record in INTRINSIC_TABLE
+5678	DATA_56C4	data	field of a 10-byte record in INTRINSIC_TABLE
+5682	DATA_56D1	data	field of a 10-byte record in INTRINSIC_TABLE
+568C	DATA_56DD	data	field of a 10-byte record in INTRINSIC_TABLE
+5696	DATA_56EA	data	field of a 10-byte record in INTRINSIC_TABLE
+56A0	STR_EMIT	data	field of a 10-byte record in INTRINSIC_TABLE

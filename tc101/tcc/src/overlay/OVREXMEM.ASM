@@ -90,9 +90,6 @@ VDISK_SAVED_INT19	equ	002Fh	; dword: the int 19h vector before ours
 VDISK_FREE_START	equ	003Ah	; 3 bytes: the start of the free memory
 VDISK_INT19_HANDLER	equ	003Fh	; our int 19h handler: on to VDISK_SAVED_INT19
 
-; ---- the program's data segment (DGROUP), bcc's offset (bcc/symbols.tsv) ----
-HEAP_DEFAULT_OWNER_TAG	equ	5AAEh	; byte, written as a number as in TCC.EXE (2.0: 06C0h)
-
 ; ---- a VDISK boot record, read from linear 1M onto the stack (inferred names) ----
 VDISK_BOOT_BUFFER	equ	-20h	; [bp-20h]: its first 20h bytes
 VDISK_BOOT_OEM_NAME	equ	-1Dh	; +3: 'VDISK' when VDISK is loaded
@@ -112,6 +109,7 @@ CODE2		segment byte public 'CODE'
 		assume	cs:CODE2
 		extrn	__OVRGROUP:word
 		extrn	HEAP_PROGRAM_DS:word
+		extrn	HEAP_DEFAULT_OWNER_TAG:byte	; in DGROUP (DS:5AAE; 2.0: 06C0h)
 		public	DETECT_EMS
 		public	ALLOCATE_EMS_PAGES
 		public	FREE_EMS_HANDLE
@@ -790,9 +788,9 @@ REGISTER_FAR_CALLBACK:
 		ret	4		; 4503
 @@new_table:
 		mov	es, word ptr cs:HEAP_PROGRAM_DS		; 4506: with no default owner tag
-		mov	al, byte ptr es:[HEAP_DEFAULT_OWNER_TAG]		; 450B
+		mov	al, byte ptr es:[DGROUP:HEAP_DEFAULT_OWNER_TAG]		; 450B
 		push	ax		; 450F
-		mov	byte ptr es:[HEAP_DEFAULT_OWNER_TAG], 0		; 4510
+		mov	byte ptr es:[DGROUP:HEAP_DEFAULT_OWNER_TAG], 0		; 4510
 		push	word ptr cs:CALLBACK_TABLE_PTR_SEG		; 4516
 		mov	ax, offset CALLBACK_TABLE_SEG		; 451B
 		push	ax		; 451E
@@ -801,7 +799,7 @@ REGISTER_FAR_CALLBACK:
 		call	far ptr POOL_INIT		; 4523
 		mov	es, word ptr cs:HEAP_PROGRAM_DS		; 4528
 		pop	bx		; 452D
-		mov	byte ptr es:[HEAP_DEFAULT_OWNER_TAG], bl		; 452E
+		mov	byte ptr es:[DGROUP:HEAP_DEFAULT_OWNER_TAG], bl		; 452E
 		xor	bx, bx		; 4533
 		or	ax, ax		; 4535
 		jne	@@return		; 4537

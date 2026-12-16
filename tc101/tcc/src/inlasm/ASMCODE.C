@@ -6,10 +6,11 @@
 /* Original CO054 record142: STOVR142..STOVR167 (inline assembler encoder). */
 /* opts: -mm -G -O -Z -p -Y -a -y */
 #include <dos.h>
-#include "BUILD.H"
 #include "DATA.H"
 #include "MSG.H"
 #include "FIELDS.H"
+extern char near STR_FIARQQ[],near STR_FJARQQ[],near STR_FIERQQ[],near STR_FISRQQ[],near STR_FJSRQQ[],
+    near STR_FICRQQ[],near STR_FJCRQQ[],near STR_FIDRQQ[],near STR_FIWRQQ[];
 
 /* Overview: the machine-code side of instruction output, used when BCC writes an object
    file directly. The code generator (EMITINSN.C) and the inline assembler describe each
@@ -267,7 +268,7 @@ static void near pascal ADD_NAMED_FIXUP(char near *name)
 #define OUT(n) EMIT_CODE_BYTE(n)
 #define WORD(n) EMIT_CODE_WORD(n)
 #define TEXT(n) ((char near *)(n))
-#define COMMENT(n) ADD_NAMED_FIXUP(TEXT(DS_NUM(n)))
+#define COMMENT(n) ADD_NAMED_FIXUP(n)
 #define FORMAT(p,n) EMIT_MODRM((p),(n))
 /* Encodes instruction number instruction with the operands LEFT and RIGHT into the code
    buffer. A memory operand's segment override becomes a prefix byte (26h + offset), and
@@ -326,23 +327,21 @@ void far pascal ENCODE_ASM_INSTRUCTION(int instruction) /* 1.01: on the stack */
         } else OUT(0xee);
         break;
     case 0x20:case 0x21:case 0x22:case 0x29:case 0x2a:case 0x2b:case 0x2c:case 0x2d:case 0x2e:case 0x33:case 0x34:case 0x35:case 0x38:case 0x39:case 0x3a:case 0x3b:case 0x3c:case 0x3d:case 0x52:case 0x5c:case 0x5d:case 0x5e:case 0x5f:case 0x60:case 0x61:case 0x62:case 0x63:case 0x64:case 0x65:case 0x66:case 0x67:case 0x68:case 0x69:case 0x6a:case 0x6b:case 0x6c:case 0x81:case 0x82:case 0x83:case 0x86:case 0x87:case 0x88:case 0x89:case 0x8a:case 0x8b:case 0x8c:case 0x8d:case 0x8e:case 0x8f:case 0x90:case 0xd4:
-        /* match: the COMMENT numbers are the emulator fixup names FIARQQ..FIWRQQ (DS:54E7..
-           551F), but they stay numbers: with names (fixups) BC no longer merges these arms'
-           common tails.  The modding build keeps them right only while the data before
-           5526h keeps its size.
-           1.01: the names are at DS:519D..51D5 (2.0's 54E7..551F less 34Ah), and every
-           op number from 75h up is one lower (2.0 inserted op 74h). -y keeps the arms'
-           EMIT_CODE_WORD tails apart, as in TCC.EXE. */
+        /* The COMMENT names are the emulator fixup names FIARQQ..FIWRQQ.  2.0's source has them
+           as numbers, since with names BC 2.0 no longer merges these arms' common tails;
+           1.01's compiler gives the same code for both.
+           1.01: every op number from 75h up is one lower (2.0 inserted op 74h). -y keeps the
+           arms' EMIT_CODE_WORD tails apart, as in TCC.EXE. */
         switch(segment) {
         case 13:
-            COMMENT(0x519d);OUT(0x9b);COMMENT(0x51a4);OUT(0x3e);break;
+            COMMENT(STR_FIARQQ);OUT(0x9b);COMMENT(STR_FJARQQ);OUT(0x3e);break;
         case 12:
-            COMMENT(0x51ab);OUT(0x9b);OUT(0x26);break;
+            COMMENT(STR_FIERQQ);OUT(0x9b);OUT(0x26);break;
         case 15:
-            COMMENT(0x51b2);OUT(0x9b);COMMENT(0x51b9);OUT(0x36);break;
+            COMMENT(STR_FISRQQ);OUT(0x9b);COMMENT(STR_FJSRQQ);OUT(0x36);break;
         case 14:
-            COMMENT(0x51c0);OUT(0x9b);COMMENT(0x51c7);OUT(0x2e);break;
-        default:COMMENT(0x51ce);OUT(0x9b);break;
+            COMMENT(STR_FICRQQ);OUT(0x9b);COMMENT(STR_FJCRQQ);OUT(0x2e);break;
+        default:COMMENT(STR_FIDRQQ);OUT(0x9b);break;
         }
         if(LEFT.kind==0) WORD(description->prefix);
         else if(LEFT.kind==1) {
@@ -354,7 +353,7 @@ void far pascal ENCODE_ASM_INSTRUCTION(int instruction) /* 1.01: on the stack */
         }
         break;
     case 0x57:
-        COMMENT(0x51d5);WORD(0x9b90);
+        COMMENT(STR_FIWRQQ);WORD(0x9b90);
         break;
     case 0x91:
         WORD(RIGHT.offset);OUT(0);

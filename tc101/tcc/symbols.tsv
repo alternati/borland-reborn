@@ -1825,7 +1825,9 @@ SPLICE_STATEMENT_CHAIN	079B:0039	provisional
 SPLIT_NODE_TAIL	0089:22E8	provisional
 SRCFILE_POOL_SEG	DS:7CB2	provisional
 STACK_BALANCE_NEEDED	DS:82CD	provisional
+STACK_LIMIT	DS:892C	provisional
 STACK_PRECEDENCE_BY_OP	DS:123C	provisional
+STACK_TOP	DS:9E70	provisional
 START_FUNCTION_STATE	079B:0034	provisional
 START_NEXT_FRAGMENT	095E:0061	provisional
 START_SWAP_BANK	0089:325F	provisional
@@ -2037,6 +2039,15 @@ STR_FAR_FUNC	DS:0D32	provisional
 STR_FAR_PTR	DS:50E4	provisional
 STR_FATAL	DS:106E	provisional
 STR_FCOMPP	DS:5533	provisional
+STR_FIARQQ	DS:519D	provisional
+STR_FICRQQ	DS:51C0	provisional
+STR_FIDRQQ	DS:51CE	provisional
+STR_FIERQQ	DS:51AB	provisional
+STR_FISRQQ	DS:51B2	provisional
+STR_FIWRQQ	DS:51D5	provisional
+STR_FJARQQ	DS:51A4	provisional
+STR_FJCRQQ	DS:51C7	provisional
+STR_FJSRQQ	DS:51B9	provisional
 STR_FMT_SPACE_LONG	DS:1098	provisional
 STR_FMT_SPACE_STRING	DS:1094	provisional
 STR_FOR	DS:0712	provisional
@@ -2046,6 +2057,7 @@ STR_FRIEND	DS:06E5	provisional
 STR_FRIEND_2	DS:0F4E	provisional
 STR_FRIEND_3	DS:134D	provisional
 STR_FRIEND_4	DS:30DC	provisional
+STR_FRIEND_5	DS:06B0	provisional
 STR_FTOL	DS:3B9F	provisional
 STR_GEQ	DS:0E91	provisional
 STR_GOTO	DS:06F4	provisional
@@ -2116,6 +2128,8 @@ STR_OVERFLOW	DS:4F6F	provisional
 STR_OVERLAY_LIB	DS:24E8	provisional
 STR_P_ST	DS:553C	provisional
 STR_PAD	DS:0D59	provisional
+STR_PADA	DS:3B8C	provisional
+STR_PADD	DS:3B7A	provisional
 STR_PARA	DS:55DA	provisional
 STR_PASCAL_2	DS:11A3	provisional
 STR_PCMP	DS:4F52	provisional
@@ -2127,6 +2141,9 @@ STR_PLUS_CRLF_O_2	DS:24CE	provisional
 STR_PRAGMA	DS:1D7E	provisional
 STR_PRAGMA_DIRECTIVE	DS:1DE1	provisional
 STR_PROC	DS:5625	provisional
+STR_PSBA	DS:3B86	provisional
+STR_PSBP	DS:3B92	provisional
+STR_PSUB	DS:3B80	provisional
 STR_PUBLIC	DS:55DF	provisional
 STR_PUBLIC_2	DS:346D	provisional
 STR_PUSH_CS_CALL	DS:5519	provisional
@@ -2200,6 +2217,7 @@ STR_VIRTUAL	DS:06EC	provisional
 STR_VIRTUAL_2	DS:0F55	provisional
 STR_VIRTUAL_3	DS:1354	provisional
 STR_VIRTUAL_4	DS:30E3	provisional
+STR_VIRTUAL_5	DS:06B7	provisional
 STR_VOID	DS:10CE	provisional
 STR_VOLATILE	DS:10DE	provisional
 STR_VOLATILE_2	DS:110E	provisional

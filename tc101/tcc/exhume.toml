@@ -70,3 +70,9 @@ mod_exe = "MODLINK/run/TCC.EXE"
 # The heap code names offset 0 of its own heap DS ACTIVE_HEAP; both are offset 0, and
 # symbols.tsv keeps one name per DS address (bc20 keeps the other one).
 ACTIVE_HEAP = "ERRNO"
+
+# Exhume's addrscan.py (docs/LAYOUT.md).  Every object is linked from a source of this project
+# (none from a library), no dispatcher takes a routine's offset in a register, and there are no
+# far data segments besides the overlay manager's, so nothing is left out or added.
+[layout]
+library_objects = []

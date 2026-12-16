@@ -7,9 +7,14 @@
 ; DGROUP name of symbols.tsv is public at its original offset: the C and assembly sources
 ; refer to their data by these names, never by number.  Far pointers are written as the
 ; functions they point at (TLINK points them through the overlay stubs for overlaid code),
-; segment words as DGROUP.  Other words are kept as bytes: their types are not known, and a
-; near pointer that is still a number stays right only while what it points at keeps its
-; offset (tc101 has no map/data-pointers.tsv yet).
+; segment words as DGROUP, and the near pointers of map/data-pointers.tsv as the items they
+; point at.  A near pointer into code stays a number tagged "; @code FUNCTION": the modding
+; build (tools/link.py --mod) writes the function's offset in the new layout there.  Other
+; words are kept as bytes: their types are not known.
+;
+; In the modding build items may change size and new ones may be added, except before
+; STR_BORLAND_C_VERSION_2_0 (DS:0022): C0.ASM and the overlay manager have the start-up
+; words' offsets as numbers.  docs/LAYOUT.md lists the items that must stay side by side.
 ;
 ; DGROUP: _DATA DS:0000..589A (C0.ASM's start-up words at 0000..0021, then the banner),
 ; _BSS 589A..866C (C0 clears BSS_START..BSS_CLEAR_END), _BSSEND 866C..8670, the stack
@@ -440,6 +445,628 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	C_PARAM_POOL_SEG
 		public	C_STRING_LITERAL_SYMBOL
 		public	C_UNNAMED_GLOBAL_LIST
+		public	DATA_0B3E
+		public	DATA_0BCA
+		public	DATA_0BD4
+		public	DATA_0BD9
+		public	DATA_0BE7
+		public	DATA_0BED
+		public	DATA_0BFC
+		public	DATA_0C00
+		public	DATA_0C0D
+		public	DATA_0C12
+		public	DATA_0C20
+		public	DATA_0C26
+		public	DATA_0C2D
+		public	DATA_0C39
+		public	DATA_0C3E
+		public	DATA_0C43
+		public	DATA_0C48
+		public	DATA_0C4C
+		public	DATA_0C51
+		public	DATA_0C59
+		public	DATA_0C6D
+		public	DATA_0C75
+		public	DATA_0C7C
+		public	DATA_0DD8
+		public	DATA_0DDB
+		public	DATA_0DDE
+		public	DATA_0DE0
+		public	DATA_0DE3
+		public	DATA_0DE5
+		public	DATA_0DE8
+		public	DATA_0DEA
+		public	DATA_0DED
+		public	DATA_0DEF
+		public	DATA_0DF1
+		public	DATA_0DF3
+		public	DATA_0DF5
+		public	DATA_0DF8
+		public	DATA_0DFB
+		public	DATA_10B6
+		public	DATA_10BC
+		public	DATA_10C2
+		public	DATA_10C8
+		public	DATA_14AA
+		public	DATA_156E
+		public	DATA_159E
+		public	DATA_15DA
+		public	DATA_15E6
+		public	DATA_15EE
+		public	DATA_168D
+		public	DATA_1884
+		public	DATA_189C
+		public	DATA_18CC
+		public	DATA_190C
+		public	DATA_194C
+		public	DATA_1984
+		public	DATA_19D4
+		public	DATA_19EC
+		public	DATA_1A1C
+		public	DATA_1A84
+		public	DATA_1AAC
+		public	DATA_1AFC
+		public	DATA_1B1C
+		public	DATA_1B1D
+		public	DATA_1B1F
+		public	DATA_1B20
+		public	DATA_1B22
+		public	DATA_1B24
+		public	DATA_1B26
+		public	DATA_1B28
+		public	DATA_1B2A
+		public	DATA_1B2C
+		public	DATA_1B2E
+		public	DATA_1B30
+		public	DATA_1B33
+		public	DATA_1B36
+		public	DATA_1B39
+		public	DATA_1B3C
+		public	DATA_1B3F
+		public	DATA_1B42
+		public	DATA_1B45
+		public	DATA_1B48
+		public	DATA_1B49
+		public	DATA_1B4C
+		public	DATA_1B4D
+		public	DATA_1B50
+		public	DATA_1B52
+		public	DATA_1B54
+		public	DATA_1B56
+		public	DATA_1B58
+		public	DATA_1B5A
+		public	DATA_1B5C
+		public	DATA_1B5E
+		public	DATA_1B60
+		public	DATA_1B61
+		public	DATA_1B63
+		public	DATA_1B64
+		public	DATA_1B66
+		public	DATA_1B68
+		public	DATA_1B6A
+		public	DATA_1B6D
+		public	DATA_1B70
+		public	DATA_1B73
+		public	DATA_1B76
+		public	DATA_1B78
+		public	DATA_1B7A
+		public	DATA_1B7D
+		public	DATA_1B80
+		public	DATA_1B83
+		public	DATA_1B86
+		public	DATA_1B8A
+		public	DATA_1B8D
+		public	DATA_1B93
+		public	DATA_1B9A
+		public	DATA_1BA1
+		public	DATA_1BA8
+		public	DATA_1BAC
+		public	DATA_1BB5
+		public	DATA_1BBE
+		public	DATA_1BC6
+		public	DATA_1BD0
+		public	DATA_1BD7
+		public	DATA_1BDC
+		public	DATA_1BE4
+		public	DATA_1BE8
+		public	DATA_1BEC
+		public	DATA_1BF0
+		public	DATA_1BF5
+		public	DATA_1BF9
+		public	DATA_1BFD
+		public	DATA_1C03
+		public	DATA_1C0B
+		public	DATA_1C0F
+		public	DATA_1C14
+		public	DATA_1C1E
+		public	DATA_1C26
+		public	DATA_1C2B
+		public	DATA_1C32
+		public	DATA_1C3C
+		public	DATA_1C42
+		public	DATA_1C49
+		public	DATA_1C52
+		public	DATA_1C57
+		public	DATA_1C5C
+		public	DATA_1C61
+		public	DATA_1C67
+		public	DATA_1C6C
+		public	DATA_1C71
+		public	DATA_1C7A
+		public	DATA_1C82
+		public	DATA_1C85
+		public	DATA_1C8C
+		public	DATA_1C91
+		public	DATA_1C98
+		public	DATA_1C9E
+		public	DATA_1CA2
+		public	DATA_1CA7
+		public	DATA_1CAA
+		public	DATA_1CAE
+		public	DATA_1CB3
+		public	DATA_1CBC
+		public	DATA_1CC3
+		public	DATA_1CC9
+		public	DATA_1CD0
+		public	DATA_1CD7
+		public	DATA_1CDE
+		public	DATA_1CE5
+		public	DATA_1CED
+		public	DATA_1CF3
+		public	DATA_1CFC
+		public	DATA_1D85
+		public	DATA_1D8B
+		public	DATA_1D9A
+		public	DATA_1DA0
+		public	DATA_1DA3
+		public	DATA_1DA9
+		public	DATA_1DB0
+		public	DATA_1DB5
+		public	DATA_1DBA
+		public	DATA_1DF2
+		public	DATA_1DF7
+		public	DATA_1DFE
+		public	DATA_1E07
+		public	DATA_1E0E
+		public	DATA_1E16
+		public	DATA_1E1B
+		public	DATA_1E24
+		public	DATA_1E2D
+		public	DATA_22B1
+		public	DATA_22B2
+		public	DATA_22BB
+		public	DATA_22BD
+		public	DATA_22DA
+		public	DATA_22E2
+		public	DATA_22E9
+		public	DATA_22F3
+		public	DATA_22FB
+		public	DATA_2303
+		public	DATA_230A
+		public	DATA_2314
+		public	DATA_231C
+		public	DATA_2323
+		public	DATA_232D
+		public	DATA_2335
+		public	DATA_233C
+		public	DATA_2346
+		public	DATA_234E
+		public	DATA_2355
+		public	DATA_235F
+		public	DATA_2369
+		public	DATA_2372
+		public	DATA_237D
+		public	DATA_2387
+		public	DATA_2391
+		public	DATA_239A
+		public	DATA_23A5
+		public	DATA_23AF
+		public	DATA_23B8
+		public	DATA_23C3
+		public	DATA_23CD
+		public	DATA_23D6
+		public	DATA_23E1
+		public	DATA_23EB
+		public	DATA_23F4
+		public	DATA_23FF
+		public	DATA_2408
+		public	DATA_2652
+		public	DATA_265B
+		public	DATA_2665
+		public	DATA_2670
+		public	DATA_267C
+		public	DATA_2686
+		public	DATA_268F
+		public	DATA_2693
+		public	DATA_2697
+		public	DATA_269B
+		public	DATA_269F
+		public	DATA_26A3
+		public	DATA_26A7
+		public	DATA_26AB
+		public	DATA_26AF
+		public	DATA_26B3
+		public	DATA_26B7
+		public	DATA_26BB
+		public	DATA_26BF
+		public	DATA_26C3
+		public	DATA_26C7
+		public	DATA_26CB
+		public	DATA_26CF
+		public	DATA_26D3
+		public	DATA_26D7
+		public	DATA_26DB
+		public	DATA_26DF
+		public	DATA_2C42
+		public	DATA_2C44
+		public	DATA_2C48
+		public	DATA_2C4C
+		public	DATA_2C50
+		public	DATA_2C54
+		public	DATA_2C58
+		public	DATA_2C59
+		public	DATA_2C5C
+		public	DATA_2C5F
+		public	DATA_2C62
+		public	DATA_2C66
+		public	DATA_2C69
+		public	DATA_2C6C
+		public	DATA_2C6F
+		public	DATA_2C75
+		public	DATA_2C78
+		public	DATA_2C7B
+		public	DATA_2C80
+		public	DATA_2C84
+		public	DATA_2C87
+		public	DATA_2C8A
+		public	DATA_2C8E
+		public	DATA_2C92
+		public	DATA_2C96
+		public	DATA_2C9A
+		public	DATA_2C9E
+		public	DATA_2CA3
+		public	DATA_2CA9
+		public	DATA_2CAF
+		public	DATA_2CB2
+		public	DATA_2CB6
+		public	DATA_2CB9
+		public	DATA_2CBD
+		public	DATA_2CC1
+		public	DATA_2CC4
+		public	DATA_2CC8
+		public	DATA_2CCB
+		public	DATA_2CCE
+		public	DATA_2CD2
+		public	DATA_2CD5
+		public	DATA_2CD8
+		public	DATA_2CDB
+		public	DATA_2CDC
+		public	DATA_2CE1
+		public	DATA_2CE4
+		public	DATA_2CEA
+		public	DATA_2CED
+		public	DATA_2CF3
+		public	DATA_2CF9
+		public	DATA_2CFE
+		public	DATA_2D03
+		public	DATA_2D09
+		public	DATA_2D0D
+		public	DATA_2D12
+		public	DATA_2D18
+		public	DATA_2D1D
+		public	DATA_2D23
+		public	DATA_2D28
+		public	DATA_2D2E
+		public	DATA_2D35
+		public	DATA_2D3D
+		public	DATA_2D40
+		public	DATA_2D43
+		public	DATA_2D48
+		public	DATA_2D4E
+		public	DATA_2D54
+		public	DATA_2D5B
+		public	DATA_2D60
+		public	DATA_2D66
+		public	DATA_2D6C
+		public	DATA_2D72
+		public	DATA_2D79
+		public	DATA_2D7A
+		public	DATA_2D7F
+		public	DATA_2D86
+		public	DATA_2D8B
+		public	DATA_2D8C
+		public	DATA_2D8D
+		public	DATA_2D91
+		public	DATA_2D99
+		public	DATA_2D9F
+		public	DATA_2DA4
+		public	DATA_2DAA
+		public	DATA_2DAC
+		public	DATA_2DB0
+		public	DATA_2DB7
+		public	DATA_2DBB
+		public	DATA_2DC0
+		public	DATA_2DC6
+		public	DATA_2DCD
+		public	DATA_2DD4
+		public	DATA_2DDB
+		public	DATA_2DE2
+		public	DATA_2DE9
+		public	DATA_2DEF
+		public	DATA_2DF4
+		public	DATA_2DF9
+		public	DATA_2DFF
+		public	DATA_2E06
+		public	DATA_2E0D
+		public	DATA_2E13
+		public	DATA_2E1A
+		public	DATA_2E1F
+		public	DATA_2E26
+		public	DATA_2E2D
+		public	DATA_2E35
+		public	DATA_2E3C
+		public	DATA_2E43
+		public	DATA_2E49
+		public	DATA_2E4F
+		public	DATA_2E53
+		public	DATA_2E57
+		public	DATA_2E5B
+		public	DATA_2E5E
+		public	DATA_2E64
+		public	DATA_2E6B
+		public	DATA_2E71
+		public	DATA_2E75
+		public	DATA_2E7B
+		public	DATA_2E82
+		public	DATA_2E87
+		public	DATA_2E8D
+		public	DATA_2E92
+		public	DATA_2E98
+		public	DATA_2E9E
+		public	DATA_2EA5
+		public	DATA_2EAA
+		public	DATA_2EAB
+		public	DATA_2EB0
+		public	DATA_2EB5
+		public	DATA_2EBA
+		public	DATA_2EC2
+		public	DATA_2EC8
+		public	DATA_2ED0
+		public	DATA_2ED4
+		public	DATA_2ED7
+		public	DATA_2EDB
+		public	DATA_2EDF
+		public	DATA_2EE4
+		public	DATA_2EE9
+		public	DATA_2EEE
+		public	DATA_2EEF
+		public	DATA_2EF3
+		public	DATA_2EF6
+		public	DATA_2EFA
+		public	DATA_2EFD
+		public	DATA_2F01
+		public	DATA_2F04
+		public	DATA_2F09
+		public	DATA_2F0C
+		public	DATA_2F0F
+		public	DATA_2F13
+		public	DATA_2F16
+		public	DATA_2F1A
+		public	DATA_2F1E
+		public	DATA_2F22
+		public	DATA_2F27
+		public	DATA_2F2B
+		public	DATA_2F30
+		public	DATA_2F34
+		public	DATA_2F38
+		public	DATA_2F3C
+		public	DATA_2F41
+		public	DATA_2F45
+		public	DATA_2F4A
+		public	DATA_2F4E
+		public	DATA_2F52
+		public	DATA_2F56
+		public	DATA_2F5A
+		public	DATA_2F5D
+		public	DATA_2F60
+		public	DATA_2F64
+		public	DATA_2F68
+		public	DATA_2F6B
+		public	DATA_2F6E
+		public	DATA_2F73
+		public	DATA_2F77
+		public	DATA_2F7B
+		public	DATA_2F7F
+		public	DATA_2F85
+		public	DATA_2F89
+		public	DATA_2F8E
+		public	DATA_2F93
+		public	DATA_2F99
+		public	DATA_2F9F
+		public	DATA_2FA4
+		public	DATA_2FAA
+		public	DATA_2FB1
+		public	DATA_2FB8
+		public	DATA_2FBE
+		public	DATA_2FC2
+		public	DATA_2FC6
+		public	DATA_2FCB
+		public	DATA_2FD1
+		public	DATA_2FD7
+		public	DATA_2FDC
+		public	DATA_2FE0
+		public	DATA_2FE4
+		public	DATA_2FE8
+		public	DATA_2FED
+		public	DATA_2FF3
+		public	DATA_2FF9
+		public	DATA_2FFD
+		public	DATA_3002
+		public	DATA_3007
+		public	DATA_300B
+		public	DATA_3010
+		public	DATA_3016
+		public	DATA_301C
+		public	DATA_3020
+		public	DATA_3024
+		public	DATA_3028
+		public	DATA_302D
+		public	DATA_3033
+		public	DATA_3039
+		public	DATA_303E
+		public	DATA_3042
+		public	DATA_3046
+		public	DATA_304B
+		public	DATA_304F
+		public	DATA_3053
+		public	DATA_3057
+		public	DATA_305C
+		public	DATA_3062
+		public	DATA_3068
+		public	DATA_306C
+		public	DATA_3072
+		public	DATA_3076
+		public	DATA_307B
+		public	DATA_307E
+		public	DATA_3081
+		public	DATA_3085
+		public	DATA_3089
+		public	DATA_308D
+		public	DATA_3092
+		public	DATA_3098
+		public	DATA_309E
+		public	DATA_30A3
+		public	DATA_30A8
+		public	DATA_30AD
+		public	DATA_30B2
+		public	DATA_30B7
+		public	DATA_3420
+		public	DATA_3427
+		public	DATA_342E
+		public	DATA_3433
+		public	DATA_343B
+		public	DATA_4D21
+		public	DATA_4D22
+		public	DATA_4D25
+		public	DATA_4D2A
+		public	DATA_4D2E
+		public	DATA_4D32
+		public	DATA_4D37
+		public	DATA_4D3D
+		public	DATA_4D41
+		public	DATA_4D46
+		public	DATA_4D4B
+		public	DATA_4D4C
+		public	DATA_4D50
+		public	DATA_4D55
+		public	DATA_4D5B
+		public	DATA_4D5F
+		public	DATA_4D63
+		public	DATA_4D67
+		public	DATA_4D6B
+		public	DATA_4D6E
+		public	DATA_4D72
+		public	DATA_4D76
+		public	DATA_4D7B
+		public	DATA_4D7F
+		public	DATA_4D83
+		public	DATA_4D87
+		public	DATA_4D8D
+		public	DATA_4D91
+		public	DATA_4D95
+		public	DATA_4D9A
+		public	DATA_4DA0
+		public	DATA_4DA5
+		public	DATA_4DA9
+		public	DATA_4DAD
+		public	DATA_4DB2
+		public	DATA_4DB6
+		public	DATA_4DB9
+		public	DATA_4DBD
+		public	DATA_4DC3
+		public	DATA_4DC8
+		public	DATA_4DCB
+		public	DATA_4DCE
+		public	DATA_4DD4
+		public	DATA_4DD8
+		public	DATA_4DDC
+		public	DATA_4DE2
+		public	DATA_4DE7
+		public	DATA_4DEC
+		public	DATA_4DF1
+		public	DATA_4DF6
+		public	DATA_4DFC
+		public	DATA_4E03
+		public	DATA_4E09
+		public	DATA_4E14
+		public	DATA_4E1F
+		public	DATA_4E25
+		public	DATA_4E2A
+		public	DATA_4E2E
+		public	DATA_4E32
+		public	DATA_4E36
+		public	DATA_4E3B
+		public	DATA_4E3F
+		public	DATA_4E44
+		public	DATA_4E48
+		public	DATA_4E4C
+		public	DATA_4E51
+		public	DATA_4E56
+		public	DATA_4E5A
+		public	DATA_4E5E
+		public	DATA_4E62
+		public	DATA_4E67
+		public	DATA_4E6D
+		public	DATA_4E73
+		public	DATA_4E79
+		public	DATA_4E7F
+		public	DATA_4E85
+		public	DATA_4E8B
+		public	DATA_4E91
+		public	DATA_4E95
+		public	DATA_4E99
+		public	DATA_4E9D
+		public	DATA_4EA1
+		public	DATA_4F8D
+		public	DATA_4F94
+		public	DATA_4F9A
+		public	DATA_4FA1
+		public	DATA_4FA7
+		public	DATA_4FAE
+		public	DATA_4FB5
+		public	DATA_4FBC
+		public	DATA_5066
+		public	DATA_506A
+		public	DATA_506D
+		public	DATA_5070
+		public	DATA_5073
+		public	DATA_5076
+		public	DATA_507A
+		public	DATA_507E
+		public	DATA_5082
+		public	DATA_5086
+		public	DATA_5089
+		public	DATA_508D
+		public	DATA_5090
+		public	DATA_5094
+		public	DATA_5097
+		public	DATA_509B
+		public	DATA_509E
+		public	DATA_50A2
+		public	DATA_50A5
+		public	DATA_50A9
+		public	DATA_50AF
+		public	DATA_50B6
+		public	DATA_50BB
+		public	DATA_55B6
+		public	DATA_55C0
+		public	DATA_55C6
+		public	DATA_56B4
+		public	DATA_56BC
+		public	DATA_56C4
+		public	DATA_56D1
+		public	DATA_56DD
+		public	DATA_56EA
 		public	DATA_BSS_GROUPS_DIFFER
 		public	DATA_BYTE_POOL_LENGTH
 		public	DATA_BYTE_POOL_SEG
@@ -961,7 +1588,9 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	SPILLED_REQUEST_COUNT
 		public	SRCFILE_POOL_SEG
 		public	STACK_BALANCE_NEEDED
+		public	STACK_LIMIT
 		public	STACK_PRECEDENCE_BY_OP
+		public	STACK_TOP
 		public	STARTUP_BODY_ACTIVE
 		public	STATEMENT_LABELED_FLAG
 		public	STATEMENT_NEST_DEPTH
@@ -1135,6 +1764,15 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	STR_FAR_PTR
 		public	STR_FATAL
 		public	STR_FCOMPP
+		public	STR_FIARQQ
+		public	STR_FICRQQ
+		public	STR_FIDRQQ
+		public	STR_FIERQQ
+		public	STR_FISRQQ
+		public	STR_FIWRQQ
+		public	STR_FJARQQ
+		public	STR_FJCRQQ
+		public	STR_FJSRQQ
 		public	STR_FMT_SPACE_LONG
 		public	STR_FMT_SPACE_STRING
 		public	STR_FOR
@@ -1144,6 +1782,7 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	STR_FRIEND_2
 		public	STR_FRIEND_3
 		public	STR_FRIEND_4
+		public	STR_FRIEND_5
 		public	STR_FTOL
 		public	STR_GEQ
 		public	STR_GOTO
@@ -1213,6 +1852,8 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	STR_O_3
 		public	STR_O_PLUS_CRLF
 		public	STR_PAD
+		public	STR_PADA
+		public	STR_PADD
 		public	STR_PARA
 		public	STR_PASCAL_2
 		public	STR_PCMP
@@ -1224,6 +1865,9 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	STR_PRAGMA
 		public	STR_PRAGMA_DIRECTIVE
 		public	STR_PROC
+		public	STR_PSBA
+		public	STR_PSBP
+		public	STR_PSUB
 		public	STR_PUBLIC
 		public	STR_PUBLIC_2
 		public	STR_PUSH_CS_CALL
@@ -1298,6 +1942,7 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	STR_VIRTUAL_2
 		public	STR_VIRTUAL_3
 		public	STR_VIRTUAL_4
+		public	STR_VIRTUAL_5
 		public	STR_VOID
 		public	STR_VOLATILE
 		public	STR_VOLATILE_2
@@ -1481,6 +2126,7 @@ STR_SYNTAX_IS_BCC_OPTIONS	label	byte
 		db	00Dh,00Ah,'  -v      Source level debugging    -wxx','x   Warning control'
 		db	00Dh,00Ah,'  -y      Produce line number info  -zxx','x   Set segment names'
 		db	000h
+; PAD-POINT (tools/link.py --mod --pad-data inserts its test padding here)
 STR_ASM	label	byte
 		db	'.asm',000h
 STR_OBJ	label	byte
@@ -1507,7 +2153,11 @@ SWAP_GROW_FILE_ALLOWED	label	byte
 SWAP_EXCHANGE_ALLOWED	label	byte
 		db	000h,000h
 OVERLAY_DATA_SIZE	label	byte
-		db	000h,000h,000h,000h,'friend',000h,'virtual',000h
+		db	000h,000h,000h,000h
+STR_FRIEND_5	label	byte
+		db	'friend',000h
+STR_VIRTUAL_5	label	byte
+		db	'virtual',000h
 STR_C_7	label	byte
 		db	'C++',000h
 STR_C_8	label	byte
@@ -1620,29 +2270,87 @@ C9_TOKEN_NAMES	label	byte
 		db	000h,'h',000h,000h,000h,'i',000h,000h,000h,'j',000h,000h,000h
 		db	'k',000h,000h,000h,'l',000h,000h,000h,'m',000h,000h,000h,'n'
 		db	000h,000h,000h,'o',000h,000h,000h,'p',000h,000h,000h,'q',000h
-		db	000h,000h,'r',000h,000h,000h,'s',000h
+		db	000h,000h,'r',000h
+DATA_0B3E	label	byte
+		db	000h,000h,'s',000h
 C9_TOKEN_END	label	byte
-		db	'>',00Bh
-		dw	DGROUP
+		dw	offset DGROUP:DATA_0B3E,DGROUP
 C9_TYPE_SIZES	label	byte
 		db	000h,002h,008h,004h,00Ah,004h,00Ah,006h,00Ch,00Eh,00Fh,010h
 		db	001h,000h
 C33_TYPE_NAMES	label	byte
-		db	0CAh,00Bh,0D4h,00Bh,0D9h,00Bh,0E7h,00Bh,0EDh,00Bh,0FCh,00Bh
-		db	000h,00Ch,00Dh,00Ch,012h,00Ch,' ',00Ch,'&',00Ch,'-',00Ch,'9'
-		db	00Ch,'>',00Ch,'C',00Ch,'H',00Ch,'L',00Ch,'Q',00Ch,'Y',00Ch,'m'
-		db	00Ch,'u',00Ch,'|',00Ch
+		dw	offset DGROUP:DATA_0BCA
+		dw	offset DGROUP:DATA_0BD4
+		dw	offset DGROUP:DATA_0BD9
+		dw	offset DGROUP:DATA_0BE7
+		dw	offset DGROUP:DATA_0BED
+		dw	offset DGROUP:DATA_0BFC
+		dw	offset DGROUP:DATA_0C00
+		dw	offset DGROUP:DATA_0C0D
+		dw	offset DGROUP:DATA_0C12
+		dw	offset DGROUP:DATA_0C20
+		dw	offset DGROUP:DATA_0C26
+		dw	offset DGROUP:DATA_0C2D
+		dw	offset DGROUP:DATA_0C39
+		dw	offset DGROUP:DATA_0C3E
+		dw	offset DGROUP:DATA_0C43
+		dw	offset DGROUP:DATA_0C48
+		dw	offset DGROUP:DATA_0C4C
+		dw	offset DGROUP:DATA_0C51
+		dw	offset DGROUP:DATA_0C59
+		dw	offset DGROUP:DATA_0C6D
+		dw	offset DGROUP:DATA_0C75
+		dw	offset DGROUP:DATA_0C7C
 C18_OPERATOR_TOKENS	label	byte
 		db	081h,'123111',009h,016h,017h,018h,019h,01Ah,01Eh,01Fh,01Bh,01Ch
 		db	01Dh,00Bh,00Ch,00Dh,00Eh,00Fh,010h,014h,015h,011h,012h,013h
 		db	'$%',027h,'&)(',081h,081h,' !#"',081h,008h,081h,081h,081h,017h
 		db	'+*',018h,01Bh,081h,081h,081h,081h,081h,081h,081h,003h,'/d0f-.l'
-		db	01Bh,'i,k',081h,005h,081h,016h,'undefined',000h,'char',000h
-		db	'unsigned char',000h,'short',000h,'unsigned short',000h,'int'
-		db	000h,'unsigned int',000h,'long',000h,'unsigned long',000h,'float'
-		db	000h,'double',000h,'long double',000h,'void',000h,'near',000h
-		db	'_seg',000h,'far',000h,'huge',000h,'array [',000h,'function returning'
-		db	009h,000h,'struct ',000h,'union ',000h,'enum ',000h
+		db	01Bh,'i,k',081h,005h,081h,016h
+DATA_0BCA	label	byte
+		db	'undefined',000h
+DATA_0BD4	label	byte
+		db	'char',000h
+DATA_0BD9	label	byte
+		db	'unsigned char',000h
+DATA_0BE7	label	byte
+		db	'short',000h
+DATA_0BED	label	byte
+		db	'unsigned short',000h
+DATA_0BFC	label	byte
+		db	'int',000h
+DATA_0C00	label	byte
+		db	'unsigned int',000h
+DATA_0C0D	label	byte
+		db	'long',000h
+DATA_0C12	label	byte
+		db	'unsigned long',000h
+DATA_0C20	label	byte
+		db	'float',000h
+DATA_0C26	label	byte
+		db	'double',000h
+DATA_0C2D	label	byte
+		db	'long double',000h
+DATA_0C39	label	byte
+		db	'void',000h
+DATA_0C3E	label	byte
+		db	'near',000h
+DATA_0C43	label	byte
+		db	'_seg',000h
+DATA_0C48	label	byte
+		db	'far',000h
+DATA_0C4C	label	byte
+		db	'huge',000h
+DATA_0C51	label	byte
+		db	'array [',000h
+DATA_0C59	label	byte
+		db	'function returning',009h,000h
+DATA_0C6D	label	byte
+		db	'struct ',000h
+DATA_0C75	label	byte
+		db	'union ',000h
+DATA_0C7C	label	byte
+		db	'enum ',000h
 STR___EMIT__	label	byte
 		db	'__emit__',000h
 STR_S_2	label	byte
@@ -1698,57 +2406,62 @@ STR_VSF	label	byte
 STR_VSN	label	byte
 		db	'$vsn',000h
 C14_TYPE_ENCODINGS	label	byte
-		db	0D6h,00Dh
-		dw	DGROUP
-		db	0D8h,00Dh
-		dw	DGROUP
-		db	0DBh,00Dh
-		dw	DGROUP
-		db	0DEh,00Dh
-		dw	DGROUP
-		db	0E0h,00Dh
-		dw	DGROUP
-		db	0E3h,00Dh
-		dw	DGROUP
-		db	0E5h,00Dh
-		dw	DGROUP
-		db	0E8h,00Dh
-		dw	DGROUP
-		db	0EAh,00Dh
-		dw	DGROUP
-		db	0EDh,00Dh
-		dw	DGROUP
-		db	0EFh,00Dh
-		dw	DGROUP
-		db	0F1h,00Dh
-		dw	DGROUP
-		db	0F3h,00Dh
-		dw	DGROUP
-		db	0D6h,00Dh
-		dw	DGROUP
-		db	0F5h,00Dh
-		dw	DGROUP
-		db	0D6h,00Dh
-		dw	DGROUP
-		db	0F8h,00Dh
-		dw	DGROUP
-		db	0D6h,00Dh
-		dw	DGROUP
-		db	0D6h,00Dh
-		dw	DGROUP
-		db	0D6h,00Dh
-		dw	DGROUP
-		db	0D6h,00Dh
-		dw	DGROUP
-		db	0D6h,00Dh
-		dw	DGROUP
+		dw	offset DGROUP:STR_QUEST,DGROUP
+		dw	offset DGROUP:DATA_0DD8,DGROUP
+		dw	offset DGROUP:DATA_0DDB,DGROUP
+		dw	offset DGROUP:DATA_0DDE,DGROUP
+		dw	offset DGROUP:DATA_0DE0,DGROUP
+		dw	offset DGROUP:DATA_0DE3,DGROUP
+		dw	offset DGROUP:DATA_0DE5,DGROUP
+		dw	offset DGROUP:DATA_0DE8,DGROUP
+		dw	offset DGROUP:DATA_0DEA,DGROUP
+		dw	offset DGROUP:DATA_0DED,DGROUP
+		dw	offset DGROUP:DATA_0DEF,DGROUP
+		dw	offset DGROUP:DATA_0DF1,DGROUP
+		dw	offset DGROUP:DATA_0DF3,DGROUP
+		dw	offset DGROUP:STR_QUEST,DGROUP
+		dw	offset DGROUP:DATA_0DF5,DGROUP
+		dw	offset DGROUP:STR_QUEST,DGROUP
+		dw	offset DGROUP:DATA_0DF8,DGROUP
+		dw	offset DGROUP:STR_QUEST,DGROUP
+		dw	offset DGROUP:STR_QUEST,DGROUP
+		dw	offset DGROUP:STR_QUEST,DGROUP
+		dw	offset DGROUP:STR_QUEST,DGROUP
+		dw	offset DGROUP:STR_QUEST,DGROUP
 C14_ARGUMENT_CODES	label	byte
-		db	0FBh,00Dh
-		dw	DGROUP
+		dw	offset DGROUP:DATA_0DFB,DGROUP
 STR_QUEST	label	byte
-		db	'?',000h,'zc',000h,'uc',000h,'s',000h,'us',000h,'i',000h,'ui'
-		db	000h,'l',000h,'ul',000h,'f',000h,'d',000h,'g',000h,'v',000h
-		db	'ur',000h,'up',000h,'0123456789abcdefghijklmnopqrstuvwxyz',000h
+		db	'?',000h
+DATA_0DD8	label	byte
+		db	'zc',000h
+DATA_0DDB	label	byte
+		db	'uc',000h
+DATA_0DDE	label	byte
+		db	's',000h
+DATA_0DE0	label	byte
+		db	'us',000h
+DATA_0DE3	label	byte
+		db	'i',000h
+DATA_0DE5	label	byte
+		db	'ui',000h
+DATA_0DE8	label	byte
+		db	'l',000h
+DATA_0DEA	label	byte
+		db	'ul',000h
+DATA_0DED	label	byte
+		db	'f',000h
+DATA_0DEF	label	byte
+		db	'd',000h
+DATA_0DF1	label	byte
+		db	'g',000h
+DATA_0DF3	label	byte
+		db	'v',000h
+DATA_0DF5	label	byte
+		db	'ur',000h
+DATA_0DF8	label	byte
+		db	'up',000h
+DATA_0DFB	label	byte
+		db	'0123456789abcdefghijklmnopqrstuvwxyz',000h
 STR_ADD	label	byte
 		db	'add',000h
 STR_SUB	label	byte
@@ -1933,15 +2646,19 @@ STR_COLON_SPACE	label	byte
 STR_DIAG_NEWLINE	label	byte
 		db	00Ah,000h
 C33_POINTER_QUALIFIERS	label	byte
-		db	000h,000h,000h,000h,0B6h,010h
-		dw	DGROUP
-		db	0BCh,010h
-		dw	DGROUP
-		db	0C2h,010h
-		dw	DGROUP
-		db	0C8h,010h
-		dw	DGROUP
-		db	' _es ',000h,' _cs ',000h,' _ss ',000h,' _ds ',000h
+		db	000h,000h,000h,000h
+		dw	offset DGROUP:DATA_10B6,DGROUP
+		dw	offset DGROUP:DATA_10BC,DGROUP
+		dw	offset DGROUP:DATA_10C2,DGROUP
+		dw	offset DGROUP:DATA_10C8,DGROUP
+DATA_10B6	label	byte
+		db	' _es ',000h
+DATA_10BC	label	byte
+		db	' _cs ',000h
+DATA_10C2	label	byte
+		db	' _ss ',000h
+DATA_10C8	label	byte
+		db	' _ds ',000h
 STR_VOID	label	byte
 		db	'void',000h
 STR_DOT_DOT_DOT	label	byte
@@ -2095,53 +2812,241 @@ SYMBOL_RECORD_SIZE	label	byte
 		db	016h,016h,00Ch,00Ch,00Ch,00Ch,00Ch,00Ch,012h,012h,00Ah,00Ah
 		db	00Ch,016h,00Eh,016h,00Ch,00Ch
 SESSION_PHASE	label	byte
-		db	000h,000h,'$*$*$*',00Ch,08Ch,009h,002h,'TURBOC',000h,000h,001h
-		db	000h,01Ch,01Bh,002h,000h,01Dh,01Bh,003h,000h,01Fh,01Bh,004h
-		db	000h,' ',01Bh,005h,000h,'"',01Bh,006h,000h,'$',01Bh,007h,000h
-		db	'&',01Bh,008h,000h,'(',01Bh,009h,000h,'*',01Bh,00Bh,000h,'.'
-		db	01Bh,00Ch,000h,'0',01Bh,00Dh,000h,'3',01Bh,00Eh,000h,'6',01Bh
-		db	00Fh,000h,'9',01Bh,010h,000h,'<',01Bh,011h,000h,'?',01Bh,012h
-		db	000h,'B',01Bh,013h,000h,'E',01Bh,014h,000h,'H',01Bh,015h,000h
-		db	'L',01Bh,016h,000h,'P',01Bh,017h,000h,'R',01Bh,018h,000h,'T'
-		db	01Bh,019h,000h,'V',01Bh,01Ah,000h,'X',01Bh,01Bh,000h,'Z',01Bh
-		db	01Ch,000h,'\',01Bh,01Dh,000h,'^',01Bh,01Eh,000h,'`',01Bh,01Fh
-		db	000h,'c',01Bh,' ',000h,'f',01Bh,'!',000h,'h',01Bh,'"',000h,'j'
-		db	01Bh,'#',000h,'m',01Bh,'$',000h,'p',01Bh,'%',000h,'s',01Bh,'&'
-		db	000h,'a',01Bh,027h,000h,'d',01Bh,'(',000h,'I',01Bh,')',000h
-		db	'M',01Bh,'*',000h,'v',01Bh,'+',000h,'x',01Bh,'-',000h,'z',01Bh
-		db	'.',000h,'}',01Bh,'/',000h,',',01Bh,'0',000h,080h,01Bh,'d',000h
-		db	083h,01Bh,'f',000h,086h,01Bh,'g',000h,08Ah,01Bh,'h',000h,08Dh
-		db	01Bh,'i',000h,093h,01Bh,'j',000h,09Ah,01Bh,'k',000h,0A1h,01Bh
-		db	'l',000h,0A8h,01Bh,'m',000h,0ACh,01Bh,'n',000h,0B5h,01Bh,'o'
-		db	000h,0BEh,01Bh,'p',000h,0C6h,01Bh,'q',000h,0D0h,01Bh,'r',000h
-		db	0D7h,01Bh,'s',000h,0DCh,01Bh,'Q',000h,0E4h,01Bh,'R',000h,0E8h
-		db	01Bh,'S',000h,0ECh,01Bh,'U',000h,0F0h,01Bh,'T',000h,0F5h,01Bh
-		db	'W',000h,0F9h,01Bh,'H',000h,0FDh,01Bh,'N',000h,003h,01Ch,'P'
-		db	000h,00Bh,01Ch,'V',000h,00Fh,01Ch,'F',000h,014h,01Ch,'L',000h
-		db	01Eh,01Ch,'O',000h,'&',01Ch,'G',000h,'+',01Ch,'M',000h,'2',01Ch
-		db	'J',000h,'<',01Ch,'>',000h,'B',01Ch,'K',000h,'I',01Ch,'D',000h
-		db	'R',01Ch,'E',000h,'W',01Ch,'9',000h,'\',01Ch,'`',000h,'a',01Ch
-		db	'c',000h,'g',01Ch,':',000h,'l',01Ch,'a',000h,'q',01Ch,'b',000h
-		db	'z',01Ch,']',000h,082h,01Ch,'A',000h,085h,01Ch,'Z',000h,08Ch
-		db	01Ch,'6',000h,091h,01Ch,'@',000h,098h,01Ch,'[',000h,09Eh,01Ch
-		db	'X',000h,0A2h,01Ch,'Y',000h,0A7h,01Ch,'<',000h,0AAh,01Ch,'?'
-		db	000h,0AEh,01Ch,'8',000h,0B3h,01Ch,'_',000h,0BCh,01Ch,';',000h
-		db	0C3h,01Ch,',',000h,0C9h,01Ch,'5',000h,0D0h,01Ch,'B',000h,0D7h
-		db	01Ch,'^',000h,0DEh,01Ch,'7',000h,0E5h,01Ch,'C',000h,0EDh,01Ch
-		db	'=',000h,0F3h,01Ch,'\',000h,0FCh,01Ch
+		db	000h,000h,'$*$*$*',00Ch,08Ch,009h,002h,'TURBOC',000h,000h
+DATA_14AA	label	byte
+		db	001h,000h
+		dw	offset DGROUP:DATA_1B1C
+		db	002h,000h
+		dw	offset DGROUP:DATA_1B1D
+		db	003h,000h
+		dw	offset DGROUP:DATA_1B1F
+		db	004h,000h
+		dw	offset DGROUP:DATA_1B20
+		db	005h,000h
+		dw	offset DGROUP:DATA_1B22
+		db	006h,000h
+		dw	offset DGROUP:DATA_1B24
+		db	007h,000h
+		dw	offset DGROUP:DATA_1B26
+		db	008h,000h
+		dw	offset DGROUP:DATA_1B28
+		db	009h,000h
+		dw	offset DGROUP:DATA_1B2A
+		db	00Bh,000h
+		dw	offset DGROUP:DATA_1B2E
+		db	00Ch,000h
+		dw	offset DGROUP:DATA_1B30
+		db	00Dh,000h
+		dw	offset DGROUP:DATA_1B33
+		db	00Eh,000h
+		dw	offset DGROUP:DATA_1B36
+		db	00Fh,000h
+		dw	offset DGROUP:DATA_1B39
+		db	010h,000h
+		dw	offset DGROUP:DATA_1B3C
+		db	011h,000h
+		dw	offset DGROUP:DATA_1B3F
+		db	012h,000h
+		dw	offset DGROUP:DATA_1B42
+		db	013h,000h
+		dw	offset DGROUP:DATA_1B45
+		db	014h,000h
+		dw	offset DGROUP:DATA_1B48
+		db	015h,000h
+		dw	offset DGROUP:DATA_1B4C
+		db	016h,000h
+		dw	offset DGROUP:DATA_1B50
+		db	017h,000h
+		dw	offset DGROUP:DATA_1B52
+		db	018h,000h
+		dw	offset DGROUP:DATA_1B54
+		db	019h,000h
+		dw	offset DGROUP:DATA_1B56
+		db	01Ah,000h
+		dw	offset DGROUP:DATA_1B58
+		db	01Bh,000h
+		dw	offset DGROUP:DATA_1B5A
+		db	01Ch,000h
+		dw	offset DGROUP:DATA_1B5C
+		db	01Dh,000h
+		dw	offset DGROUP:DATA_1B5E
+		db	01Eh,000h
+		dw	offset DGROUP:DATA_1B60
+		db	01Fh,000h
+		dw	offset DGROUP:DATA_1B63
+		db	' ',000h
+		dw	offset DGROUP:DATA_1B66
+		db	'!',000h
+		dw	offset DGROUP:DATA_1B68
+		db	'"',000h
+		dw	offset DGROUP:DATA_1B6A
+		db	'#',000h
+		dw	offset DGROUP:DATA_1B6D
+		db	'$',000h
+		dw	offset DGROUP:DATA_1B70
+		db	'%',000h
+		dw	offset DGROUP:DATA_1B73
+		db	'&',000h
+		dw	offset DGROUP:DATA_1B61
+		db	027h,000h
+		dw	offset DGROUP:DATA_1B64
+		db	'(',000h
+		dw	offset DGROUP:DATA_1B49
+		db	')',000h
+		dw	offset DGROUP:DATA_1B4D
+		db	'*',000h
+		dw	offset DGROUP:DATA_1B76
+		db	'+',000h
+		dw	offset DGROUP:DATA_1B78
+		db	'-',000h
+		dw	offset DGROUP:DATA_1B7A
+		db	'.',000h
+		dw	offset DGROUP:DATA_1B7D
+		db	'/',000h
+		dw	offset DGROUP:DATA_1B2C
+		db	'0',000h
+		dw	offset DGROUP:DATA_1B80
+		db	'd',000h
+		dw	offset DGROUP:DATA_1B83
+		db	'f',000h
+		dw	offset DGROUP:DATA_1B86
+		db	'g',000h
+		dw	offset DGROUP:DATA_1B8A
+DATA_156E	label	byte
+		db	'h',000h
+		dw	offset DGROUP:DATA_1B8D
+		db	'i',000h
+		dw	offset DGROUP:DATA_1B93
+		db	'j',000h
+		dw	offset DGROUP:DATA_1B9A
+		db	'k',000h
+		dw	offset DGROUP:DATA_1BA1
+		db	'l',000h
+		dw	offset DGROUP:DATA_1BA8
+		db	'm',000h
+		dw	offset DGROUP:DATA_1BAC
+		db	'n',000h
+		dw	offset DGROUP:DATA_1BB5
+		db	'o',000h
+		dw	offset DGROUP:DATA_1BBE
+		db	'p',000h
+		dw	offset DGROUP:DATA_1BC6
+		db	'q',000h
+		dw	offset DGROUP:DATA_1BD0
+		db	'r',000h
+		dw	offset DGROUP:DATA_1BD7
+		db	's',000h
+		dw	offset DGROUP:DATA_1BDC
+DATA_159E	label	byte
+		db	'Q',000h
+		dw	offset DGROUP:DATA_1BE4
+		db	'R',000h
+		dw	offset DGROUP:DATA_1BE8
+		db	'S',000h
+		dw	offset DGROUP:DATA_1BEC
+		db	'U',000h
+		dw	offset DGROUP:DATA_1BF0
+		db	'T',000h
+		dw	offset DGROUP:DATA_1BF5
+		db	'W',000h
+		dw	offset DGROUP:DATA_1BF9
+		db	'H',000h
+		dw	offset DGROUP:DATA_1BFD
+		db	'N',000h
+		dw	offset DGROUP:DATA_1C03
+		db	'P',000h
+		dw	offset DGROUP:DATA_1C0B
+		db	'V',000h
+		dw	offset DGROUP:DATA_1C0F
+		db	'F',000h
+		dw	offset DGROUP:DATA_1C14
+		db	'L',000h
+		dw	offset DGROUP:DATA_1C1E
+		db	'O',000h
+		dw	offset DGROUP:DATA_1C26
+		db	'G',000h
+		dw	offset DGROUP:DATA_1C2B
+		db	'M',000h
+		dw	offset DGROUP:DATA_1C32
+DATA_15DA	label	byte
+		db	'J',000h
+		dw	offset DGROUP:DATA_1C3C
+		db	'>',000h
+		dw	offset DGROUP:DATA_1C42
+		db	'K',000h
+		dw	offset DGROUP:DATA_1C49
+DATA_15E6	label	byte
+		db	'D',000h
+		dw	offset DGROUP:DATA_1C52
+		db	'E',000h
+		dw	offset DGROUP:DATA_1C57
+DATA_15EE	label	byte
+		db	'9',000h
+		dw	offset DGROUP:DATA_1C5C
+		db	'`',000h
+		dw	offset DGROUP:DATA_1C61
+		db	'c',000h
+		dw	offset DGROUP:DATA_1C67
+		db	':',000h
+		dw	offset DGROUP:DATA_1C6C
+		db	'a',000h
+		dw	offset DGROUP:DATA_1C71
+		db	'b',000h
+		dw	offset DGROUP:DATA_1C7A
+		db	']',000h
+		dw	offset DGROUP:DATA_1C82
+		db	'A',000h
+		dw	offset DGROUP:DATA_1C85
+		db	'Z',000h
+		dw	offset DGROUP:DATA_1C8C
+		db	'6',000h
+		dw	offset DGROUP:DATA_1C91
+		db	'@',000h
+		dw	offset DGROUP:DATA_1C98
+		db	'[',000h
+		dw	offset DGROUP:DATA_1C9E
+		db	'X',000h
+		dw	offset DGROUP:DATA_1CA2
+		db	'Y',000h
+		dw	offset DGROUP:DATA_1CA7
+		db	'<',000h
+		dw	offset DGROUP:DATA_1CAA
+		db	'?',000h
+		dw	offset DGROUP:DATA_1CAE
+		db	'8',000h
+		dw	offset DGROUP:DATA_1CB3
+		db	'_',000h
+		dw	offset DGROUP:DATA_1CBC
+		db	';',000h
+		dw	offset DGROUP:DATA_1CC3
+		db	',',000h
+		dw	offset DGROUP:DATA_1CC9
+		db	'5',000h
+		dw	offset DGROUP:DATA_1CD0
+		db	'B',000h
+		dw	offset DGROUP:DATA_1CD7
+		db	'^',000h
+		dw	offset DGROUP:DATA_1CDE
+		db	'7',000h
+		dw	offset DGROUP:DATA_1CE5
+		db	'C',000h
+		dw	offset DGROUP:DATA_1CED
+		db	'=',000h
+		dw	offset DGROUP:DATA_1CF3
+		db	'\',000h
+		dw	offset DGROUP:DATA_1CFC
 C31_KEYWORD_GROUPS	label	byte
-		db	09Eh,015h
-		dw	DGROUP
-		db	00Fh,000h,0DAh,015h
-		dw	DGROUP
-		db	003h,000h,0E6h,015h
-		dw	DGROUP
-		db	002h,000h,0EEh,015h
-		dw	DGROUP
-		db	01Bh,000h,0AAh,014h
-		dw	DGROUP
-		db	'1',000h,'n',015h
-		dw	DGROUP
+		dw	offset DGROUP:DATA_159E,DGROUP
+		db	00Fh,000h
+		dw	offset DGROUP:DATA_15DA,DGROUP
+		db	003h,000h
+		dw	offset DGROUP:DATA_15E6,DGROUP
+		db	002h,000h
+		dw	offset DGROUP:DATA_15EE,DGROUP
+		db	01Bh,000h
+		dw	offset DGROUP:DATA_14AA,DGROUP
+		db	'1',000h
+		dw	offset DGROUP:DATA_156E,DGROUP
 		db	00Ch,000h
 OPTION_BLOCK	label	byte
 		db	000h
@@ -2170,7 +3075,9 @@ OPTION_WARNING_LIMIT	label	byte
 NAME_LIMIT	label	byte
 		db	' '
 C51_SKIP_LINK	label	byte
-		db	000h,000h
+		db	000h
+DATA_168D	label	byte
+		db	000h
 OPTION_NO_AUTODEPEND	label	byte
 		db	000h
 OPTION_STACK_CHECK	label	byte
@@ -2216,50 +3123,36 @@ OPTION_COMPILE_VIA_ASM	label	byte
 OPTION_UNDERSCORES	label	byte
 		db	001h,000h,000h,000h
 C52_CODE_NAME_OPTION	label	byte
-		db	'T',01Bh
-		dw	DGROUP
+		dw	offset DGROUP:DATA_1B54,DGROUP
 C52_CODE_GROUP_OPTION	label	byte
-		db	'T',01Bh
-		dw	DGROUP
+		dw	offset DGROUP:DATA_1B54,DGROUP
 C52_CODE_CLASS_OPTION	label	byte
-		db	'T',01Bh
-		dw	DGROUP
+		dw	offset DGROUP:DATA_1B54,DGROUP
 C52_DATA_NAME_OPTION	label	byte
-		db	'T',01Bh
-		dw	DGROUP
+		dw	offset DGROUP:DATA_1B54,DGROUP
 C52_DATA_GROUP_OPTION	label	byte
-		db	'T',01Bh
-		dw	DGROUP
+		dw	offset DGROUP:DATA_1B54,DGROUP
 C52_DATA_CLASS_OPTION	label	byte
-		db	'T',01Bh
-		dw	DGROUP
+		dw	offset DGROUP:DATA_1B54,DGROUP
 C52_BSS_NAME_OPTION	label	byte
-		db	'T',01Bh
-		dw	DGROUP
+		dw	offset DGROUP:DATA_1B54,DGROUP
 C52_BSS_GROUP_OPTION	label	byte
-		db	'T',01Bh
-		dw	DGROUP
+		dw	offset DGROUP:DATA_1B54,DGROUP
 C52_BSS_CLASS_OPTION	label	byte
-		db	'T',01Bh
-		dw	DGROUP
+		dw	offset DGROUP:DATA_1B54,DGROUP
 C52_FAR_NAME_OPTION	label	byte
-		db	'T',01Bh
-		dw	DGROUP
+		dw	offset DGROUP:DATA_1B54,DGROUP
 C52_FAR_GROUP_OPTION	label	byte
-		db	'T',01Bh
-		dw	DGROUP
+		dw	offset DGROUP:DATA_1B54,DGROUP
 C52_FAR_CLASS_OPTION	label	byte
-		db	'T',01Bh
-		dw	DGROUP
+		dw	offset DGROUP:DATA_1B54,DGROUP
 OPTION_OUTPUT_DIR	label	byte
-		db	01Eh,01Bh
-		dw	DGROUP
+		dw	offset DGROUP:STR_EMPTY_MACRO_VALUE,DGROUP
 OPTION_OBJECT_NAME	label	byte
-		db	000h,000h,000h,000h,01Eh,01Bh
-		dw	DGROUP
+		db	000h,000h,000h,000h
+		dw	offset DGROUP:STR_EMPTY_MACRO_VALUE,DGROUP
 INCLUDE_OPTION_TEXT_PTR	label	byte
-		db	01Eh,01Bh
-		dw	DGROUP
+		dw	offset DGROUP:STR_EMPTY_MACRO_VALUE,DGROUP
 		db	000h,000h,000h,000h
 LINK_OUTPUT_NAME	label	byte
 		db	000h,000h,000h,000h
@@ -2282,110 +3175,595 @@ OPTION_EXPAND_INLINES	label	byte
 C31_MEMORY_OPTION	label	byte
 		db	001h,000h
 COMMAND_OPTION_TABLE	label	byte
-		db	'A',002h,'Z',005h,0CCh,018h,000h,000h,'f',002h,'Z',005h,00Ch
-		db	019h,000h,000h,'m',001h,'Z',005h,084h,019h,000h,000h,'r',002h
-		db	'Z',005h,0ECh,019h,000h,000h,'z',002h,'Z',005h,01Ch,01Ah,000h
-		db	000h,'1',002h,095h,003h,080h,016h,000h,000h,'2',002h,'r',005h
-		db	080h,016h,002h,000h,'C',002h,095h,003h,087h,016h,000h,000h,'G'
-		db	002h,095h,003h,092h,016h,000h,000h,'K',002h,095h,003h,086h,016h
-		db	000h,000h,'N',002h,095h,003h,08Fh,016h,000h,000h,'O',002h,'Z'
-		db	005h,'L',019h,000h,000h,'Z',002h,095h,003h,094h,016h,000h,000h
-		db	'a',002h,095h,003h,082h,016h,000h,000h,'b',002h,095h,003h,0F4h
-		db	016h,000h,000h,'d',002h,095h,003h,098h,016h,000h,000h,'k',002h
-		db	095h,003h,096h,016h,000h,000h,'p',002h,'Z',005h,084h,018h,000h
-		db	000h,'u',001h,095h,003h,0A6h,016h,000h,000h,'v',002h,'Z',005h
-		db	0ACh,01Ah,000h,000h,'y',002h,095h,003h,091h,016h,000h,000h,'n'
-		db	001h,097h,005h,0DAh,016h,000h,000h,'o',001h,097h,005h,0DEh,016h
-		db	000h,000h,'g',002h,0E2h,005h,08Ah,016h,0FFh,000h,'i',001h,0E2h
-		db	005h,08Bh,016h,' ',000h,'j',002h,0E2h,005h,089h,016h,0FFh,000h
-		db	'w',002h,'D',004h,000h,000h,000h,000h,'Y',001h,'Z',005h,09Ch
-		db	018h,000h,000h,'B',000h,095h,003h,0A5h,016h,000h,000h,'S',000h
-		db	095h,003h,0A4h,016h,000h,000h,'y',000h,095h,003h,0B1h,'"',000h
-		db	000h,'E',000h,097h,005h,09Eh,'"',000h,000h,'M',000h,095h,003h
-		db	08Dh,016h,001h,000h,'M',000h,095h,003h,0B2h,'"',000h,000h,'M'
-		db	000h,008h,004h,0BDh,'"',000h,000h,'c',000h,095h,003h,08Ch,016h
-		db	000h,000h,'e',000h,097h,005h,0EEh,016h,000h,000h,'D',000h,0DAh
-		db	007h,000h,000h,000h,000h,'I',000h,0AEh,008h,000h,000h,000h,000h
-		db	'L',000h,0D2h,008h,000h,000h,000h,000h,'U',000h,097h,008h,000h
-		db	000h,000h,000h,'l',000h,0D2h,006h,000h,000h,000h,000h,'T',000h
-		db	'0',006h,000h,000h,000h,000h,'P',000h,095h,003h,0F2h,016h,000h
-		db	000h,'X',000h,095h,003h,08Eh,016h,000h,000h,'V',000h,'Z',005h
-		db	084h,01Ah,000h,000h,'Q',000h,'Z',005h,0FCh,01Ah,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,002h,'r',005h,095h,016h
-		db	001h,000h,'-',002h,'r',005h,095h,016h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,001h,'r',005h,099h,016h,001h,000h
-		db	'-',001h,'r',005h,099h,016h,000h,000h,'f',001h,'r',005h,099h
-		db	016h,001h,000h,'n',001h,'r',005h,099h,016h,002h,000h,'o',001h
-		db	095h,003h,000h,017h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,002h,'r',005h,085h,016h,001h,000h,'+',002h,'r'
-		db	005h,085h,016h,001h,000h,'K',002h,'r',005h,085h,016h,003h,000h
-		db	'T',002h,'r',005h,085h,016h,000h,000h,'U',002h,'r',005h,085h
-		db	016h,002h,000h,'-',002h,'r',005h,085h,016h,000h,000h,'.',002h
-		db	'+',005h,085h,016h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,001h,'r',005h,083h,016h,001h,000h,'+',001h,'r',005h
-		db	083h,016h,001h,000h,'2',001h,'r',005h,083h,016h,003h,000h,'8'
-		db	001h,'r',005h,083h,016h,002h,000h,'-',001h,'r',005h,083h,016h
-		db	000h,000h,'.',001h,'+',005h,083h,016h,000h,000h,'f',002h,095h
-		db	003h,084h,016h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,002h,'r',005h,093h,016h,001h,000h,'0',002h,'r',005h
-		db	093h,016h,000h,000h,'1',002h,'r',005h,093h,016h,001h,000h,'2'
-		db	002h,'r',005h,093h,016h,002h,000h,'-',002h,'r',005h,093h,016h
-		db	000h,000h,'.',002h,'+',005h,093h,016h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,'c',001h,'r',005h,07Fh,016h,003h,000h
-		db	'h',001h,'r',005h,07Fh,016h,005h,000h,'l',001h,'r',005h,07Fh
-		db	016h,004h,000h,'m',001h,'r',005h,07Fh,016h,002h,000h,'s',001h
-		db	'r',005h,07Fh,016h,001h,000h,'t',001h,'r',005h,07Fh,016h,000h
-		db	000h,'m',001h,'Z',005h,0D4h,019h,000h,000h,'s',001h,'Z',005h
-		db	0D4h,019h,000h,000h,'t',001h,'Z',005h,0D4h,019h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,001h,08Bh,005h,000h
-		db	000h,000h,000h,'!',001h,095h,003h,0A3h,016h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,'d',002h,'r',005h,097h,016h,002h
-		db	000h,'-',002h,'r',005h,097h,016h,000h,000h,'+',002h,'r',005h
-		db	097h,016h,001h,000h,000h,002h,'r',005h,097h,016h,001h,000h,'.'
-		db	002h,'+',005h,097h,016h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,'D',001h,097h,005h,0C2h,016h,000h,000h,'G',001h,097h
-		db	005h,0C6h,016h,000h,000h,'B',001h,097h,005h,0CAh,016h,000h,000h
-		db	'C',001h,097h,005h,0AAh,016h,000h,000h,'P',001h,097h,005h,0AEh
-		db	016h,000h,000h,'A',001h,097h,005h,0B2h,016h,000h,000h,'R',001h
-		db	097h,005h,0B6h,016h,000h,000h,'S',001h,097h,005h,0BAh,016h,000h
-		db	000h,'T',001h,097h,005h,0BEh,016h,000h,000h,'E',002h,097h,005h
-		db	0CEh,016h,000h,000h,'H',002h,097h,005h,0D2h,016h,000h,000h,'F'
-		db	002h,097h,005h,0D6h,016h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,'r',005h,0F3h,016h,003h,000h,'0',000h
-		db	'r',005h,0F3h,016h,001h,000h,'1',000h,'r',005h,0F3h,016h,002h
-		db	000h,'s',000h,'r',005h,0F3h,016h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,002h,'r',005h,090h,016h,001h,000h,'-'
-		db	002h,'r',005h,090h,016h,000h,000h,'.',002h,'+',005h,090h,016h
-		db	000h,000h,000h,002h,'r',005h,001h,017h,000h,000h,'-',002h,'r'
-		db	005h,001h,017h,001h,000h,'.',002h,'+',005h,001h,017h,000h,000h
-		db	'i',002h,095h,003h,001h,017h,000h,000h,'-',000h,'r',005h,0BBh
-		db	'"',000h,000h,000h,000h,'r',005h,0BBh,'"',001h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,'e',000h,0C2h,00Dh,000h,000h,000h
-		db	000h,'x',000h,0F4h,00Dh,000h,000h,000h,000h,'s',000h,095h,003h
-		db	002h,017h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	'()'
+		db	'A',002h
+		dw	0055Ah	; @code HANDLE_SUBTABLE_OPTION
+		dw	offset DGROUP:DATA_18CC
+		db	000h,000h,'f',002h
+		dw	0055Ah	; @code HANDLE_SUBTABLE_OPTION
+		dw	offset DGROUP:DATA_190C
+		db	000h,000h,'m',001h
+		dw	0055Ah	; @code HANDLE_SUBTABLE_OPTION
+		dw	offset DGROUP:DATA_1984
+		db	000h,000h,'r',002h
+		dw	0055Ah	; @code HANDLE_SUBTABLE_OPTION
+		dw	offset DGROUP:DATA_19EC
+		db	000h,000h,'z',002h
+		dw	0055Ah	; @code HANDLE_SUBTABLE_OPTION
+		dw	offset DGROUP:DATA_1A1C
+		db	000h,000h,'1',002h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:OPTION_TARGET_CPU
+		db	000h,000h,'2',002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_TARGET_CPU
+		db	002h,000h,'C',002h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:COMMENT_NESTED
+		db	000h,000h,'G',002h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:OPTION_OPTIMIZE_SPEED
+		db	000h,000h,'K',002h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:UNSIGNED_CHAR
+		db	000h,000h,'N',002h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:OPTION_STACK_CHECK
+		db	000h,000h,'O',002h
+		dw	0055Ah	; @code HANDLE_SUBTABLE_OPTION
+		dw	offset DGROUP:DATA_194C
+		db	000h,000h,'Z',002h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:OPTION_SUPPRESS_RELOADS
+		db	000h,000h,'a',002h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:BCC_PACK_FLAG
+		db	000h,000h,'b',002h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:OPTION_ENUMS_AS_INT
+		db	000h,000h,'d',002h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:OPTION_MERGE_STRINGS
+		db	000h,000h,'k',002h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:OPTION_STANDARD_FRAME
+		db	000h,000h,'p',002h
+		dw	0055Ah	; @code HANDLE_SUBTABLE_OPTION
+		dw	offset DGROUP:DATA_1884
+		db	000h,000h,'u',001h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:OPTION_UNDERSCORES
+		db	000h,000h,'v',002h
+		dw	0055Ah	; @code HANDLE_SUBTABLE_OPTION
+		dw	offset DGROUP:DATA_1AAC
+		db	000h,000h,'y',002h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:OPTION_LINE_NUMBERS
+		db	000h,000h,'n',001h
+		dw	00597h	; @code SET_STRING_OPTION
+		dw	offset DGROUP:OPTION_OUTPUT_DIR
+		db	000h,000h,'o',001h
+		dw	00597h	; @code SET_STRING_OPTION
+		dw	offset DGROUP:OPTION_OBJECT_NAME
+		db	000h,000h,'g',002h
+		dw	005E2h	; @code SET_BYTE_NUMBER_OPTION
+		dw	offset DGROUP:OPTION_WARNING_LIMIT
+		db	0FFh,000h,'i',001h
+		dw	005E2h	; @code SET_BYTE_NUMBER_OPTION
+		dw	offset DGROUP:NAME_LIMIT
+		db	' ',000h,'j',002h
+		dw	005E2h	; @code SET_BYTE_NUMBER_OPTION
+		dw	offset DGROUP:OPTION_ERROR_LIMIT
+		db	0FFh,000h,'w',002h
+		dw	00444h	; @code HANDLE_WARNING_OPTION
+		db	000h,000h,000h,000h,'Y',001h
+		dw	0055Ah	; @code HANDLE_SUBTABLE_OPTION
+		dw	offset DGROUP:DATA_189C
+		db	000h,000h,'B',000h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:OPTION_COMPILE_VIA_ASM
+		db	000h,000h,'S',000h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:COMPILER_MODE
+		db	000h,000h,'y',000h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:DATA_22B1
+		db	000h,000h,'E',000h
+		dw	00597h	; @code SET_STRING_OPTION
+		dw	offset DGROUP:TASM_PROGRAM_NAME
+		db	000h,000h,'M',000h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:DATA_168D
+		db	001h,000h,'M',000h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:DATA_22B2
+		db	000h,000h,'M',000h
+		dw	00408h	; @code HANDLE_NEGATED_FLAG_OPTION
+		dw	offset DGROUP:DATA_22BD
+		db	000h,000h,'c',000h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:C51_SKIP_LINK
+		db	000h,000h,'e',000h
+		dw	00597h	; @code SET_STRING_OPTION
+		dw	offset DGROUP:LINK_OUTPUT_NAME
+		db	000h,000h,'D',000h
+		dw	007DAh	; @code DEFINE_MACROS_OPTION
+		db	000h,000h,000h,000h,'I',000h
+		dw	008AEh	; @code BCC_SET_OPTION_INCLUDE
+		db	000h,000h,000h,000h,'L',000h
+		dw	008D2h	; @code BCC_SET_OPTION_LIBRARY_PATH
+		db	000h,000h,000h,000h,'U',000h
+		dw	00897h	; @code UNDEFINE_MACRO_OPTION
+		db	000h,000h,000h,000h,'l',000h
+		dw	006D2h	; @code BCC_SET_OPTION_LIBRARY
+		db	000h,000h,000h,000h,'T',000h
+		dw	00630h	; @code ADD_NAME_LIST_OPTION
+		db	000h,000h,000h,000h,'P',000h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:OPTION_FLAGS
+		db	000h,000h,'X',000h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:OPTION_NO_AUTODEPEND
+		db	000h,000h,'V',000h
+		dw	0055Ah	; @code HANDLE_SUBTABLE_OPTION
+		dw	offset DGROUP:DATA_1A84
+		db	000h,000h,'Q',000h
+		dw	0055Ah	; @code HANDLE_SUBTABLE_OPTION
+		dw	offset DGROUP:DATA_1AFC
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+DATA_1884	label	byte
+		db	000h,002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_CALLING_CONVENTION
+		db	001h,000h,'-',002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_CALLING_CONVENTION
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+DATA_189C	label	byte
+		db	000h,001h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_OVERLAY_CODE
+		db	001h,000h,'-',001h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_OVERLAY_CODE
+		db	000h,000h,'f',001h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_OVERLAY_CODE
+		db	001h,000h,'n',001h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_OVERLAY_CODE
+		db	002h,000h,'o',001h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:OPTION_LINK_OVERLAY
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+DATA_18CC	label	byte
+		db	000h,002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:LANGUAGE_MODE
+		db	001h,000h,'+',002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:LANGUAGE_MODE
+		db	001h,000h,'K',002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:LANGUAGE_MODE
+		db	003h,000h,'T',002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:LANGUAGE_MODE
+		db	000h,000h,'U',002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:LANGUAGE_MODE
+		db	002h,000h,'-',002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:LANGUAGE_MODE
+		db	000h,000h,'.',002h
+		dw	0052Bh	; @code RESTORE_OPTION_DEFAULT
+		dw	offset DGROUP:LANGUAGE_MODE
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+DATA_190C	label	byte
+		db	000h,001h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_FLOAT_MODE
+		db	001h,000h,'+',001h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_FLOAT_MODE
+		db	001h,000h,'2',001h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_FLOAT_MODE
+		db	003h,000h,'8',001h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_FLOAT_MODE
+		db	002h,000h,'-',001h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_FLOAT_MODE
+		db	000h,000h,'.',001h
+		dw	0052Bh	; @code RESTORE_OPTION_DEFAULT
+		dw	offset DGROUP:OPTION_FLOAT_MODE
+		db	000h,000h,'f',002h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:OPTION_FAST_FLOAT
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+DATA_194C	label	byte
+		db	000h,002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTIMIZE_ENABLED
+		db	001h,000h,'0',002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTIMIZE_ENABLED
+		db	000h,000h,'1',002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTIMIZE_ENABLED
+		db	001h,000h,'2',002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTIMIZE_ENABLED
+		db	002h,000h,'-',002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTIMIZE_ENABLED
+		db	000h,000h,'.',002h
+		dw	0052Bh	; @code RESTORE_OPTION_DEFAULT
+		dw	offset DGROUP:OPTIMIZE_ENABLED
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+DATA_1984	label	byte
+		db	'c',001h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_MEMORY_MODEL
+		db	003h,000h,'h',001h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_MEMORY_MODEL
+		db	005h,000h,'l',001h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_MEMORY_MODEL
+		db	004h,000h,'m',001h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_MEMORY_MODEL
+		db	002h,000h,'s',001h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_MEMORY_MODEL
+		db	001h,000h,'t',001h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_MEMORY_MODEL
+		db	000h,000h,'m',001h
+		dw	0055Ah	; @code HANDLE_SUBTABLE_OPTION
+		dw	offset DGROUP:DATA_19D4
+		db	000h,000h,'s',001h
+		dw	0055Ah	; @code HANDLE_SUBTABLE_OPTION
+		dw	offset DGROUP:DATA_19D4
+		db	000h,000h,'t',001h
+		dw	0055Ah	; @code HANDLE_SUBTABLE_OPTION
+		dw	offset DGROUP:DATA_19D4
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+DATA_19D4	label	byte
+		db	000h,001h
+		dw	0058Bh	; @code IGNORE_OPTION
+		db	000h,000h,000h,000h,'!',001h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:OPTION_DS_NOT_SS
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+DATA_19EC	label	byte
+		db	'd',002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_REGISTER_VARS
+		db	002h,000h,'-',002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_REGISTER_VARS
+		db	000h,000h,'+',002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_REGISTER_VARS
+		db	001h,000h,000h,002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_REGISTER_VARS
+		db	001h,000h,'.',002h
+		dw	0052Bh	; @code RESTORE_OPTION_DEFAULT
+		dw	offset DGROUP:OPTION_REGISTER_VARS
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+DATA_1A1C	label	byte
+		db	'D',001h
+		dw	00597h	; @code SET_STRING_OPTION
+		dw	offset DGROUP:C52_BSS_NAME_OPTION
+		db	000h,000h,'G',001h
+		dw	00597h	; @code SET_STRING_OPTION
+		dw	offset DGROUP:C52_BSS_GROUP_OPTION
+		db	000h,000h,'B',001h
+		dw	00597h	; @code SET_STRING_OPTION
+		dw	offset DGROUP:C52_BSS_CLASS_OPTION
+		db	000h,000h,'C',001h
+		dw	00597h	; @code SET_STRING_OPTION
+		dw	offset DGROUP:C52_CODE_NAME_OPTION
+		db	000h,000h,'P',001h
+		dw	00597h	; @code SET_STRING_OPTION
+		dw	offset DGROUP:C52_CODE_GROUP_OPTION
+		db	000h,000h,'A',001h
+		dw	00597h	; @code SET_STRING_OPTION
+		dw	offset DGROUP:C52_CODE_CLASS_OPTION
+		db	000h,000h,'R',001h
+		dw	00597h	; @code SET_STRING_OPTION
+		dw	offset DGROUP:C52_DATA_NAME_OPTION
+		db	000h,000h,'S',001h
+		dw	00597h	; @code SET_STRING_OPTION
+		dw	offset DGROUP:C52_DATA_GROUP_OPTION
+		db	000h,000h,'T',001h
+		dw	00597h	; @code SET_STRING_OPTION
+		dw	offset DGROUP:C52_DATA_CLASS_OPTION
+		db	000h,000h,'E',002h
+		dw	00597h	; @code SET_STRING_OPTION
+		dw	offset DGROUP:C52_FAR_NAME_OPTION
+		db	000h,000h,'H',002h
+		dw	00597h	; @code SET_STRING_OPTION
+		dw	offset DGROUP:C52_FAR_GROUP_OPTION
+		db	000h,000h,'F',002h
+		dw	00597h	; @code SET_STRING_OPTION
+		dw	offset DGROUP:C52_FAR_CLASS_OPTION
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+DATA_1A84	label	byte
+		db	000h,000h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:VTABLE_MODE
+		db	003h,000h,'0',000h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:VTABLE_MODE
+		db	001h,000h,'1',000h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:VTABLE_MODE
+		db	002h,000h,'s',000h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:VTABLE_MODE
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+DATA_1AAC	label	byte
+		db	000h,002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_SOURCE_DEBUG
+		db	001h,000h,'-',002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_SOURCE_DEBUG
+		db	000h,000h,'.',002h
+		dw	0052Bh	; @code RESTORE_OPTION_DEFAULT
+		dw	offset DGROUP:OPTION_SOURCE_DEBUG
+		db	000h,000h,000h,002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_EXPAND_INLINES
+		db	000h,000h,'-',002h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:OPTION_EXPAND_INLINES
+		db	001h,000h,'.',002h
+		dw	0052Bh	; @code RESTORE_OPTION_DEFAULT
+		dw	offset DGROUP:OPTION_EXPAND_INLINES
+		db	000h,000h,'i',002h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:OPTION_EXPAND_INLINES
+		db	000h,000h,'-',000h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:DATA_22BB
+		db	000h,000h,000h,000h
+		dw	00572h	; @code SET_OPTION_VALUE
+		dw	offset DGROUP:DATA_22BB
+		db	001h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+DATA_1AFC	label	byte
+		db	'e',000h
+		dw	00DC2h	; @code HANDLE_EMS_OPTION
+		db	000h,000h,000h,000h,'x',000h
+		dw	00DF4h	; @code HANDLE_EXT_MEMORY_OPTION
+		db	000h,000h,000h,000h,'s',000h
+		dw	00395h	; @code HANDLE_FLAG_OPTION
+		dw	offset DGROUP:C31_MEMORY_OPTION
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+DATA_1B1C	label	byte
+		db	'('
+DATA_1B1D	label	byte
+		db	')'
 STR_EMPTY_MACRO_VALUE	label	byte
-		db	000h,'[]',000h,'{',000h,'}',000h,';',000h,',',000h,'...',000h
-		db	'=',000h,'+=',000h,'-=',000h,'*=',000h,'/=',000h,'%=',000h,'&='
-		db	000h,'|=',000h,'^=',000h,'<<=',000h,'>>=',000h,'+',000h,'-'
-		db	000h,'*',000h,'/',000h,'%',000h,'&',000h,'|',000h,'^',000h,'<<'
-		db	000h,'>>',000h,'?',000h,':',000h,'||',000h,'&&',000h,'==',000h
-		db	'!=',000h,'!',000h,'~',000h,'++',000h,'--',000h,'->',000h,'.*'
-		db	000h,'->*',000h,'::',000h,'class',000h,'delete',000h,'friend'
-		db	000h,'inline',000h,'new',000h,'operator',000h,'overload',000h
-		db	'private',000h,'protected',000h,'public',000h,'this',000h,'virtual'
-		db	000h,'_cs',000h,'_ds',000h,'_es',000h,'_se'
-STR_INCLUDE_GIVEN_MARK	label	byte
-		db	'g',000h,'_ss',000h,'asm',000h,'cdecl',000h,'_export',000h,'far'
-		db	000h,'huge',000h,'interrupt',000h,'_loadds',000h,'near',000h
-		db	'pascal',000h,'_saveregs',000h,'const',000h,'signed',000h,'volatile'
-		db	000h,'enum',000h,'void',000h,'auto',000h,'break',000h,'case'
-		db	000h,'char',000h,'continue',000h,'default',000h,'do',000h,'double'
-		db	000h,'else',000h,'extern',000h,'float',000h,'for',000h,'goto'
-		db	000h,'if',000h,'int',000h,'long',000h,'register',000h,'return'
-		db	000h,'short',000h,'sizeof',000h,'static',000h,'struct',000h
-		db	'switch',000h,'typedef',000h,'union',000h,'unsigned',000h,'while'
 		db	000h
+DATA_1B1F	label	byte
+		db	'['
+DATA_1B20	label	byte
+		db	']',000h
+DATA_1B22	label	byte
+		db	'{',000h
+DATA_1B24	label	byte
+		db	'}',000h
+DATA_1B26	label	byte
+		db	';',000h
+DATA_1B28	label	byte
+		db	',',000h
+DATA_1B2A	label	byte
+		db	'..'
+DATA_1B2C	label	byte
+		db	'.',000h
+DATA_1B2E	label	byte
+		db	'=',000h
+DATA_1B30	label	byte
+		db	'+=',000h
+DATA_1B33	label	byte
+		db	'-=',000h
+DATA_1B36	label	byte
+		db	'*=',000h
+DATA_1B39	label	byte
+		db	'/=',000h
+DATA_1B3C	label	byte
+		db	'%=',000h
+DATA_1B3F	label	byte
+		db	'&=',000h
+DATA_1B42	label	byte
+		db	'|=',000h
+DATA_1B45	label	byte
+		db	'^=',000h
+DATA_1B48	label	byte
+		db	'<'
+DATA_1B49	label	byte
+		db	'<=',000h
+DATA_1B4C	label	byte
+		db	'>'
+DATA_1B4D	label	byte
+		db	'>=',000h
+DATA_1B50	label	byte
+		db	'+',000h
+DATA_1B52	label	byte
+		db	'-',000h
+DATA_1B54	label	byte
+		db	'*',000h
+DATA_1B56	label	byte
+		db	'/',000h
+DATA_1B58	label	byte
+		db	'%',000h
+DATA_1B5A	label	byte
+		db	'&',000h
+DATA_1B5C	label	byte
+		db	'|',000h
+DATA_1B5E	label	byte
+		db	'^',000h
+DATA_1B60	label	byte
+		db	'<'
+DATA_1B61	label	byte
+		db	'<',000h
+DATA_1B63	label	byte
+		db	'>'
+DATA_1B64	label	byte
+		db	'>',000h
+DATA_1B66	label	byte
+		db	'?',000h
+DATA_1B68	label	byte
+		db	':',000h
+DATA_1B6A	label	byte
+		db	'||',000h
+DATA_1B6D	label	byte
+		db	'&&',000h
+DATA_1B70	label	byte
+		db	'==',000h
+DATA_1B73	label	byte
+		db	'!=',000h
+DATA_1B76	label	byte
+		db	'!',000h
+DATA_1B78	label	byte
+		db	'~',000h
+DATA_1B7A	label	byte
+		db	'++',000h
+DATA_1B7D	label	byte
+		db	'--',000h
+DATA_1B80	label	byte
+		db	'->',000h
+DATA_1B83	label	byte
+		db	'.*',000h
+DATA_1B86	label	byte
+		db	'->*',000h
+DATA_1B8A	label	byte
+		db	'::',000h
+DATA_1B8D	label	byte
+		db	'class',000h
+DATA_1B93	label	byte
+		db	'delete',000h
+DATA_1B9A	label	byte
+		db	'friend',000h
+DATA_1BA1	label	byte
+		db	'inline',000h
+DATA_1BA8	label	byte
+		db	'new',000h
+DATA_1BAC	label	byte
+		db	'operator',000h
+DATA_1BB5	label	byte
+		db	'overload',000h
+DATA_1BBE	label	byte
+		db	'private',000h
+DATA_1BC6	label	byte
+		db	'protected',000h
+DATA_1BD0	label	byte
+		db	'public',000h
+DATA_1BD7	label	byte
+		db	'this',000h
+DATA_1BDC	label	byte
+		db	'virtual',000h
+DATA_1BE4	label	byte
+		db	'_cs',000h
+DATA_1BE8	label	byte
+		db	'_ds',000h
+DATA_1BEC	label	byte
+		db	'_es',000h
+DATA_1BF0	label	byte
+		db	'_se'
+STR_INCLUDE_GIVEN_MARK	label	byte
+		db	'g',000h
+DATA_1BF5	label	byte
+		db	'_ss',000h
+DATA_1BF9	label	byte
+		db	'asm',000h
+DATA_1BFD	label	byte
+		db	'cdecl',000h
+DATA_1C03	label	byte
+		db	'_export',000h
+DATA_1C0B	label	byte
+		db	'far',000h
+DATA_1C0F	label	byte
+		db	'huge',000h
+DATA_1C14	label	byte
+		db	'interrupt',000h
+DATA_1C1E	label	byte
+		db	'_loadds',000h
+DATA_1C26	label	byte
+		db	'near',000h
+DATA_1C2B	label	byte
+		db	'pascal',000h
+DATA_1C32	label	byte
+		db	'_saveregs',000h
+DATA_1C3C	label	byte
+		db	'const',000h
+DATA_1C42	label	byte
+		db	'signed',000h
+DATA_1C49	label	byte
+		db	'volatile',000h
+DATA_1C52	label	byte
+		db	'enum',000h
+DATA_1C57	label	byte
+		db	'void',000h
+DATA_1C5C	label	byte
+		db	'auto',000h
+DATA_1C61	label	byte
+		db	'break',000h
+DATA_1C67	label	byte
+		db	'case',000h
+DATA_1C6C	label	byte
+		db	'char',000h
+DATA_1C71	label	byte
+		db	'continue',000h
+DATA_1C7A	label	byte
+		db	'default',000h
+DATA_1C82	label	byte
+		db	'do',000h
+DATA_1C85	label	byte
+		db	'double',000h
+DATA_1C8C	label	byte
+		db	'else',000h
+DATA_1C91	label	byte
+		db	'extern',000h
+DATA_1C98	label	byte
+		db	'float',000h
+DATA_1C9E	label	byte
+		db	'for',000h
+DATA_1CA2	label	byte
+		db	'goto',000h
+DATA_1CA7	label	byte
+		db	'if',000h
+DATA_1CAA	label	byte
+		db	'int',000h
+DATA_1CAE	label	byte
+		db	'long',000h
+DATA_1CB3	label	byte
+		db	'register',000h
+DATA_1CBC	label	byte
+		db	'return',000h
+DATA_1CC3	label	byte
+		db	'short',000h
+DATA_1CC9	label	byte
+		db	'sizeof',000h
+DATA_1CD0	label	byte
+		db	'static',000h
+DATA_1CD7	label	byte
+		db	'struct',000h
+DATA_1CDE	label	byte
+		db	'switch',000h
+DATA_1CE5	label	byte
+		db	'typedef',000h
+DATA_1CED	label	byte
+		db	'union',000h
+DATA_1CF3	label	byte
+		db	'unsigned',000h
+DATA_1CFC	label	byte
+		db	'while',000h
 STR_CPP	label	byte
 		db	'.cpp',000h
 STR_BACKSLASH	label	byte
@@ -2393,30 +3771,108 @@ STR_BACKSLASH	label	byte
 DISCARD_CHAR_EMIT_FN	label	byte
 		dd	SCAN_EMPTY
 DIRECTIVE_TABLE	label	byte
-		db	'~',01Dh,00Bh,000h,0F5h,005h,085h,01Dh,00Ch,000h,'Z',006h,08Bh
-		db	01Dh,001h,000h,'9',007h,093h,01Dh,002h,000h,019h,009h,09Ah,01Dh
-		db	003h,000h,'m',00Bh,0A0h,01Dh,007h,000h,0FAh,00Bh,0A3h,01Dh,004h
-		db	000h,0BEh,00Ch,0A9h,01Dh,005h,000h,0D1h,00Ch,0B0h,01Dh,008h
-		db	000h,0E3h,00Ch,0B5h,01Dh,00Ah,000h,'2',00Dh,0BAh,01Dh,006h,000h
-		db	090h,00Dh,0C0h,01Dh,009h,000h,0C3h,00Dh
+		dw	offset DGROUP:STR_PRAGMA
+		db	00Bh,000h
+		dw	005F5h	; @code PARSE_PRAGMA
+		dw	offset DGROUP:DATA_1D85
+		db	00Ch,000h
+		dw	0065Ah	; @code PARSE_ERROR_DIRECTIVE
+		dw	offset DGROUP:DATA_1D8B
+		db	001h,000h
+		dw	00739h	; @code DIRECTIVE_INCLUDE
+		dw	offset DGROUP:STR_DEFINE
+		db	002h,000h
+		dw	00919h	; @code BCC_PARSE_MACRO
+		dw	offset DGROUP:DATA_1D9A
+		db	003h,000h
+		dw	00B6Dh	; @code PARSE_UNDEF
+		dw	offset DGROUP:DATA_1DA0
+		db	007h,000h
+		dw	00BFAh	; @code PARSE_CONDITIONAL
+		dw	offset DGROUP:DATA_1DA3
+		db	004h,000h
+		dw	00CBEh	; @code PARSE_IFDEF_DIRECTIVE
+		dw	offset DGROUP:DATA_1DA9
+		db	005h,000h
+		dw	00CD1h	; @code PARSE_IFNDEF_DIRECTIVE
+		dw	offset DGROUP:DATA_1DB0
+		db	008h,000h
+		dw	00CE3h	; @code PARSE_ELSE
+		dw	offset DGROUP:DATA_1DB5
+		db	00Ah,000h
+		dw	00D32h	; @code PARSE_ELIF
+		dw	offset DGROUP:DATA_1DBA
+		db	006h,000h
+		dw	00D90h	; @code PARSE_ENDIF
+		dw	offset DGROUP:STR_LINE
+		db	009h,000h
+		dw	00DC3h	; @code BCC_PARSE_LINE
 PRAGMA_TABLE	label	byte
-		db	'2',001h,0F2h,01Dh,0EEh,001h,0F7h,01Dh,'(',003h,0FEh,01Dh,'9'
-		db	003h,007h,01Eh,003h,003h,00Eh,01Eh,015h,003h,016h,01Eh,0F0h
-		db	003h,01Bh,01Eh,001h,004h,'$',01Eh,']',004h,'-',01Eh,000h,000h
-		db	000h,000h
+		dw	00132h	; @code PRAGMA_WARN
+		dw	offset DGROUP:DATA_1DF2
+		dw	001EEh	; @code CHECK_NAME_CONTEXT
+		dw	offset DGROUP:DATA_1DF7
+		dw	00328h	; @code PRAGMA_SAVEREGS
+		dw	offset DGROUP:DATA_1DFE
+		dw	00339h	; @code PRAGMA_OPTION
+		dw	offset DGROUP:DATA_1E07
+		dw	00303h	; @code PRAGMA_STARTUP
+		dw	offset DGROUP:DATA_1E0E
+		dw	00315h	; @code PRAGMA_EXIT
+		dw	offset DGROUP:DATA_1E16
+		dw	003F0h	; @code PRAGMA_ARGSUSED
+		dw	offset DGROUP:DATA_1E1B
+		dw	00401h	; @code PRAGMA_NORETVAL
+		dw	offset DGROUP:DATA_1E24
+		dw	0045Dh	; @code PRAGMA_CODESEG
+		dw	offset DGROUP:DATA_1E2D
+		db	000h,000h,000h,000h
 STR_PRAGMA	label	byte
-		db	'pragma',000h,'error',000h,'include',000h
+		db	'pragma',000h
+DATA_1D85	label	byte
+		db	'error',000h
+DATA_1D8B	label	byte
+		db	'include',000h
 STR_DEFINE	label	byte
-		db	'define',000h,'undef',000h,'if',000h,'ifdef',000h,'ifndef',000h
-		db	'else',000h,'elif',000h,'endif',000h
+		db	'define',000h
+DATA_1D9A	label	byte
+		db	'undef',000h
+DATA_1DA0	label	byte
+		db	'if',000h
+DATA_1DA3	label	byte
+		db	'ifdef',000h
+DATA_1DA9	label	byte
+		db	'ifndef',000h
+DATA_1DB0	label	byte
+		db	'else',000h
+DATA_1DB5	label	byte
+		db	'elif',000h
+DATA_1DBA	label	byte
+		db	'endif',000h
 STR_LINE	label	byte
 		db	'line',000h
 STR_MISSING_FUNCTION	label	byte
 		db	'missing function identifier',000h
 STR_PRAGMA_DIRECTIVE	label	byte
-		db	'pragma directive',000h,'warn',000h,'inline',000h,'saveregs'
-		db	000h,'option',000h,'startup',000h,'exit',000h,'argsused',000h
-		db	'noretval',000h,'codeseg',000h,000h
+		db	'pragma directive',000h
+DATA_1DF2	label	byte
+		db	'warn',000h
+DATA_1DF7	label	byte
+		db	'inline',000h
+DATA_1DFE	label	byte
+		db	'saveregs',000h
+DATA_1E07	label	byte
+		db	'option',000h
+DATA_1E0E	label	byte
+		db	'startup',000h
+DATA_1E16	label	byte
+		db	'exit',000h
+DATA_1E1B	label	byte
+		db	'argsused',000h
+DATA_1E24	label	byte
+		db	'noretval',000h
+DATA_1E2D	label	byte
+		db	'codeseg',000h,000h
 LITERAL_CHAR_EMIT_PTR	label	byte
 		dd	SCAN_EMIT_FAR
 MONTH_ABBREVIATIONS	label	byte
@@ -2540,36 +3996,132 @@ ARGUMENT_LIST	label	byte
 ARGUMENT_LIST_TAIL	label	byte
 		db	000h,000h,000h,000h
 C51_DOS_LIBRARIES	label	byte
-		db	0DAh,'"',0E2h,'"',0E9h,'"',0F3h,'"',0E2h,'"',0E9h,'"',0FBh,'"'
-		db	003h,'#',00Ah,'#',014h,'#',01Ch,'###-#5#<#F#N#U#'
+		dw	offset DGROUP:DATA_22DA
+		dw	offset DGROUP:DATA_22E2
+		dw	offset DGROUP:DATA_22E9
+		dw	offset DGROUP:DATA_22F3
+		dw	offset DGROUP:DATA_22E2
+		dw	offset DGROUP:DATA_22E9
+		dw	offset DGROUP:DATA_22FB
+		dw	offset DGROUP:DATA_2303
+		dw	offset DGROUP:DATA_230A
+		dw	offset DGROUP:DATA_2314
+		dw	offset DGROUP:DATA_231C
+		dw	offset DGROUP:DATA_2323
+		dw	offset DGROUP:DATA_232D
+		dw	offset DGROUP:DATA_2335
+		dw	offset DGROUP:DATA_233C
+		dw	offset DGROUP:DATA_2346
+		dw	offset DGROUP:DATA_234E
+		dw	offset DGROUP:DATA_2355
 C51_OS2_LIBRARIES	label	byte
-		db	'_#i#r#}#i#r#',087h,'#',091h,'#',09Ah,'#',0A5h,'#',0AFh,'#'
-		db	0B8h,'#',0C3h,'#',0CDh,'#',0D6h,'#',0E1h,'#',0EBh,'#',0F4h,'#'
+		dw	offset DGROUP:DATA_235F
+		dw	offset DGROUP:DATA_2369
+		dw	offset DGROUP:DATA_2372
+		dw	offset DGROUP:DATA_237D
+		dw	offset DGROUP:DATA_2369
+		dw	offset DGROUP:DATA_2372
+		dw	offset DGROUP:DATA_2387
+		dw	offset DGROUP:DATA_2391
+		dw	offset DGROUP:DATA_239A
+		dw	offset DGROUP:DATA_23A5
+		dw	offset DGROUP:DATA_23AF
+		dw	offset DGROUP:DATA_23B8
+		dw	offset DGROUP:DATA_23C3
+		dw	offset DGROUP:DATA_23CD
+		dw	offset DGROUP:DATA_23D6
+		dw	offset DGROUP:DATA_23E1
+		dw	offset DGROUP:DATA_23EB
+		dw	offset DGROUP:DATA_23F4
 TASM_PROGRAM_NAME	label	byte
-		db	0FFh,'#'
-		dw	DGROUP
+		dw	offset DGROUP:DATA_23FF,DGROUP
 C53_OPTION_PATH	label	byte
-		db	008h,'$'
-		dw	DGROUP
+		dw	offset DGROUP:DATA_2408,DGROUP
 LINKER_SWITCH_FLAGS	label	byte
-		db	000h,000h,001h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,001h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	'``````TC1.01',000h,000h
-LINK_LIBRARY_ARG_SEEN	label	byte
-		db	000h,000h,'c0t'
-STR_OBJ_2	label	byte
-		db	'.obj',000h,'cs'
-SPECIAL_NAME	label	byte
-		db	'.lib',000h,'maths.lib',000h,'c0s.obj',000h,'c0m.obj',000h,'cm.lib'
-		db	000h,'mathm.lib',000h,'c0c.obj',000h,'cc.lib',000h,'mathc.lib'
-		db	000h,'c0l.obj',000h,'cl.lib',000h,'mathl.lib',000h,'c0h.obj'
-		db	000h,'ch.lib',000h,'mathh.lib',000h,'c0t2s.obj',000h,'cs2s.lib'
-		db	000h,'maths2.lib',000h,'c0s2s.obj',000h,'c0m2s.obj',000h,'cm2s.lib'
-		db	000h,'mathm2.lib',000h,'c0c2s.obj',000h,'cc2s.lib',000h,'mathc2.lib'
-		db	000h,'c0l2s.obj',000h,'cl2s.lib',000h,'mathl2.lib',000h,'c0h2s.obj'
-		db	000h,'ch2s.lib',000h,'mathh2.lib',000h,'tasm.exe',000h,'turboc.cfg'
+		db	000h,000h,001h,000h,000h,000h,000h,000h,000h,000h,000h
+DATA_22B1	label	byte
 		db	000h
+DATA_22B2	label	byte
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h
+DATA_22BB	label	byte
+		db	000h,000h
+DATA_22BD	label	byte
+		db	001h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,'``````TC1.01',000h,000h
+LINK_LIBRARY_ARG_SEEN	label	byte
+		db	000h,000h
+DATA_22DA	label	byte
+		db	'c0t'
+STR_OBJ_2	label	byte
+		db	'.obj',000h
+DATA_22E2	label	byte
+		db	'cs'
+SPECIAL_NAME	label	byte
+		db	'.lib',000h
+DATA_22E9	label	byte
+		db	'maths.lib',000h
+DATA_22F3	label	byte
+		db	'c0s.obj',000h
+DATA_22FB	label	byte
+		db	'c0m.obj',000h
+DATA_2303	label	byte
+		db	'cm.lib',000h
+DATA_230A	label	byte
+		db	'mathm.lib',000h
+DATA_2314	label	byte
+		db	'c0c.obj',000h
+DATA_231C	label	byte
+		db	'cc.lib',000h
+DATA_2323	label	byte
+		db	'mathc.lib',000h
+DATA_232D	label	byte
+		db	'c0l.obj',000h
+DATA_2335	label	byte
+		db	'cl.lib',000h
+DATA_233C	label	byte
+		db	'mathl.lib',000h
+DATA_2346	label	byte
+		db	'c0h.obj',000h
+DATA_234E	label	byte
+		db	'ch.lib',000h
+DATA_2355	label	byte
+		db	'mathh.lib',000h
+DATA_235F	label	byte
+		db	'c0t2s.obj',000h
+DATA_2369	label	byte
+		db	'cs2s.lib',000h
+DATA_2372	label	byte
+		db	'maths2.lib',000h
+DATA_237D	label	byte
+		db	'c0s2s.obj',000h
+DATA_2387	label	byte
+		db	'c0m2s.obj',000h
+DATA_2391	label	byte
+		db	'cm2s.lib',000h
+DATA_239A	label	byte
+		db	'mathm2.lib',000h
+DATA_23A5	label	byte
+		db	'c0c2s.obj',000h
+DATA_23AF	label	byte
+		db	'cc2s.lib',000h
+DATA_23B8	label	byte
+		db	'mathc2.lib',000h
+DATA_23C3	label	byte
+		db	'c0l2s.obj',000h
+DATA_23CD	label	byte
+		db	'cl2s.lib',000h
+DATA_23D6	label	byte
+		db	'mathl2.lib',000h
+DATA_23E1	label	byte
+		db	'c0h2s.obj',000h
+DATA_23EB	label	byte
+		db	'ch2s.lib',000h
+DATA_23F4	label	byte
+		db	'mathh2.lib',000h
+DATA_23FF	label	byte
+		db	'tasm.exe',000h
+DATA_2408	label	byte
+		db	'turboc.cfg',000h
 STR_COLON_CRLF	label	byte
 		db	':',00Dh,00Ah,000h
 STR_ASM_EXT	label	byte
@@ -2656,40 +4208,117 @@ INTEGRAL_PROMOTION_KIND	label	byte
 ASM_STATEMENT_FLAG	label	byte
 		db	000h,000h
 C52_MODEL_INFO	label	byte
-		db	'R&'
-		dw	DGROUP
-		db	000h,000h,'[&'
-		dw	DGROUP
-		db	000h,000h,'e&'
-		dw	DGROUP
-		db	000h,001h,'p&'
-		dw	DGROUP
-		db	001h,000h,'|&'
-		dw	DGROUP
-		db	001h,001h,086h,'&'
-		dw	DGROUP
+		dw	offset DGROUP:DATA_2652,DGROUP
+		db	000h,000h
+		dw	offset DGROUP:DATA_265B,DGROUP
+		db	000h,000h
+		dw	offset DGROUP:DATA_2665,DGROUP
+		db	000h,001h
+		dw	offset DGROUP:DATA_2670,DGROUP
+		db	001h,000h
+		dw	offset DGROUP:DATA_267C,DGROUP
+		db	001h,001h
+		dw	offset DGROUP:DATA_2686,DGROUP
 		db	001h,001h
 PSEUDO_REGISTER_TABLE	label	byte
-		db	08Fh,'&',000h,000h,006h,000h,000h,000h,093h,'&',002h,000h,006h
-		db	002h,006h,000h,097h,'&',004h,000h,006h,003h,002h,000h,09Bh,'&'
-		db	006h,000h,006h,001h,004h,000h,09Fh,'&',008h,000h,006h,006h,00Ah
-		db	000h,0A3h,'&',009h,000h,006h,007h,00Ch,000h,0A7h,'&',00Ah,000h
-		db	006h,005h,008h,000h,0ABh,'&',00Bh,000h,006h,004h,018h,000h,0AFh
-		db	'&',00Ch,000h,006h,010h,010h,000h,0B3h,'&',00Dh,000h,006h,013h
-		db	00Eh,000h,0B7h,'&',00Eh,000h,006h,011h,014h,000h,0BBh,'&',00Fh
-		db	000h,006h,012h,01Ah,000h,0BFh,'&',000h,000h,002h,008h,000h,000h
-		db	0C3h,'&',004h,000h,002h,00Bh,002h,000h,0C7h,'&',006h,000h,002h
-		db	009h,004h,000h,0CBh,'&',002h,000h,002h,00Ah,006h,000h,0CFh,'&'
-		db	001h,000h,002h,00Ch,001h,000h,0D3h,'&',005h,000h,002h,00Fh,003h
-		db	000h,0D7h,'&',007h,000h,002h,00Dh,005h,000h,0DBh,'&',003h,000h
-		db	002h,00Eh,007h,000h,0DFh,'&',0FFh,0FFh,006h,000h,016h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,'__TINY__'
+		dw	offset DGROUP:DATA_268F
+		db	000h,000h,006h,000h,000h,000h
+		dw	offset DGROUP:DATA_2693
+		db	002h,000h,006h,002h,006h,000h
+		dw	offset DGROUP:DATA_2697
+		db	004h,000h,006h,003h,002h,000h
+		dw	offset DGROUP:DATA_269B
+		db	006h,000h,006h,001h,004h,000h
+		dw	offset DGROUP:DATA_269F
+		db	008h,000h,006h,006h,00Ah,000h
+		dw	offset DGROUP:DATA_26A3
+		db	009h,000h,006h,007h,00Ch,000h
+		dw	offset DGROUP:DATA_26A7
+		db	00Ah,000h,006h,005h,008h,000h
+		dw	offset DGROUP:DATA_26AB
+		db	00Bh,000h,006h,004h,018h,000h
+		dw	offset DGROUP:DATA_26AF
+		db	00Ch,000h,006h,010h,010h,000h
+		dw	offset DGROUP:DATA_26B3
+		db	00Dh,000h,006h,013h,00Eh,000h
+		dw	offset DGROUP:DATA_26B7
+		db	00Eh,000h,006h,011h,014h,000h
+		dw	offset DGROUP:DATA_26BB
+		db	00Fh,000h,006h,012h,01Ah,000h
+		dw	offset DGROUP:DATA_26BF
+		db	000h,000h,002h,008h,000h,000h
+		dw	offset DGROUP:DATA_26C3
+		db	004h,000h,002h,00Bh,002h,000h
+		dw	offset DGROUP:DATA_26C7
+		db	006h,000h,002h,009h,004h,000h
+		dw	offset DGROUP:DATA_26CB
+		db	002h,000h,002h,00Ah,006h,000h
+		dw	offset DGROUP:DATA_26CF
+		db	001h,000h,002h,00Ch,001h,000h
+		dw	offset DGROUP:DATA_26D3
+		db	005h,000h,002h,00Fh,003h,000h
+		dw	offset DGROUP:DATA_26D7
+		db	007h,000h,002h,00Dh,005h,000h
+		dw	offset DGROUP:DATA_26DB
+		db	003h,000h,002h,00Eh,007h,000h
+		dw	offset DGROUP:DATA_26DF
+		db	0FFh,0FFh,006h,000h,016h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h
+DATA_2652	label	byte
+		db	'__TINY__'
 STR_EMPTY_3	label	byte
-		db	000h,'__SMALL__',000h,'__MEDIUM__',000h,'__COMPACT__',000h,'__LARGE__'
-		db	000h,'__HUGE__',000h,'_AX',000h,'_DX',000h,'_BX',000h,'_CX'
-		db	000h,'_SI',000h,'_DI',000h,'_BP',000h,'_SP',000h,'_ES',000h
-		db	'_DS',000h,'_CS',000h,'_SS',000h,'_AL',000h,'_BL',000h,'_CL'
-		db	000h,'_DL',000h,'_AH',000h,'_BH',000h,'_CH',000h,'_DH',000h
+		db	000h
+DATA_265B	label	byte
+		db	'__SMALL__',000h
+DATA_2665	label	byte
+		db	'__MEDIUM__',000h
+DATA_2670	label	byte
+		db	'__COMPACT__',000h
+DATA_267C	label	byte
+		db	'__LARGE__',000h
+DATA_2686	label	byte
+		db	'__HUGE__',000h
+DATA_268F	label	byte
+		db	'_AX',000h
+DATA_2693	label	byte
+		db	'_DX',000h
+DATA_2697	label	byte
+		db	'_BX',000h
+DATA_269B	label	byte
+		db	'_CX',000h
+DATA_269F	label	byte
+		db	'_SI',000h
+DATA_26A3	label	byte
+		db	'_DI',000h
+DATA_26A7	label	byte
+		db	'_BP',000h
+DATA_26AB	label	byte
+		db	'_SP',000h
+DATA_26AF	label	byte
+		db	'_ES',000h
+DATA_26B3	label	byte
+		db	'_DS',000h
+DATA_26B7	label	byte
+		db	'_CS',000h
+DATA_26BB	label	byte
+		db	'_SS',000h
+DATA_26BF	label	byte
+		db	'_AL',000h
+DATA_26C3	label	byte
+		db	'_BL',000h
+DATA_26C7	label	byte
+		db	'_CL',000h
+DATA_26CB	label	byte
+		db	'_DL',000h
+DATA_26CF	label	byte
+		db	'_AH',000h
+DATA_26D3	label	byte
+		db	'_BH',000h
+DATA_26D7	label	byte
+		db	'_CH',000h
+DATA_26DB	label	byte
+		db	'_DH',000h
+DATA_26DF	label	byte
 		db	'_FLAGS',000h
 STR__TEXT	label	byte
 		db	'_TEXT',000h
@@ -2796,108 +4425,980 @@ OBJ_EXTERN_INDEX	label	byte
 STR_TURBOFLOAT	label	byte
 		db	'__turboFloat',000h,000h
 ASM_KEYWORD_TABLE	label	byte
-		db	'B,y',000h,'D,t',000h,'H,t',000h,'L,t',000h,'P,t',000h,'T,t'
-		db	000h,'X,t',000h,'\,y',000h,'_,y',000h,'b,t',000h,'f,y',000h
-		db	'i,y',000h,'l,y',000h,'o,t',000h,'u,y',000h,'x,y',000h,'{,t'
-		db	000h,080h,',t',000h,084h,',y',000h,087h,',y',000h,08Ah,',t'
-		db	000h,08Eh,',t',000h,092h,',t',000h,096h,',t',000h,09Ah,',t'
-		db	000h,09Eh,',v',000h,0A3h,',v',000h,0A9h,',v',000h,0AFh,',y'
-		db	000h,0B2h,',t',000h,0B6h,',y',000h,0B9h,',t',000h,0BDh,',t'
-		db	000h,0C1h,',t',000h,'Y,t',000h,0C4h,',t',000h,0C8h,',y',000h
-		db	0CBh,',y',000h,0CEh,',t',000h,0D2h,',y',000h,0D5h,',y',000h
-		db	0D8h,',t',000h,0DBh,',x',000h,0E1h,',y',000h,0E4h,',t',000h
-		db	0EAh,',y',000h,0EDh,',t',000h,0F3h,',t',000h,0F9h,',t',000h
-		db	0FEh,',t',000h,003h,'-t',000h,009h,'-}',000h,00Dh,'-t',000h
-		db	012h,'-t',000h,018h,'-t',000h,01Dh,'-t',000h,'#-t',000h,'(-t'
-		db	000h,'.-t',000h,'5-t',000h,'=-t',000h,'C-t',000h,'H-t',000h
-		db	'N-t',000h,'T-t',000h,'[-t',000h,'`-t',000h,'f-t',000h,'l-t'
-		db	000h,'r-t',000h,'y-t',000h,07Fh,'-t',000h,086h,'-t',000h,08Bh
-		db	'-t',000h,091h,'-t',000h,099h,'-t',000h,09Fh,'-t',000h,0A4h
-		db	'-t',000h,0AAh,'-t',000h,0B0h,'-t',000h,0B7h,'-t',000h,0BBh
-		db	'-t',000h,0C0h,'-t',000h,0C6h,'-t',000h,0CDh,'-t',000h,0D4h
-		db	'-t',000h,0DBh,'-t',000h,0E2h,'-t',000h,0E9h,'-t',000h,0EFh
-		db	'-t',000h,0F4h,'-t',000h,0F9h,'-t',000h,0FFh,'-t',000h,006h
-		db	'.t',000h,00Dh,'.t',000h,013h,'.t',000h,01Ah,'.t',000h,01Fh
-		db	'.t',000h,'&.t',000h,'-.t',000h,'5.t',000h,'<.t',000h,'C.t'
-		db	000h,'I.t',000h,'O.t',000h,'W.t',000h,'^.t',000h,'d.t',000h
-		db	'k.t',000h,'q.t',000h,'u.t',000h,'{.t',000h,082h,'.t',000h,087h
-		db	'.t',000h,08Dh,'.t',000h,092h,'.t',000h,098h,'.t',000h,09Eh
-		db	'.t',000h,0A5h,'.t',000h,0AAh,'.t',000h,0B0h,'.t',000h,0B5h
-		db	'.t',000h,0BAh,'.t',000h,0C2h,'.t',000h,0C8h,'.t',000h,0D0h
-		db	'.t',000h,'z-t',000h,08Ch,'-t',000h,0D4h,'.t',000h,0D7h,'.t'
-		db	000h,0DBh,'.v',000h,0DFh,'.v',000h,0E4h,'.v',000h,'S.t',000h
-		db	0E9h,'.t',000h,0EEh,'.t',000h,0F3h,'.w',005h,0F6h,'.w',009h
-		db	0FAh,'.w',004h,0FDh,'.w',008h,001h,'/w',00Ch,004h,'/w',016h
-		db	009h,'/w',00Ah,00Ch,'/w',003h,00Fh,'/w',007h,013h,'/w',002h
-		db	016h,'/w',006h,01Ah,'/w',001h,01Eh,'/w',008h,'"/w',004h,027h
-		db	'/w',009h,'+/w',005h,'0/w',00Dh,'4/w',00Bh,'8/w',006h,'</w'
-		db	002h,'A/w',007h,'E/w',003h,'J/w',00Fh,'N/w',013h,'R/w',011h
-		db	'V/w',00Bh,'Z/w',00Eh,']/w',012h,'`/w',012h,'d/w',013h,'h/w'
-		db	010h,'k/w',00Ah,'n/t',000h,'s/t',000h,'w/t',000h,'{/t',000h
-		db	07Fh,'/t',000h,085h,'/t',000h,089h,'/|',000h,08Eh,'/v',000h
-		db	093h,'/v',000h,099h,'/v',000h,09Fh,'/w',017h,0A4h,'/w',014h
-		db	0AAh,'/w',015h,0B1h,'/w',015h,0B8h,'/w',014h,0BEh,'/t',000h
-		db	0C2h,'/t',000h,0C6h,'/v',000h,0CBh,'/v',000h,0D1h,'/v',000h
-		db	08Dh,'-t',000h,0D7h,'/~',000h,0DCh,'/t',000h,0E0h,'/t',000h
-		db	'[.t',000h,0E4h,'/t',000h,0E8h,'/v',000h,0EDh,'/v',000h,0F3h
-		db	'/v',000h,0F9h,'/t',000h,0FDh,'/t',000h,002h,'0t',000h,007h
-		db	'0',080h,000h,00Bh,'0t',000h,010h,'0t',000h,016h,'0t',000h,01Ch
-		db	'0t',000h,' 0t',000h,'$0u',000h,'(0u',000h,'-0u',000h,'30u'
-		db	000h,'90u',000h,0EFh,'.t',000h,'>0t',000h,'B0t',000h,'F0t',000h
-		db	'K0t',000h,'O0t',000h,'S0t',000h,'W0v',000h,'\0v',000h,'b0v'
-		db	000h,'h0t',000h,'l0',07Fh,000h,'r0t',000h,'@-y',000h,'v0t',000h
-		db	'{0y',000h,'~0y',000h,081h,'0t',000h,085h,'0t',000h,089h,'0t'
-		db	000h,08Dh,'0v',000h,092h,'0v',000h,098h,'0v',000h,0ACh,'-t'
-		db	000h,09Eh,'0t',000h,0A3h,'0t',000h,0A8h,'0t',000h,0ABh,'.t'
-		db	000h,0DCh,',x',000h,0ADh,'0t',000h,0B2h,'0t',000h,0B7h,'0t'
-		db	000h
+		dw	offset DGROUP:DATA_2C42
+		db	'y',000h
+		dw	offset DGROUP:DATA_2C44
+		db	't',000h
+		dw	offset DGROUP:DATA_2C48
+		db	't',000h
+		dw	offset DGROUP:DATA_2C4C
+		db	't',000h
+		dw	offset DGROUP:DATA_2C50
+		db	't',000h
+		dw	offset DGROUP:DATA_2C54
+		db	't',000h
+		dw	offset DGROUP:DATA_2C58
+		db	't',000h
+		dw	offset DGROUP:DATA_2C5C
+		db	'y',000h
+		dw	offset DGROUP:DATA_2C5F
+		db	'y',000h
+		dw	offset DGROUP:DATA_2C62
+		db	't',000h
+		dw	offset DGROUP:DATA_2C66
+		db	'y',000h
+		dw	offset DGROUP:DATA_2C69
+		db	'y',000h
+		dw	offset DGROUP:DATA_2C6C
+		db	'y',000h
+		dw	offset DGROUP:DATA_2C6F
+		db	't',000h
+		dw	offset DGROUP:DATA_2C75
+		db	'y',000h
+		dw	offset DGROUP:DATA_2C78
+		db	'y',000h
+		dw	offset DGROUP:DATA_2C7B
+		db	't',000h
+		dw	offset DGROUP:DATA_2C80
+		db	't',000h
+		dw	offset DGROUP:DATA_2C84
+		db	'y',000h
+		dw	offset DGROUP:DATA_2C87
+		db	'y',000h
+		dw	offset DGROUP:DATA_2C8A
+		db	't',000h
+		dw	offset DGROUP:DATA_2C8E
+		db	't',000h
+		dw	offset DGROUP:DATA_2C92
+		db	't',000h
+		dw	offset DGROUP:DATA_2C96
+		db	't',000h
+		dw	offset DGROUP:DATA_2C9A
+		db	't',000h
+		dw	offset DGROUP:DATA_2C9E
+		db	'v',000h
+		dw	offset DGROUP:DATA_2CA3
+		db	'v',000h
+		dw	offset DGROUP:DATA_2CA9
+		db	'v',000h
+		dw	offset DGROUP:DATA_2CAF
+		db	'y',000h
+		dw	offset DGROUP:DATA_2CB2
+		db	't',000h
+		dw	offset DGROUP:DATA_2CB6
+		db	'y',000h
+		dw	offset DGROUP:DATA_2CB9
+		db	't',000h
+		dw	offset DGROUP:DATA_2CBD
+		db	't',000h
+		dw	offset DGROUP:DATA_2CC1
+		db	't',000h
+		dw	offset DGROUP:DATA_2C59
+		db	't',000h
+		dw	offset DGROUP:DATA_2CC4
+		db	't',000h
+		dw	offset DGROUP:DATA_2CC8
+		db	'y',000h
+		dw	offset DGROUP:DATA_2CCB
+		db	'y',000h
+		dw	offset DGROUP:DATA_2CCE
+		db	't',000h
+		dw	offset DGROUP:DATA_2CD2
+		db	'y',000h
+		dw	offset DGROUP:DATA_2CD5
+		db	'y',000h
+		dw	offset DGROUP:DATA_2CD8
+		db	't',000h
+		dw	offset DGROUP:DATA_2CDB
+		db	'x',000h
+		dw	offset DGROUP:DATA_2CE1
+		db	'y',000h
+		dw	offset DGROUP:DATA_2CE4
+		db	't',000h
+		dw	offset DGROUP:DATA_2CEA
+		db	'y',000h
+		dw	offset DGROUP:DATA_2CED
+		db	't',000h
+		dw	offset DGROUP:DATA_2CF3
+		db	't',000h
+		dw	offset DGROUP:DATA_2CF9
+		db	't',000h
+		dw	offset DGROUP:DATA_2CFE
+		db	't',000h
+		dw	offset DGROUP:DATA_2D03
+		db	't',000h
+		dw	offset DGROUP:DATA_2D09
+		db	'}',000h
+		dw	offset DGROUP:DATA_2D0D
+		db	't',000h
+		dw	offset DGROUP:DATA_2D12
+		db	't',000h
+		dw	offset DGROUP:DATA_2D18
+		db	't',000h
+		dw	offset DGROUP:DATA_2D1D
+		db	't',000h
+		dw	offset DGROUP:DATA_2D23
+		db	't',000h
+		dw	offset DGROUP:DATA_2D28
+		db	't',000h
+		dw	offset DGROUP:DATA_2D2E
+		db	't',000h
+		dw	offset DGROUP:DATA_2D35
+		db	't',000h
+		dw	offset DGROUP:DATA_2D3D
+		db	't',000h
+		dw	offset DGROUP:DATA_2D43
+		db	't',000h
+		dw	offset DGROUP:DATA_2D48
+		db	't',000h
+		dw	offset DGROUP:DATA_2D4E
+		db	't',000h
+		dw	offset DGROUP:DATA_2D54
+		db	't',000h
+		dw	offset DGROUP:DATA_2D5B
+		db	't',000h
+		dw	offset DGROUP:DATA_2D60
+		db	't',000h
+		dw	offset DGROUP:DATA_2D66
+		db	't',000h
+		dw	offset DGROUP:DATA_2D6C
+		db	't',000h
+		dw	offset DGROUP:DATA_2D72
+		db	't',000h
+		dw	offset DGROUP:DATA_2D79
+		db	't',000h
+		dw	offset DGROUP:DATA_2D7F
+		db	't',000h
+		dw	offset DGROUP:DATA_2D86
+		db	't',000h
+		dw	offset DGROUP:DATA_2D8B
+		db	't',000h
+		dw	offset DGROUP:DATA_2D91
+		db	't',000h
+		dw	offset DGROUP:DATA_2D99
+		db	't',000h
+		dw	offset DGROUP:DATA_2D9F
+		db	't',000h
+		dw	offset DGROUP:DATA_2DA4
+		db	't',000h
+		dw	offset DGROUP:DATA_2DAA
+		db	't',000h
+		dw	offset DGROUP:DATA_2DB0
+		db	't',000h
+		dw	offset DGROUP:DATA_2DB7
+		db	't',000h
+		dw	offset DGROUP:DATA_2DBB
+		db	't',000h
+		dw	offset DGROUP:DATA_2DC0
+		db	't',000h
+		dw	offset DGROUP:DATA_2DC6
+		db	't',000h
+		dw	offset DGROUP:DATA_2DCD
+		db	't',000h
+		dw	offset DGROUP:DATA_2DD4
+		db	't',000h
+		dw	offset DGROUP:DATA_2DDB
+		db	't',000h
+		dw	offset DGROUP:DATA_2DE2
+		db	't',000h
+		dw	offset DGROUP:DATA_2DE9
+		db	't',000h
+		dw	offset DGROUP:DATA_2DEF
+		db	't',000h
+		dw	offset DGROUP:DATA_2DF4
+		db	't',000h
+		dw	offset DGROUP:DATA_2DF9
+		db	't',000h
+		dw	offset DGROUP:DATA_2DFF
+		db	't',000h
+		dw	offset DGROUP:DATA_2E06
+		db	't',000h
+		dw	offset DGROUP:DATA_2E0D
+		db	't',000h
+		dw	offset DGROUP:DATA_2E13
+		db	't',000h
+		dw	offset DGROUP:DATA_2E1A
+		db	't',000h
+		dw	offset DGROUP:DATA_2E1F
+		db	't',000h
+		dw	offset DGROUP:DATA_2E26
+		db	't',000h
+		dw	offset DGROUP:DATA_2E2D
+		db	't',000h
+		dw	offset DGROUP:DATA_2E35
+		db	't',000h
+		dw	offset DGROUP:DATA_2E3C
+		db	't',000h
+		dw	offset DGROUP:DATA_2E43
+		db	't',000h
+		dw	offset DGROUP:DATA_2E49
+		db	't',000h
+		dw	offset DGROUP:DATA_2E4F
+		db	't',000h
+		dw	offset DGROUP:DATA_2E57
+		db	't',000h
+		dw	offset DGROUP:DATA_2E5E
+		db	't',000h
+		dw	offset DGROUP:DATA_2E64
+		db	't',000h
+		dw	offset DGROUP:DATA_2E6B
+		db	't',000h
+		dw	offset DGROUP:DATA_2E71
+		db	't',000h
+		dw	offset DGROUP:DATA_2E75
+		db	't',000h
+		dw	offset DGROUP:DATA_2E7B
+		db	't',000h
+		dw	offset DGROUP:DATA_2E82
+		db	't',000h
+		dw	offset DGROUP:DATA_2E87
+		db	't',000h
+		dw	offset DGROUP:DATA_2E8D
+		db	't',000h
+		dw	offset DGROUP:DATA_2E92
+		db	't',000h
+		dw	offset DGROUP:DATA_2E98
+		db	't',000h
+		dw	offset DGROUP:DATA_2E9E
+		db	't',000h
+		dw	offset DGROUP:DATA_2EA5
+		db	't',000h
+		dw	offset DGROUP:DATA_2EAA
+		db	't',000h
+		dw	offset DGROUP:DATA_2EB0
+		db	't',000h
+		dw	offset DGROUP:DATA_2EB5
+		db	't',000h
+		dw	offset DGROUP:DATA_2EBA
+		db	't',000h
+		dw	offset DGROUP:DATA_2EC2
+		db	't',000h
+		dw	offset DGROUP:DATA_2EC8
+		db	't',000h
+		dw	offset DGROUP:DATA_2ED0
+		db	't',000h
+		dw	offset DGROUP:DATA_2D7A
+		db	't',000h
+		dw	offset DGROUP:DATA_2D8C
+		db	't',000h
+		dw	offset DGROUP:DATA_2ED4
+		db	't',000h
+		dw	offset DGROUP:DATA_2ED7
+		db	't',000h
+		dw	offset DGROUP:DATA_2EDB
+		db	'v',000h
+		dw	offset DGROUP:DATA_2EDF
+		db	'v',000h
+		dw	offset DGROUP:DATA_2EE4
+		db	'v',000h
+		dw	offset DGROUP:DATA_2E53
+		db	't',000h
+		dw	offset DGROUP:DATA_2EE9
+		db	't',000h
+		dw	offset DGROUP:DATA_2EEE
+		db	't',000h
+		dw	offset DGROUP:DATA_2EF3
+		db	'w',005h
+		dw	offset DGROUP:DATA_2EF6
+		db	'w',009h
+		dw	offset DGROUP:DATA_2EFA
+		db	'w',004h
+		dw	offset DGROUP:DATA_2EFD
+		db	'w',008h
+		dw	offset DGROUP:DATA_2F01
+		db	'w',00Ch
+		dw	offset DGROUP:DATA_2F04
+		db	'w',016h
+		dw	offset DGROUP:DATA_2F09
+		db	'w',00Ah
+		dw	offset DGROUP:DATA_2F0C
+		db	'w',003h
+		dw	offset DGROUP:DATA_2F0F
+		db	'w',007h
+		dw	offset DGROUP:DATA_2F13
+		db	'w',002h
+		dw	offset DGROUP:DATA_2F16
+		db	'w',006h
+		dw	offset DGROUP:DATA_2F1A
+		db	'w',001h
+		dw	offset DGROUP:DATA_2F1E
+		db	'w',008h
+		dw	offset DGROUP:DATA_2F22
+		db	'w',004h
+		dw	offset DGROUP:DATA_2F27
+		db	'w',009h
+		dw	offset DGROUP:DATA_2F2B
+		db	'w',005h
+		dw	offset DGROUP:DATA_2F30
+		db	'w',00Dh
+		dw	offset DGROUP:DATA_2F34
+		db	'w',00Bh
+		dw	offset DGROUP:DATA_2F38
+		db	'w',006h
+		dw	offset DGROUP:DATA_2F3C
+		db	'w',002h
+		dw	offset DGROUP:DATA_2F41
+		db	'w',007h
+		dw	offset DGROUP:DATA_2F45
+		db	'w',003h
+		dw	offset DGROUP:DATA_2F4A
+		db	'w',00Fh
+		dw	offset DGROUP:DATA_2F4E
+		db	'w',013h
+		dw	offset DGROUP:DATA_2F52
+		db	'w',011h
+		dw	offset DGROUP:DATA_2F56
+		db	'w',00Bh
+		dw	offset DGROUP:DATA_2F5A
+		db	'w',00Eh
+		dw	offset DGROUP:DATA_2F5D
+		db	'w',012h
+		dw	offset DGROUP:DATA_2F60
+		db	'w',012h
+		dw	offset DGROUP:DATA_2F64
+		db	'w',013h
+		dw	offset DGROUP:DATA_2F68
+		db	'w',010h
+		dw	offset DGROUP:DATA_2F6B
+		db	'w',00Ah
+		dw	offset DGROUP:DATA_2F6E
+		db	't',000h
+		dw	offset DGROUP:DATA_2F73
+		db	't',000h
+		dw	offset DGROUP:DATA_2F77
+		db	't',000h
+		dw	offset DGROUP:DATA_2F7B
+		db	't',000h
+		dw	offset DGROUP:DATA_2F7F
+		db	't',000h
+		dw	offset DGROUP:DATA_2F85
+		db	't',000h
+		dw	offset DGROUP:DATA_2F89
+		db	'|',000h
+		dw	offset DGROUP:DATA_2F8E
+		db	'v',000h
+		dw	offset DGROUP:DATA_2F93
+		db	'v',000h
+		dw	offset DGROUP:DATA_2F99
+		db	'v',000h
+		dw	offset DGROUP:DATA_2F9F
+		db	'w',017h
+		dw	offset DGROUP:DATA_2FA4
+		db	'w',014h
+		dw	offset DGROUP:DATA_2FAA
+		db	'w',015h
+		dw	offset DGROUP:DATA_2FB1
+		db	'w',015h
+		dw	offset DGROUP:DATA_2FB8
+		db	'w',014h
+		dw	offset DGROUP:DATA_2FBE
+		db	't',000h
+		dw	offset DGROUP:DATA_2FC2
+		db	't',000h
+		dw	offset DGROUP:DATA_2FC6
+		db	'v',000h
+		dw	offset DGROUP:DATA_2FCB
+		db	'v',000h
+		dw	offset DGROUP:DATA_2FD1
+		db	'v',000h
+		dw	offset DGROUP:DATA_2D8D
+		db	't',000h
+		dw	offset DGROUP:DATA_2FD7
+		db	'~',000h
+		dw	offset DGROUP:DATA_2FDC
+		db	't',000h
+		dw	offset DGROUP:DATA_2FE0
+		db	't',000h
+		dw	offset DGROUP:DATA_2E5B
+		db	't',000h
+		dw	offset DGROUP:DATA_2FE4
+		db	't',000h
+		dw	offset DGROUP:DATA_2FE8
+		db	'v',000h
+		dw	offset DGROUP:DATA_2FED
+		db	'v',000h
+		dw	offset DGROUP:DATA_2FF3
+		db	'v',000h
+		dw	offset DGROUP:DATA_2FF9
+		db	't',000h
+		dw	offset DGROUP:DATA_2FFD
+		db	't',000h
+		dw	offset DGROUP:DATA_3002
+		db	't',000h
+		dw	offset DGROUP:DATA_3007
+		db	080h,000h
+		dw	offset DGROUP:DATA_300B
+		db	't',000h
+		dw	offset DGROUP:DATA_3010
+		db	't',000h
+		dw	offset DGROUP:DATA_3016
+		db	't',000h
+		dw	offset DGROUP:DATA_301C
+		db	't',000h
+		dw	offset DGROUP:DATA_3020
+		db	't',000h
+		dw	offset DGROUP:DATA_3024
+		db	'u',000h
+		dw	offset DGROUP:DATA_3028
+		db	'u',000h
+		dw	offset DGROUP:DATA_302D
+		db	'u',000h
+		dw	offset DGROUP:DATA_3033
+		db	'u',000h
+		dw	offset DGROUP:DATA_3039
+		db	'u',000h
+		dw	offset DGROUP:DATA_2EEF
+		db	't',000h
+		dw	offset DGROUP:DATA_303E
+		db	't',000h
+		dw	offset DGROUP:DATA_3042
+		db	't',000h
+		dw	offset DGROUP:DATA_3046
+		db	't',000h
+		dw	offset DGROUP:DATA_304B
+		db	't',000h
+		dw	offset DGROUP:DATA_304F
+		db	't',000h
+		dw	offset DGROUP:DATA_3053
+		db	't',000h
+		dw	offset DGROUP:DATA_3057
+		db	'v',000h
+		dw	offset DGROUP:DATA_305C
+		db	'v',000h
+		dw	offset DGROUP:DATA_3062
+		db	'v',000h
+		dw	offset DGROUP:DATA_3068
+		db	't',000h
+		dw	offset DGROUP:DATA_306C
+		db	07Fh,000h
+		dw	offset DGROUP:DATA_3072
+		db	't',000h
+		dw	offset DGROUP:DATA_2D40
+		db	'y',000h
+		dw	offset DGROUP:DATA_3076
+		db	't',000h
+		dw	offset DGROUP:DATA_307B
+		db	'y',000h
+		dw	offset DGROUP:DATA_307E
+		db	'y',000h
+		dw	offset DGROUP:DATA_3081
+		db	't',000h
+		dw	offset DGROUP:DATA_3085
+		db	't',000h
+		dw	offset DGROUP:DATA_3089
+		db	't',000h
+		dw	offset DGROUP:DATA_308D
+		db	'v',000h
+		dw	offset DGROUP:DATA_3092
+		db	'v',000h
+		dw	offset DGROUP:DATA_3098
+		db	'v',000h
+		dw	offset DGROUP:DATA_2DAC
+		db	't',000h
+		dw	offset DGROUP:DATA_309E
+		db	't',000h
+		dw	offset DGROUP:DATA_30A3
+		db	't',000h
+		dw	offset DGROUP:DATA_30A8
+		db	't',000h
+		dw	offset DGROUP:DATA_2EAB
+		db	't',000h
+		dw	offset DGROUP:DATA_2CDC
+		db	'x',000h
+		dw	offset DGROUP:DATA_30AD
+		db	't',000h
+		dw	offset DGROUP:DATA_30B2
+		db	't',000h
+		dw	offset DGROUP:DATA_30B7
+		db	't',000h
 ASM_KEYWORD_COMPARE_FUNC	label	byte
 		dd	BCC_NAME_COMPARE
-		db	'$',000h,'aaa',000h,'aad',000h,'aam',000h,'aas',000h,'adc',000h
-		db	'add',000h,'ah',000h,'al',000h,'and',000h,'ax',000h,'bh',000h
-		db	'bl',000h,'bound',000h,'bp',000h,'bx',000h,'call',000h,'cbw'
-		db	000h,'ch',000h,'cl',000h,'clc',000h,'cld',000h,'cli',000h,'cmc'
-		db	000h,'cmp',000h,'cmps',000h,'cmpsb',000h,'cmpsw',000h,'cs',000h
-		db	'cwd',000h,'cx',000h,'daa',000h,'das',000h,'db',000h,'dec',000h
-		db	'dh',000h,'di',000h,'div',000h,'dl',000h,'ds',000h,'dw',000h
-		db	'dword',000h,'dx',000h,'enter',000h,'es',000h,'extrn',000h,'f2xm1'
-		db	000h,'fabs',000h,'fadd',000h,'faddp',000h,'far',000h,'fbld'
-		db	000h,'fbstp',000h,'fchs',000h,'fclex',000h,'fcom',000h,'fcomp'
-		db	000h,'fcompp',000h,'fdecstp',000h,'fdisi',000h,'fdiv',000h,'fdivp'
-		db	000h,'fdivr',000h,'fdivrp',000h,'feni',000h,'ffree',000h,'fiadd'
-		db	000h,'ficom',000h,'ficomp',000h,'fidiv',000h,'fidivr',000h,'fild'
-		db	000h,'fimul',000h,'fincstp',000h,'finit',000h,'fist',000h,'fistp'
-		db	000h,'fisub',000h,'fisubr',000h,'fld',000h,'fld1',000h,'fldcw'
-		db	000h,'fldenv',000h,'fldl2e',000h,'fldl2t',000h,'fldlg2',000h
-		db	'fldln2',000h,'fldpi',000h,'fldz',000h,'fmul',000h,'fmulp',000h
-		db	'fnclex',000h,'fndisi',000h,'fneni',000h,'fninit',000h,'fnop'
-		db	000h,'fnsave',000h,'fnstcw',000h,'fnstenv',000h,'fnstsw',000h
-		db	'fpatan',000h,'fprem',000h,'fptan',000h,'frndint',000h,'frstor'
-		db	000h,'fsave',000h,'fscale',000h,'fsqrt',000h,'fst',000h,'fstcw'
-		db	000h,'fstenv',000h,'fstp',000h,'fstsw',000h,'fsub',000h,'fsubp'
-		db	000h,'fsubr',000h,'fsubrp',000h,'ftst',000h,'fwait',000h,'fxam'
-		db	000h,'fxch',000h,'fxtract',000h,'fyl2x',000h,'fyl2xp1',000h
-		db	'hlt',000h,'in',000h,'inc',000h,'ins',000h,'insb',000h,'insw'
-		db	000h,'into',000h,'iret',000h,'ja',000h,'jae',000h,'jb',000h
-		db	'jbe',000h,'jc',000h,'jcxz',000h,'je',000h,'jg',000h,'jge',000h
-		db	'jl',000h,'jle',000h,'jmp',000h,'jna',000h,'jnae',000h,'jnb'
-		db	000h,'jnbe',000h,'jnc',000h,'jne',000h,'jng',000h,'jnge',000h
-		db	'jnl',000h,'jnle',000h,'jno',000h,'jnp',000h,'jns',000h,'jnz'
-		db	000h,'jo',000h,'jp',000h,'jpe',000h,'jpo',000h,'js',000h,'jz'
-		db	000h,'lahf',000h,'lar',000h,'lds',000h,'lea',000h,'leave',000h
-		db	'les',000h,'lock',000h,'lods',000h,'lodsb',000h,'lodsw',000h
-		db	'loop',000h,'loope',000h,'loopne',000h,'loopnz',000h,'loopz'
-		db	000h,'lsl',000h,'mov',000h,'movs',000h,'movsb',000h,'movsw'
-		db	000h,'near',000h,'neg',000h,'not',000h,'out',000h,'outs',000h
-		db	'outsb',000h,'outsw',000h,'pop',000h,'popa',000h,'popf',000h
-		db	'ptr',000h,'push',000h,'pusha',000h,'pushf',000h,'rcl',000h
-		db	'rcr',000h,'rep',000h,'repe',000h,'repne',000h,'repnz',000h
-		db	'repz',000h,'rol',000h,'ror',000h,'sahf',000h,'sal',000h,'sar'
-		db	000h,'sbb',000h,'scas',000h,'scasb',000h,'scasw',000h,'shl'
-		db	000h,'short',000h,'shr',000h,'smsw',000h,'sp',000h,'ss',000h
-		db	'stc',000h,'std',000h,'sti',000h,'stos',000h,'stosb',000h,'stosw'
-		db	000h,'test',000h,'verr',000h,'verw',000h,'xchg',000h,'xlat'
-		db	000h,'xor',000h
+DATA_2C42	label	byte
+		db	'$',000h
+DATA_2C44	label	byte
+		db	'aaa',000h
+DATA_2C48	label	byte
+		db	'aad',000h
+DATA_2C4C	label	byte
+		db	'aam',000h
+DATA_2C50	label	byte
+		db	'aas',000h
+DATA_2C54	label	byte
+		db	'adc',000h
+DATA_2C58	label	byte
+		db	'a'
+DATA_2C59	label	byte
+		db	'dd',000h
+DATA_2C5C	label	byte
+		db	'ah',000h
+DATA_2C5F	label	byte
+		db	'al',000h
+DATA_2C62	label	byte
+		db	'and',000h
+DATA_2C66	label	byte
+		db	'ax',000h
+DATA_2C69	label	byte
+		db	'bh',000h
+DATA_2C6C	label	byte
+		db	'bl',000h
+DATA_2C6F	label	byte
+		db	'bound',000h
+DATA_2C75	label	byte
+		db	'bp',000h
+DATA_2C78	label	byte
+		db	'bx',000h
+DATA_2C7B	label	byte
+		db	'call',000h
+DATA_2C80	label	byte
+		db	'cbw',000h
+DATA_2C84	label	byte
+		db	'ch',000h
+DATA_2C87	label	byte
+		db	'cl',000h
+DATA_2C8A	label	byte
+		db	'clc',000h
+DATA_2C8E	label	byte
+		db	'cld',000h
+DATA_2C92	label	byte
+		db	'cli',000h
+DATA_2C96	label	byte
+		db	'cmc',000h
+DATA_2C9A	label	byte
+		db	'cmp',000h
+DATA_2C9E	label	byte
+		db	'cmps',000h
+DATA_2CA3	label	byte
+		db	'cmpsb',000h
+DATA_2CA9	label	byte
+		db	'cmpsw',000h
+DATA_2CAF	label	byte
+		db	'cs',000h
+DATA_2CB2	label	byte
+		db	'cwd',000h
+DATA_2CB6	label	byte
+		db	'cx',000h
+DATA_2CB9	label	byte
+		db	'daa',000h
+DATA_2CBD	label	byte
+		db	'das',000h
+DATA_2CC1	label	byte
+		db	'db',000h
+DATA_2CC4	label	byte
+		db	'dec',000h
+DATA_2CC8	label	byte
+		db	'dh',000h
+DATA_2CCB	label	byte
+		db	'di',000h
+DATA_2CCE	label	byte
+		db	'div',000h
+DATA_2CD2	label	byte
+		db	'dl',000h
+DATA_2CD5	label	byte
+		db	'ds',000h
+DATA_2CD8	label	byte
+		db	'dw',000h
+DATA_2CDB	label	byte
+		db	'd'
+DATA_2CDC	label	byte
+		db	'word',000h
+DATA_2CE1	label	byte
+		db	'dx',000h
+DATA_2CE4	label	byte
+		db	'enter',000h
+DATA_2CEA	label	byte
+		db	'es',000h
+DATA_2CED	label	byte
+		db	'extrn',000h
+DATA_2CF3	label	byte
+		db	'f2xm1',000h
+DATA_2CF9	label	byte
+		db	'fabs',000h
+DATA_2CFE	label	byte
+		db	'fadd',000h
+DATA_2D03	label	byte
+		db	'faddp',000h
+DATA_2D09	label	byte
+		db	'far',000h
+DATA_2D0D	label	byte
+		db	'fbld',000h
+DATA_2D12	label	byte
+		db	'fbstp',000h
+DATA_2D18	label	byte
+		db	'fchs',000h
+DATA_2D1D	label	byte
+		db	'fclex',000h
+DATA_2D23	label	byte
+		db	'fcom',000h
+DATA_2D28	label	byte
+		db	'fcomp',000h
+DATA_2D2E	label	byte
+		db	'fcompp',000h
+DATA_2D35	label	byte
+		db	'fdecstp',000h
+DATA_2D3D	label	byte
+		db	'fdi'
+DATA_2D40	label	byte
+		db	'si',000h
+DATA_2D43	label	byte
+		db	'fdiv',000h
+DATA_2D48	label	byte
+		db	'fdivp',000h
+DATA_2D4E	label	byte
+		db	'fdivr',000h
+DATA_2D54	label	byte
+		db	'fdivrp',000h
+DATA_2D5B	label	byte
+		db	'feni',000h
+DATA_2D60	label	byte
+		db	'ffree',000h
+DATA_2D66	label	byte
+		db	'fiadd',000h
+DATA_2D6C	label	byte
+		db	'ficom',000h
+DATA_2D72	label	byte
+		db	'ficomp',000h
+DATA_2D79	label	byte
+		db	'f'
+DATA_2D7A	label	byte
+		db	'idiv',000h
+DATA_2D7F	label	byte
+		db	'fidivr',000h
+DATA_2D86	label	byte
+		db	'fild',000h
+DATA_2D8B	label	byte
+		db	'f'
+DATA_2D8C	label	byte
+		db	'i'
+DATA_2D8D	label	byte
+		db	'mul',000h
+DATA_2D91	label	byte
+		db	'fincstp',000h
+DATA_2D99	label	byte
+		db	'finit',000h
+DATA_2D9F	label	byte
+		db	'fist',000h
+DATA_2DA4	label	byte
+		db	'fistp',000h
+DATA_2DAA	label	byte
+		db	'fi'
+DATA_2DAC	label	byte
+		db	'sub',000h
+DATA_2DB0	label	byte
+		db	'fisubr',000h
+DATA_2DB7	label	byte
+		db	'fld',000h
+DATA_2DBB	label	byte
+		db	'fld1',000h
+DATA_2DC0	label	byte
+		db	'fldcw',000h
+DATA_2DC6	label	byte
+		db	'fldenv',000h
+DATA_2DCD	label	byte
+		db	'fldl2e',000h
+DATA_2DD4	label	byte
+		db	'fldl2t',000h
+DATA_2DDB	label	byte
+		db	'fldlg2',000h
+DATA_2DE2	label	byte
+		db	'fldln2',000h
+DATA_2DE9	label	byte
+		db	'fldpi',000h
+DATA_2DEF	label	byte
+		db	'fldz',000h
+DATA_2DF4	label	byte
+		db	'fmul',000h
+DATA_2DF9	label	byte
+		db	'fmulp',000h
+DATA_2DFF	label	byte
+		db	'fnclex',000h
+DATA_2E06	label	byte
+		db	'fndisi',000h
+DATA_2E0D	label	byte
+		db	'fneni',000h
+DATA_2E13	label	byte
+		db	'fninit',000h
+DATA_2E1A	label	byte
+		db	'fnop',000h
+DATA_2E1F	label	byte
+		db	'fnsave',000h
+DATA_2E26	label	byte
+		db	'fnstcw',000h
+DATA_2E2D	label	byte
+		db	'fnstenv',000h
+DATA_2E35	label	byte
+		db	'fnstsw',000h
+DATA_2E3C	label	byte
+		db	'fpatan',000h
+DATA_2E43	label	byte
+		db	'fprem',000h
+DATA_2E49	label	byte
+		db	'fptan',000h
+DATA_2E4F	label	byte
+		db	'frnd'
+DATA_2E53	label	byte
+		db	'int',000h
+DATA_2E57	label	byte
+		db	'frst'
+DATA_2E5B	label	byte
+		db	'or',000h
+DATA_2E5E	label	byte
+		db	'fsave',000h
+DATA_2E64	label	byte
+		db	'fscale',000h
+DATA_2E6B	label	byte
+		db	'fsqrt',000h
+DATA_2E71	label	byte
+		db	'fst',000h
+DATA_2E75	label	byte
+		db	'fstcw',000h
+DATA_2E7B	label	byte
+		db	'fstenv',000h
+DATA_2E82	label	byte
+		db	'fstp',000h
+DATA_2E87	label	byte
+		db	'fstsw',000h
+DATA_2E8D	label	byte
+		db	'fsub',000h
+DATA_2E92	label	byte
+		db	'fsubp',000h
+DATA_2E98	label	byte
+		db	'fsubr',000h
+DATA_2E9E	label	byte
+		db	'fsubrp',000h
+DATA_2EA5	label	byte
+		db	'ftst',000h
+DATA_2EAA	label	byte
+		db	'f'
+DATA_2EAB	label	byte
+		db	'wait',000h
+DATA_2EB0	label	byte
+		db	'fxam',000h
+DATA_2EB5	label	byte
+		db	'fxch',000h
+DATA_2EBA	label	byte
+		db	'fxtract',000h
+DATA_2EC2	label	byte
+		db	'fyl2x',000h
+DATA_2EC8	label	byte
+		db	'fyl2xp1',000h
+DATA_2ED0	label	byte
+		db	'hlt',000h
+DATA_2ED4	label	byte
+		db	'in',000h
+DATA_2ED7	label	byte
+		db	'inc',000h
+DATA_2EDB	label	byte
+		db	'ins',000h
+DATA_2EDF	label	byte
+		db	'insb',000h
+DATA_2EE4	label	byte
+		db	'insw',000h
+DATA_2EE9	label	byte
+		db	'into',000h
+DATA_2EEE	label	byte
+		db	'i'
+DATA_2EEF	label	byte
+		db	'ret',000h
+DATA_2EF3	label	byte
+		db	'ja',000h
+DATA_2EF6	label	byte
+		db	'jae',000h
+DATA_2EFA	label	byte
+		db	'jb',000h
+DATA_2EFD	label	byte
+		db	'jbe',000h
+DATA_2F01	label	byte
+		db	'jc',000h
+DATA_2F04	label	byte
+		db	'jcxz',000h
+DATA_2F09	label	byte
+		db	'je',000h
+DATA_2F0C	label	byte
+		db	'jg',000h
+DATA_2F0F	label	byte
+		db	'jge',000h
+DATA_2F13	label	byte
+		db	'jl',000h
+DATA_2F16	label	byte
+		db	'jle',000h
+DATA_2F1A	label	byte
+		db	'jmp',000h
+DATA_2F1E	label	byte
+		db	'jna',000h
+DATA_2F22	label	byte
+		db	'jnae',000h
+DATA_2F27	label	byte
+		db	'jnb',000h
+DATA_2F2B	label	byte
+		db	'jnbe',000h
+DATA_2F30	label	byte
+		db	'jnc',000h
+DATA_2F34	label	byte
+		db	'jne',000h
+DATA_2F38	label	byte
+		db	'jng',000h
+DATA_2F3C	label	byte
+		db	'jnge',000h
+DATA_2F41	label	byte
+		db	'jnl',000h
+DATA_2F45	label	byte
+		db	'jnle',000h
+DATA_2F4A	label	byte
+		db	'jno',000h
+DATA_2F4E	label	byte
+		db	'jnp',000h
+DATA_2F52	label	byte
+		db	'jns',000h
+DATA_2F56	label	byte
+		db	'jnz',000h
+DATA_2F5A	label	byte
+		db	'jo',000h
+DATA_2F5D	label	byte
+		db	'jp',000h
+DATA_2F60	label	byte
+		db	'jpe',000h
+DATA_2F64	label	byte
+		db	'jpo',000h
+DATA_2F68	label	byte
+		db	'js',000h
+DATA_2F6B	label	byte
+		db	'jz',000h
+DATA_2F6E	label	byte
+		db	'lahf',000h
+DATA_2F73	label	byte
+		db	'lar',000h
+DATA_2F77	label	byte
+		db	'lds',000h
+DATA_2F7B	label	byte
+		db	'lea',000h
+DATA_2F7F	label	byte
+		db	'leave',000h
+DATA_2F85	label	byte
+		db	'les',000h
+DATA_2F89	label	byte
+		db	'lock',000h
+DATA_2F8E	label	byte
+		db	'lods',000h
+DATA_2F93	label	byte
+		db	'lodsb',000h
+DATA_2F99	label	byte
+		db	'lodsw',000h
+DATA_2F9F	label	byte
+		db	'loop',000h
+DATA_2FA4	label	byte
+		db	'loope',000h
+DATA_2FAA	label	byte
+		db	'loopne',000h
+DATA_2FB1	label	byte
+		db	'loopnz',000h
+DATA_2FB8	label	byte
+		db	'loopz',000h
+DATA_2FBE	label	byte
+		db	'lsl',000h
+DATA_2FC2	label	byte
+		db	'mov',000h
+DATA_2FC6	label	byte
+		db	'movs',000h
+DATA_2FCB	label	byte
+		db	'movsb',000h
+DATA_2FD1	label	byte
+		db	'movsw',000h
+DATA_2FD7	label	byte
+		db	'near',000h
+DATA_2FDC	label	byte
+		db	'neg',000h
+DATA_2FE0	label	byte
+		db	'not',000h
+DATA_2FE4	label	byte
+		db	'out',000h
+DATA_2FE8	label	byte
+		db	'outs',000h
+DATA_2FED	label	byte
+		db	'outsb',000h
+DATA_2FF3	label	byte
+		db	'outsw',000h
+DATA_2FF9	label	byte
+		db	'pop',000h
+DATA_2FFD	label	byte
+		db	'popa',000h
+DATA_3002	label	byte
+		db	'popf',000h
+DATA_3007	label	byte
+		db	'ptr',000h
+DATA_300B	label	byte
+		db	'push',000h
+DATA_3010	label	byte
+		db	'pusha',000h
+DATA_3016	label	byte
+		db	'pushf',000h
+DATA_301C	label	byte
+		db	'rcl',000h
+DATA_3020	label	byte
+		db	'rcr',000h
+DATA_3024	label	byte
+		db	'rep',000h
+DATA_3028	label	byte
+		db	'repe',000h
+DATA_302D	label	byte
+		db	'repne',000h
+DATA_3033	label	byte
+		db	'repnz',000h
+DATA_3039	label	byte
+		db	'repz',000h
+DATA_303E	label	byte
+		db	'rol',000h
+DATA_3042	label	byte
+		db	'ror',000h
+DATA_3046	label	byte
+		db	'sahf',000h
+DATA_304B	label	byte
+		db	'sal',000h
+DATA_304F	label	byte
+		db	'sar',000h
+DATA_3053	label	byte
+		db	'sbb',000h
+DATA_3057	label	byte
+		db	'scas',000h
+DATA_305C	label	byte
+		db	'scasb',000h
+DATA_3062	label	byte
+		db	'scasw',000h
+DATA_3068	label	byte
+		db	'shl',000h
+DATA_306C	label	byte
+		db	'short',000h
+DATA_3072	label	byte
+		db	'shr',000h
+DATA_3076	label	byte
+		db	'smsw',000h
+DATA_307B	label	byte
+		db	'sp',000h
+DATA_307E	label	byte
+		db	'ss',000h
+DATA_3081	label	byte
+		db	'stc',000h
+DATA_3085	label	byte
+		db	'std',000h
+DATA_3089	label	byte
+		db	'sti',000h
+DATA_308D	label	byte
+		db	'stos',000h
+DATA_3092	label	byte
+		db	'stosb',000h
+DATA_3098	label	byte
+		db	'stosw',000h
+DATA_309E	label	byte
+		db	'test',000h
+DATA_30A3	label	byte
+		db	'verr',000h
+DATA_30A8	label	byte
+		db	'verw',000h
+DATA_30AD	label	byte
+		db	'xchg',000h
+DATA_30B2	label	byte
+		db	'xlat',000h
+DATA_30B7	label	byte
+		db	'xor',000h
 STR_CRLF_2	label	byte
 		db	00Dh,00Ah,000h
 STR_OPERATOR_NEW	label	byte
@@ -3049,9 +5550,25 @@ STR_SETENVP	label	byte
 STR_SETENVP_2	label	byte
 		db	'__setenvp__',000h
 STORAGE_CLASS_NAMES	label	byte
-		db	000h,000h,000h,000h,' 4',027h,'4',027h,'4.4',000h,000h,000h
-		db	000h,'34',000h,000h,000h,000h,000h,000h,000h,000h,';4extern'
-		db	000h,'static',000h,'auto',000h,'typedef',000h,'register',000h
+		db	000h,000h,000h,000h
+		dw	offset DGROUP:DATA_3420
+		dw	offset DGROUP:DATA_3427
+		dw	offset DGROUP:DATA_3427
+		dw	offset DGROUP:DATA_342E
+		db	000h,000h,000h,000h
+		dw	offset DGROUP:DATA_3433
+		db	000h,000h,000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_343B
+DATA_3420	label	byte
+		db	'extern',000h
+DATA_3427	label	byte
+		db	'static',000h
+DATA_342E	label	byte
+		db	'auto',000h
+DATA_3433	label	byte
+		db	'typedef',000h
+DATA_343B	label	byte
+		db	'register',000h
 STR_DEBUG_C	label	byte
 		db	009h,'?debug',009h,'C ',000h
 STR_DEBUG_C_2	label	byte
@@ -3194,8 +5711,17 @@ CONVERSION_RULES	label	byte
 		db	001h,015h,015h,000h,00Fh,00Fh,009h,009h,009h,009h,001h,001h
 		db	012h,012h,012h,001h,009h,010h,001h,001h,000h,00Fh,00Fh,009h
 		db	009h,009h,009h,001h,001h,012h,012h,012h,001h,009h,010h,001h
-		db	001h,'padd@',000h,'psub@',000h,'psba@',000h,'pada@',000h,'psbp@'
-		db	000h
+		db	001h
+STR_PADD	label	byte
+		db	'padd@',000h
+STR_PSUB	label	byte
+		db	'psub@',000h
+STR_PSBA	label	byte
+		db	'psba@',000h
+STR_PADA	label	byte
+		db	'pada@',000h
+STR_PSBP	label	byte
+		db	'psbp@',000h
 STR_SCOPY_2	label	byte
 		db	'scopy@',000h
 STR_FTOL	label	byte
@@ -3250,295 +5776,521 @@ OPCODE_DESC_BYTE8	label	byte
 		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,002h,000h,003h
 		db	000h,006h,002h,00Eh,015h,000h,000h,000h,000h,000h,000h,000h
 		db	000h,000h,000h,000h,000h,000h,000h,003h,000h,002h,002h,00Eh
-		db	015h,010h,000h,000h,000h,000h,000h,000h,000h,'!M',0FEh,000h
-		db	000h,'A',003h,000h,001h,001h,00Ch,00Ch,00Ch,000h,000h,000h,000h
-		db	000h,004h,000h,'!M',0FEh,000h,000h,0C1h,003h,000h,002h,002h
-		db	00Ah,00Ah,00Ah,000h,000h,000h,001h,000h,005h,000h,'!M',0FEh
-		db	000h,010h,'A',003h,000h,001h,001h,00Ch,00Ch,00Ch,000h,000h,000h
-		db	000h,000h,004h,000h,'!M',0FEh,000h,010h,0C1h,003h,000h,002h
-		db	002h,00Ah,00Ah,00Ah,000h,000h,000h,001h,000h,005h,000h,'%M'
+		db	015h,010h,000h,000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4D21
+		db	0FEh,000h,000h,'A',003h,000h,001h,001h,00Ch,00Ch,00Ch,000h,000h
+		db	000h,000h,000h,004h,000h
+		dw	offset DGROUP:DATA_4D21
+		db	0FEh,000h,000h,0C1h,003h,000h,002h,002h,00Ah,00Ah,00Ah,000h
+		db	000h,000h,001h,000h,005h,000h
+		dw	offset DGROUP:DATA_4D21
+		db	0FEh,000h,010h,'A',003h,000h,001h,001h,00Ch,00Ch,00Ch,000h,000h
+		db	000h,000h,000h,004h,000h
+		dw	offset DGROUP:DATA_4D21
+		db	0FEh,000h,010h,0C1h,003h,000h,002h,002h,00Ah,00Ah,00Ah,000h
+		db	000h,000h,001h,000h,005h,000h
+		dw	offset DGROUP:DATA_4D25
 		db	003h,000h,012h,000h,003h,000h,004h,004h,000h,000h,000h,000h
-		db	0DEh,0C1h,0D8h,0C0h,0D8h,000h,'%M',003h,000h,012h,000h,003h
-		db	000h,005h,005h,000h,000h,000h,000h,0DEh,0C1h,0D8h,0C0h,0DCh
-		db	000h,'%M',003h,000h,012h,000h,003h,000h,006h,006h,000h,000h
-		db	000h,000h,0DEh,0C1h,0D8h,0C0h,0DCh,000h,'*M',0FEh,000h,010h
-		db	'A',003h,000h,001h,001h,00Ch,00Ch,00Ch,000h,000h,000h,010h,000h
-		db	014h,000h,'*M',0FEh,000h,010h,0C1h,003h,000h,002h,002h,00Ah
-		db	00Ah,00Ah,000h,000h,000h,011h,000h,015h,000h,'.M',0FEh,000h
-		db	000h,'A',003h,000h,001h,001h,00Ch,00Ch,00Ch,000h,000h,000h,'('
-		db	000h,',',000h,'.M',0FEh,000h,000h,0C1h,003h,000h,002h,002h,00Ah
-		db	00Ah,00Ah,000h,000h,000h,')',000h,'-',000h,'.M',0FEh,000h,000h
-		db	'A',003h,000h,001h,001h,00Ch,00Ch,00Ch,000h,000h,000h,'(',000h
-		db	',',000h,'.M',0FEh,000h,000h,0C1h,003h,000h,002h,002h,00Ah,00Ah
-		db	00Ah,000h,000h,000h,')',000h,'-',000h,'2M',003h,000h,002h,000h
-		db	003h,000h,004h,004h,000h,000h,000h,000h,0DEh,0E9h,0D8h,0E0h
-		db	0D8h,' 2M',003h,000h,002h,000h,003h,000h,005h,005h,000h,000h
-		db	000h,000h,0DEh,0E9h,0D8h,0E0h,0DCh,' 2M',003h,000h,002h,000h
-		db	003h,000h,006h,006h,000h,000h,000h,000h,0DEh,0E9h,0D8h,0E0h
-		db	0DCh,' 7M',003h,000h,002h,000h,003h,000h,004h,004h,000h,000h
-		db	000h,000h,0DEh,0E1h,0D8h,0E8h,0D8h,'(7M',003h,000h,002h,000h
-		db	003h,000h,005h,005h,000h,000h,000h,000h,0DEh,0E1h,0D8h,0E8h
-		db	0DCh,'(7M',003h,000h,002h,000h,003h,000h,006h,006h,000h,000h
-		db	000h,000h,0DEh,0E1h,0D8h,0E8h,0DCh,'(=M',0FEh,000h,000h,'A'
-		db	003h,000h,001h,001h,00Ch,00Ch,00Ch,000h,000h,000h,018h,000h
-		db	01Ch,000h,'=M',0FEh,000h,000h,0C1h,003h,000h,002h,002h,00Ah
-		db	00Ah,00Ah,000h,000h,000h,019h,000h,01Dh,000h,'AM',002h,000h
-		db	010h,000h,003h,000h,001h,001h,001h,01Bh,001h,000h,0F6h,000h
-		db	'(',000h,000h,000h,'AM',002h,000h,010h,000h,003h,000h,002h,002h
-		db	009h,019h,009h,001h,000h,000h,'(',000h,000h,000h,'FM',003h,000h
-		db	012h,000h,003h,000h,004h,004h,000h,000h,000h,000h,0DEh,0C9h
-		db	0D8h,0C8h,0D8h,008h,'FM',003h,000h,012h,000h,003h,000h,005h
-		db	005h,000h,000h,000h,000h,0DEh,0C9h,0D8h,0C8h,0DCh,008h,'FM'
+		db	0DEh,0C1h,0D8h,0C0h,0D8h,000h
+		dw	offset DGROUP:DATA_4D25
+		db	003h,000h,012h,000h,003h,000h,005h,005h,000h,000h,000h,000h
+		db	0DEh,0C1h,0D8h,0C0h,0DCh,000h
+		dw	offset DGROUP:DATA_4D25
 		db	003h,000h,012h,000h,003h,000h,006h,006h,000h,000h,000h,000h
-		db	0DEh,0C9h,0D8h,0C8h,0DCh,008h,'KM',002h,000h,000h,000h,003h
-		db	000h,001h,001h,009h,01Ch,001h,000h,0F6h,000h,'8',000h,000h,000h
-		db	'KM',002h,000h,000h,000h,003h,000h,002h,002h,009h,01Ah,009h
-		db	001h,0F7h,000h,'8',000h,000h,000h,'PM',003h,000h,002h,000h,003h
-		db	000h,004h,004h,000h,000h,000h,000h,0DEh,0F9h,0D8h,0F0h,0D8h
-		db	'0PM',003h,000h,002h,000h,003h,000h,005h,005h,000h,000h,000h
-		db	000h,0DEh,0F9h,0D8h,0F0h,0DCh,'0PM',003h,000h,002h,000h,003h
-		db	000h,006h,006h,000h,000h,000h,000h,0DEh,0F9h,0D8h,0F0h,0DCh
-		db	'0UM',003h,000h,002h,000h,003h,000h,004h,004h,000h,000h,000h
-		db	000h,0DEh,0F1h,0D8h,0F8h,0D8h,'8UM',003h,000h,002h,000h,003h
-		db	000h,005h,005h,000h,000h,000h,000h,0DEh,0F1h,0D8h,0F8h,0DCh
-		db	'8UM',003h,000h,002h,000h,003h,000h,006h,006h,000h,000h,000h
-		db	000h,0DEh,0F1h,0D8h,0F8h,0DCh,'8LM',002h,000h,000h,000h,003h
-		db	000h,001h,001h,009h,01Ch,009h,001h,0F6h,000h,'0',000h,000h,000h
-		db	'LM',002h,000h,000h,000h,003h,000h,002h,002h,009h,01Ah,009h
-		db	001h,0F7h,000h,'0',000h,000h,000h,'LM',002h,000h,000h,000h,003h
-		db	000h,001h,001h,009h,01Ch,001h,001h,0F6h,000h,'0',000h,000h,000h
-		db	'LM',002h,000h,000h,000h,003h,000h,002h,002h,009h,01Ah,00Bh
-		db	002h,0F7h,000h,'0',000h,000h,000h,'KM',002h,000h,000h,000h,003h
-		db	000h,001h,001h,009h,01Ch,001h,000h,0F6h,000h,'8',000h,000h,000h
-		db	'KM',002h,000h,000h,000h,003h,000h,002h,002h,009h,01Ah,00Bh
-		db	002h,0F7h,000h,'8',000h,000h,000h,'[M',0FEh,000h,000h,001h,003h
-		db	000h,001h,001h,01Eh,007h,00Ch,000h,000h,000h,000h,000h,' ',000h
-		db	'[M',0FEh,000h,000h,001h,003h,000h,002h,002h,01Dh,007h,00Ah
-		db	000h,000h,000h,001h,000h,' ',000h,'_M',0FEh,000h,000h,001h,003h
-		db	000h,001h,001h,01Eh,007h,00Ch,000h,000h,000h,000h,000h,'(',000h
-		db	'_M',0FEh,000h,000h,001h,003h,000h,002h,002h,01Dh,007h,00Ah
-		db	000h,000h,000h,001h,000h,'(',000h,'cM',0FEh,000h,000h,001h,003h
-		db	000h,001h,001h,01Eh,007h,00Ch,000h,000h,000h,000h,000h,'8',000h
-		db	'cM',0FEh,000h,000h,001h,003h,000h,002h,002h,01Dh,007h,00Ah
-		db	000h,000h,000h,001h,000h,'8',000h,'gM',0FEh,000h,010h,'A',003h
-		db	000h,001h,001h,00Ch,00Ch,00Ch,000h,000h,000h,' ',000h,'$',000h
-		db	'gM',0FEh,000h,010h,'A',003h,000h,002h,002h,00Ah,00Ah,00Ah,000h
-		db	000h,000h,'!',000h,'%',000h,'kM',0FEh,000h,010h,'A',003h,000h
-		db	001h,001h,00Ch,00Ch,00Ch,000h,000h,000h,008h,000h,00Ch,000h
-		db	'kM',0FEh,000h,010h,'A',003h,000h,002h,002h,00Ah,00Ah,00Ah,000h
-		db	000h,000h,009h,000h,00Dh,000h,'nM',0FEh,000h,010h,'A',003h,000h
-		db	001h,001h,00Ch,00Ch,00Ch,000h,000h,000h,'0',000h,'4',000h,'nM'
+		db	0DEh,0C1h,0D8h,0C0h,0DCh,000h
+		dw	offset DGROUP:DATA_4D2A
+		db	0FEh,000h,010h,'A',003h,000h,001h,001h,00Ch,00Ch,00Ch,000h,000h
+		db	000h,010h,000h,014h,000h
+		dw	offset DGROUP:DATA_4D2A
+		db	0FEh,000h,010h,0C1h,003h,000h,002h,002h,00Ah,00Ah,00Ah,000h
+		db	000h,000h,011h,000h,015h,000h
+		dw	offset DGROUP:DATA_4D2E
+		db	0FEh,000h,000h,'A',003h,000h,001h,001h,00Ch,00Ch,00Ch,000h,000h
+		db	000h,'(',000h,',',000h
+		dw	offset DGROUP:DATA_4D2E
+		db	0FEh,000h,000h,0C1h,003h,000h,002h,002h,00Ah,00Ah,00Ah,000h
+		db	000h,000h,')',000h,'-',000h
+		dw	offset DGROUP:DATA_4D2E
+		db	0FEh,000h,000h,'A',003h,000h,001h,001h,00Ch,00Ch,00Ch,000h,000h
+		db	000h,'(',000h,',',000h
+		dw	offset DGROUP:DATA_4D2E
+		db	0FEh,000h,000h,0C1h,003h,000h,002h,002h,00Ah,00Ah,00Ah,000h
+		db	000h,000h,')',000h,'-',000h
+		dw	offset DGROUP:DATA_4D32
+		db	003h,000h,002h,000h,003h,000h,004h,004h,000h,000h,000h,000h
+		db	0DEh,0E9h,0D8h,0E0h,0D8h,' '
+		dw	offset DGROUP:DATA_4D32
+		db	003h,000h,002h,000h,003h,000h,005h,005h,000h,000h,000h,000h
+		db	0DEh,0E9h,0D8h,0E0h,0DCh,' '
+		dw	offset DGROUP:DATA_4D32
+		db	003h,000h,002h,000h,003h,000h,006h,006h,000h,000h,000h,000h
+		db	0DEh,0E9h,0D8h,0E0h,0DCh,' '
+		dw	offset DGROUP:DATA_4D37
+		db	003h,000h,002h,000h,003h,000h,004h,004h,000h,000h,000h,000h
+		db	0DEh,0E1h,0D8h,0E8h,0D8h,'('
+		dw	offset DGROUP:DATA_4D37
+		db	003h,000h,002h,000h,003h,000h,005h,005h,000h,000h,000h,000h
+		db	0DEh,0E1h,0D8h,0E8h,0DCh,'('
+		dw	offset DGROUP:DATA_4D37
+		db	003h,000h,002h,000h,003h,000h,006h,006h,000h,000h,000h,000h
+		db	0DEh,0E1h,0D8h,0E8h,0DCh,'('
+		dw	offset DGROUP:DATA_4D3D
+		db	0FEh,000h,000h,'A',003h,000h,001h,001h,00Ch,00Ch,00Ch,000h,000h
+		db	000h,018h,000h,01Ch,000h
+		dw	offset DGROUP:DATA_4D3D
+		db	0FEh,000h,000h,0C1h,003h,000h,002h,002h,00Ah,00Ah,00Ah,000h
+		db	000h,000h,019h,000h,01Dh,000h
+		dw	offset DGROUP:DATA_4D41
+		db	002h,000h,010h,000h,003h,000h,001h,001h,001h,01Bh,001h,000h
+		db	0F6h,000h,'(',000h,000h,000h
+		dw	offset DGROUP:DATA_4D41
+		db	002h,000h,010h,000h,003h,000h,002h,002h,009h,019h,009h,001h
+		db	000h,000h,'(',000h,000h,000h
+		dw	offset DGROUP:DATA_4D46
+		db	003h,000h,012h,000h,003h,000h,004h,004h,000h,000h,000h,000h
+		db	0DEh,0C9h,0D8h,0C8h,0D8h,008h
+		dw	offset DGROUP:DATA_4D46
+		db	003h,000h,012h,000h,003h,000h,005h,005h,000h,000h,000h,000h
+		db	0DEh,0C9h,0D8h,0C8h,0DCh,008h
+		dw	offset DGROUP:DATA_4D46
+		db	003h,000h,012h,000h,003h,000h,006h,006h,000h,000h,000h,000h
+		db	0DEh,0C9h,0D8h,0C8h,0DCh,008h
+		dw	offset DGROUP:DATA_4D4B
+		db	002h,000h,000h,000h,003h,000h,001h,001h,009h,01Ch,001h,000h
+		db	0F6h,000h,'8',000h,000h,000h
+		dw	offset DGROUP:DATA_4D4B
+		db	002h,000h,000h,000h,003h,000h,002h,002h,009h,01Ah,009h,001h
+		db	0F7h,000h,'8',000h,000h,000h
+		dw	offset DGROUP:DATA_4D50
+		db	003h,000h,002h,000h,003h,000h,004h,004h,000h,000h,000h,000h
+		db	0DEh,0F9h,0D8h,0F0h,0D8h,'0'
+		dw	offset DGROUP:DATA_4D50
+		db	003h,000h,002h,000h,003h,000h,005h,005h,000h,000h,000h,000h
+		db	0DEh,0F9h,0D8h,0F0h,0DCh,'0'
+		dw	offset DGROUP:DATA_4D50
+		db	003h,000h,002h,000h,003h,000h,006h,006h,000h,000h,000h,000h
+		db	0DEh,0F9h,0D8h,0F0h,0DCh,'0'
+		dw	offset DGROUP:DATA_4D55
+		db	003h,000h,002h,000h,003h,000h,004h,004h,000h,000h,000h,000h
+		db	0DEh,0F1h,0D8h,0F8h,0D8h,'8'
+		dw	offset DGROUP:DATA_4D55
+		db	003h,000h,002h,000h,003h,000h,005h,005h,000h,000h,000h,000h
+		db	0DEh,0F1h,0D8h,0F8h,0DCh,'8'
+		dw	offset DGROUP:DATA_4D55
+		db	003h,000h,002h,000h,003h,000h,006h,006h,000h,000h,000h,000h
+		db	0DEh,0F1h,0D8h,0F8h,0DCh,'8'
+		dw	offset DGROUP:DATA_4D4C
+		db	002h,000h,000h,000h,003h,000h,001h,001h,009h,01Ch,009h,001h
+		db	0F6h,000h,'0',000h,000h,000h
+		dw	offset DGROUP:DATA_4D4C
+		db	002h,000h,000h,000h,003h,000h,002h,002h,009h,01Ah,009h,001h
+		db	0F7h,000h,'0',000h,000h,000h
+		dw	offset DGROUP:DATA_4D4C
+		db	002h,000h,000h,000h,003h,000h,001h,001h,009h,01Ch,001h,001h
+		db	0F6h,000h,'0',000h,000h,000h
+		dw	offset DGROUP:DATA_4D4C
+		db	002h,000h,000h,000h,003h,000h,002h,002h,009h,01Ah,00Bh,002h
+		db	0F7h,000h,'0',000h,000h,000h
+		dw	offset DGROUP:DATA_4D4B
+		db	002h,000h,000h,000h,003h,000h,001h,001h,009h,01Ch,001h,000h
+		db	0F6h,000h,'8',000h,000h,000h
+		dw	offset DGROUP:DATA_4D4B
+		db	002h,000h,000h,000h,003h,000h,002h,002h,009h,01Ah,00Bh,002h
+		db	0F7h,000h,'8',000h,000h,000h
+		dw	offset DGROUP:DATA_4D5B
+		db	0FEh,000h,000h,001h,003h,000h,001h,001h,01Eh,007h,00Ch,000h
+		db	000h,000h,000h,000h,' ',000h
+		dw	offset DGROUP:DATA_4D5B
+		db	0FEh,000h,000h,001h,003h,000h,002h,002h,01Dh,007h,00Ah,000h
+		db	000h,000h,001h,000h,' ',000h
+		dw	offset DGROUP:DATA_4D5F
+		db	0FEh,000h,000h,001h,003h,000h,001h,001h,01Eh,007h,00Ch,000h
+		db	000h,000h,000h,000h,'(',000h
+		dw	offset DGROUP:DATA_4D5F
+		db	0FEh,000h,000h,001h,003h,000h,002h,002h,01Dh,007h,00Ah,000h
+		db	000h,000h,001h,000h,'(',000h
+		dw	offset DGROUP:DATA_4D63
+		db	0FEh,000h,000h,001h,003h,000h,001h,001h,01Eh,007h,00Ch,000h
+		db	000h,000h,000h,000h,'8',000h
+		dw	offset DGROUP:DATA_4D63
+		db	0FEh,000h,000h,001h,003h,000h,002h,002h,01Dh,007h,00Ah,000h
+		db	000h,000h,001h,000h,'8',000h
+		dw	offset DGROUP:DATA_4D67
+		db	0FEh,000h,010h,'A',003h,000h,001h,001h,00Ch,00Ch,00Ch,000h,000h
+		db	000h,' ',000h,'$',000h
+		dw	offset DGROUP:DATA_4D67
 		db	0FEh,000h,010h,'A',003h,000h,002h,002h,00Ah,00Ah,00Ah,000h,000h
-		db	000h,'1',000h,'5',000h,'rM',002h,000h,000h,001h,003h,000h,001h
-		db	001h,00Ch,000h,00Ch,000h,0F6h,000h,018h,000h,000h,000h,'rM'
+		db	000h,'!',000h,'%',000h
+		dw	offset DGROUP:DATA_4D6B
+		db	0FEh,000h,010h,'A',003h,000h,001h,001h,00Ch,00Ch,00Ch,000h,000h
+		db	000h,008h,000h,00Ch,000h
+		dw	offset DGROUP:DATA_4D6B
+		db	0FEh,000h,010h,'A',003h,000h,002h,002h,00Ah,00Ah,00Ah,000h,000h
+		db	000h,009h,000h,00Dh,000h
+		dw	offset DGROUP:DATA_4D6E
+		db	0FEh,000h,010h,'A',003h,000h,001h,001h,00Ch,00Ch,00Ch,000h,000h
+		db	000h,'0',000h,'4',000h
+		dw	offset DGROUP:DATA_4D6E
+		db	0FEh,000h,010h,'A',003h,000h,002h,002h,00Ah,00Ah,00Ah,000h,000h
+		db	000h,'1',000h,'5',000h
+		dw	offset DGROUP:DATA_4D72
+		db	002h,000h,000h,001h,003h,000h,001h,001h,00Ch,000h,00Ch,000h
+		db	0F6h,000h,018h,000h,000h,000h
+		dw	offset DGROUP:DATA_4D72
 		db	002h,000h,000h,001h,003h,000h,002h,002h,00Ah,000h,00Ah,000h
-		db	0F7h,000h,018h,000h,000h,000h,'vM',003h,000h,002h,000h,003h
-		db	000h,006h,006h,000h,000h,000h,000h,0D9h,0E0h,000h,000h,000h
-		db	000h,'{M',0FEh,000h,000h,001h,003h,000h,001h,001h,00Ch,000h
-		db	00Ch,000h,0F6h,000h,010h,000h,000h,000h,'{M',0FEh,000h,000h
-		db	001h,003h,000h,002h,002h,00Ah,000h,00Ah,000h,0F7h,000h,010h
-		db	000h,000h,000h,07Fh,'M',0FEh,000h,000h,001h,003h,000h,002h,002h
-		db	01Dh,007h,00Ah,000h,000h,000h,001h,000h,018h,000h,083h,'M',0FEh
-		db	000h,000h,001h,003h,000h,002h,002h,01Dh,007h,00Ah,000h,000h
-		db	000h,001h,000h,010h,000h,087h,'M',002h,000h,000h,000h,000h,000h
+		db	0F7h,000h,018h,000h,000h,000h
+		dw	offset DGROUP:DATA_4D76
+		db	003h,000h,002h,000h,003h,000h,006h,006h,000h,000h,000h,000h
+		db	0D9h,0E0h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4D7B
+		db	0FEh,000h,000h,001h,003h,000h,001h,001h,00Ch,000h,00Ch,000h
+		db	0F6h,000h,010h,000h,000h,000h
+		dw	offset DGROUP:DATA_4D7B
+		db	0FEh,000h,000h,001h,003h,000h,002h,002h,00Ah,000h,00Ah,000h
+		db	0F7h,000h,010h,000h,000h,000h
+		dw	offset DGROUP:DATA_4D7F
+		db	0FEh,000h,000h,001h,003h,000h,002h,002h,01Dh,007h,00Ah,000h
+		db	000h,000h,001h,000h,018h,000h
+		dw	offset DGROUP:DATA_4D83
+		db	0FEh,000h,000h,001h,003h,000h,002h,002h,01Dh,007h,00Ah,000h
+		db	000h,000h,001h,000h,010h,000h
+		dw	offset DGROUP:DATA_4D87
+		db	002h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4D8D
+		db	0FFh,000h,000h,001h,003h,000h,001h,001h,00Ch,000h,00Ch,000h
+		db	000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4D8D
+		db	0FFh,000h,000h,001h,003h,000h,002h,002h,00Ah,000h,00Ah,000h
+		db	000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4D91
+		db	0FFh,000h,000h,001h,003h,000h,001h,001h,00Ch,000h,00Ch,000h
+		db	000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4D91
+		db	0FFh,000h,000h,001h,003h,000h,002h,002h,00Ah,000h,00Ah,000h
+		db	000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4D95
+		db	003h,000h,002h,000h,000h,000h,004h,002h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,0DFh,000h
+		dw	offset DGROUP:DATA_4D95
+		db	003h,000h,002h,000h,000h,000h,005h,002h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,0DBh,000h
+		dw	offset DGROUP:DATA_4D95
+		db	003h,000h,002h,000h,000h,000h,006h,005h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,0DFh,'('
+		dw	offset DGROUP:DATA_4D9A
+		db	003h,000h,006h,000h,003h,000h,002h,004h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,0DFh,018h
+		dw	offset DGROUP:DATA_4D9A
+		db	003h,000h,006h,000h,003h,000h,003h,005h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,0DBh,018h
+		dw	offset DGROUP:DATA_4D9A
+		db	003h,000h,006h,000h,003h,000h,005h,006h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,0DFh,'8'
+		dw	offset DGROUP:DATA_4DA0
+		db	003h,000h,006h,000h,003h,000h,002h,002h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,0DFh,010h
+		dw	offset DGROUP:DATA_4DA0
+		db	003h,000h,006h,000h,003h,000h,003h,003h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,0DBh,018h
+		dw	offset DGROUP:DATA_4DA0
+		db	003h,000h,006h,000h,003h,000h,005h,005h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DA5
+		db	003h,000h,002h,000h,000h,000h,004h,004h,000h,000h,000h,000h
+		db	000h,000h,0D9h,0C0h,0D9h,000h
+		dw	offset DGROUP:DATA_4DA5
+		db	003h,000h,002h,000h,000h,000h,005h,005h,000h,000h,000h,000h
+		db	000h,000h,0D9h,0C0h,0DDh,000h
+		dw	offset DGROUP:DATA_4DA5
+		db	003h,000h,002h,000h,000h,000h,006h,006h,000h,000h,000h,000h
+		db	000h,000h,0D9h,0C0h,0DBh,'('
+		dw	offset DGROUP:DATA_4DA9
+		db	003h,000h,006h,000h,000h,000h,004h,004h,000h,000h,000h,000h
+		db	000h,000h,0DDh,0D0h,0D9h,010h
+		dw	offset DGROUP:DATA_4DA9
+		db	003h,000h,006h,000h,000h,000h,005h,005h,000h,000h,000h,000h
+		db	000h,000h,0DDh,0D0h,0DDh,010h
+		dw	offset DGROUP:DATA_4DAD
+		db	003h,000h,006h,000h,000h,000h,004h,004h,000h,000h,000h,000h
+		db	000h,000h,0DDh,0D8h,0D9h,018h
+		dw	offset DGROUP:DATA_4DAD
+		db	003h,000h,006h,000h,000h,000h,005h,005h,000h,000h,000h,000h
+		db	000h,000h,0DDh,0D8h,0DDh,018h
+		dw	offset DGROUP:DATA_4DAD
+		db	003h,000h,006h,000h,000h,000h,006h,006h,000h,000h,000h,000h
+		db	000h,000h,0DDh,0D8h,0DBh,'8',000h,000h,000h,000h,000h,000h,003h
+		db	000h,000h,000h,009h,000h,009h,001h,000h,000h,000h,000h,000h
+		db	000h
+		dw	offset DGROUP:DATA_4DB2
+		db	002h,000h,000h,'@',000h,000h,002h,002h,00Bh,001h,000h,000h,000h
+		db	000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DB2
+		db	002h,000h,000h,'@',000h,000h,002h,002h,00Bh,009h,000h,000h,000h
+		db	000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DB6
+		db	002h,000h,000h,'@',000h,000h,002h,002h,001h,00Bh,001h,000h,000h
+		db	000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DB6
+		db	002h,000h,000h,'@',000h,000h,002h,002h,009h,00Bh,009h,000h,000h
+		db	000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DB9
+		db	002h,000h,008h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DBD
+		db	001h,000h,000h,000h,000h,000h,000h,000h,000h,000h,00Ah,000h
+		db	09Ch,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DC3
+		db	002h,000h,000h,004h,004h,000h,002h,002h,00Ah,000h,009h,000h
+		db	0FFh,000h,010h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DC3
+		db	002h,000h,000h,004h,004h,000h,002h,002h,010h,010h,009h,000h
+		db	0FFh,000h,018h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DC3
+		db	001h,000h,009h,004h,004h,000h,002h,000h,000h,000h,009h,000h
+		db	000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DC3
+		db	003h,000h,009h,004h,004h,000h,002h,000h,000h,000h,009h,000h
+		db	000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DC8
+		db	002h,000h,008h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DCB
+		db	001h,000h,008h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DC8
+		db	002h,000h,009h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DC8
+		db	002h,000h,009h,000h,000h,000h,000h,000h,000h,000h,000h,000h
 		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	08Dh,'M',0FFh,000h,000h,001h,003h,000h,001h,001h,00Ch,000h,00Ch
-		db	000h,000h,000h,000h,000h,000h,000h,08Dh,'M',0FFh,000h,000h,001h
-		db	003h,000h,002h,002h,00Ah,000h,00Ah,000h,000h,000h,000h,000h
-		db	000h,000h,091h,'M',0FFh,000h,000h,001h,003h,000h,001h,001h,00Ch
-		db	000h,00Ch,000h,000h,000h,000h,000h,000h,000h,091h,'M',0FFh,000h
-		db	000h,001h,003h,000h,002h,002h,00Ah,000h,00Ah,000h,000h,000h
-		db	000h,000h,000h,000h,095h,'M',003h,000h,002h,000h,000h,000h,004h
-		db	002h,000h,000h,000h,000h,000h,000h,000h,000h,0DFh,000h,095h
-		db	'M',003h,000h,002h,000h,000h,000h,005h,002h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,0DBh,000h,095h,'M',003h,000h,002h,000h,000h
-		db	000h,006h,005h,000h,000h,000h,000h,000h,000h,000h,000h,0DFh
-		db	'(',09Ah,'M',003h,000h,006h,000h,003h,000h,002h,004h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,0DFh,018h,09Ah,'M',003h,000h,006h
-		db	000h,003h,000h,003h,005h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,0DBh,018h,09Ah,'M',003h,000h,006h,000h,003h,000h,005h,006h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,0DFh,'8',0A0h,'M',003h
-		db	000h,006h,000h,003h,000h,002h,002h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,0DFh,010h,0A0h,'M',003h,000h,006h,000h,003h,000h
-		db	003h,003h,000h,000h,000h,000h,000h,000h,000h,000h,0DBh,018h
-		db	0A0h,'M',003h,000h,006h,000h,003h,000h,005h,005h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,0A5h,'M',003h,000h,002h,000h
-		db	000h,000h,004h,004h,000h,000h,000h,000h,000h,000h,0D9h,0C0h
-		db	0D9h,000h,0A5h,'M',003h,000h,002h,000h,000h,000h,005h,005h,000h
-		db	000h,000h,000h,000h,000h,0D9h,0C0h,0DDh,000h,0A5h,'M',003h,000h
-		db	002h,000h,000h,000h,006h,006h,000h,000h,000h,000h,000h,000h
-		db	0D9h,0C0h,0DBh,'(',0A9h,'M',003h,000h,006h,000h,000h,000h,004h
-		db	004h,000h,000h,000h,000h,000h,000h,0DDh,0D0h,0D9h,010h,0A9h
-		db	'M',003h,000h,006h,000h,000h,000h,005h,005h,000h,000h,000h,000h
-		db	000h,000h,0DDh,0D0h,0DDh,010h,0ADh,'M',003h,000h,006h,000h,000h
-		db	000h,004h,004h,000h,000h,000h,000h,000h,000h,0DDh,0D8h,0D9h
-		db	018h,0ADh,'M',003h,000h,006h,000h,000h,000h,005h,005h,000h,000h
-		db	000h,000h,000h,000h,0DDh,0D8h,0DDh,018h,0ADh,'M',003h,000h,006h
-		db	000h,000h,000h,006h,006h,000h,000h,000h,000h,000h,000h,0DDh
-		db	0D8h,0DBh,'8',000h,000h,000h,000h,000h,000h,003h,000h,000h,000h
-		db	009h,000h,009h,001h,000h,000h,000h,000h,000h,000h,0B2h,'M',002h
-		db	000h,000h,'@',000h,000h,002h,002h,00Bh,001h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,0B2h,'M',002h,000h,000h,'@',000h,000h,002h
-		db	002h,00Bh,009h,000h,000h,000h,000h,000h,000h,000h,000h,0B6h
-		db	'M',002h,000h,000h,'@',000h,000h,002h,002h,001h,00Bh,001h,000h
-		db	000h,000h,000h,000h,000h,000h,0B6h,'M',002h,000h,000h,'@',000h
-		db	000h,002h,002h,009h,00Bh,009h,000h,000h,000h,000h,000h,000h
-		db	000h,0B9h,'M',002h,000h,008h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,0BDh,'M',001h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,00Ah,000h,09Ch,000h,000h
-		db	000h,000h,000h,0C3h,'M',002h,000h,000h,004h,004h,000h,002h,002h
-		db	00Ah,000h,009h,000h,0FFh,000h,010h,000h,000h,000h,0C3h,'M',002h
-		db	000h,000h,004h,004h,000h,002h,002h,010h,010h,009h,000h,0FFh
-		db	000h,018h,000h,000h,000h,0C3h,'M',001h,000h,009h,004h,004h,000h
-		db	002h,000h,000h,000h,009h,000h,000h,000h,000h,000h,000h,000h
-		db	0C3h,'M',003h,000h,009h,004h,004h,000h,002h,000h,000h,000h,009h
-		db	000h,000h,000h,000h,000h,000h,000h,0C8h,'M',002h,000h,008h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,0CBh,'M',001h,000h,008h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,0C8h,'M',002h,000h
-		db	009h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,0C8h,'M',002h,000h,009h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,003h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,0CEh,'M',001h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,0C9h,000h,000h,000h
-		db	000h,000h,0D4h,'M',0FFh,000h,000h,000h,000h,000h,002h,002h,000h
-		db	000h,010h,000h,000h,000h,000h,000h,000h,000h,0D8h,'M',0FEh,000h
-		db	'@@',004h,000h,001h,001h,00Ch,00Ch,000h,000h,000h,000h,'8',000h
-		db	'<',000h,0D8h,'M',0FEh,000h,'@',0C0h,004h,000h,002h,002h,00Ah
-		db	00Ah,000h,000h,000h,000h,'9',000h,'=',000h,0DCh,'M',003h,000h
-		db	002h,000h,004h,000h,004h,004h,000h,000h,000h,000h,0DEh,0D9h
-		db	0D8h,0D8h,0D8h,018h,0DCh,'M',003h,000h,002h,000h,004h,000h,005h
-		db	005h,000h,000h,000h,000h,0DEh,0D9h,0D8h,0D8h,0DCh,018h,0DCh
-		db	'M',003h,000h,002h,000h,004h,000h,006h,006h,000h,000h,000h,000h
-		db	0DEh,0D9h,0D8h,0D8h,0DCh,018h,0E2h,'M',0FEh,000h,'@@',004h,000h
-		db	001h,001h,00Ch,00Ch,000h,000h,000h,000h,084h,000h,0A8h,000h
-		db	0E2h,'M',0FEh,000h,'@@',004h,000h,002h,002h,00Ah,00Ah,000h,000h
-		db	000h,000h,085h,000h,0A9h,000h,0E7h,'M',003h,000h,002h,000h,004h
-		db	000h,004h,004h,000h,000h,000h,000h,0D9h,0E4h,000h,000h,000h
-		db	000h,0E7h,'M',003h,000h,002h,000h,004h,000h,005h,005h,000h,000h
-		db	000h,000h,0D9h,0E4h,000h,000h,000h,000h,0E7h,'M',003h,000h,002h
-		db	000h,004h,000h,006h,006h,000h,000h,000h,000h,0D9h,0E4h,000h
-		db	000h,000h,000h,0ECh,'M',003h,000h,002h,000h,000h,000h,004h,000h
-		db	000h,000h,000h,000h,0D9h,0EEh,000h,000h,000h,000h,0F1h,'M',003h
-		db	000h,002h,000h,000h,000h,004h,000h,000h,000h,000h,000h,0D9h
-		db	0E8h,000h,000h,000h,000h,0A5h,'M',003h,000h,002h,000h,000h,000h
-		db	006h,006h,000h,000h,000h,000h,000h,000h,0D9h,0C0h,000h,000h
-		db	0F6h,'M',003h,000h,002h,000h,000h,000h,006h,006h,000h,000h,000h
-		db	000h,0DDh,0C0h,000h,000h,000h,000h,0FCh,'M',003h,000h,002h,000h
-		db	000h,000h,006h,006h,000h,000h,000h,000h,0D9h,0F6h,000h,000h
-		db	000h,000h,003h,'N',003h,000h,002h,000h,000h,000h,002h,002h,000h
-		db	000h,000h,000h,000h,000h,0DFh,0E0h,0DDh,'8',009h,'N',002h,000h
-		db	002h,000h,000h,000h,000h,000h,000h,000h,000h,000h,0DDh,0D8h
-		db	000h,000h,000h,000h,014h,'N',002h,000h,002h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,0D9h,0C9h,000h,000h,000h,000h,01Fh
-		db	'N',004h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	0C8h,000h,000h,000h,000h,000h,'%N',0FFh,000h,'@@',000h,000h
-		db	000h,001h,00Ch,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	'%N',0FFh,000h,'@@',000h,000h,000h,002h,00Ah,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,'*N',002h,000h,000h,000h,003h
-		db	000h,002h,002h,000h,000h,00Ah,000h,08Dh,000h,000h,000h,000h
-		db	000h,'.N',002h,000h,000h,000h,000h,000h,002h,003h,000h,000h
-		db	000h,000h,0C4h,000h,000h,000h,000h,000h,'2N',0FEh,000h,000h
-		db	'@',003h,000h,001h,001h,00Ch,00Ch,00Ch,000h,000h,000h,000h,000h
-		db	000h,000h,'2N',0FEh,000h,000h,'@',003h,000h,002h,002h,00Ah,00Ah
-		db	010h,000h,000h,000h,000h,000h,000h,000h,'2N',0FEh,000h,000h
-		db	'A',003h,000h,002h,002h,010h,010h,010h,000h,000h,000h,000h,000h
-		db	000h,000h,'6N',0FEh,000h,000h,000h,003h,000h,002h,002h,00Ah
-		db	00Ah,00Ah,000h,000h,000h,085h,000h,000h,000h,'2N',0FEh,000h
-		db	004h,'@',003h,000h,001h,001h,00Ch,00Ch,00Ch,000h,000h,000h,000h
-		db	000h,000h,000h,'2N',0FEh,000h,004h,'@',003h,000h,002h,002h,010h
-		db	010h,010h,000h,000h,000h,000h,000h,000h,000h,'2N',0FEh,000h
-		db	004h,'@',003h,000h,003h,003h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,'2N',0FEh,000h,004h,000h,003h,000h,004h,004h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,'2N',0FEh
-		db	000h,004h,000h,003h,000h,005h,005h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,'2N',0FEh,000h,004h,000h,003h,000h
-		db	006h,006h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	';N',001h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,0CAh,000h,0CBh,000h,';N',001h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,0C2h,000h
-		db	0C3h,000h,'?N',001h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,0CFh,000h,000h,000h,000h,000h,0C8h,'M',002h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,'"M',004h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,'DN'
+		db	003h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h
+		dw	offset DGROUP:DATA_4DCE
 		db	001h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	0FAh,000h,000h,000h,000h,000h,'HN',001h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,0FBh,000h,000h,000h,000h
-		db	000h,'LN',001h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	009h,000h,09Fh,000h,000h,000h,000h,000h,'QN',001h,000h,000h
-		db	000h,000h,000h,000h,000h,002h,000h,009h,000h,09Eh,000h,000h
-		db	000h,000h,000h,'2N',001h,000h,000h,001h,003h,000h,002h,001h
-		db	00Ch,000h,01Fh,000h,098h,000h,000h,000h,000h,000h,'VN',001h
-		db	000h,000h,001h,003h,000h,002h,001h,001h,000h,009h,000h,098h
-		db	000h,000h,000h,000h,000h,'ZN',001h,000h,000h,001h,003h,000h
-		db	003h,002h,009h,000h,009h,001h,099h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,008h,000h,004h,000h,000h,000h,000h,000h
+		db	0C9h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DD4
+		db	0FFh,000h,000h,000h,000h,000h,002h,002h,000h,000h,010h,000h
+		db	000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DD8
+		db	0FEh,000h,'@@',004h,000h,001h,001h,00Ch,00Ch,000h,000h,000h
+		db	000h,'8',000h,'<',000h
+		dw	offset DGROUP:DATA_4DD8
+		db	0FEh,000h,'@',0C0h,004h,000h,002h,002h,00Ah,00Ah,000h,000h,000h
+		db	000h,'9',000h,'=',000h
+		dw	offset DGROUP:DATA_4DDC
+		db	003h,000h,002h,000h,004h,000h,004h,004h,000h,000h,000h,000h
+		db	0DEh,0D9h,0D8h,0D8h,0D8h,018h
+		dw	offset DGROUP:DATA_4DDC
+		db	003h,000h,002h,000h,004h,000h,005h,005h,000h,000h,000h,000h
+		db	0DEh,0D9h,0D8h,0D8h,0DCh,018h
+		dw	offset DGROUP:DATA_4DDC
+		db	003h,000h,002h,000h,004h,000h,006h,006h,000h,000h,000h,000h
+		db	0DEh,0D9h,0D8h,0D8h,0DCh,018h
+		dw	offset DGROUP:DATA_4DE2
+		db	0FEh,000h,'@@',004h,000h,001h,001h,00Ch,00Ch,000h,000h,000h
+		db	000h,084h,000h,0A8h,000h
+		dw	offset DGROUP:DATA_4DE2
+		db	0FEh,000h,'@@',004h,000h,002h,002h,00Ah,00Ah,000h,000h,000h
+		db	000h,085h,000h,0A9h,000h
+		dw	offset DGROUP:DATA_4DE7
+		db	003h,000h,002h,000h,004h,000h,004h,004h,000h,000h,000h,000h
+		db	0D9h,0E4h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DE7
+		db	003h,000h,002h,000h,004h,000h,005h,005h,000h,000h,000h,000h
+		db	0D9h,0E4h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DE7
+		db	003h,000h,002h,000h,004h,000h,006h,006h,000h,000h,000h,000h
+		db	0D9h,0E4h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DEC
+		db	003h,000h,002h,000h,000h,000h,004h,000h,000h,000h,000h,000h
+		db	0D9h,0EEh,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DF1
+		db	003h,000h,002h,000h,000h,000h,004h,000h,000h,000h,000h,000h
+		db	0D9h,0E8h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DA5
+		db	003h,000h,002h,000h,000h,000h,006h,006h,000h,000h,000h,000h
+		db	000h,000h,0D9h,0C0h,000h,000h
+		dw	offset DGROUP:DATA_4DF6
+		db	003h,000h,002h,000h,000h,000h,006h,006h,000h,000h,000h,000h
+		db	0DDh,0C0h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DFC
+		db	003h,000h,002h,000h,000h,000h,006h,006h,000h,000h,000h,000h
+		db	0D9h,0F6h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E03
+		db	003h,000h,002h,000h,000h,000h,002h,002h,000h,000h,000h,000h
+		db	000h,000h,0DFh,0E0h,0DDh,'8'
+		dw	offset DGROUP:DATA_4E09
+		db	002h,000h,002h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	0DDh,0D8h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E14
+		db	002h,000h,002h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	0D9h,0C9h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E1F
+		db	004h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	0C8h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E25
+		db	0FFh,000h,'@@',000h,000h,000h,001h,00Ch,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E25
+		db	0FFh,000h,'@@',000h,000h,000h,002h,00Ah,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E2A
+		db	002h,000h,000h,000h,003h,000h,002h,002h,000h,000h,00Ah,000h
+		db	08Dh,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E2E
+		db	002h,000h,000h,000h,000h,000h,002h,003h,000h,000h,000h,000h
+		db	0C4h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E32
+		db	0FEh,000h,000h,'@',003h,000h,001h,001h,00Ch,00Ch,00Ch,000h,000h
+		db	000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E32
+		db	0FEh,000h,000h,'@',003h,000h,002h,002h,00Ah,00Ah,010h,000h,000h
+		db	000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E32
+		db	0FEh,000h,000h,'A',003h,000h,002h,002h,010h,010h,010h,000h,000h
+		db	000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E36
+		db	0FEh,000h,000h,000h,003h,000h,002h,002h,00Ah,00Ah,00Ah,000h
+		db	000h,000h,085h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E32
+		db	0FEh,000h,004h,'@',003h,000h,001h,001h,00Ch,00Ch,00Ch,000h,000h
+		db	000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E32
+		db	0FEh,000h,004h,'@',003h,000h,002h,002h,010h,010h,010h,000h,000h
+		db	000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E32
+		db	0FEh,000h,004h,'@',003h,000h,003h,003h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E32
+		db	0FEh,000h,004h,000h,003h,000h,004h,004h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E32
+		db	0FEh,000h,004h,000h,003h,000h,005h,005h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E32
+		db	0FEh,000h,004h,000h,003h,000h,006h,006h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E3B
+		db	001h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,0CAh,000h,0CBh,000h
+		dw	offset DGROUP:DATA_4E3B
+		db	001h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,0C2h,000h,0C3h,000h
+		dw	offset DGROUP:DATA_4E3F
+		db	001h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	0CFh,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4DC8
+		db	002h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4D22
+		db	004h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E44
+		db	001h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	0FAh,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E48
+		db	001h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	0FBh,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E4C
+		db	001h,000h,000h,000h,000h,000h,000h,000h,000h,000h,009h,000h
+		db	09Fh,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E51
+		db	001h,000h,000h,000h,000h,000h,000h,000h,002h,000h,009h,000h
+		db	09Eh,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E32
+		db	001h,000h,000h,001h,003h,000h,002h,001h,00Ch,000h,01Fh,000h
+		db	098h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E56
+		db	001h,000h,000h,001h,003h,000h,002h,001h,001h,000h,009h,000h
+		db	098h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E5A
+		db	001h,000h,000h,001h,003h,000h,003h,002h,009h,000h,009h,001h
+		db	099h,000h,000h,000h,000h,000h,000h,000h,000h,000h,008h,000h
+		db	004h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h,008h,000h,004h,000h,000h,000h
 		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	008h,000h,004h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,008h,000h,000h,000h
+		db	000h,000h,008h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,008h,000h
+		db	000h,000h,000h,000h,000h,000h,000h,005h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h,008h,' ',004h,000h,000h,000h,000h
 		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,008h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,005h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	008h,' ',004h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,008h,000h,000h,000h,000h
+		db	000h,008h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,002h,000h,000h
+		db	000h,006h,006h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,002h,000h,004h,000h,006h,006h,000h
 		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,002h,000h,000h,000h,006h,006h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,002h
-		db	000h,004h,000h,006h,006h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,' ',004h,000h,000h,002h
-		db	009h,00Bh,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,' ',004h,000h,000h,002h,00Dh,00Fh,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,' ',004h,000h
-		db	000h,002h,009h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,' ',004h,000h,000h,002h,00Bh,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	' ',004h,000h,000h,002h,00Fh,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,' ',004h,000h,000h,001h,001h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,' ',004h,000h,000h,001h,003h,000h,000h,000h,000h,000h
+		db	000h,000h,' ',004h,000h,000h,002h,009h,00Bh,000h,000h,000h,000h
 		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,' ',004h,000h,000h
-		db	001h,005h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,' ',004h,000h,000h,001h,007h,000h,000h,000h
+		db	002h,00Dh,00Fh,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,' ',004h,000h,000h,002h,009h,000h,000h,000h
 		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,' ',004h
-		db	000h,000h,002h,00Dh,015h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,' ',004h,000h,000h,002h,011h,015h
+		db	000h,000h,002h,00Bh,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h,' ',004h,000h,000h,002h,00Fh,000h
 		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,' ',004h,000h,000h,002h,012h,015h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,' ',004h,000h,000h,002h
-		db	012h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,' ',004h,000h,002h,000h,000h,000h,009h,000h,000h
+		db	000h,' ',004h,000h,000h,001h,001h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h,000h,000h,' ',004h,000h,000h,001h
+		db	003h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,' ',004h,000h,000h,001h,005h,000h,000h,000h,000h
 		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,' ',004h,000h
-		db	002h,000h,000h,000h,00Bh,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,' ',004h,000h,002h,000h,000h,000h,00Fh
+		db	000h,001h,007h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,' ',004h,000h,000h,002h,00Dh,015h,000h
 		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	' ',004h,000h,002h,000h,000h,000h,00Dh,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,' ',004h,000h,002h,000h,000h
-		db	000h,012h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,' ',004h,000h,002h,000h,000h,000h,015h,000h,000h,000h
-		db	000h,000h,000h,000h,'^N',000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,0F3h,000h,000h,000h,000h,000h,'bN'
+		db	' ',004h,000h,000h,002h,011h,015h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h,000h,' ',004h,000h,000h,002h,012h
+		db	015h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,' ',004h,000h,000h,002h,012h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,' ',004h,000h,002h
+		db	000h,000h,000h,009h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,' ',004h,000h,002h,000h,000h,000h,00Bh,000h
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,' ',004h
+		db	000h,002h,000h,000h,000h,00Fh,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h,' ',004h,000h,002h,000h,000h,000h
+		db	00Dh,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,' ',004h,000h,002h,000h,000h,000h,012h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h,000h,000h,' ',004h,000h,002h,000h
+		db	000h,000h,015h,000h,000h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E5E
 		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	0F3h,000h,000h,000h,000h,000h,'gN',000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,0F2h,000h,000h,000h,000h
-		db	000h,'mN',000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,0AEh,000h,000h,000h,000h,000h,'sN',000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,0A4h,000h,000h
-		db	000h,000h,000h,'yN',000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,0A5h,000h,000h,000h,000h,000h,07Fh,'N',000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,0A6h
-		db	000h,000h,000h,000h,000h,085h,'N',000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,0AAh,000h,000h,000h,000h,000h
-		db	08Bh,'N',000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,0ABh,000h,000h,000h,000h,000h,091h,'N',000h,000h,000h,000h
-		db	000h,000h,000h,000h,000h,000h,000h,000h,0FDh,000h,000h,000h
-		db	000h,000h,095h,'N',000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,0FCh,000h,000h,000h,000h,000h,099h,'N',0FEh,000h
-		db	000h,001h,003h,000h,002h,002h,01Dh,007h,00Ah,000h,000h,000h
-		db	001h,000h,000h,000h,09Dh,'N',0FEh,000h,000h,001h,003h,000h,002h
-		db	002h,01Dh,007h,00Ah,000h,000h,000h,001h,000h,008h,000h,0A1h
-		db	'N',003h,000h,002h,000h,003h,000h,006h,006h,000h,000h,000h,000h
+		db	0F3h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E62
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	0F3h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E67
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	0F2h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E6D
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	0AEh,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E73
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	0A4h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E79
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	0A5h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E7F
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	0A6h,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E85
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	0AAh,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E8B
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	0ABh,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E91
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	0FDh,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E95
+		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	0FCh,000h,000h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E99
+		db	0FEh,000h,000h,001h,003h,000h,002h,002h,01Dh,007h,00Ah,000h
+		db	000h,000h,001h,000h,000h,000h
+		dw	offset DGROUP:DATA_4E9D
+		db	0FEh,000h,000h,001h,003h,000h,002h,002h,01Dh,007h,00Ah,000h
+		db	000h,000h,001h,000h,008h,000h
+		dw	offset DGROUP:DATA_4EA1
+		db	003h,000h,002h,000h,003h,000h,006h,006h,000h,000h,000h,000h
 		db	0D9h,0E1h,000h,000h,000h,000h
 REG_CLASS_MASK_TABLE	label	byte
 		db	000h,000h,001h,000h,002h,000h,004h,000h,008h,000h,010h,000h
@@ -3564,22 +6316,170 @@ LEAF_OPCODE_KIND_OFFSET	label	byte
 OPER_OPCODE_KIND_OFFSET	label	byte
 		db	000h,000h,000h,001h,001h,001h,001h,001h,001h,002h,003h,004h
 		db	001h,001h,001h,001h,001h,000h,001h,001h,001h,001h,'nop',000h
-		db	'add',000h,'FADD',000h,'adc',000h,'sub',000h,'FSUB',000h,'FSUBR'
-		db	000h,'sbb',000h,'imul',000h,'FMUL',000h,'idiv',000h,'FDIV',000h
-		db	'FDIVR',000h,'shl',000h,'shr',000h,'sar',000h,'and',000h,'or'
-		db	000h,'xor',000h,'neg',000h,'FCHS',000h,'not',000h,'rcr',000h
-		db	'rcl',000h,'FWAIT',000h,'inc',000h,'dec',000h,'FILD',000h,'FISTP'
-		db	000h,'FIST',000h,'FLD',000h,'FST',000h,'FSTP',000h,'out',000h
-		db	'in',000h,'int',000h,'pushf',000h,'call',000h,'dw',000h,'db'
-		db	000h,'leave',000h,'pop',000h,'cmp',000h,'FCOMP',000h,'test'
-		db	000h,'FTST',000h,'FLDZ',000h,'FLD1',000h,'FFREE',000h,'FDECSP'
-		db	000h,'FSTSW',000h,'FSTP',009h,'st(0)',000h,'FXCH',009h,'st(1)'
-		db	000h,'enter',000h,'push',000h,'lea',000h,'les',000h,'mov',000h
-		db	'xchg',000h,'ret',000h,'iret',000h,'cli',000h,'sti',000h,'lahf'
-		db	000h,'sahf',000h,'cbw',000h,'cwd',000h,'rep',000h,'repz',000h
-		db	'repnz',000h,'scasb',000h,'movsb',000h,'movsw',000h,'cmpsb'
-		db	000h,'stosb',000h,'stosw',000h,'std',000h,'cld',000h,'rol',000h
-		db	'ror',000h,'FABS'
+DATA_4D21	label	byte
+		db	'a'
+DATA_4D22	label	byte
+		db	'dd',000h
+DATA_4D25	label	byte
+		db	'FADD',000h
+DATA_4D2A	label	byte
+		db	'adc',000h
+DATA_4D2E	label	byte
+		db	'sub',000h
+DATA_4D32	label	byte
+		db	'FSUB',000h
+DATA_4D37	label	byte
+		db	'FSUBR',000h
+DATA_4D3D	label	byte
+		db	'sbb',000h
+DATA_4D41	label	byte
+		db	'imul',000h
+DATA_4D46	label	byte
+		db	'FMUL',000h
+DATA_4D4B	label	byte
+		db	'i'
+DATA_4D4C	label	byte
+		db	'div',000h
+DATA_4D50	label	byte
+		db	'FDIV',000h
+DATA_4D55	label	byte
+		db	'FDIVR',000h
+DATA_4D5B	label	byte
+		db	'shl',000h
+DATA_4D5F	label	byte
+		db	'shr',000h
+DATA_4D63	label	byte
+		db	'sar',000h
+DATA_4D67	label	byte
+		db	'and',000h
+DATA_4D6B	label	byte
+		db	'or',000h
+DATA_4D6E	label	byte
+		db	'xor',000h
+DATA_4D72	label	byte
+		db	'neg',000h
+DATA_4D76	label	byte
+		db	'FCHS',000h
+DATA_4D7B	label	byte
+		db	'not',000h
+DATA_4D7F	label	byte
+		db	'rcr',000h
+DATA_4D83	label	byte
+		db	'rcl',000h
+DATA_4D87	label	byte
+		db	'FWAIT',000h
+DATA_4D8D	label	byte
+		db	'inc',000h
+DATA_4D91	label	byte
+		db	'dec',000h
+DATA_4D95	label	byte
+		db	'FILD',000h
+DATA_4D9A	label	byte
+		db	'FISTP',000h
+DATA_4DA0	label	byte
+		db	'FIST',000h
+DATA_4DA5	label	byte
+		db	'FLD',000h
+DATA_4DA9	label	byte
+		db	'FST',000h
+DATA_4DAD	label	byte
+		db	'FSTP',000h
+DATA_4DB2	label	byte
+		db	'out',000h
+DATA_4DB6	label	byte
+		db	'in',000h
+DATA_4DB9	label	byte
+		db	'int',000h
+DATA_4DBD	label	byte
+		db	'pushf',000h
+DATA_4DC3	label	byte
+		db	'call',000h
+DATA_4DC8	label	byte
+		db	'dw',000h
+DATA_4DCB	label	byte
+		db	'db',000h
+DATA_4DCE	label	byte
+		db	'leave',000h
+DATA_4DD4	label	byte
+		db	'pop',000h
+DATA_4DD8	label	byte
+		db	'cmp',000h
+DATA_4DDC	label	byte
+		db	'FCOMP',000h
+DATA_4DE2	label	byte
+		db	'test',000h
+DATA_4DE7	label	byte
+		db	'FTST',000h
+DATA_4DEC	label	byte
+		db	'FLDZ',000h
+DATA_4DF1	label	byte
+		db	'FLD1',000h
+DATA_4DF6	label	byte
+		db	'FFREE',000h
+DATA_4DFC	label	byte
+		db	'FDECSP',000h
+DATA_4E03	label	byte
+		db	'FSTSW',000h
+DATA_4E09	label	byte
+		db	'FSTP',009h,'st(0)',000h
+DATA_4E14	label	byte
+		db	'FXCH',009h,'st(1)',000h
+DATA_4E1F	label	byte
+		db	'enter',000h
+DATA_4E25	label	byte
+		db	'push',000h
+DATA_4E2A	label	byte
+		db	'lea',000h
+DATA_4E2E	label	byte
+		db	'les',000h
+DATA_4E32	label	byte
+		db	'mov',000h
+DATA_4E36	label	byte
+		db	'xchg',000h
+DATA_4E3B	label	byte
+		db	'ret',000h
+DATA_4E3F	label	byte
+		db	'iret',000h
+DATA_4E44	label	byte
+		db	'cli',000h
+DATA_4E48	label	byte
+		db	'sti',000h
+DATA_4E4C	label	byte
+		db	'lahf',000h
+DATA_4E51	label	byte
+		db	'sahf',000h
+DATA_4E56	label	byte
+		db	'cbw',000h
+DATA_4E5A	label	byte
+		db	'cwd',000h
+DATA_4E5E	label	byte
+		db	'rep',000h
+DATA_4E62	label	byte
+		db	'repz',000h
+DATA_4E67	label	byte
+		db	'repnz',000h
+DATA_4E6D	label	byte
+		db	'scasb',000h
+DATA_4E73	label	byte
+		db	'movsb',000h
+DATA_4E79	label	byte
+		db	'movsw',000h
+DATA_4E7F	label	byte
+		db	'cmpsb',000h
+DATA_4E85	label	byte
+		db	'stosb',000h
+DATA_4E8B	label	byte
+		db	'stosw',000h
+DATA_4E91	label	byte
+		db	'std',000h
+DATA_4E95	label	byte
+		db	'cld',000h
+DATA_4E99	label	byte
+		db	'rol',000h
+DATA_4E9D	label	byte
+		db	'ror',000h
+DATA_4EA1	label	byte
+		db	'FABS'
 REGISTER_NEED_TABLE	label	byte
 		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
 		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,001h,001h
@@ -3600,8 +6500,16 @@ SIGNED_COMPARE_JUMP_KIND	label	byte
 		db	001h,001h,001h,001h,001h,000h,001h,001h,001h,001h,000h,000h
 		db	001h,001h,001h,001h,001h,001h,001h,001h,001h,001h,003h,00Ah
 		db	00Bh,005h,004h,009h,008h,00Ah,00Bh,003h,002h,007h,006h,000h
-		db	08Dh,'O',08Dh,'O',094h,'O',09Ah,'O',0A1h,'O',0A7h,'O',0AEh,'O'
-		db	0AEh,'O',0B5h,'O',0BCh,'O'
+		dw	offset DGROUP:DATA_4F8D
+		dw	offset DGROUP:DATA_4F8D
+		dw	offset DGROUP:DATA_4F94
+		dw	offset DGROUP:DATA_4F9A
+		dw	offset DGROUP:DATA_4FA1
+		dw	offset DGROUP:DATA_4FA7
+		dw	offset DGROUP:DATA_4FAE
+		dw	offset DGROUP:DATA_4FAE
+		dw	offset DGROUP:DATA_4FB5
+		dw	offset DGROUP:DATA_4FBC
 STR_PCMP	label	byte
 		db	'pcmp@',000h
 STR_TEXT	label	byte
@@ -3619,8 +6527,23 @@ STR_SCOPY	label	byte
 STR_N	label	byte
 		db	'N_',000h
 STR_F	label	byte
-		db	'F_',000h,'lxmul@',000h,'ldiv@',000h,'ludiv@',000h,'lmod@',000h
-		db	'lumod@',000h,'lxlsh@',000h,'lxrsh@',000h,'lxursh@',000h
+		db	'F_',000h
+DATA_4F8D	label	byte
+		db	'lxmul@',000h
+DATA_4F94	label	byte
+		db	'ldiv@',000h
+DATA_4F9A	label	byte
+		db	'ludiv@',000h
+DATA_4FA1	label	byte
+		db	'lmod@',000h
+DATA_4FA7	label	byte
+		db	'lumod@',000h
+DATA_4FAE	label	byte
+		db	'lxlsh@',000h
+DATA_4FB5	label	byte
+		db	'lxrsh@',000h
+DATA_4FBC	label	byte
+		db	'lxursh@',000h
 STR_PDEA	label	byte
 		db	'pdea@',000h
 STR_PINA	label	byte
@@ -3660,15 +6583,78 @@ REG_MASK_LOW_BYTES	label	byte
 SWITCH_BIT_200_FLAG	label	byte
 		db	000h,000h
 JUMP_MNEMONIC_TEXT	label	byte
-		db	000h,000h,'fPjPmPpPsPvPzP~P',082h,'P',086h,'P',089h,'P',08Dh
-		db	'P',090h,'P',094h,'P',097h,'P',09Bh,'P',09Eh,'P',0A2h,'P',0A5h
-		db	'P',0A9h,'P',0AFh,'P',0B6h,'P',0BBh,'P'
+		db	000h,000h
+		dw	offset DGROUP:DATA_5066
+		dw	offset DGROUP:DATA_506A
+		dw	offset DGROUP:DATA_506D
+		dw	offset DGROUP:DATA_5070
+		dw	offset DGROUP:DATA_5073
+		dw	offset DGROUP:DATA_5076
+		dw	offset DGROUP:DATA_507A
+		dw	offset DGROUP:DATA_507E
+		dw	offset DGROUP:DATA_5082
+		dw	offset DGROUP:DATA_5086
+		dw	offset DGROUP:DATA_5089
+		dw	offset DGROUP:DATA_508D
+		dw	offset DGROUP:DATA_5090
+		dw	offset DGROUP:DATA_5094
+		dw	offset DGROUP:DATA_5097
+		dw	offset DGROUP:DATA_509B
+		dw	offset DGROUP:DATA_509E
+		dw	offset DGROUP:DATA_50A2
+		dw	offset DGROUP:DATA_50A5
+		dw	offset DGROUP:DATA_50A9
+		dw	offset DGROUP:DATA_50AF
+		dw	offset DGROUP:DATA_50B6
+		dw	offset DGROUP:DATA_50BB
 JUMP_OPCODE_BYTE	label	byte
-		db	000h,0EBh,'|',07Fh,'rw~}vsturspqxyz{',0E1h,0E0h,0E3h,0E2h,'jmp'
-		db	000h,'jl',000h,'jg',000h,'jb',000h,'ja',000h,'jle',000h,'jge'
-		db	000h,'jbe',000h,'jae',000h,'je',000h,'jne',000h,'jc',000h,'jnc'
-		db	000h,'jo',000h,'jno',000h,'js',000h,'jns',000h,'jp',000h,'jnp'
-		db	000h,'loopz',000h,'loopnz',000h,'jcxz',000h,'loop',000h
+		db	000h,0EBh,'|',07Fh,'rw~}vsturspqxyz{',0E1h,0E0h,0E3h,0E2h
+DATA_5066	label	byte
+		db	'jmp',000h
+DATA_506A	label	byte
+		db	'jl',000h
+DATA_506D	label	byte
+		db	'jg',000h
+DATA_5070	label	byte
+		db	'jb',000h
+DATA_5073	label	byte
+		db	'ja',000h
+DATA_5076	label	byte
+		db	'jle',000h
+DATA_507A	label	byte
+		db	'jge',000h
+DATA_507E	label	byte
+		db	'jbe',000h
+DATA_5082	label	byte
+		db	'jae',000h
+DATA_5086	label	byte
+		db	'je',000h
+DATA_5089	label	byte
+		db	'jne',000h
+DATA_508D	label	byte
+		db	'jc',000h
+DATA_5090	label	byte
+		db	'jnc',000h
+DATA_5094	label	byte
+		db	'jo',000h
+DATA_5097	label	byte
+		db	'jno',000h
+DATA_509B	label	byte
+		db	'js',000h
+DATA_509E	label	byte
+		db	'jns',000h
+DATA_50A2	label	byte
+		db	'jp',000h
+DATA_50A5	label	byte
+		db	'jnp',000h
+DATA_50A9	label	byte
+		db	'loopz',000h
+DATA_50AF	label	byte
+		db	'loopnz',000h
+DATA_50B6	label	byte
+		db	'jcxz',000h
+DATA_50BB	label	byte
+		db	'loop',000h
 STR_COLON_CR_NL	label	byte
 		db	':'
 STR_ASM_STATEMENT_CRLF	label	byte
@@ -3724,8 +6710,24 @@ REGISTER_ENCODING_TABLE	label	byte
 STR_OBJ_3	label	byte
 		db	'.obj',000h
 STR_DGROUP_2	label	byte
-		db	'DGROUP@',000h,'FIARQQ',000h,'FJARQQ',000h,'FIERQQ',000h,'FISRQQ'
-		db	000h,'FJSRQQ',000h,'FICRQQ',000h,'FJCRQQ',000h,'FIDRQQ',000h
+		db	'DGROUP@',000h
+STR_FIARQQ	label	byte
+		db	'FIARQQ',000h
+STR_FJARQQ	label	byte
+		db	'FJARQQ',000h
+STR_FIERQQ	label	byte
+		db	'FIERQQ',000h
+STR_FISRQQ	label	byte
+		db	'FISRQQ',000h
+STR_FJSRQQ	label	byte
+		db	'FJSRQQ',000h
+STR_FICRQQ	label	byte
+		db	'FICRQQ',000h
+STR_FJCRQQ	label	byte
+		db	'FJCRQQ',000h
+STR_FIDRQQ	label	byte
+		db	'FIDRQQ',000h
+STR_FIWRQQ	label	byte
 		db	'FIWRQQ',000h
 FIXUP_CODE_TABLE	label	byte
 		db	0C4h,0C4h,000h,0C8h,000h,0C4h,084h,0CCh,0CCh,0C8h,0C8h,0C4h
@@ -3875,13 +6877,37 @@ STR_NEAR_6	label	byte
 DEBUG_STATE	label	byte
 		db	0FFh,0FFh
 ASM_TYPE_NAME_TABLE	label	byte
-		db	0B6h,'U',0B6h,'U',0BBh,'U',0BBh,'U',0BBh,'U',0BBh,'U',0BBh,'U'
-		db	0BBh,'U',0C0h,'U',0C6h,'U',0C6h,'U',0BBh,'U',0BBh,'U',0BBh,'U'
-		db	0C0h,'U',0C0h,'U',000h,000h,0CCh,'U',0BBh,'U',0BBh,'U',0BBh
+		dw	offset DGROUP:DATA_55B6
+		dw	offset DGROUP:DATA_55B6
+		dw	offset DGROUP:STR_WORD
+		dw	offset DGROUP:STR_WORD
+		dw	offset DGROUP:STR_WORD
+		dw	offset DGROUP:STR_WORD
+		dw	offset DGROUP:STR_WORD
+		dw	offset DGROUP:STR_WORD
+		dw	offset DGROUP:DATA_55C0
+		dw	offset DGROUP:DATA_55C6
+		dw	offset DGROUP:DATA_55C6
+		dw	offset DGROUP:STR_WORD
+		dw	offset DGROUP:STR_WORD
+		dw	offset DGROUP:STR_WORD
+		dw	offset DGROUP:DATA_55C0
+		dw	offset DGROUP:DATA_55C0
+		db	000h,000h
+		dw	offset DGROUP:STR_FAR_2
+		dw	offset DGROUP:STR_WORD
+		dw	offset DGROUP:STR_WORD
+		db	0BBh
 STR_BYTE	label	byte
-		db	'Ubyte',000h
+		db	'U'
+DATA_55B6	label	byte
+		db	'byte',000h
 STR_WORD	label	byte
-		db	'word',000h,'dword',000h,'qword',000h
+		db	'word',000h
+DATA_55C0	label	byte
+		db	'dword',000h
+DATA_55C6	label	byte
+		db	'qword',000h
 STR_FAR_2	label	byte
 		db	'far',000h
 STR_SEGMENT	label	byte
@@ -3921,14 +6947,33 @@ STR_LABEL_WORD	label	byte
 STR_ENDS	label	byte
 		db	009h,'ends',00Dh,00Ah,000h
 INTRINSIC_TABLE	label	byte
-		db	0B4h,'V',00Ch,000h,001h,000h,005h,000h,000h,000h,0BCh,'V',005h
-		db	000h,001h,000h,005h,000h,000h,000h,0C4h,'V',00Ch,000h,002h,000h
-		db	005h,002h,000h,000h,0D1h,'V',002h,000h,001h,000h,005h,000h,000h
-		db	000h,0DDh,'V',00Ch,000h,002h,000h,005h,006h,000h,000h,0EAh,'V'
-		db	006h,000h,001h,000h,005h,000h,000h,000h,0F6h,'V',00Ch,000h,0FFh
-		db	000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h
-		db	000h,000h,000h,'__int__',000h,'__abs__',000h,'__outportb__'
-		db	000h,'__inportb__',000h,'__outportw__',000h,'__inportw__',000h
+		dw	offset DGROUP:DATA_56B4
+		db	00Ch,000h,001h,000h,005h,000h,000h,000h
+		dw	offset DGROUP:DATA_56BC
+		db	005h,000h,001h,000h,005h,000h,000h,000h
+		dw	offset DGROUP:DATA_56C4
+		db	00Ch,000h,002h,000h,005h,002h,000h,000h
+		dw	offset DGROUP:DATA_56D1
+		db	002h,000h,001h,000h,005h,000h,000h,000h
+		dw	offset DGROUP:DATA_56DD
+		db	00Ch,000h,002h,000h,005h,006h,000h,000h
+		dw	offset DGROUP:DATA_56EA
+		db	006h,000h,001h,000h,005h,000h,000h,000h
+		dw	offset DGROUP:STR_EMIT
+		db	00Ch,000h,0FFh,000h,000h,000h,000h,000h,000h,000h,000h,000h
+		db	000h,000h,000h,000h,000h,000h
+DATA_56B4	label	byte
+		db	'__int__',000h
+DATA_56BC	label	byte
+		db	'__abs__',000h
+DATA_56C4	label	byte
+		db	'__outportb__',000h
+DATA_56D1	label	byte
+		db	'__inportb__',000h
+DATA_56DD	label	byte
+		db	'__outportw__',000h
+DATA_56EA	label	byte
+		db	'__inportw__',000h
 STR_EMIT	label	byte
 		db	'__emit__',000h,000h
 POW10_SMALL	label	byte
@@ -3972,6 +7017,7 @@ SEARCH_PATH_NAME	label	byte
 		db	'PATH',000h
 SEARCH_SEPARATOR	label	byte
 		db	'/',000h,000h
+; END-OF-DATA (new initialised data goes here; --pad-at END tests it)
 _DATA		ends
 _BSS		segment word public 'BSS'
 BSS_START	label	byte
@@ -5214,7 +8260,10 @@ BSS_CLEAR_END	label	byte
 		db	4 dup (?)
 _BSSEND		ends
 _STACK		segment para stack 'STACK'
-		db	6144 dup (?)
+		db	700 dup (?)
+STACK_LIMIT	label	byte
+		db	5444 dup (?)
+STACK_TOP	label	byte
 _STACK		ends
 _DGEND		segment para public 'DGEND'
 DGROUP_END	label	far

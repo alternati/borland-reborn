@@ -22,19 +22,18 @@
    huge-pointer segment step used when HUGE_PTR_AHSHIFT_MODE is set; 0x3F66..0x3F8A the
    huge-pointer and struct-copy helpers); 0x1055 and 0x1040 are probably the registers each
    helper call destroys.
-   match: the six helper names chosen by ?: (0x3F66..0x3F84) stay numbers, as names would
-   change BC's code there; map/code-numbers.tsv lists them, so the modding build still
-   moves them with the data (found by tests/modbuild/HUGE.C with --pad-data). */
+   2.0's source has the six helper names chosen by ?: (0x3F66..0x3F84) as numbers, since
+   names change BC 2.0's code there; 1.01's compiler gives the same code for both. */
 /* 1.01: the op numbers above are 2.0's; in this file every op >= 0x75 is one lower (2.0
    inserted op 0x74). 1.01 has no __AHSHIFT mode: huge pointer arithmetic always calls a
    helper, and the helper names are padd@, psub@, psba@, pada@, psbp@ and scopy@ at
    DS:3B7A..3B98 (one psbp@, no __AHSHIFT string). */
 /* Complete main emitter, including its genuine 100-byte switch suffix. */
 #include <dos.h>
-#include "BUILD.H"
 #include "EMITMAIN.H"
 #include "MSG.H"
 #include "POOL.H"
+extern char near STR_PADD[],near STR_PSUB[],near STR_PSBA[],near STR_PADA[],near STR_PSBP[];
 #define PAYLOAD_WORD(n,o) (*(unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG,(n)*4+(o)))
 #define INSTRUCTION_FLAGS(n) (*(unsigned char far *)MK_FP(CODE_OP_POOL_SEG,(n)*4+1))
 
@@ -183,7 +182,7 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
             NEW_CODE_NODE(0xB4,0,pointer_operand.words.low,pointer_operand.words.high);
             NEW_CODE_NODE(0xB5,0,integer_operand.words.low,integer_operand.words.high);
         }
-        EMIT_HELPER_CALL((char near *)(EXPR_W(node,EXPR_OP)==EOP_ADD?DS_NUM(0x3B7A):DS_NUM(0x3B80)),0x1055);
+        EMIT_HELPER_CALL(EXPR_W(node,EXPR_OP)==EOP_ADD?STR_PADD:STR_PSUB,0x1055);
         result.words.low=NEW_CONSTANT_NODE(0xC1,0UL);
         result.words.high=NEW_CONSTANT_NODE(0xC2,0UL);
         break;
@@ -281,7 +280,7 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
             NEW_CODE_NODE(0xB4,0,left.words.low,left.words.high);
             NEW_CODE_NODE(0xB5,0,right.words.low,right.words.high);
         }
-        EMIT_HELPER_CALL((char near *)(EXPR_W(node,EXPR_OP)==EOP_SUB_ASSIGN?DS_NUM(0x3B86):DS_NUM(0x3B8C)),0x1055);
+        EMIT_HELPER_CALL(EXPR_W(node,EXPR_OP)==EOP_SUB_ASSIGN?STR_PSBA:STR_PADA,0x1055);
         result.words.low=NEW_CONSTANT_NODE(0xC1,0UL);
         result.words.high=NEW_CONSTANT_NODE(0xC2,0UL);
         break;
@@ -366,7 +365,7 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
                 NEW_CODE_NODE(0xB5,0,right.words.low,right.words.high);
                 NEW_CODE_NODE(0xB4,0,left.words.low,left.words.high);
             }
-            EMIT_HELPER_CALL((char near *)DS_NUM(0x3B92),0x1055);
+            EMIT_HELPER_CALL(STR_PSBP,0x1055);
             result.words.low=NEW_CONSTANT_NODE(0xC1,0UL);
             result.words.high=NEW_CONSTANT_NODE(0xC2,0UL);
         } else {

@@ -40,12 +40,12 @@
 ; 1.01's DGROUP lays them out differently from 2.0's; the names are symbols.tsv's
 ; (PROGRAM_PSP, ENVIRONMENT_SEG) or follow their uses (HEAP_END_SEG: main takes the
 ; memory size as HEAP_END_SEG - HEAP_START_SEG; _PSP: the second copy of the PSP, as
-; in 2.0).  12h, 16h and 1Ah have no name yet.
+; in 2.0).  12h, 16h and 1Ah have no name yet.  They stay right while they stay at
+; the front of DGROUP, as Borland's C0.ASM needs too (docs/LAYOUT.md).
 HEAP_END_SEG	equ	000Eh	; word: the PSP's top of memory
 PROGRAM_PSP	equ	001Ch	; word: the PSP's segment
 ENVIRONMENT_SEG	equ	001Eh	; word: the environment's segment
 _PSP		equ	0020h	; word: the PSP's segment
-STACK_TOP	equ	9E70h	; DGROUP's size: the top of the start-up stack (the MZ header's SP)
 ; the PSP
 PSP_MEMORY_TOP	equ	0002h	; word: the paragraph past the program's memory
 PSP_ENVIRONMENT	equ	002Ch	; word: the environment's segment
@@ -60,6 +60,7 @@ _BSS		segment word public 'BSS'
 _BSS		ends
 		extrn	COMPILER_MAIN_ENTRY:far
 		extrn	BSS_START:byte,BSS_CLEAR_END:byte
+		extrn	STACK_TOP:byte	; DS:9E70, DGROUP's size: the top of the stack (the MZ header's SP)
 		extrn	DGROUP_END:far
 		.186
 		locals
@@ -86,7 +87,7 @@ BCC_START:
 		mov	es, dx		; 0003
 		cli		; 0005: 1.01: the stack is DGROUP's from here on
 		mov	ss, dx		; 0006
-		mov	sp, STACK_TOP		; 0008
+		mov	sp, offset DGROUP:STACK_TOP		; 0008
 		sti		; 000B
 		mov	ax, seg DGROUP_END		; 000C: the paragraph past DGROUP (inferred name)
 		mov	bx, ax		; 000F
