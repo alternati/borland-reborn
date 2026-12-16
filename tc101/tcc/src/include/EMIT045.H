@@ -20,11 +20,9 @@ extern void near pascal NARROW_STRUCT_TO_SCALAR(unsigned int);
 extern unsigned long near pascal GENERATE_INDIRECT_LOAD(unsigned int,unsigned int,unsigned int);
 extern unsigned long near pascal GENERATE_DEREF_OF_ADDRESS(unsigned int,unsigned int,unsigned int);
 extern unsigned long near pascal GEN_DEREF_FAR_ADD_ASSIGN(unsigned int);
-extern unsigned long far pascal GENERATE_STRUCT_ASSIGN_BODY(unsigned int,unsigned int);
 extern unsigned long near pascal GENERATE_ADDRESS_OF(unsigned int,unsigned char);
 extern unsigned long near pascal GENERATE_POST_INCREMENT(unsigned int);
 extern unsigned long near pascal GENERATE_POST_DECREMENT(unsigned int);
-extern void far pascal EMIT_OPERATOR_HELPER_BODY(unsigned int);
 /* Existing physical caller views: WORD opcode plus32-bit payload; WORD+BYTE-slot+twoWORDs. */
 extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int,unsigned long);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int,unsigned char,unsigned int,unsigned int);

@@ -8,7 +8,7 @@
    (BLKLAYOT.C), segment data blocks and relocations (OBJSEGS.C), segment definitions,
    plus nine pools nothing else uses (CODEGEN_UNUSED_POOL_ONE..NINE, see
    docs/FINDINGS.md). Each pool global is four words: segment, step, unit, used, which the
-   local struct Pool mirrors; INIT_POOL sets step and unit to the same growth amount, clears
+   struct Pool mirrors; INIT_POOL sets step and unit to the same growth amount, clears
    'used' and lets POOL_INIT get the segment. It also clears the segment list head, starts
    the debug type counter at 24, and opens either the assembly output (COMPILER_MODE set,
    -S) or the object file. Bit 1 of CODE_OUTPUT_FLAGS is set when an object file name is
@@ -20,7 +20,8 @@
    are at 825C (code bytes), 8264, 8274, 829C, then the unused ones at 824C, 8254, 8284,
    82A4, 827C, 828C, 8294, 826C, 81E4, then 82AC. */
 #include "RTL.H"
-struct Pool { unsigned int segment,step,unit,used; };
+#include "STRUCTS.H"
+#include "OUTPUT.H"
 extern struct Pool CODE_BYTE_POOL_SEG,CODE_FRAGMENT_POOL_SEG,SEG_DATA_BLOCK_POOL_SEG,RELOCATION_POOL_SEG;
 extern struct Pool CODEGEN_UNUSED_POOL_ONE,CODEGEN_UNUSED_POOL_TWO,CODEGEN_UNUSED_POOL_THREE,CODEGEN_UNUSED_POOL_FOUR;
 extern struct Pool CODEGEN_UNUSED_POOL_FIVE,CODEGEN_UNUSED_POOL_SIX,CODEGEN_UNUSED_POOL_SEVEN,CODEGEN_UNUSED_POOL_EIGHT;
@@ -32,7 +33,6 @@ extern unsigned char COMPILER_MODE,OPTION_COMPILE_VIA_ASM;
 extern char far *OPTION_OBJECT_NAME;
 extern unsigned int far pascal POOL_INIT(unsigned int far *,unsigned int);
 extern void far pascal CREATE_ASM_OUTPUT_FAR(char far *);
-extern void far pascal OPEN_OUTPUT_FILE(char far *);
 #define INIT_POOL(pool,amount) { \
     (pool).unit=(pool).step=(amount); \
     (pool).used=0; \

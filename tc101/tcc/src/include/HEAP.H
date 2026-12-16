@@ -15,4 +15,13 @@ long far pascal _loadds INIT_EXT_BANK(unsigned long base,unsigned long size); /*
 void far pascal _loadds ADOPT_EXTERNAL_REGIONS(unsigned int target,unsigned int source); /* RHAPI.C */
 unsigned long far pascal _loadds C31_MEMORY_LIMIT(void);               /* RHAPI.C; 1.01: in paragraphs */
 unsigned long far pascal _loadds C31_SET_MEMORY_LIMIT(unsigned long paragraphs); /* RHAPI.C; 1.01: takes and returns paragraphs (OPTIONS.C, INITPOOL.C) */
+
+/* HPTAG.C: far-memory heap: TAG_NODE marks a node as tagged, adds its size to the tagged
+   total and tells its bank */
+void near pascal TAG_NODE(HeapNode near *node);
+
+/* Defined outside the C sources: data in data/DGROUP.ASM, assembly modules, and second
+   names of a function (symbols.tsv). */
+void far pascal RESIZE_POOL_BLOCK(unsigned int far *,unsigned int);
+
 #endif

@@ -29,6 +29,7 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "FRONTEND.H"
 
 /* ---- RESOLVE_SYMBOL_NODE (listing 6430) ---- */
 #include <dos.h>
@@ -135,13 +136,9 @@ extern unsigned int far pascal MAKE_UNARY_NODE(unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_REFERENCE(unsigned int);
 extern unsigned int far pascal CHECK_NULL_CONSTANT(unsigned int,unsigned char far *);
 extern unsigned char far pascal IS_BASE_CLASS(unsigned int,unsigned int,unsigned char);
-extern unsigned char far pascal IS_UNIQUE_BASE(unsigned int,unsigned int);
-extern unsigned char far pascal IS_UNIQUE_NONVIRTUAL_BASE(unsigned int,unsigned int);
 /* 1.01: ADJUST_MEMBER_FUNC_PTR_BASE has no temp parameter (TCC.EXE ovr162:0561, retf 6)
    and there is no ADJUST_NODE_BASE_OFFSET */
-extern unsigned int far pascal ADJUST_MEMBER_FUNC_PTR_BASE(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal CONVERT_DERIVED_TO_BASE(unsigned int,unsigned int,unsigned int,unsigned int,unsigned char,unsigned char);
-extern unsigned int far pascal CONVERT_BASE_TO_DERIVED(unsigned int,unsigned int,unsigned int,unsigned char);
 extern unsigned int far pascal CHECK_CAST(unsigned int);
 extern unsigned int far pascal MAKE_LIST_NODE(unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_SYMBOL_NODE(unsigned int);

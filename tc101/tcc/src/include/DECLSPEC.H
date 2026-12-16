@@ -2,6 +2,7 @@
 #define DECLSPEC_H
 #include "RTL.H"
 #include "DATA.H"
+#include "STRUCTS.H"
 
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int SCOPE_POOL_SEG; extern unsigned int NAME_POOL_SEG;
@@ -13,9 +14,6 @@ extern unsigned char DEFAULT_CALL_CONVENTION; extern unsigned char OPTION_MEMORY
 extern unsigned int near C9_TYPE_GRID[2][2][13];
 extern unsigned int far *BCC_TYPE_PTR;
 
-/* The genuine three-byte declaration record. Native CBW establishes the
-   signed component views; by-value arguments occupy four stack bytes. */
-struct C16Spec { signed char first,second,third; };
 extern struct C16Spec EXPR_TEMP2;
 /* Real saved parser context at STRUCT_BODY_TYPE, copied as 42 bytes in 1.01 (2Ah; 2.0: 44). */
 struct C16Context { unsigned char bytes[42]; };
@@ -58,7 +56,6 @@ extern void far pascal FREE_EXPR_TREE(unsigned int);
 extern unsigned int far pascal PACK_EXPR_TREE(unsigned int);
 extern void far pascal REPORT_NAME_DIAGNOSTIC(unsigned int,unsigned int);
 extern unsigned char far pascal TOKEN_IS_TYPE_START(struct C16Token far *);
-extern unsigned int far pascal FIND_EQUIVALENT_TYPE(unsigned int);
 extern unsigned int far pascal CREATE_TYPE(unsigned int);
 extern unsigned int far pascal FLUSH_PENDING_POOL(void);
 extern void far pascal PARSE_CONSTANT_EXPR_VALUE(unsigned int,long far *);
@@ -83,7 +80,6 @@ extern void far pascal TYPE_CLOSE(void);
 extern void far pascal DECLARE_IMPLICIT_MEMBERS(void);
 extern unsigned int far pascal ENUM_BUILD(void far *,unsigned char);
 extern void far pascal REPORT_TOKEN_DIAGNOSTIC(struct C16Token far *,unsigned int);
-extern unsigned int far pascal INTERN_QUALIFIED_TYPE(unsigned int,unsigned int);
 extern unsigned int far pascal LOOKUP_NAME(unsigned int);
 
 /* Entire original-order unit, including real private and struct-return entries. */
@@ -108,7 +104,6 @@ static unsigned int near pascal PARSE_RECORD_SPECIFIER(unsigned int token,unsign
 static unsigned int near pascal PARSE_ENUM_SPECIFIER(void);
 unsigned int far pascal ADD_CV_QUALIFIERS(register unsigned int type,unsigned char second,
     unsigned char first);
-unsigned int far pascal STRIP_CV_QUALIFIERS(register unsigned int type);
 static unsigned char near pascal ACCEPT_TYPE_WORD(unsigned int context,
     struct C16TypeWords far *words,unsigned int far *type);
 static unsigned int near pascal BUILD_BASIC_TYPE(struct C16TypeWords words,

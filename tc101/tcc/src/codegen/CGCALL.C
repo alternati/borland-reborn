@@ -32,7 +32,6 @@
 
 
 
-/* ---- GENERATE_CALL (listing ovr_1dd7_b258:2580) ---- */
 static unsigned int near pascal SPLIT_ARG_LIST_BY_COUNT(register unsigned int node);
 static int near pascal COUNT_REGISTER_ARGUMENTS(register unsigned int node);
 static int near pascal PUSH_ARGUMENT_LIST(unsigned int value);
@@ -50,6 +49,8 @@ extern unsigned int (far *SIZE_OF_TYPE_CHECKED_HOOK)(unsigned int);
 extern long far pascal GENERATE_INTRINSIC_CALL_STUB(unsigned int,unsigned int);
 extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int,long);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int,unsigned char,unsigned int,unsigned int);
+
+/* ---- GENERATE_CALL (listing ovr_1dd7_b258:2580) ---- */
 #define LOW(v) (*((unsigned int near *)&(v)))
 #define HIGH(v) (*(((unsigned int near *)&(v))+1))
 /* GENERATE_CALL: generates call node 'input' (EXPR_LEFT the function, EXPR_RIGHT the
@@ -140,9 +141,9 @@ long far pascal GENERATE_CALL(unsigned int input,unsigned int other)
 #undef LOW
 #undef HIGH
 
-/* ---- SPLIT_ARG_LIST_BY_COUNT (listing ovr_1dd7_b258:26E0) ---- */
 extern unsigned int EXPR_POOL_SEG;
 
+/* ---- SPLIT_ARG_LIST_BY_COUNT (listing ovr_1dd7_b258:26E0) ---- */
 /* SPLIT_ARG_LIST_BY_COUNT: walks down the left spine of argument chain 'node', counting
    CALL_ARG_SPLIT_COUNT down once per argument from the innermost one outwards, and
    returns the chain node where the count runs out (or the innermost result once it is
@@ -190,11 +191,11 @@ static int near pascal COUNT_REGISTER_ARGUMENTS(register unsigned int node)
     return count;
 }
 
-/* ---- PUSH_ARGUMENT_LIST (listing ovr_1dd7_b258:271A) ---- */
 static unsigned int near pascal ARGUMENT_STACK_SIZE(unsigned int node);
 static void near pascal PUSH_ARGUMENT(register unsigned int value);
 extern unsigned int EXPR_POOL_SEG;
 
+/* ---- PUSH_ARGUMENT_LIST (listing ovr_1dd7_b258:271A) ---- */
 /* PUSH_ARGUMENT_LIST: pushes the arguments of chain 'value' right operand first (the last
    argument first, as C wants) and returns the number of bytes pushed, each argument
    rounded up to whole words. */
@@ -233,9 +234,9 @@ static unsigned int near pascal NEXT_REGISTER_ARGUMENT(register unsigned int nod
     return found;
 }
 
-/* ---- PUSH_ARGUMENT_CHAIN (listing ovr_1dd7_b258:2767) ---- */
 extern unsigned int EXPR_POOL_SEG;
 
+/* ---- PUSH_ARGUMENT_CHAIN (listing ovr_1dd7_b258:2767) ---- */
 /* PUSH_ARGUMENT_CHAIN: the same in the opposite order (left operand first); arguments
    whose EXPR_NODE_FLAGS2 byte is set are skipped. */
 static int near pascal PUSH_ARGUMENT_CHAIN(register unsigned int value)
@@ -258,7 +259,6 @@ static int near pascal PUSH_ARGUMENT_CHAIN(register unsigned int value)
     return result;
 }
 
-/* ---- EMIT_CALL_INSTRUCTION (listing ovr_1dd7_b258:27C3) ---- */
 extern unsigned int EXPR_POOL_SEG;
 extern int (far pascal *CALL_KIND_HOOK)(unsigned int);
 extern int (far pascal *FLAG_HOOK)(unsigned int);
@@ -266,6 +266,8 @@ extern unsigned long far pascal GENERATE_EXPRESSION(unsigned int,unsigned int);
 extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int,long);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int,unsigned char,unsigned int,unsigned int);
 extern unsigned int far pascal NEW_VARIABLE_NODE(unsigned int,unsigned int,unsigned int,unsigned char);
+
+/* ---- EMIT_CALL_INSTRUCTION (listing ovr_1dd7_b258:27C3) ---- */
 #define LOW(v) (((volatile unsigned int near *)&(v))[0])
 #define HIGH(v) (((volatile unsigned int near *)&(v))[1])
 /* EMIT_CALL_INSTRUCTION: emits the call itself for function expression 'value' and
@@ -304,10 +306,10 @@ static unsigned int near pascal EMIT_CALL_INSTRUCTION(register unsigned int valu
 #undef LOW
 #undef HIGH
 
-/* ---- ARGUMENT_STACK_SIZE (listing ovr_1dd7_b258:292B) ---- */
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int (far *SIZE_OF_TYPE_CHECKED_HOOK)(unsigned int);
 
+/* ---- ARGUMENT_STACK_SIZE (listing ovr_1dd7_b258:292B) ---- */
 /* ARGUMENT_STACK_SIZE: size of argument 'node''s type (word 4 is EXPR_TYPE), rounded up
    to an even number of bytes. */
 static unsigned int near pascal ARGUMENT_STACK_SIZE(unsigned int node)
@@ -316,7 +318,6 @@ static unsigned int near pascal ARGUMENT_STACK_SIZE(unsigned int node)
     return (SIZE_OF_TYPE_CHECKED_HOOK(EXPR_W(node,EXPR_TYPE)) + 1) & 0xFFFE;
 }
 
-/* ---- PUSH_ARGUMENT (listing ovr_1dd7_b258:2949) ---- */
 static void near pascal PUSH_ADDRESS_ARGUMENT(register unsigned int input);
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int (far pascal *GET_TYPE_FLAGS_ALT_HOOK)(unsigned int);
@@ -326,6 +327,8 @@ extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int,long);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int,unsigned char,unsigned int,unsigned int);
 extern void far pascal PUSH_FLOAT_ARGUMENT(unsigned int);
 extern int far pascal PUSH_STRUCT_VALUE(unsigned int);
+
+/* ---- PUSH_ARGUMENT (listing ovr_1dd7_b258:2949) ---- */
 #define LOW(v) (((volatile unsigned int near *)&(v))[0])
 #define HIGH(v) (((volatile unsigned int near *)&(v))[1])
 /* PUSH_ARGUMENT: generates argument 'value' and pushes it. Special cases for 32-bit
@@ -392,9 +395,10 @@ again:
 #undef LOW
 #undef HIGH
 
-/* ---- GENERATE_REGISTER_ARGUMENT (1.01 only) ---- */
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned long far pascal GENERATE_EXPRESSION(unsigned int,unsigned int);
+
+/* ---- GENERATE_REGISTER_ARGUMENT (1.01 only) ---- */
 #define LOW(v) (((volatile unsigned int near *)&(v))[0])
 #define HIGH(v) (((volatile unsigned int near *)&(v))[1])
 /* GENERATE_REGISTER_ARGUMENT: generates register argument 'node' (marking it done by
@@ -411,10 +415,11 @@ static void near pascal GENERATE_REGISTER_ARGUMENT(register unsigned int node)
 #undef LOW
 #undef HIGH
 
-/* ---- LOAD_REGISTER_ARGUMENT (1.01 only) ---- */
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned char REGISTER_ARGUMENT_LOAD_OPS[];      /* DS:4FD0 (1.01 only) */
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int,unsigned char,unsigned int,unsigned int);
+
+/* ---- LOAD_REGISTER_ARGUMENT (1.01 only) ---- */
 /* LOAD_REGISTER_ARGUMENT: loads the result op pair GENERATE_REGISTER_ARGUMENT kept in
    'node' into its registers (number EXPR_NODE_FLAGS2, and the next one for the high
    word), with the load ops of REGISTER_ARGUMENT_LOAD_OPS. */
@@ -428,11 +433,12 @@ static void near pascal LOAD_REGISTER_ARGUMENT(register unsigned int node)
     NEW_CODE_NODE(REGISTER_ARGUMENT_LOAD_OPS[reg],0,EXPR_W(node,EXPR_LEFT),0);
 }
 
-/* ---- PUSH_ADDRESS_ARGUMENT (listing ovr_1dd7_b258:2B55) ---- */
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal NEW_VARIABLE_NODE(unsigned int,unsigned int,unsigned int,unsigned char);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int,unsigned char,unsigned int,unsigned int);
 extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int,long);
+
+/* ---- PUSH_ADDRESS_ARGUMENT (listing ovr_1dd7_b258:2B55) ---- */
 /* PUSH_ADDRESS_ARGUMENT: pushes the far address of object 'input': for a global symbol
    (op 1) its segment (op 12) and offset (op 13); for others SS (register 15) and the
    offset: of the object (op 13), or for expression op 7 the parameter-area address

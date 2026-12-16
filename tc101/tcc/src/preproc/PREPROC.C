@@ -39,9 +39,11 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "FIELDS.H"
+#include "FRONTEND.H"
+
+extern signed char  LANGUAGE_MODE;
 
 /* ---- LG091 (listing CC30) ---- */
-extern signed char  LANGUAGE_MODE;
 /* Reports an error in a #pragma, except in strict ANSI mode (LANGUAGE_MODE
    1), where unknown or malformed pragmas are silently ignored. */
 void far pascal REPORT_PRAGMA_ERROR(unsigned int error,char far *name)
@@ -114,7 +116,6 @@ void far pascal DIRECTIVE_START(unsigned int process)
 
 /* ---- LEXQUAL (listing CD6A) ---- */
 #include <dos.h>
-extern int far pascal SCAN_TOKEN(int);
 extern void far pascal REPORT_PRAGMA_ERROR(unsigned int,char far *);
 extern void far pascal SAVE_WARNING_SWITCH(char far *,unsigned char);
 /* #pragma warn +xxx, -xxx or .xxx: turns the warning with the
@@ -237,9 +238,9 @@ static int near pascal PRAGMA_EXIT(int input)   /* #pragma exit: adds the named 
     return PARSE_STARTUP_EXIT(input,1);
 }
 
-/* ---- PRAGMA_SAVEREGS (listing CF92) ---- */
 extern char  PRAGMA_SAVEREGS_PENDING;
 
+/* ---- PRAGMA_SAVEREGS (listing CF92) ---- */
 /* #pragma saveregs: the next function gets the _saveregs treatment. */
 static int near pascal PRAGMA_SAVEREGS(int value)
 {
@@ -278,9 +279,9 @@ static int near pascal PRAGMA_OPTION(int value)
 }
 #undef GETBYTE
 
-/* ---- PRAGMA_ARGSUSED (listing D073) ---- */
 extern char  PRAGMA_ARGSUSED_PENDING;
 
+/* ---- PRAGMA_ARGSUSED (listing D073) ---- */
 /* #pragma argsused: no "parameter never used" warnings for the next
    function. */
 static int near pascal PRAGMA_ARGSUSED(int value)
@@ -289,9 +290,9 @@ static int near pascal PRAGMA_ARGSUSED(int value)
     return value;
 }
 
-/* ---- PRAGMA_NORETVAL (listing D084) ---- */
 extern char  PRAGMA_NORETVAL_PENDING;
 
+/* ---- PRAGMA_NORETVAL (listing D084) ---- */
 /* Sets PRAGMA_NORETVAL_PENDING, probably to suppress the "function should
    return a value" warning for the next function. */
 static int near pascal PRAGMA_NORETVAL(int value)
@@ -302,7 +303,6 @@ static int near pascal PRAGMA_NORETVAL(int value)
 
 /* ---- LEXALNUM (listing D095) ---- */
 #include <dos.h>
-
 
 /* Copies a run of letters, digits and '_' that starts with value into the
    token text buffer; returns the first other character. */
@@ -449,12 +449,9 @@ static void near pascal PARSE_ERROR_DIRECTIVE(int value)
 
 /* ---- LEXFILE (listing D3CA) ---- */
 #include <dos.h>
-extern char far *INCLUDE_OPTION_TEXT_PTR;
 static void near pascal CHECK_DIRECTIVE_END(int);
-extern void far pascal LEX_READ(int,int);
 static char * near pascal TOKEN_TRIM(void);
 extern unsigned int far pascal OPEN_SOURCE_FILE(char far *);
-extern int far pascal OPEN_INCLUDE_FILE(char far *);
 extern void far pascal RECORD_SOURCE_NAME(void);
 #define GETBYTE (INPUT_INDEX>=INPUT_LIMIT ? INPUT_REFILL() : ((unsigned char far *)MK_FP(*(unsigned int near *)INPUT_BUFFER,0))[INPUT_INDEX++])
 /* #include "file" or <file>, or #include NAME where the macro NAME expands
@@ -639,9 +636,9 @@ trim:
     POOL_A_UNIT=start;
 }
 
-/* ---- LEXUNDEF (listing D801) ---- */
 extern void far MACRO_REMOVE(char far *name);
 
+/* ---- LEXUNDEF (listing D801) ---- */
 /* #undef name (the predefined names cannot be undefined). */
 static void near pascal PARSE_UNDEF(int value)
 {
@@ -659,7 +656,6 @@ static void near pascal PARSE_UNDEF(int value)
 /* ---- LEXLINE (listing D85C) ---- */
 #include <dos.h>
 
-
 /* Pushes a conditional record: state value (1 a branch is being compiled,
    2 inside the #else part) and the current line. */
 static void near pascal SAVE_LINE_MARKER(int value)
@@ -672,12 +668,12 @@ static void near pascal SAVE_LINE_MARKER(int value)
     LINE_RECORD = offset + 4;
 }
 
-/* ---- LEXCOND (listing D890) ---- */
 extern int (far *EVAL_EXPRESSION)(void);
 static void near CONDITIONAL_SCAN();
 static void near SAVE_LINE_MARKER(int value);
 extern unsigned long  TOKEN_CONST_VALUE;
 
+/* ---- LEXCOND (listing D890) ---- */
 /* #if.  If the expression is valid and nonzero the group is compiled
    (state 1).  Otherwise its lines are skipped up to a true #elif (then
    that group is compiled, state 1), an #else (state 2), or the #endif
@@ -698,9 +694,9 @@ static void near pascal PARSE_CONDITIONAL(int value)
         SAVE_LINE_MARKER(1);
 }
 
-/* ---- LEXIFDEF (listing D8DF) ---- */
 extern int far MACRO_DEFINED(char far *name);
 
+/* ---- LEXIFDEF (listing D8DF) ---- */
 /* #ifdef (expected 1) and #ifndef (expected 0): like PARSE_CONDITIONAL,
    with "is the name a macro" as the condition.  A missing name is an
    error and the group is then compiled. */
@@ -728,8 +724,9 @@ static void near pascal PARSE_IFDEF(register int value, int expected)
     SAVE_LINE_MARKER(1);
 }
 
-/* ---- LEXIF (listing D95A) ---- */
 static void near PARSE_IFDEF();
+
+/* ---- LEXIF (listing D95A) ---- */
 /* The #ifdef handler. */
 static void near pascal PARSE_IFDEF_DIRECTIVE(int value)
 {
@@ -745,7 +742,6 @@ static void near pascal PARSE_IFNDEF_DIRECTIVE(int value)
 
 /* ---- LEXELSE (listing D97F) ---- */
 #include <dos.h>
-
 
 /* #else met while compiling a taken branch (state 1): skips to the
    matching #endif and pops the record.  Anywhere else it is misplaced.
@@ -768,7 +764,6 @@ static void near pascal PARSE_ELSE(int value)
 
 /* ---- LEXELIF (listing D9D1) ---- */
 #include <dos.h>
-
 
 /* #elif met while compiling a taken branch: every later group is skipped,
    up to the matching #endif, and the record is popped. */
@@ -926,8 +921,6 @@ static void near pascal CONDITIONAL_SCAN(int allowed,unsigned int skip)
 #undef GETBYTE
 
 /* ---- LEXPUT (listing DD3A) ---- */
-extern char  TOKEN_LIMIT;
-
 /* Appends a byte to the token text buffer unchanged (used for marker
    bytes) and keeps the text zero-terminated. */
 void far pascal SCAN_WRITE(char value)
@@ -996,10 +989,11 @@ return_character:
     return value;
 }
 
-/* ---- bc20's preproc/DIRTAIL.C (ovr105_C137UNIT) ---- */
 extern unsigned int INPUT_INDEX; extern unsigned int INPUT_LIMIT;
 extern signed char  LANGUAGE_MODE;
 extern unsigned char far pascal INPUT_REFILL(void);
+
+/* ---- bc20's preproc/DIRTAIL.C (ovr105_C137UNIT) ---- */
 /* 1.01: bc20's DIRTAIL.C, SKIPLINE.C and COMMENT.C are the end of this file, not files of
    their own. The -a jump-table pads show it: TCC.EXE has none after CHECK_DIRECTIVE_END
    (+11CD, odd) and one after COMMENT_BLOCK (+13FB, odd), as only an object in which they
@@ -1044,7 +1038,6 @@ static void near pascal CHECK_DIRECTIVE_END(int value)
 }
 #undef GETBYTE
 
-/* ---- bc20's preproc/SKIPLINE.C (ovr105_C139UNIT) ---- */
 extern unsigned int INPUT_INDEX; extern unsigned int INPUT_LIMIT;
 extern signed char  LANGUAGE_MODE;
 extern unsigned char far pascal INPUT_REFILL(void);
@@ -1052,9 +1045,11 @@ void far pascal COMMENT_BLOCK(void);
 void far pascal COMMENT_LINE(void);
 extern void far pascal LEX_NEWLINE(char);
 
-/* ---- LEXFIN (listing DF9B) ---- */
+/* ---- bc20's preproc/SKIPLINE.C (ovr105_C139UNIT) ---- */
 extern void (far pascal *DISCARD_CHAR_EMIT_FN)(signed char);
 extern int far pascal COPY_STRING_LITERAL(signed char,void (far pascal *)(signed char),unsigned int);
+
+/* ---- LEXFIN (listing DF9B) ---- */
 #define GETBYTE (INPUT_INDEX>=INPUT_LIMIT ? INPUT_REFILL() : ((unsigned char far *)MK_FP(*(unsigned int near *)INPUT_BUFFER,0))[INPUT_INDEX++])
 /* value: the first character of the rest of the line. */
 /* 1.01: this is SCAN_FINISH itself, a near function (inc bp ... dec bp; ret 2 at
@@ -1088,13 +1083,12 @@ static void near pascal SCAN_FINISH(int value)
 }
 #undef GETBYTE
 
-/* ---- bc20's lexer/COMMENT.C (ovr105_C138UNIT) ---- */
 extern unsigned char far pascal INPUT_REFILL(void);
 extern void far pascal LEX_NEWLINE(char);
 extern unsigned int  INPUT_INDEX;
 extern unsigned int  INPUT_LIMIT;
 
-
+/* ---- bc20's lexer/COMMENT.C (ovr105_C138UNIT) ---- */
 /* 1.01: COMMENT_BLOCK and COMMENT_LINE are C, compiled directly (no -B): TCC.EXE's bodies
    read each byte through the GETBYTE test (cmp INPUT_INDEX,INPUT_LIMIT; INPUT_REFILL or
    the buffer byte) and switch on it, where 2.0 has hand-written lodsb loops. Error 40 is

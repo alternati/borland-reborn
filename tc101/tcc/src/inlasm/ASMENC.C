@@ -24,10 +24,8 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "FRONTEND.H"
 
-
-
-/* ---- ENCODE_ASM_SYMBOL (listing ovr_1dbe_b000:0000) ---- */
 extern signed char COMPILER_MODE;
 extern unsigned char OPTION_UNDERSCORES;
 extern unsigned int NAME_POOL_SEG; extern unsigned int VARIABLE_TABLE_SEG; extern unsigned int STRING_POOL_SEG;
@@ -41,6 +39,8 @@ extern void far pascal STRING_APPEND(char far *,char far *);
 extern void far pascal RTL_ITOA10(int,char far *);
 extern unsigned int far pascal RTL_TOUPPER(int);
 extern void far cdecl REPORT_ERROR(unsigned int);
+
+/* ---- ENCODE_ASM_SYMBOL (listing ovr_1dbe_b000:0000) ---- */
 #define NIB(n,s) ((unsigned char)(((n)>>(s))&15)+'a')
 /* Replaces the identifier in TOKEN_TEXT_BUFFER by its coded form (see the overview), if it
    names a symbol of the current C scopes. The symbol is marked used and assigned
@@ -114,18 +114,16 @@ void far pascal ENCODE_ASM_SYMBOL(void)
 }
 #undef NIB
 
-/* ---- PARSE_ASM_MEMBER_ALT (listing ovr_1dbe_b000:02FD) ---- */
 extern unsigned int NAME_POOL_SEG;
 extern int TOKEN_TYPE;
 extern long TOKEN_CONST_VALUE;
 extern unsigned char TOKEN_PUSHED_BACK;
-extern int far pascal SCAN_ASM_TOKEN(void);
 extern int far pascal LEX_NEXT_TOKEN(void);
 extern int far pascal TOKEN_STARTS_TYPE(int);
-extern unsigned int far pascal PARSE_TYPE_NAME_PAREN(void);
 extern unsigned int far pascal BCC_SYMBOL_CREATE(char far *,unsigned int);
-extern unsigned int far pascal LOOKUP_MEMBER(unsigned int,unsigned int,unsigned int);
 extern void far pascal BCC_LEX_SPECIAL(int);  /* 1.01: pushes a word (mov ax,2Eh / 40h) */
+
+/* ---- PARSE_ASM_MEMBER_ALT (listing ovr_1dbe_b000:02FD) ---- */
 /* Handles '.' in an asm operand. Forms: ".member" or "(type).member" (token 1 is the
    '('; the type must be a struct or union). If the name after the dot is a member (looked
    up in the given type or the C scopes), TOKEN_TEXT_BUFFER becomes "+offset" (for C member
@@ -180,7 +178,6 @@ static int far pascal PARSE_ASM_MEMBER_ALT(void)
     return 1;
 }
 
-/* ---- PARSE_ASM_JUMP_LABEL_ALT (listing ovr_1dbe_b000:046E) ---- */
 extern unsigned int BCC_TREE_SPECIAL; extern unsigned int LOOP_BLOCK_WEIGHT; extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern void far pascal BCC_LEX_SPECIAL(int);  /* 1.01: pushes a word (mov ax,2Eh / 40h) */
 extern unsigned int far pascal BCC_SYMBOL_CREATE(char far *,unsigned int);
@@ -189,6 +186,8 @@ extern unsigned int far pascal DECLARE_SYMBOL(unsigned int,unsigned int,unsigned
 extern unsigned int far pascal NEW_LABEL(void);
 extern unsigned int far pascal NEW_JUMP_BLOCK(unsigned int,unsigned int,unsigned int,unsigned int,unsigned int);
 extern void far pascal APPEND_BLOCK_CHAIN(unsigned int,unsigned int,unsigned int);
+
+/* ---- PARSE_ASM_JUMP_LABEL_ALT (listing ovr_1dbe_b000:046E) ---- */
 /* A jump in asm code to the C label named in TOKEN_TEXT_BUFFER: appends '@' to the statement
    text, finds or declares the label in the function scope (with a new code label), marks
    it used, and adds a jump block of jump kind value (flag 0x100) at the current line to

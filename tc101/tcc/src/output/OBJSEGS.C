@@ -28,6 +28,10 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "CODEGEN.H"
+#include "HEAP.H"
+#include "OUTPUT.H"
+#include "OVL.H"
 /* 1.01: built with -a (word alignment): the segment record's word after the alignment
    byte moves up one byte, so SEGDEF_NAME is +12h (push es:[si+12h] in DEFINE_SEGMENT),
    SEGDEF_PARENT_ID +1Ah, the buffer handle +14h, and the record is 1Ch bytes long
@@ -35,14 +39,12 @@
    FIELDS.H has these offsets (tools/fields101.py); the record size is the literal below. */
 /* 1.01: the message number is 1.01's, from MSG.H. */
 
-
-
-/* ---- STAOV001 (listing ovr_1d4a_a000:0000) ---- */
 extern unsigned int STRING_POOL_SEG; extern unsigned int SEGMENT_LIST_HEAD;
 extern int far pascal COMPARE_NAME(char far *,char far *);
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *,unsigned int);
 extern void far * far pascal RTL_MEMSET(void far *,int,unsigned int);
 
+/* ---- STAOV001 (listing ovr_1d4a_a000:0000) ---- */
 /* Returns the id of the segment named name in group key with class other (all
    string-pool offsets; key 0 = no group), creating the group and the segment if they do
    not exist yet. flag is the alignment for a new segment: 1 byte, 2 word, 16
@@ -127,9 +129,9 @@ unsigned int far pascal DEFINE_SEGMENT_FIXED_ID(unsigned int value1,unsigned int
     return value1;
 }
 
-/* ---- STAOV003 (listing ovr_1d4a_a000:018F) ---- */
 unsigned int far pascal FIND_SEGMENT(unsigned int value);
 
+/* ---- STAOV003 (listing ovr_1d4a_a000:018F) ---- */
 /* Makes segment id value the selected one (value 0 changes nothing) and returns the
    previously selected id. */
 unsigned int far pascal SELECT_SEGMENT(register unsigned int value)
@@ -149,9 +151,9 @@ long far pascal CURRENT_SEGMENT_SIZE(void)
     return *(unsigned long far *)MK_FP(SEGDEF_POOL_SEG, SELECTED_SEGDEF_ENTRY + SEGDEF_SIZE);
 }
 
-/* ---- STAOV005 (listing ovr_1d4a_a000:01CE) ---- */
 extern unsigned int SEGMENT_LIST_HEAD;
 
+/* ---- STAOV005 (listing ovr_1d4a_a000:01CE) ---- */
 /* Returns the record of segment id value (word 2 is SEGDEF_INDEX), or 0. */
 unsigned int far pascal FIND_SEGMENT(unsigned int value)
 {
@@ -190,11 +192,10 @@ static unsigned int near pascal ALLOCATE_DATA_BLOCK(unsigned int value)
 }
 #undef W
 
-/* ---- STAOV007 (listing ovr_1d4a_a000:026E) ---- */
 extern unsigned int SRCFILE_POOL_SEG; extern unsigned int CODE_SEGMENT_ID;
-extern unsigned int far pascal FIND_NODE_BY_SERIAL(unsigned int);
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *, unsigned int);
 
+/* ---- STAOV007 (listing ovr_1d4a_a000:026E) ---- */
 /* Records that source line value of the file with serial name starts at the current
    offset of the selected segment. A file record's line entries must be contiguous in
    LINE_NUMBER_POOL_SEG, so if a later record already has lines, a new record for the same
@@ -278,9 +279,9 @@ void far pascal ADD_LINENUM_ENTRY(unsigned int name, unsigned int value)
     }
 }
 
-/* ---- STAOV008 (listing ovr_1d4a_a000:03CD) ---- */
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *, unsigned int);
 
+/* ---- STAOV008 (listing ovr_1d4a_a000:03CD) ---- */
 /* Adds a relocation of kind kind for target value at the current end of the selected
    segment's last data block. A new block is started first if the bytes the fixup covers
    (4 for kind 7, a far pointer; 2 otherwise) would not fit, so a fixup never spans two
@@ -325,10 +326,9 @@ void far pascal ADD_RELOCATION(unsigned int kind, unsigned int value)
     ES_W(_SI, SEGBLK_RELOCS) = _DI;
 }
 
-/* ---- STAOV009 (listing ovr_1d4a_a000:047E) ---- */
-void far pascal EMIT_DATA_BYTE(unsigned char value);
 extern void far cdecl REPORT_FATAL(unsigned int kind, unsigned int message);
 
+/* ---- STAOV009 (listing ovr_1d4a_a000:047E) ---- */
 /* Adds count bytes of zeros: only the size grows while the segment has no data blocks
    (uninitialized data); otherwise real zero bytes are written. */
 void far pascal RESERVE_BYTES(register unsigned int count)
@@ -350,8 +350,6 @@ void far pascal RESERVE_BYTES(register unsigned int count)
 }
 
 /* ---- STAOV010 (listing ovr_1d4a_a000:04F6) ---- */
-extern void far pascal EMIT_CODE_BYTE(unsigned char value);
-
 /* For an alignment of 2 or more, makes the selected segment's size even: a 0 code byte,
    a size round-up (no data yet), or a 0 data byte. */
 void far pascal ALIGN_SEGMENT_EVEN(int value)
@@ -373,11 +371,10 @@ void far pascal ALIGN_SEGMENT_EVEN(int value)
     }
 }
 
-/* ---- STAOV011 (listing ovr_1d4a_a000:0566) ---- */
-extern void far pascal EMIT_CODE_BYTE(unsigned char);
 extern unsigned int far * far pascal HEAP_ALLOC_HANDLE(unsigned int);
-extern void far pascal RESIZE_POOL_BLOCK(unsigned int far *,unsigned int);
 extern void far cdecl REPORT_FATAL(unsigned int,unsigned int);
+
+/* ---- STAOV011 (listing ovr_1d4a_a000:0566) ---- */
 #define HANDLE(r) (*((unsigned int far * far *)MK_FP(SEGDEF_POOL_SEG,(r)+SEGDEF_BUFFER_HANDLE)))   /* 1.01: 14h (-a), 2.0 13h */
 
 /* Appends one byte to the selected segment: to the code buffer while code is being
@@ -415,10 +412,10 @@ void far pascal EMIT_DATA_BYTE(unsigned char value)
 }
 #undef HANDLE
 
-/* ---- STAOV012 (listing ovr_1d4a_a000:0679) ---- */
 extern void (far pascal *SET_SYMBOL_SEGMENT_HOOK)(unsigned int, unsigned int);
 extern void (far pascal *SET_SYMBOL_OFFSET_HOOK)(unsigned int, unsigned int);
 
+/* ---- STAOV012 (listing ovr_1d4a_a000:0679) ---- */
 /* Places symbol value at the current position: segment = selected segment id (word 2),
    offset = its current size (word 6, the low word of SEGDEF_SIZE). */
 void far pascal SET_SYMBOL_AT_CURRENT_POS(unsigned int value)
@@ -429,12 +426,11 @@ void far pascal SET_SYMBOL_AT_CURRENT_POS(unsigned int value)
     SET_SYMBOL_OFFSET_HOOK(value, ((unsigned int far *)MK_FP(SEGDEF_POOL_SEG, item))[6]);
 }
 
-/* ---- STAOV013 (listing ovr_1d4a_a000:06A5) ---- */
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern void far pascal ADD_JUMP(unsigned int first, unsigned int second,
                                unsigned int third);
-extern void far pascal START_NEXT_FRAGMENT(void);
 
+/* ---- STAOV013 (listing ovr_1d4a_a000:06A5) ---- */
 /* Same as ADD_JUMP_18_NEXT_FRAGMENT in ASMDATA.C, for the object-file hook table: a jump
    (code-op 18h) to flow block value, then a new code fragment. */
 void far pascal ADD_JUMP_18_NEXT_FRAGMENT_ALT(unsigned int value)

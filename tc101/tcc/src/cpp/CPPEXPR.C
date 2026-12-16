@@ -22,10 +22,11 @@
 #include "MSG.H"
 #include "TOKEN.H"
 #include "POOL.H"
+#include "STRUCTS.H"
+#include "FRONTEND.H"
 
 /* ---- PARSE_MEMBER_SELECTOR (listing 5A60) ---- */
 #include <dos.h>
-struct C16Spec { signed char first,second,third; };
 extern unsigned int TOKEN_TYPE; extern unsigned int CURRENT_TOKEN_RECORD; extern unsigned int CURRENT_TOKEN_VALUE;
 extern unsigned int EXPR_POOL_SEG;
 extern void far pascal PEEK_TOKEN(void);
@@ -131,13 +132,6 @@ check:
 #include <dos.h>
 #include "BCCREC6.H"
 
-struct C24Token {
-    unsigned int kind;
-    unsigned char flags;
-    unsigned int location[3];
-    unsigned int name;
-    unsigned char payload[8];
-};
 #define TOKEN (*(struct C24Token near *)&CURRENT_TOKEN_RECORD)
 extern unsigned int SCOPE_POOL_SEG; extern unsigned int BCC_TREE_SPECIAL;
 extern unsigned char LANGUAGE_MODE;
@@ -147,7 +141,6 @@ extern unsigned char far pascal IS_BASE_CLASS(unsigned int,unsigned int,unsigned
 extern int far pascal FIND_SYMBOL_IN_SCOPES(unsigned int);
 extern unsigned int far pascal FIND_NAME_IN_LIST(unsigned int,unsigned int);
 extern unsigned int far pascal CREATE_TYPE(unsigned int);
-extern unsigned int far pascal BUILD_IDENTIFIER_NODE(unsigned int,struct C24Token far *,struct C77Record6);
 extern char far * far pascal FORMAT_MEMBER_NAME(unsigned int,unsigned int,unsigned int,unsigned int);
 extern long far pascal FORMAT_MEMBER(unsigned int);
 extern long far pascal FORMAT_TYPE(unsigned int);

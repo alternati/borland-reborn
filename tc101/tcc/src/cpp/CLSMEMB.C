@@ -24,6 +24,8 @@
 #include "MSG.H"
 #include "TOKEN.H"
 #include "POOL.H"
+#include "STRUCTS.H"
+#include "FRONTEND.H"
 
 /* ---- TBITFLD (listing A5B0) ---- */
 #include <dos.h>
@@ -144,7 +146,6 @@ void far pascal ADD_DATA_MEMBER(void)
 /* ---- TREVERS (listing A9E2) ---- */
 #include <dos.h>
 
-
 /* TYPE_REVERSE: reverses a member list in place (members are declared newest first)
    and returns the new head. */
 static unsigned int near pascal TYPE_REVERSE(unsigned int member)
@@ -164,7 +165,6 @@ static unsigned int near pascal TYPE_REVERSE(unsigned int member)
 
 /* ---- TFINISH (listing AA0C) ---- */
 #include <dos.h>
-struct C16Spec { signed char first,second,third; };
 extern struct C16Spec  MEMBER_DECL_ATTRIBUTES;
 extern void far pascal PARSE_DECLARATOR(unsigned int,unsigned int,unsigned int far *,unsigned int far *,unsigned int far *,unsigned int far *,struct C16Spec far *);
 /* BCC_TYPE_FINISH: C mode: parses one member declarator. A declaration without a type
@@ -208,7 +208,6 @@ extern unsigned char far pascal BCC_DECL_CASE2(unsigned int);
 extern unsigned char far pascal BCC_DECL_CASE3(unsigned int);
 extern void far pascal BCC_DECL_CASE4(void);
 static void near pascal ADD_BITFIELD_MEMBER(void);
-extern void far pascal ADD_DATA_MEMBER(void);
 extern void far pascal SKIP_BRACE_GROUP(void);
 /* TYPE_LOOP_FAR: the declarator list of one member declaration: for each declarator
    (restoring the declaration's type and attributes) dispatches on BCC_TYPE_FINISH(_FAR):
@@ -403,7 +402,6 @@ static void near pascal TYPE_WRAP(register unsigned int type,unsigned int name,l
 
 extern unsigned int  CURRENT_TOKEN_VALUE;
 extern long  BCC_ENUM_LIMIT_LO;
-struct Range { long minimum,maximum; };
 extern struct Range TYPE_RANGE_TABLE[];
 extern unsigned int far DECLARE_TAG(unsigned int node);
 extern unsigned int far ALLOC_SYMBOL_ENTRY(int first, int second);

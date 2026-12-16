@@ -38,13 +38,15 @@
 #include "RTL.H"
 #include "DATA.H"
 #include "POOL.H"
+#include "OUTPUT.H"
+#include "OVL.H"
 
-/* ---- TMEMCHK (listing B200) ---- */
 extern int far OBJ_RECORD_LENGTH(void);
 extern void far OBJ_WRITE_RECORD(unsigned char value);
 extern void far OBJ_RESET_RECORD(void);
 extern void far OBJ_PUT_WORD(unsigned int value);
 
+/* ---- TMEMCHK (listing B200) ---- */
 /* Keeps a COMENT record under about 4000 bytes: when the body is longer, writes it and
    starts a new one with the same attribute/class word value. */
 static void far pascal TYPE_MEMCHECK(unsigned int value)
@@ -56,7 +58,6 @@ static void far pascal TYPE_MEMCHECK(unsigned int value)
     }
 }
 
-/* ---- TSWEEP (listing B226) ---- */
 void far pascal EMIT_DEBUG_TYPE(register unsigned int node,register unsigned int mode);
 extern unsigned int NAME_HASH_TABLE[]; extern unsigned int NAME_POOL_SEG; extern unsigned int HASH_CHAIN_LINK_SEG;
 void far pascal EMIT_DEBUG_METHOD_TYPE(unsigned int node,unsigned int mode);
@@ -64,6 +65,8 @@ static void near pascal BCC_TYPE_EMIT_SPECIAL(unsigned int);
 extern void far pascal OBJ_PUT_BYTE(unsigned char);
 extern void far pascal OBJ_PUT_INDEX(unsigned int);
 extern void far pascal OBJ_PUT_NAME(char far *);
+
+/* ---- TSWEEP (listing B226) ---- */
 /* 1.01: no GET/SET_TYPE_DEBUG_ID: the debug id is word 0 of the type record, read and
    written in place (cmp word [es:bx],0 with ES = TYPE_POOL). No tag body pool either: a
    struct's body is in its type record, so LINK reads the record itself at 1.01's
@@ -204,12 +207,13 @@ void far pascal BCC_SYMBOL_SWEEP(void)
 }
 #undef TAG
 #undef LINK
-/* ---- EMIT_DEBUG_TYPE (listing B885) ---- */
 static unsigned int near pascal EMIT_DEBUG_STRUCT_MEMBERS(unsigned int node,unsigned int mode);
 extern long far pascal TYPE_SIZE(unsigned int);
 void far pascal EMIT_DEBUG_MEMBER_PTR_TYPE(unsigned int node,unsigned int mode);
 static void near pascal EMIT_DEBUG_ENUM_MEMBERS(unsigned int type);
 static void near pascal EMIT_DEBUG_CLASS(unsigned int type,unsigned int unused,unsigned int count);
+
+/* ---- EMIT_DEBUG_TYPE (listing B885) ---- */
 /* 1.01: the body of a struct, union or enum is in its type record (FIELDS.H's TAG_
    offsets): 8 members, 0Ah size, 0Ch the record holding the body (TYPE_TAG_BODY), 0Eh
    tag symbol, 10h debug class index, 14h bases, 20h class flag byte. */
@@ -426,8 +430,8 @@ void far pascal EMIT_DEBUG_MEMBER_PTR_TYPE(register unsigned int node, unsigned 
     OBJ_PUT_INDEX(0);
     OBJ_WRITE_RECORD(0x88);
 }
+
 /* ---- TEMIT3 (listing BE43) ---- */
-extern void far pascal OBJ_PUT_SYMBOL_NAME(unsigned int,int);
 /* Writes the type of function symbol node as a 2Dh member-function record: result type,
    calling convention and far bit, then flags (1 member, 8 inline, 4 when SYM_FUNC_KIND
    is 1), and for a member its class id, its virtual slot ((SYM_VIRTUAL_INDEX - 1) / 2)
@@ -470,7 +474,6 @@ void far pascal EMIT_DEBUG_METHOD_TYPE(unsigned int node,unsigned int mode)
 }
 
 /* ---- TPREP (listing BFA5) ---- */
-extern char far * far pascal MANGLE_MEMBER_NAME(unsigned int);
 /* Writes the E4h member list of enum type: name and value per enumerator, 80h on the
    last. With TYPE_ATTRS 0x40 the members are member records (mangled names, last one
    marked by MEMB_FLAGS 0x20); otherwise enumerator symbols chained through word 10,
@@ -500,8 +503,9 @@ static void near pascal EMIT_DEBUG_ENUM_MEMBERS(register unsigned int type)
     }
     OBJ_WRITE_RECORD(0x88);
 }
-/* ---- TPARAM0 (listing C0B8) ---- */
 extern unsigned int far pascal BCC_MEMBER_LOOKUP(unsigned int);
+
+/* ---- TPARAM0 (listing C0B8) ---- */
 /* Returns MEMB_VALUE (word 3) of the member BCC_MEMBER_LOOKUP finds for class type value,
    or 0; probably the offset of the virtual table pointer. */
 static unsigned int near pascal BCC_TYPE_PARAM0(unsigned int value)
@@ -538,9 +542,9 @@ static void near pascal EMIT_DEBUG_CLASS(unsigned int type,unsigned int unused,u
         OBJ_PUT_WORD(flags);
     }
 }
-/* ---- EMIT_DEBUG_STRUCT_MEMBERS (listing C1FC) ---- */
 extern char far * far pascal MANGLE_SYMBOL_NAME(unsigned int);
 
+/* ---- EMIT_DEBUG_STRUCT_MEMBERS (listing C1FC) ---- */
 /* Writes the types the members of class node use, then its E2h member list, and returns
    the DEBUG_MEMBER_COUNTER value before the list. Data members: a byte 0 (or the bit
    width for a bit field), name and type id; for a struct, gaps are written as 40h
@@ -706,12 +710,13 @@ static unsigned int near pascal EMIT_DEBUG_STRUCT_MEMBERS(unsigned int node,unsi
     return saved;
 }
 
-/* ---- TSPECIAL (listing C667) ---- */
 extern signed char   COMPILER_MODE;
 extern unsigned int far pascal PREPARE_SYMBOL(unsigned int);
 extern unsigned int (far pascal *GET_SYMBOL_SEGMENT_HOOK)(unsigned int);
 extern unsigned int far pascal FIND_SEGMENT(unsigned int);
 extern int (far pascal *SYMBOL_INDEX_HOOK)(unsigned int);
+
+/* ---- TSPECIAL (listing C667) ---- */
 /* Appends one static symbol to the pending E6h list: name (without '_' prefix), type id,
    flag byte (18h/98h for functions with prepared flag 0x20), group, segment, offset.
    Functions are skipped in assembly mode. */
@@ -739,9 +744,9 @@ done:
     ;
 }
 
-/* ---- TFLUSH (listing C744) ---- */
 extern unsigned int  CODE_SEGMENT_ID;
 
+/* ---- TFLUSH (listing C744) ---- */
 /* COMENT E5h: a scope begins at offset value of the code segment. */
 void far pascal EMIT_DEBUG_BEGIN_SCOPE(unsigned int value)
 {
@@ -752,13 +757,13 @@ void far pascal EMIT_DEBUG_BEGIN_SCOPE(unsigned int value)
     OBJ_WRITE_RECORD(0x88);
 }
 
-/* ---- EMIT_DEBUG_SCOPE_SYMBOLS (listing C772) ---- */
 static void near pascal EMIT_DEBUG_END_SCOPE(void);
 extern unsigned int  SCOPE_POOL_SEG;
 extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int,unsigned int,unsigned char);
 extern unsigned int far pascal GET_PREPARED_FLAGS(unsigned int);
 int far pascal BCC_TOKEN_FLAG(signed char);
 
+/* ---- EMIT_DEBUG_SCOPE_SYMBOLS (listing C772) ---- */
 /* Writes the symbols of C++ scope frame as an E6h list and closes the scope with E7h
    (not in assembly mode). frame 0xFFFE only closes. Skipped: externals, defined
    symbols, class 15, unused autos, bit-field aliases, non-integral constants. For "this"
@@ -866,8 +871,9 @@ void far pascal EMIT_DEBUG_SCOPE_SYMBOLS(unsigned int frame)
         EMIT_DEBUG_END_SCOPE();
 }
 
-/* ---- TCOUNT (listing CB2E) ---- */
 extern unsigned int far pascal FIND_NAME_IN_LIST(unsigned int,unsigned int);
+
+/* ---- TCOUNT (listing CB2E) ---- */
 /* Appends the parameters from formal list node to the E6h list, in declaration order
    (the recursion goes to the end of the list first), and returns count plus their
    number. A float parameter without prototype gets type id 15 (probably double); "this"

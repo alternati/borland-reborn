@@ -26,16 +26,14 @@
 #include "RTL.H"
 #include "DATA.H"
 #include "POOL.H"
+#include "CODEGEN.H"
 
-
-
-/* ---- STAOV09D (listing ovr_1d80_a69d:69D0) ---- */
 static void near pascal FIND_BEST_REGISTER_VARIABLE(unsigned int root,unsigned int far *best, unsigned int far *symbol,unsigned int far *node, signed char far *flag);
 static void near pascal MARK_BLOCK_TREE_REGISTERS(register unsigned int node, register unsigned int flags);
 extern unsigned int FLOW_BLOCK_POOL_SEG; extern unsigned int VARIABLE_TABLE_SEG;
 extern void (far pascal *REGVAR_ASSIGNED_HOOK)(unsigned int,int);
-extern unsigned int far pascal FREE_REGISTER_MASK(void);
 
+/* ---- STAOV09D (listing ovr_1d80_a69d:69D0) ---- */
 /* ASSIGN_REGISTER_VARIABLES: assigns registers to the best-scoring variables of the
    current function, one at a time, while FREE_REGISTER_MASK leaves registers. For each
    winner: VAR_FLAGS 2 and VAR_REGISTER are set, the front end is told
@@ -79,10 +77,10 @@ void far pascal ASSIGN_REGISTER_VARIABLES(void)
     }
 }
 
-/* ---- STAOV09E (listing ovr_1d80_a69d:6A8A) ---- */
 static unsigned int near pascal REGISTER_VARIABLE_SCORE(register unsigned int symbol,signed char far *flag, register unsigned int mask);
 extern unsigned int FLOW_BLOCK_POOL_SEG; extern unsigned int VARIABLE_TABLE_SEG;
 
+/* ---- STAOV09E (listing ovr_1d80_a69d:6A8A) ---- */
 /* FIND_BEST_REGISTER_VARIABLE: walks the scope tree from scope entry block 'root'
    (children and siblings, recursively) and, for each variable owned by a scope, computes
    REGISTER_VARIABLE_SCORE over the registers still free in that scope. The best so far
@@ -120,7 +118,6 @@ static void near pascal FIND_BEST_REGISTER_VARIABLE(unsigned int root,unsigned i
 /* ---- STAOV09F (listing ovr_1d80_a69d:6B38) ---- */
 /* -Z: ES is kept across far stores into the same segment (user-accepted, batch290-admission/policy-Z-extension.json). */
 
-
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
 /* MARK_BLOCK_TREE_REGISTERS: ORs register mask 'flags' into the register mask (word 2,
@@ -151,10 +148,10 @@ static int near pascal LOWEST_SET_BIT_INDEX(unsigned int value)
     return (char)_DL;
 }
 
-/* ---- STAOV0A1 (listing ovr_1d80_a69d:6B8F) ---- */
 extern unsigned int VARIABLE_TABLE_SEG;
 extern unsigned int far pascal BYTE_REGISTERS_MASK(void);
 
+/* ---- STAOV0A1 (listing ovr_1d80_a69d:6B8F) ---- */
 /* REGISTER_VARIABLE_SCORE: the benefit of keeping variable entry 'symbol' in one of the
    registers in 'mask'; 0 means 'not a candidate'. Sets *flag to the register chosen.
    Not candidates: entries already in a register, forced to memory or flagged 0x80, an
@@ -241,7 +238,6 @@ static unsigned int near pascal FPU_REGISTER_VARIABLE_SCORE(register unsigned in
     return total-adjustment;
 }
 
-/* ---- STAOV0A2 (listing ovr_1d80_a69d:6DA5) ---- */
 extern unsigned int VARIABLE_TABLE_SEG;
 extern unsigned int (far pascal *GET_SYMBOL_VARIABLE_HOOK)(unsigned int);
 extern void (far pascal *SET_SYMBOL_VARIABLE_HOOK)(unsigned int, unsigned int);
@@ -251,6 +247,7 @@ extern unsigned int (far pascal *GET_SYMBOL_SEGMENT_HOOK)(unsigned int);
 extern int (far pascal *GET_SYMBOL_KIND_HOOK)(unsigned int);
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *, unsigned int);
 
+/* ---- STAOV0A2 (listing ovr_1d80_a69d:6DA5) ---- */
 /* FIND_OR_ADD_VARIABLE: returns the variable-table entry of front-end symbol 'name',
    creating it on first use, or a new unnamed temporary of type kind 'kind' when 'name' is
    0 (owned by the outermost scope, symbol kind 5). A new named entry records the
@@ -326,11 +323,10 @@ automatic:
     return _SI;
 }
 
-/* ---- STAOV0A3 (listing ovr_1d80_a69d:6ECA) ---- */
 extern unsigned int VARIABLE_TABLE_SEG;
 extern void (far pascal *SET_SYMBOL_VARIABLE_HOOK)(unsigned int, unsigned int);
-extern void far pascal RESET_TEMP_POOL(void);
 
+/* ---- STAOV0A3 (listing ovr_1d80_a69d:6ECA) ---- */
 /* RELEASE_VARIABLE_TABLE: clears the symbol-to-entry links of all entries, empties the
    variable table and resets the temporary pool. Called at the end of
    GENERATE_FUNCTION_CODE. */

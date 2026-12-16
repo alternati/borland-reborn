@@ -17,8 +17,9 @@
 
 
 
-/* ---- STOVR1 (listing ovr_1cff_95a9:5A90) ---- */
 extern unsigned int far pascal PARSE_CONSTANT_EXPR(unsigned int);
+
+/* ---- STOVR1 (listing ovr_1cff_95a9:5A90) ---- */
 /* Parses an #if expression; 5 is probably the expected type, TK_INT.
    Declared void, but it probably serves as the int-returning
    EVAL_EXPRESSION hook: PARSE_CONSTANT_EXPR's result is left in AX for the
@@ -28,10 +29,11 @@ void far pascal PARSE_PP_IF_EXPRESSION(void)
     PARSE_CONSTANT_EXPR(5);
 }
 
-/* ---- STOVR2 (listing ovr_1cff_95a9:5A9E) ---- */
 extern unsigned int far pascal BCC_SYMBOL_CREATE(char far *,unsigned int);
 extern unsigned int far pascal LOOKUP_SYMBOL(unsigned int,unsigned int,unsigned char);
 extern void far pascal REPORT_PRAGMA_ERROR(unsigned int,char far *);
+
+/* ---- STOVR2 (listing ovr_1cff_95a9:5A9E) ---- */
 /* Looks up the name in NAME_BUFFER.  Returns 0xFFFF if it is undefined
    (reported), the symbol if it is a function (kind 18, TK_FUNCTION) and
    either required is nonzero or the word at offset 6 (2.0: 5) of its type is

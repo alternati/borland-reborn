@@ -9,8 +9,8 @@
    which registers the allocator gave the two operands (GET_ASSIGNED_REGISTER, 0xFF for
    none) and the result (COP_REGISTER), emits the operation, and adds a register move
    when the result must end up in a different register. 'Descriptor' is the op's
-   CODE_OP_INFO_TABLE entry seen from 3 bytes earlier, so byte7 is the op's operand-size
-   byte (1 byte, 2 word) and byte7+0x99 gives MOV byte (0x9B) or MOV word (0x9C), probably.
+   CODE_OP_INFO_TABLE entry seen from 3 bytes earlier, so bytes8[0] is the op's operand-size
+   byte (1 byte, 2 word) and bytes8[0]+0x99 gives MOV byte (0x9B) or MOV word (0x9C), probably.
    Every pool read reloads _ES first; the explicit _ES loads, the comma expressions inside
    call arguments and the empty statement 'node=node' are shapes kept for byte matching.
    Note: ES_B(node,OPND_LEFT) read while ES holds CODE_OP_POOL_SEG is the op's opcode byte
@@ -18,13 +18,12 @@
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
+#include "STRUCTS.H"
+#include "CODEGEN.H"
 /* 1.01: the entries are 20 bytes and the operand-size byte is at +8 (mov al,[di+8]; 2.0:
    +7), and MOV byte/word are 0x9A/0x9B (add ax,99h; 2.0 inserted code op 0x74, so 2.0's
    0x9A is 1.01's 0x99). */
-struct Descriptor { unsigned char reserved[8], byte7; };
 extern unsigned char far pascal GET_ASSIGNED_REGISTER(unsigned int);
-extern void far pascal EMIT_INSN_NODE_NODE(unsigned int,unsigned int,unsigned int);
-extern void far pascal EMIT_INSN_REG_NODE(unsigned int,unsigned char,unsigned int);
 extern void far pascal EMIT_INSN_REG_REG(unsigned int,unsigned char,unsigned char);
 /* EMIT_REG_ASSIGNED_BINARY: emits binary op 'node' (CODE_OP_POOL_SEG offset) using the
    registers already assigned to its operands; 'descriptor' is its op table entry (see the
@@ -48,9 +47,9 @@ static void near pascal EMIT_REG_ASSIGNED_BINARY(register unsigned int node,
             EMIT_INSN_NODE_NODE(ES_B(node,COP_OPCODE),(_ES=CODE_OPERAND_POOL_SEG,ES_W(node,OPND_LEFT)),ES_W(node,OPND_RIGHT));
         _ES=CODE_OP_POOL_SEG;
         if(ES_B(node,COP_REGISTER)!=right) {
-            if(right!=0xFF) EMIT_INSN_REG_REG(descriptor->byte7+0x99,ES_B(node,COP_REGISTER),right);
+            if(right!=0xFF) EMIT_INSN_REG_REG(descriptor->bytes8[0]+0x99,ES_B(node,COP_REGISTER),right);
             else {
-                EMIT_INSN_REG_NODE(descriptor->byte7+0x99,(_ES=CODE_OP_POOL_SEG,ES_B(node,COP_REGISTER)),
+                EMIT_INSN_REG_NODE(descriptor->bytes8[0]+0x99,(_ES=CODE_OP_POOL_SEG,ES_B(node,COP_REGISTER)),
                            (_ES=CODE_OPERAND_POOL_SEG,ES_W(node,OPND_LEFT)));
                 /* Preserve the separate original call without emitting code. */
                 node=node;
@@ -62,14 +61,14 @@ static void near pascal EMIT_REG_ASSIGNED_BINARY(register unsigned int node,
         _ES=CODE_OP_POOL_SEG;
         EMIT_INSN_REG_NODE(ES_B(node,COP_OPCODE),left,(_ES=CODE_OPERAND_POOL_SEG,ES_W(node,OPND_RIGHT)));
         _ES=CODE_OP_POOL_SEG;
-        if(ES_B(node,COP_REGISTER)!=left) EMIT_INSN_REG_REG(descriptor->byte7+0x99,ES_B(node,COP_REGISTER),left);
+        if(ES_B(node,COP_REGISTER)!=left) EMIT_INSN_REG_REG(descriptor->bytes8[0]+0x99,ES_B(node,COP_REGISTER),left);
     } else {
         /* Left operand not in a register: operate in memory and load the result register from
            the left operand; with no result register just emit the op. */
         _ES=CODE_OP_POOL_SEG;
         if(ES_B(node,COP_REGISTER)!=0xFF) {
             EMIT_INSN_NODE_NODE(ES_B(node,OPND_LEFT),(_ES=CODE_OPERAND_POOL_SEG,ES_W(node,OPND_LEFT)),ES_W(node,OPND_RIGHT));
-            EMIT_INSN_REG_NODE(descriptor->byte7+0x99,(_ES=CODE_OP_POOL_SEG,ES_B(node,COP_REGISTER)),
+            EMIT_INSN_REG_NODE(descriptor->bytes8[0]+0x99,(_ES=CODE_OP_POOL_SEG,ES_B(node,COP_REGISTER)),
                        (_ES=CODE_OPERAND_POOL_SEG,ES_W(node,OPND_LEFT)));
         } else {
             _ES=CODE_OP_POOL_SEG;

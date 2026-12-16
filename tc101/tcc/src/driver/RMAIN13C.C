@@ -30,6 +30,7 @@
 #include "DATA.H"
 #include "HEAP.H"
 #include "MSG.H"
+#include "RTL.H"
 typedef void far *RawAddress;
 extern RawAddress SAVED_INT18_VECTOR;
 extern void interrupt (far *SAVED_INT1B_VECTOR)(void);   /* 1.01: DS:58A2 */
@@ -157,7 +158,6 @@ extern void far *far pascal RTL_GETVECT(unsigned int);
 extern void far pascal RTL_GETDATE(struct WordPair far *);
 extern void far pascal RTL_GETTIME(struct WordPair far *);
 extern void far pascal WRITE_STDOUT_STRING(char far *);
-extern void far pascal PRINT_USAGE_AND_EXIT(void);
 extern void far pascal INIT_MEMORY_MANAGER(void);
 extern void far pascal EXPAND_RESPONSE_FILES(int far *,ArgVector far *);
 extern void far pascal READ_CONFIG_AND_ARGS(int,ArgVector);

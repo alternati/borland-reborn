@@ -30,8 +30,9 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
-
-
+#include "CODEGEN.H"
+#include "OUTPUT.H"
+#include "OVL.H"
 
 /* ---- OUTRESET (listing ovr_1d43_9eb4:EB40) ---- */
 /* Starts a new record body at the start of the buffer. */
@@ -81,12 +82,13 @@ void far pascal OBJ_PUT_WORD(unsigned int value)   /* Appends a word, low byte f
     OBJ_PUT_BYTE(value>>8);
 }
 
-/* ---- STOVR173 (listing ovr_1d43_9eb4:EBDA) ---- */
 static void near pascal OBJ_BEGIN_RECORD(unsigned char type,unsigned int length);
 static void near pascal OBJ_OUT_BYTE(unsigned char value);
 static void near pascal OBJ_END_RECORD(void);
 extern unsigned char COMPILER_MODE;
 extern void (far pascal *OBJ_RECORD_HOOK)(unsigned int);
+
+/* ---- STOVR173 (listing ovr_1d43_9eb4:EBDA) ---- */
 /* Writes the collected body as a record of type type (nothing if the body is empty).
    The length field counts the body plus the checksum byte. In assembly mode the body
    goes to OBJ_RECORD_HOOK with its length instead. Does not reset the buffer. */
@@ -112,9 +114,9 @@ void far pascal OBJ_WRITE_RECORD(unsigned char type)
    list of code offsets): TCC.EXE's ovr141 goes from OBJ_WRITE_RECORD straight on to
    OBJ_WRITE_FILE_ENTRY. */
 
-/* ---- STOVR176 (listing ovr_1d43_9eb4:ECEE) ---- */
 extern unsigned int STRING_POOL_SEG; extern unsigned int SRCFILE_POOL_SEG;
-extern long far pascal FILE_TIME(char far *);
+
+/* ---- STOVR176 (listing ovr_1d43_9eb4:ECEE) ---- */
 /* Writes a COMENT class E8h naming source file record node (a SRCFILE_POOL_SEG record;
    the first record of the same file is used). The first time: byte 0, the name and the
    file's time stamp, and the file gets the next free debug index (largest so far + 1);
@@ -145,9 +147,10 @@ void far pascal OBJ_WRITE_FILE_ENTRY(register unsigned int node)
     OBJ_WRITE_RECORD(0x88);
 }
 
-/* ---- STOVR177 (listing ovr_1d43_9eb4:EDE8) ---- */
 extern unsigned int SRCFILE_POOL_SEG; extern unsigned int NODE_SERIAL_COUNTER;
 extern unsigned int far pascal FIND_SEGMENT(unsigned int);
+
+/* ---- STOVR177 (listing ovr_1d43_9eb4:EDE8) ---- */
 /* Writes the LINNUM records: code segments in ascending order; for each source file
    record with lines in that segment, a file entry and then (line, offset) pairs, at most
    1000 per record, preceded by group and segment index. Clears each record's line count
@@ -212,8 +215,9 @@ static void near pascal OBJ_WRITE_LINE_NUMBERS(void)
     }
 }
 
-/* ---- STOVR178 (listing ovr_1d43_9eb4:EF87) ---- */
 extern unsigned char OPTION_OVERLAY_CODE;
+
+/* ---- STOVR178 (listing ovr_1d43_9eb4:EF87) ---- */
 /* Starts the object file: THEADR with the module name text, a translator COMENT
    "TC86 Borland Turbo C++ 2.0", and for overlay code a COMENT class A1h with the bytes
    01h, 'T', 'D'. Called from ASMCODE.C when the object file is created. */
@@ -240,7 +244,6 @@ void far pascal OBJ_WRITE_MODULE_HEADER(char far *text)
 }
 
 /* ---- STOVR179 (listing ovr_1d43_9eb4:F001) ---- */
-extern long far pascal FILE_TIME(char far *);
 /* Writes a dependency COMENT (class E9h: file time, name length, name) for source file
    text, unless auto-dependencies are off (OPTION_NO_AUTODEPEND). */
 void far pascal OBJ_WRITE_FILE_STAMP(char far *text)
@@ -268,15 +271,14 @@ void far pascal OBJ_WRITE_FILE_STAMP(char far *text)
     }
 }
 
-/* ---- STOVR180 (listing ovr_1d43_9eb4:F099) ---- */
 static void near pascal OBJ_WRITE_SEGMENT_DATA(unsigned int node);
 extern unsigned int STRING_POOL_SEG; extern unsigned int DATA_BYTE_POOL_SEG; extern unsigned int SEGMENT_LIST_HEAD;
 extern unsigned char OPTION_MEMORY_MODEL,OPTION_UNDERSCORES,OPTION_FLAGS;
-extern unsigned int (far pascal *STRING_LITERAL_SYMBOL_HOOK)(void);
 extern void (far pascal *OBJ_WRITE_MODULE_HOOK)(unsigned int);
-extern void far pascal EMIT_DATA_BYTE(unsigned char);
 extern void far pascal SET_SYMBOL_AT_CURRENT_POS(unsigned int);
 extern void far pascal SELECT_SEGMENT(unsigned int);
+
+/* ---- STOVR180 (listing ovr_1d43_9eb4:F099) ---- */
 #define NAME(n,o) ((char far *)MK_FP((_ES=SEGDEF_POOL_SEG,STRING_POOL_SEG),*(unsigned int far *)MK_FP(_ES,(n)+(o))))
 /* Writes everything after the code (see the overview). Details: the literal pool
    (DATA_BYTE_POOL_SEG) is appended to the data segment and the string-literal symbol
@@ -385,8 +387,9 @@ void far pascal OBJ_NOP(void)
 {
 }
 
-/* ---- STOVR182 (listing ovr_1d43_9eb4:F402) ---- */
 static void near pascal OBJ_WRITE_FIXUP(unsigned int record,unsigned int block,unsigned int link);
+
+/* ---- STOVR182 (listing ovr_1d43_9eb4:F402) ---- */
 /* Writes the data of segment record node, one LEDATA per data block (at most 1 KB):
    first the block's fixups are built in the record buffer (OBJ_WRITE_FIXUP, which may
    also patch the data bytes), then the LEDATA is written directly from the segment's
@@ -442,7 +445,6 @@ static void near pascal OBJ_PATCH_FIXUP_WORD(register unsigned int record,unsign
     *(unsigned int far *)MK_FP(**(unsigned int far * far *)MK_FP(SEGDEF_POOL_SEG,record+SEGDEF_BUFFER_HANDLE),relative)+=amount;
 }
 
-/* ---- STOVR184 (listing ovr_1d43_9eb4:F553) ---- */
 extern unsigned char OPTION_OVERLAY_CODE;
 extern unsigned int (far pascal *GET_SYMBOL_KIND_HOOK)(unsigned int);
 extern int (far pascal *SYMBOL_INDEX_HOOK)(unsigned int);
@@ -451,6 +453,8 @@ extern unsigned char (far pascal *SYMBOL_ELEMENT_KIND_HOOK)(unsigned int);
 extern unsigned int (far pascal *TYPE_HOOK)(unsigned int);
 extern unsigned int (far pascal *FLAG_HOOK)(unsigned int);
 extern unsigned int far pascal FIND_SEGMENT(unsigned int);
+
+/* ---- STOVR184 (listing ovr_1d43_9eb4:F553) ---- */
 #define EMIT(v) { *OBJ_RECORD_CURSOR=(unsigned char)(v); ++OBJ_RECORD_CURSOR; }
 /* Adds one FIXUPP entry for relocation link of data block block in segment record. By
    RELOC_KIND: 6 is self-relative (a near call or jump): a target in the same segment is

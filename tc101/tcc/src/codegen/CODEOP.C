@@ -19,9 +19,9 @@
 
 
 
-/* ---- CODE_OP_FOR_NODE (listing ovr_1dd0_b1e7:1E70) ---- */
 extern unsigned int EXPR_POOL_SEG;
 
+/* ---- CODE_OP_FOR_NODE (listing ovr_1dd0_b1e7:1E70) ---- */
 /* CODE_OP_FOR_NODE: returns the code op number for expression node 'value' (operator
    EXPR_OP, value kind EXPR_KIND). Used by the expression generators (CGEXPR.C, CGOPER.C,
    SAVEREGS.C and others) before building the op with NEW_CODE_NODE. */
@@ -37,8 +37,9 @@ unsigned int far pascal CODE_OP_FOR_NODE(unsigned int value)
     return OPERAND_BASE_BY_KIND[kind]+OPER_OPCODE_KIND_OFFSET[index];
 }
 
-/* ---- REFINE_KIND_10_OPERAND (listing ovr_1dd0_b1e7:1EB3) ---- */
 extern unsigned int VARIABLE_TABLE_SEG;
+
+/* ---- REFINE_KIND_10_OPERAND (listing ovr_1dd0_b1e7:1EB3) ---- */
 /* REFINE_KIND_10_OPERAND: 'kind' is an operand's register class from the op table and
    'value' the operand op number. Classes other than 10 come back unchanged. For class 10
    (probably 'an address register') the result depends on what the operand is: 13 when it

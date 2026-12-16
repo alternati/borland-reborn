@@ -28,13 +28,14 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "STRUCTS.H"
+#include "FRONTEND.H"
+
+extern struct C31Dispatch  OBJ_RECORD_HOOK,C_FRONTEND_HOOK_TABLE;
+static void near pascal BEGIN_SOURCE_FILE(char far *);
 
 /* ---- COMPILE_C_SOURCE (row 0000, listing D5A0) ---- */
 /* row X045_02 (offset 0x0000): stub 0CED:0020 = COMPILE_C_SOURCE */
-struct C31Dispatch { unsigned char representation[196]; };
-extern struct C31Dispatch  OBJ_RECORD_HOOK,C_FRONTEND_HOOK_TABLE;
-extern void far pascal BCC_STATEMENT_MAIN(void);
-static void near pascal BEGIN_SOURCE_FILE(char far *);
 /* Entry point of the C front end for one source file (name is its path):
    installs the C front end's hook table into OBJ_RECORD_HOOK, opens the
    file and initialises every table, then parses the whole file. */
@@ -47,8 +48,6 @@ void far pascal COMPILE_C_SOURCE(char far *name)
     BCC_STATEMENT_MAIN();
 }
 
-/* ---- FINISH_COMPILATION (listing D5CC) ---- */
-/* row FINISH_COMPILATION (offset 0x002C): stub 0CED:0025 = FINISH_COMPILATION */
 static void near pascal SCAN_FILE_SYMBOLS_C(void);
 extern unsigned int  SESSION_PHASE,INIT_OPTION;
 extern void (far pascal *BEGIN_BACKEND_OUTPUT_HOOK)(void);
@@ -57,6 +56,9 @@ extern void far pascal SHUT_DOWN_BACKEND(unsigned int);
 extern void far pascal FREE_TAG_NODES(unsigned int);
 extern void far pascal FREE_OWNER_TAG(unsigned int);
 extern unsigned int far pascal RESTORE_MALLOC_POOL_MARK(void);
+
+/* ---- FINISH_COMPILATION (listing D5CC) ---- */
+/* row FINISH_COMPILATION (offset 0x002C): stub 0CED:0025 = FINISH_COMPILATION */
 /* End of a C compile.  status is the error count (0 means success).
    Records the lowest free heap seen (MIN_FREE_HEAP, for statistics),
    and on success makes sure the back end is open and runs the
@@ -79,9 +81,10 @@ void far pascal FINISH_COMPILATION(unsigned int status)
     RESTORE_MALLOC_POOL_MARK();
 }
 
+static void near pascal INIT_COMPILER_TABLES(void);
+
 /* ---- SCAN_FILE_SYMBOLS_C (listing D63F) ---- */
 /* row SCAN_FILE_SYMBOLS_C (offset 0x009F): static, no stub; also holds static BEGIN_SOURCE_FILE (0x02F7) */
-static void near pascal INIT_COMPILER_TABLES(void);
 /* This row holds two private near functions: D63F (row offset 009F)
    and D897 (row offset 02F7, after D63F's switch table). */
 extern unsigned int SCOPE_POOL_SEG; extern unsigned int NAME_POOL_SEG; extern unsigned int HASH_CHAIN_LINK_SEG;
@@ -94,7 +97,6 @@ extern void (far pascal *ALIGN_OUTPUT_HOOK)(unsigned int);
 extern void (far pascal *DEFINE_SYMBOL_HERE_HOOK)(unsigned int);
 extern void (far pascal *RESERVE_BYTES_HOOK)(unsigned int);
 extern char far * far pascal NAME_TEXT_COPY(unsigned int);
-extern void far pascal RESERVE_ARRAY_STORAGE(unsigned int);
 /* End-of-file scan for the C front end.  Walks every name in the hash
    table and every C symbol on it, and as a side effect relinks all those
    symbols into one list headed by SCOPE_TAGS of C_GLOBAL_SCOPE.  By
@@ -206,19 +208,18 @@ static void near pascal BEGIN_SOURCE_FILE(char far *name)
     DEFINE_COMMAND_LINE_MACROS();
 }
 
-/* ---- BEGIN_BACKEND_OUTPUT (listing D91C) ---- */
-/* row BEGIN_BACKEND_OUTPUT (offset 0x037C): stub 0CED:002A = BEGIN_BACKEND_OUTPUT */
 extern unsigned int CODE_SEGMENT_ID;
 extern unsigned char  NEAR_HELPER_CALLS;
 extern unsigned int (far pascal *MODE_HOOK)(unsigned int);
 extern void (far pascal *EMIT_DEPENDENCY_HOOK)(char far *);
 extern void far pascal INIT_SEGMENT_NAMES(char far *);
-extern unsigned int far pascal BUILD_FUNCTION_TYPE(unsigned int,unsigned int,unsigned char,signed char);
-extern unsigned int far pascal NEW_FUNCTION_TYPE(unsigned int,unsigned int,unsigned char,int);
 extern unsigned int far pascal BCC_SYMBOL_CREATE(char far *,unsigned int);
 extern unsigned int far pascal DECLARE_SYMBOL(unsigned int,unsigned int,unsigned char,unsigned int,unsigned int,unsigned int,unsigned int);
 extern void far pascal INIT_BACKEND(char far *);
 extern unsigned int far pascal DEFINE_SEGMENT(unsigned int,unsigned int,unsigned int,unsigned int);
+
+/* ---- BEGIN_BACKEND_OUTPUT (listing D91C) ---- */
+/* row BEGIN_BACKEND_OUTPUT (offset 0x037C): stub 0CED:002A = BEGIN_BACKEND_OUTPUT */
 /* Starts the back end once per compile (no-op when SESSION_PHASE is
    already 2).  Builds the types the C parser needs later
    (IMPLICIT_FUNCTION_TYPE for calls to undeclared functions,
@@ -256,32 +257,13 @@ void far pascal BEGIN_BACKEND_OUTPUT(void)
     MAIN_SYMBOL=BCC_SYMBOL_CREATE(STR_MAIN,0x31);
 }
 
-/* ---- INIT_COMPILER_TABLES (listing DAA4) ---- */
-/* row INIT_COMPILER_TABLES (offset 0x0504): static, no stub */
-struct C31Bank { unsigned int segment,capacity,used,extra; };
-struct C31Keyword { unsigned int token; char near *text; };
-struct C31KeywordGroup { struct C31Keyword far *entries; int count; };
-struct C9Token {
-    char near *name;
-    unsigned int flags;
-    signed char type;
-    unsigned char reserved[2];
-};
-struct C9Intrinsic {
-    char near *name;
-    signed char result;
-    unsigned char reserved3;
-    signed char count;
-    unsigned char reserved5;
-    signed char parameters[4];
-};
 extern unsigned int EXPR_POOL_SEG; extern unsigned int SRCFILE_POOL_SEG;
 extern unsigned int DIAGNOSTIC_COUNT; extern unsigned int ERROR_COUNT;
 extern unsigned int LOOP_BLOCK_WEIGHT;
 extern char far *FUNCTION_NAME_TEXT;
 extern signed char  LANGUAGE_MODE,OPTION_MEMORY_MODEL;
 extern unsigned char UNSIGNED_CHAR;
-extern struct C31Bank near  C31_BANKS[];
+extern struct Pool near  C31_BANKS[];
 extern struct C31KeywordGroup near  C31_KEYWORD_GROUPS[];
 extern struct C9Token near  PSEUDO_REGISTER_TABLE[];
 extern struct C9Intrinsic  INTRINSIC_TABLE[];
@@ -290,7 +272,10 @@ extern unsigned int far pascal POOL_INIT(unsigned int far *,unsigned int);
 extern void far pascal RESET_WARNINGS_TO_DEFAULT(void);
 extern void far pascal CLEAR_BACKEND_STATE(void);
 extern void far pascal INIT_LEXER_POOLS(void);
-#define BANK(name) (*(struct C31Bank near *)&(name))
+
+/* ---- INIT_COMPILER_TABLES (listing DAA4) ---- */
+/* row INIT_COMPILER_TABLES (offset 0x0504): static, no stub */
+#define BANK(name) (*(struct Pool near *)&(name))
 /* Clears and initialises everything the C front end keeps per compile:
    the name hash table, the option set (SET_DEFAULT_OWNER_TAG), every record pool
    (types start from the fixed INITIAL_TYPE_POOL_IMAGE of 0x9C bytes holding
@@ -317,27 +302,27 @@ static void near pascal INIT_COMPILER_TABLES(void)
     SET_DEFAULT_OWNER_TAG((unsigned char)INIT_OPTION);
     /* 1.01: the basic types' image is 0x9C bytes, not 0x82 (TCC.EXE
        +509, +51D and +54F mov ax,9Ch). */
-    BANK(TYPE_POOL).used=BANK(TYPE_POOL).capacity=0x9C;
-    BANK(TYPE_POOL).extra=0;
+    BANK(TYPE_POOL).unit=BANK(TYPE_POOL).step=0x9C;
+    BANK(TYPE_POOL).used=0;
     POOL_INIT(&BANK(TYPE_POOL).segment,0x9C);
-    BANK(DECLARATOR_NODE_POOL_SEG).used=BANK(DECLARATOR_NODE_POOL_SEG).capacity=2;
-    BANK(DECLARATOR_NODE_POOL_SEG).extra=0;
+    BANK(DECLARATOR_NODE_POOL_SEG).unit=BANK(DECLARATOR_NODE_POOL_SEG).step=2;
+    BANK(DECLARATOR_NODE_POOL_SEG).used=0;
     POOL_INIT(&BANK(DECLARATOR_NODE_POOL_SEG).segment,2);
     RTL_MEMMOVE(MK_FP(TYPE_POOL,0),(void far *)INITIAL_TYPE_POOL_IMAGE,0x9C);
-    BANK(CSYM_POOL_SEG).used=BANK(CSYM_POOL_SEG).capacity=2;
-    BANK(CSYM_POOL_SEG).extra=0;
+    BANK(CSYM_POOL_SEG).unit=BANK(CSYM_POOL_SEG).step=2;
+    BANK(CSYM_POOL_SEG).used=0;
     POOL_INIT(&BANK(CSYM_POOL_SEG).segment,2);
-    BANK(MEMBER_SEGMENT).used=BANK(MEMBER_SEGMENT).capacity=2;
-    BANK(MEMBER_SEGMENT).extra=0;
+    BANK(MEMBER_SEGMENT).unit=BANK(MEMBER_SEGMENT).step=2;
+    BANK(MEMBER_SEGMENT).used=0;
     POOL_INIT(&BANK(MEMBER_SEGMENT).segment,2);
-    BANK(SCOPE_POOL_SEG).used=BANK(SCOPE_POOL_SEG).capacity=2;
-    BANK(SCOPE_POOL_SEG).extra=0;
+    BANK(SCOPE_POOL_SEG).unit=BANK(SCOPE_POOL_SEG).step=2;
+    BANK(SCOPE_POOL_SEG).used=0;
     POOL_INIT(&BANK(SCOPE_POOL_SEG).segment,2);
-    BANK(NAME_POOL_SEG).used=BANK(NAME_POOL_SEG).capacity=2;
-    BANK(NAME_POOL_SEG).extra=0;
+    BANK(NAME_POOL_SEG).unit=BANK(NAME_POOL_SEG).step=2;
+    BANK(NAME_POOL_SEG).used=0;
     POOL_INIT(&BANK(NAME_POOL_SEG).segment,2);
-    BANK(HASH_CHAIN_LINK_SEG).used=BANK(HASH_CHAIN_LINK_SEG).capacity=2;
-    BANK(HASH_CHAIN_LINK_SEG).extra=0;
+    BANK(HASH_CHAIN_LINK_SEG).unit=BANK(HASH_CHAIN_LINK_SEG).step=2;
+    BANK(HASH_CHAIN_LINK_SEG).used=0;
     POOL_INIT(&BANK(HASH_CHAIN_LINK_SEG).segment,2);
     /* 1.01: no POOL_HASH bank (2.0 initialises it here with 1; TCC.EXE
        goes from HASH_CHAIN_LINK_SEG's POOL_INIT at +5E4 to C31_BANKS[0]). */
@@ -345,21 +330,21 @@ static void near pascal INIT_COMPILER_TABLES(void)
        BC): the original's macro sets CURRENT_BANK_INDEX on every use of the bank,
        storing it four times (05EB, 05FF, 0611, 0625). */
 #define CURRENT_BANK(i) C31_BANKS[CURRENT_BANK_INDEX=(i)]
-    CURRENT_BANK(0).used=CURRENT_BANK(0).capacity=1;
-    CURRENT_BANK(0).extra=0;
+    CURRENT_BANK(0).unit=CURRENT_BANK(0).step=1;
+    CURRENT_BANK(0).used=0;
     POOL_INIT(&CURRENT_BANK(0).segment,1);
 #undef CURRENT_BANK
-    BANK(C_PARAM_POOL_SEG).used=BANK(C_PARAM_POOL_SEG).capacity=2;
-    BANK(C_PARAM_POOL_SEG).extra=0;
+    BANK(C_PARAM_POOL_SEG).unit=BANK(C_PARAM_POOL_SEG).step=2;
+    BANK(C_PARAM_POOL_SEG).used=0;
     POOL_INIT(&BANK(C_PARAM_POOL_SEG).segment,2);
-    BANK(EXPR_POOL_SEG).used=BANK(EXPR_POOL_SEG).capacity=2;
-    BANK(EXPR_POOL_SEG).extra=0;
+    BANK(EXPR_POOL_SEG).unit=BANK(EXPR_POOL_SEG).step=2;
+    BANK(EXPR_POOL_SEG).used=0;
     POOL_INIT(&BANK(EXPR_POOL_SEG).segment,2);
-    BANK(STRING_POOL_SEG).used=BANK(STRING_POOL_SEG).capacity=1;
-    BANK(STRING_POOL_SEG).extra=0;
+    BANK(STRING_POOL_SEG).unit=BANK(STRING_POOL_SEG).step=1;
+    BANK(STRING_POOL_SEG).used=0;
     POOL_INIT(&BANK(STRING_POOL_SEG).segment,1);
-    BANK(SRCFILE_POOL_SEG).used=BANK(SRCFILE_POOL_SEG).capacity=2;
-    BANK(SRCFILE_POOL_SEG).extra=0;
+    BANK(SRCFILE_POOL_SEG).unit=BANK(SRCFILE_POOL_SEG).step=2;
+    BANK(SRCFILE_POOL_SEG).used=0;
     POOL_INIT(&BANK(SRCFILE_POOL_SEG).segment,2);
     /* Pseudo-register symbols: class 7, CSYM_OFFSET holds the register
        number; 10 and 11 are _BP and _SP, remembered because the code

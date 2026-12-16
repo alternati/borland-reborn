@@ -118,8 +118,9 @@ unsigned int far pascal BCC_STMT_FIND2(register unsigned int name,unsigned int s
    a global symbol plus a local class-2 cell; any other redeclaration in the same block
    is an error. New symbols get default use flags by class, probably so that kinds of
    symbol that cannot be "unused" never trigger the warnings below. */
-/* ---- DECLARE_SYMBOL (listing 75CB) ---- */
 static unsigned int near pascal DECLARE_GLOBAL_VARIABLE(register unsigned int name,unsigned int scope,unsigned char storage,unsigned int kind,unsigned int type,unsigned int value,unsigned int flags);
+
+/* ---- DECLARE_SYMBOL (listing 75CB) ---- */
 #include <dos.h>
 extern unsigned int CODE_SEGMENT_ID; extern unsigned int DIAG_NAME_BUFFER;
 extern int far pascal TYPE_RECORDS_COMPATIBLE(unsigned int,unsigned int,signed char);

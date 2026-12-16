@@ -1,7 +1,7 @@
 #ifndef UNIT7_H
 #define UNIT7_H
 #include "DATA.H"
-struct Range { long minimum,maximum; };
+#include "STRUCTS.H"
 extern struct Range TYPE_RANGE_TABLE[];
 struct C7Token { unsigned char bytes[19]; };
 extern struct C7Token CURRENT_TOKEN_RECORD;

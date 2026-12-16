@@ -35,12 +35,12 @@
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
+#include "CODEGEN.H"
 
 static void near pascal ASSIGN_PARAM_OFFSETS(void);
 static void near pascal EMIT_REGISTER_PARAM_MOVES(void);
 static void near pascal EMIT_FRAME_ALLOCATE(void);
 
-/* ---- STAOV0D4 (listing ovr_1d90_a8f5:9537) ---- */
 extern unsigned char OPTION_MEMORY_MODEL;
 extern signed char OPTION_TARGET_CPU,OPTION_SOURCE_DEBUG,OPTION_LINE_NUMBERS,OPTION_OPTIMIZE_SPEED,OPTION_OVERLAY_CODE,COMPILER_MODE;
 extern void (far pascal *LINE_NUMBER_HOOK)(unsigned int,unsigned int);
@@ -53,6 +53,8 @@ extern void far pascal EMIT_SAVED_REG_PUSHES(void);
 extern void far pascal EMIT_INSN_REG(unsigned int,unsigned char);
 extern void far pascal EMIT_INSN_REG_IMM(unsigned int,unsigned char,unsigned int);
 extern void far pascal EMIT_INSN_REG_REG(unsigned int,unsigned char,unsigned char);
+
+/* ---- STAOV0D4 (listing ovr_1d90_a8f5:9537) ---- */
 #define OP(r) EMIT_INSN_REG(0x93,(r))   /* 1.01: PUSH is op 0x93 (2.0 0x94) */
 
 /* EMIT_PROLOGUE: emits the current function's entry code: the start line, the function's
@@ -153,12 +155,11 @@ static void near pascal EMIT_FRAME_ALLOCATE(void)
     if (FRAME_LOCALS_SIZE) EMIT_INSN_REG_IMM(0x28, 11, FRAME_LOCALS_SIZE);
 }
 
-/* ---- EMIT_FRAME_TEARDOWN (listing ovr_1d90_a8f5:9915) ---- */
-extern void far pascal EMIT_INSN_NO_OPERANDS(unsigned int value);
 extern void far pascal EMIT_INSN_REG(unsigned int first, unsigned char second);
 extern void far pascal EMIT_INSN_REG_REG(unsigned int first, unsigned char second,
                                     unsigned char third);
 
+/* ---- EMIT_FRAME_TEARDOWN (listing ovr_1d90_a8f5:9915) ---- */
 /* EMIT_FRAME_TEARDOWN: removes the BP frame: LEAVE on a 186 or better, else MOV SP,BP
    and POP BP when there are locals; only POP BP when there was a frame without locals.
    1.01: when there was a frame, the overlay INC BP is undone here (DEC BP). */
@@ -179,18 +180,14 @@ static void near pascal EMIT_FRAME_TEARDOWN(void)
         (OPTION_OVERLAY_CODE==2 && (CODEGEN_FUNCTION_FLAGS&1))) EMIT_INSN_REG(0x5B,10);
 }
 
-/* ---- STAOV0D6 (listing ovr_1d90_a8f5:9966) ---- */
 extern unsigned char (far pascal *GET_TYPE_KIND_HOOK)(unsigned int);
 extern unsigned int (far pascal *SIZE_OF_TYPE_CHECKED_HOOK)(unsigned int);
-extern void far pascal EMIT_INSN_STACK_REG(unsigned int,unsigned int,unsigned char);
-extern void far pascal EMIT_INSN_NO_OPERANDS(unsigned int);
 extern void far pascal EMIT_INSN_REG(unsigned int,unsigned char);
 extern void far pascal EMIT_INSN_REG_REG(unsigned int,unsigned char,unsigned char);
 extern void far pascal EMIT_INSN_REG_IMM(unsigned int,unsigned char,unsigned int);
-extern void far pascal EMIT_SAVED_REG_POPS(unsigned int);
-extern void (far pascal *SCOPE_EXIT_DEBUG_HOOK)(unsigned int);
 extern void (far pascal *EPILOGUE_DONE_HOOK)(void);
 
+/* ---- STAOV0D6 (listing ovr_1d90_a8f5:9966) ---- */
 /* EMIT_EPILOGUE: emits the current function's exit code; 'first'/'second' are the closing
    source file and line (GENERATE_FUNCTION_CODE passes them as one far-pointer argument).
    Interrupt functions pop all registers and IRET. Save-all functions store the return
@@ -289,12 +286,12 @@ void far pascal CLEAR_VARIABLE_TABLE(void)
     STACK_BALANCE_NEEDED = 0;
 }
 
-/* ---- STAOV0D8 (listing ovr_1d90_a8f5:9CB3) ---- */
 extern unsigned int FLOW_BLOCK_POOL_SEG; extern unsigned int VARIABLE_TABLE_SEG;
 extern unsigned int (far pascal *TYPE_HOOK)(unsigned int);
 extern unsigned int (far pascal *SIZE_OF_TYPE_CHECKED_HOOK)(unsigned int);
 extern void (far pascal *SET_SYMBOL_OFFSET_HOOK)(unsigned int,unsigned int);
 
+/* ---- STAOV0D8 (listing ovr_1d90_a8f5:9CB3) ---- */
 /* ASSIGN_LOCAL_OFFSETS: gives frame offsets (VAR_FRAME_OFFSET, also told to the front end
    through SET_SYMBOL_OFFSET_HOOK) to the used autos of scope 'node' that are not in
    registers, going down from offset 'amount'. 'mode' 0 places only variables of up to
@@ -352,9 +349,9 @@ unsigned int far pascal ASSIGN_LOCAL_OFFSETS(unsigned int node,unsigned int amou
     return maximum;
 }
 
-/* ---- COMPUTE_PARAMS_SIZE (listing ovr_1d90_a8f5:9DF2) ---- */
 extern unsigned int VARIABLE_TABLE_SEG;
 
+/* ---- COMPUTE_PARAMS_SIZE (listing ovr_1d90_a8f5:9DF2) ---- */
 extern unsigned int (far pascal *SIZE_OF_TYPE_CHECKED_HOOK)(unsigned int);
 
 /* COMPUTE_PARAMS_SIZE: CODEGEN_PARAMS_SIZE = total size of the parameters, each rounded to
@@ -385,11 +382,11 @@ void far pascal COMPUTE_PARAMS_SIZE(void)
     CODEGEN_PARAMS_SIZE = _DI;
 }
 
-/* ---- ASSIGN_PARAM_OFFSETS (listing ovr_1d90_a8f5:9E5F) ---- */
 extern unsigned int VARIABLE_TABLE_SEG;
 extern unsigned int (far pascal *SIZE_OF_TYPE_CHECKED_HOOK)(unsigned int);
 extern void (far pascal *SET_SYMBOL_OFFSET_HOOK)(unsigned int,unsigned int);
 
+/* ---- ASSIGN_PARAM_OFFSETS (listing ovr_1d90_a8f5:9E5F) ---- */
 /* ASSIGN_PARAM_OFFSETS: gives each parameter its BP-relative offset: from PARAM_FRAME_BASE
    (0 for interrupt functions, else the return address size plus FRAME_HEADER_SIZE) going
    up in declaration order, or for convention 2 starting at the far end and going down.
@@ -428,15 +425,11 @@ static void near pascal ASSIGN_PARAM_OFFSETS(void)
     }
 }
 
-/* ---- EMIT_REGISTER_PARAM_MOVES (listing ovr_1d90_a8f5:9F63) ---- */
 extern unsigned int VARIABLE_TABLE_SEG;
 extern unsigned int far pascal NEW_VARIABLE_NODE(unsigned int,unsigned int,unsigned int,unsigned char);
-extern void far pascal EMIT_INSN_NODE(unsigned int,unsigned int);
-extern void far pascal EMIT_INSN_NO_OPERANDS(unsigned int);
 extern void far pascal EMIT_INSN_REG(unsigned int,unsigned char);
-extern void far pascal EMIT_INSN_LOCAL(unsigned int,unsigned int);
-extern void far pascal EMIT_INSN_REG_NODE(unsigned int,unsigned char,unsigned int);
 
+/* ---- EMIT_REGISTER_PARAM_MOVES (listing ovr_1d90_a8f5:9F63) ---- */
 /* EMIT_REGISTER_PARAM_MOVES: at function entry: an unprototyped float parameter, passed
    as a double, is narrowed in place (FLD qword, FSTP dword, FWAIT: ops 0x66, 0x6A, 0x57);
    then every parameter given a register is loaded into it from its frame slot (MOV word

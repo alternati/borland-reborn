@@ -32,6 +32,7 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "FIELDS.H"
+#include "FRONTEND.H"
 /* One command-line option: letter, level, handler, variable, value. */
 typedef struct Option Option;
 struct Option {
@@ -184,10 +185,10 @@ int far pascal COMPILE_ONE_FILE(char far *name)
     return result;
 }
 
-/* ---- MODE_FALLBACK (listing BB95) ---- */
-/* row X02E_09 (offset 0x235): stub 0C85:002F = MODE_FALLBACK */
 extern void far pascal C45_LONGJUMP(void far *,int);
 
+/* ---- MODE_FALLBACK (listing BB95) ---- */
+/* row X02E_09 (offset 0x235): stub 0C85:002F = MODE_FALLBACK */
 /* Abandons the current compile: long-jumps to COMPILE_ONE_FILE with code mode. Called
    with 3 to restart the compile through the assembler. */
 void far pascal MODE_FALLBACK(unsigned int mode)
@@ -195,10 +196,11 @@ void far pascal MODE_FALLBACK(unsigned int mode)
     C45_LONGJUMP(ERROR_JUMP_BUFFER,mode);
 }
 
-/* ---- RECORD_SOURCE_NAME (listing BBA9) ---- */
-/* row X02E_06 (offset 0x249): stub 0C85:0043 = RECORD_SOURCE_NAME */
 extern void (far pascal *EMIT_DEPENDENCY_HOOK)(char far *);
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *,unsigned int);
+
+/* ---- RECORD_SOURCE_NAME (listing BBA9) ---- */
+/* row X02E_06 (offset 0x249): stub 0C85:0043 = RECORD_SOURCE_NAME */
 #define W(o) (*(unsigned int far *)MK_FP(STRING_POOL_SEG,(o)))
 
 /* Notes CURRENT_FILE_NAME as a source file of this compile, after ADD_PCH_DEPENDENCY.
@@ -260,8 +262,9 @@ void far pascal SAVE_WARNINGS_AS_DEFAULT(void)
         WARNING_SWITCH_TABLE[i*4+3]=WARNING_SWITCH_STATE[i];
 }
 
-/* ---- APPLY_OPTION (listing BC7A) ---- */
 static int near pascal DISPATCH_OPTION_TABLE(Option near *option,char far *argument);
+
+/* ---- APPLY_OPTION (listing BC7A) ---- */
 /* row X02E_04 (offset 0x31A): stub 0C85:004D = APPLY_OPTION */
 extern Option  COMMAND_OPTION_TABLE[];
 
@@ -458,9 +461,10 @@ static int near pascal SET_STRING_OPTION(Option near *option,char far *argument)
     return 1;
 }
 
+extern char  _CTYPE[];
+
 /* ---- SET_BYTE_NUMBER_OPTION (listing BF53) ---- */
 /* row SET_BYTE_NUMBER_OPTION (offset 0x5F3): private, no stub */
-extern char  _CTYPE[];
 #define isdigit(c) (_CTYPE[(c)+1]&2)
 
 /* Decimal number option stored into a byte; refused if not a number or above the row's
@@ -482,9 +486,10 @@ static int near pascal SET_BYTE_NUMBER_OPTION(register Option near *option,char 
 /* 1.01: no SET_INT_NUMBER_OPTION (no word-sized number option; the code goes
    straight from SET_BYTE_NUMBER_OPTION to ADD_NAME_LIST_OPTION). */
 
+typedef struct NameEntry NameEntry;
+
 /* ---- ADD_NAME_LIST_OPTION (listing BFFB) ---- */
 /* row ADD_NAME_LIST_OPTION (offset 0x69B): private, no stub */
-typedef struct NameEntry NameEntry;
 struct NameEntry {
     NameEntry far *next;
     char text[1];
@@ -586,8 +591,9 @@ next_library_character:
 }
 #pragma option -G- -y
 
-/* ---- DEFINE_MACROS_OPTION (listing C289) ---- */
 void far pascal ADD_COMMAND_LINE_MACRO(char far *name, char far *value);
+
+/* ---- DEFINE_MACROS_OPTION (listing C289) ---- */
 /* row DEFINE_MACROS_OPTION (offset 0x929): private, no stub */
 /* -Dname, -Dname=value, several separated by ';' (a backslash protects the next
    character from being taken as a separator). Each one goes to ADD_COMMAND_LINE_MACRO;
@@ -628,8 +634,9 @@ static int near pascal DEFINE_MACROS_OPTION(Option near *option, char far *argum
     return 1;
 }
 
-/* ---- UNDEFINE_MACRO_OPTION (listing C346) ---- */
 void far pascal REMOVE_COMMAND_LINE_MACRO(char far *name);
+
+/* ---- UNDEFINE_MACRO_OPTION (listing C346) ---- */
 /* row UNDEFINE_MACRO_OPTION (offset 0x9E6): private, no stub */
 /* -Uname: removes name from the -D list. */
 static int near pascal UNDEFINE_MACRO_OPTION(Option near *option, char far *argument)
@@ -645,7 +652,6 @@ static int near pascal UNDEFINE_MACRO_OPTION(Option near *option, char far *argu
 typedef struct PathNode PathNode;
 extern PathNode far *INCLUDE_DIR_LIST;
 extern PathNode far *SEARCH_LIST;
-extern char far *INCLUDE_OPTION_TEXT_PTR;
 static void near pascal BCC_ADD_PATHS(char far *,PathNode far * far *);
 /* -I dirs: adds the directories to INCLUDE_DIR_LIST and points INCLUDE_OPTION_TEXT_PTR
    at STR_INCLUDE_GIVEN_MARK, probably to note that -I was given. */
@@ -663,8 +669,9 @@ static int near pascal BCC_SET_OPTION_LIBRARY_PATH(Option near *option,char far 
 }
 #pragma option -G- -y
 
-/* ---- PATHLIB (listing C39B) ---- */
 static char far *near pascal BCC_COPY_PATH(char far *path);
+
+/* ---- PATHLIB (listing C39B) ---- */
 /* PATHLIB: accepted module carried over; its original options were -mm -G -O -Z -p -Y.
    The pragmas switch to -G and no line records, then back to the unit default. */
 #pragma option -G -y-
@@ -698,9 +705,10 @@ static void near pascal BCC_ADD_PATHS(char far *argument,PathNode far * far *lis
 }
 #pragma option -G- -y
 
+typedef struct DefineNode DefineNode;
+
 /* ---- ADD_COMMAND_LINE_MACRO (listing C436) ---- */
 /* row X02E_05 (offset 0xAD6): stub 0C85:0052 = ADD_COMMAND_LINE_MACRO */
-typedef struct DefineNode DefineNode;
 struct DefineNode {
     DefineNode far *next;
     char name[1];

@@ -35,8 +35,8 @@
 /* BCC_NODE_RESET: empties the expression pool (RESET_EXPR_POOL). */
 void far pascal BCC_NODE_RESET(void)
 {
-    EXPR_POOL_SEG.extra=0;
-    EXPR_POOL_SEG.used=2;
+    EXPR_POOL_SEG.used=0;
+    EXPR_POOL_SEG.unit=2;
 }
 
 /* BCC_NODE_BINARY: node with operator kind, type and operands (NEW_EXPR_NODE). */

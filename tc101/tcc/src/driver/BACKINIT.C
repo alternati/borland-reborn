@@ -24,6 +24,7 @@
 
 /* ---- STOVR138 (listing ovr_1d32_9d6d:D6D0) ---- */
 #include "RTL.H"
+#include "STRUCTS.H"
 extern unsigned char NODE_SERIAL_COUNTER[0x44]; /* 1.01: 0x44 bytes (mov ax,44h); 2.0 0x43 */
 /* Zeroes the back-end globals laid out from NODE_SERIAL_COUNTER on (0x44 bytes), so
    node serial numbers and related counters start from 0 for each source file. */
@@ -32,8 +33,6 @@ void far pascal CLEAR_BACKEND_STATE(void)
     RTL_MEMSET(NODE_SERIAL_COUNTER,0,sizeof(NODE_SERIAL_COUNTER));
 }
 
-/* ---- STOVR139 (listing ovr_1d32_9d6d:D6E6) ---- */
-struct Pool { unsigned int segment,step,unit,used; };
 extern unsigned int CURRENT_OWNER_TAG,BACKEND_OWNER_TAG;
 extern struct Pool FLOW_BLOCK_POOL_SEG,CASE_ENTRY_POOL_SEG,CODE_OP_POOL_SEG,CODE_OPERAND_POOL_SEG;
 extern struct Pool DATA_BYTE_POOL_SEG,LIVE_VALUE_POOL_SEG,REG_HISTORY_POOL_SEG,LINE_NUMBER_POOL_SEG;
@@ -42,6 +41,8 @@ extern signed char far pascal ALLOCATE_OWNER_TAG(void);
 extern void far pascal SET_DEFAULT_OWNER_TAG(signed char);
 extern unsigned int far pascal POOL_INIT(unsigned int far *,unsigned int);
 extern void far pascal INIT_CODEGEN_POOLS(char far *);
+
+/* ---- STOVR139 (listing ovr_1d32_9d6d:D6E6) ---- */
 #define INIT_POOL(pool,amount) { \
     (pool).unit=(pool).step=(amount); \
     (pool).used=0; \
@@ -70,11 +71,12 @@ void far pascal INIT_BACKEND(char far *filename)
 }
 #undef INIT_POOL
 
-/* ---- STOVR140 (listing ovr_1d32_9d6d:D82B) ---- */
 extern unsigned int CURRENT_OWNER_TAG,BACKEND_OWNER_TAG;
 extern void (far pascal *FINISH_OUTPUT_HOOK)(void);
 extern void far pascal FREE_TAG_NODES(unsigned int);
 extern void far pascal FREE_OWNER_TAG(unsigned int);
+
+/* ---- STOVR140 (listing ovr_1d32_9d6d:D82B) ---- */
 /* Ends the back end. value nonzero means the compile failed: the output file is
    deleted. value zero: FINISH_OUTPUT_HOOK writes the end of the output and the file is
    closed. Then all nodes of both back-end owner tags are freed and the tags released. */

@@ -1,3 +1,4 @@
+#include "RTL.H"
 /* target: seg005_R5PAIR */
 /* opts: -mm -G -O -Z -p -a */
 /* Role: run-time library: shrinks BCC's memory (heap fully, then program top) before
@@ -13,7 +14,6 @@
    then lets the heap grow back (heap/HPGROW.C).  No standard C function
    corresponds; it is BCC's own glue. */
 extern unsigned int far pascal SHRINK_HEAP_FULLY(void);
-extern unsigned int near pascal SET_PROGRAM_TOP(unsigned int);
 extern void far pascal GROW_HEAP_TO(unsigned int);
 /* Shrink the heap as far as it goes; SHRINK_HEAP_FULLY returns the new top
    paragraph, and SET_PROGRAM_TOP resizes the DOS block to end there. */

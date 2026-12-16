@@ -30,8 +30,8 @@
 #include "RTL.H"
 #include "DATA.H"
 #include "POOL.H"
+#include "OUTPUT.H"
 
-/* ---- EMIT_EXTDEF_PUBDEF_RECORDS (listing 5C20) ---- */
 static void near pascal EMIT_FUNCTION_DEBUG_RECORD(unsigned int node);
 static int near pascal ADD_EXTDEF_ENTRY(unsigned int node);
 static void near pascal EMIT_PUBDEF_RECORD(unsigned int node,int flag);
@@ -46,7 +46,8 @@ extern void far pascal OBJ_PUT_NAME(char far *);
 extern void far pascal OBJ_RESET_RECORD(void);
 extern void far pascal OBJ_PUT_BYTE(unsigned char);
 extern void far pascal OBJ_WRITE_RECORD(unsigned char);
-extern void far pascal BCC_SYMBOL_SWEEP(void);
+
+/* ---- EMIT_EXTDEF_PUBDEF_RECORDS (listing 5C20) ---- */
 /* Writes all external, communal and public records of the module. base is added to the
    offset of class-3 symbols that have no segment yet (placed in the data segment).
    First pass: EXTDEF/COMDEF entries for used externals, debug records for functions with
@@ -108,14 +109,14 @@ void far pascal EMIT_EXTDEF_PUBDEF_RECORDS(unsigned int base)
     if(OPTION_SOURCE_DEBUG) BCC_SYMBOL_SWEEP();
 }
 
-/* ---- EMIT_FUNCTION_DEBUG_RECORD (listing 5DBE) ---- */
-extern void far pascal OBJ_PUT_SYMBOL_NAME(unsigned int type,int flag);
 extern unsigned int far pascal GET_TYPE_DEBUG_ID(unsigned int);
 extern unsigned int far pascal GET_PREPARED_FLAGS(unsigned int);
 extern void far pascal OBJ_PUT_INDEX(unsigned int);
 extern void far pascal OBJ_PUT_WORD(unsigned int);
 extern void far pascal EMIT_DEBUG_METHOD_TYPE(unsigned int,unsigned int);
 extern void far pascal EMIT_DEBUG_TYPE(unsigned int,unsigned int);
+
+/* ---- EMIT_FUNCTION_DEBUG_RECORD (listing 5DBE) ---- */
 /* Writes a COMENT class ECh record for function node: name, debug type index and a flag
    byte (18h, or 98h for calling convention 4, when prepared flag 0x20 is set). With -v
    the function's type records come first. Skipped for an unused symbol (SYM_FLAGS 0x20
@@ -146,10 +147,11 @@ static void near pascal EMIT_FUNCTION_DEBUG_RECORD(unsigned int node)
     PENDING_EXTERN_RECORD_TYPE=0;
 }
 
-/* ---- ADD_EXTDEF_ENTRY (listing 5EAF) ---- */
 extern unsigned int (far pascal *GET_SYMBOL_SEGMENT_HOOK)(unsigned int);
 extern void (far pascal *SET_SYMBOL_OFFSET_HOOK)(unsigned int,unsigned int);
 extern long far pascal TYPE_SIZE(unsigned int);
+
+/* ---- ADD_EXTDEF_ENTRY (listing 5EAF) ---- */
 /* Adds external node to the pending EXTDEF record, or to a COMDEF record for a communal
    variable, and gives it the next external index. COMDEF entry: name, type index 0, then
    61h (far: element count and element size) or 62h (near, in BSS: total size); a
@@ -226,12 +228,13 @@ static int near pascal ADD_EXTDEF_ENTRY(unsigned int node)
     return mode;
 }
 
-/* ---- EMIT_PUBDEF_RECORD (listing 60E5) ---- */
 extern unsigned int (far pascal *GET_SYMBOL_SEGMENT_HOOK)(unsigned int);
 extern void (far pascal *SET_SYMBOL_SEGMENT_HOOK)(unsigned int,unsigned int);
 extern void (far pascal *SET_SYMBOL_OFFSET_HOOK)(unsigned int,unsigned int);
 extern unsigned int (far pascal *SYMBOL_INDEX_HOOK)(unsigned int);
 extern unsigned int far pascal FIND_SEGMENT(unsigned int);
+
+/* ---- EMIT_PUBDEF_RECORD (listing 60E5) ---- */
 /* Writes one PUBDEF (flag 0) or LPUBDEF (flag 1) record for node: group index (the
    segment's group, or 0), segment index, name, offset, type 0. A symbol without a
    segment is placed in the data segment, after the segment's current size. A symbol in a
@@ -280,10 +283,11 @@ static void near pascal EMIT_PUBDEF_RECORD(unsigned int node,int flag)
     }
 }
 
-/* ---- OBJ_PUT_SYMBOL_NAME (listing 62C8) ---- */
 extern unsigned int NAME_POOL_SEG;
 extern unsigned char OPTION_UNDERSCORES;
 extern char far * far pascal MANGLE_SYMBOL_NAME(unsigned int);
+
+/* ---- OBJ_PUT_SYMBOL_NAME (listing 62C8) ---- */
 /* Adds the object-file spelling of C++ symbol type to the record as a length-prefixed
    name: the mangled name for members and C++-linkage functions (MANGLE_SYMBOL_NAME),
    the upper-case name for pascal names (SYM_FLAGS 0x40), else the name with a leading

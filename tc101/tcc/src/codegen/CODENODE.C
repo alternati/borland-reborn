@@ -27,9 +27,9 @@
 
 
 
-/* ---- STAOV040 (listing ovr_1d5a_a169:1690) ---- */
 extern unsigned int far pascal POOL_ALLOC(char far *, unsigned int);
 
+/* ---- STAOV040 (listing ovr_1d5a_a169:1690) ---- */
 /* NEW_CODE_NODE: appends op 'kind' with COP_FLAGS 'flags' and operands 'left' and
    'right' (op numbers, 0 for none); returns the new op number. Side effects on the operand
    ops: COP_FLAGS 4 on 'left' when the op writes its left operand (table flag 4), COP_FLAGS
@@ -74,11 +74,11 @@ unsigned int far pascal NEW_CODE_NODE(unsigned int kind, unsigned char flags,
     return _AX;
 }
 
-/* ---- STAOV041 (listing ovr_1d5a_a169:1769) ---- */
 extern unsigned int far pascal POOL_ALLOC(char far *state, unsigned int size);
 extern unsigned int far pascal FIND_OR_ADD_VARIABLE(unsigned int kind,
     unsigned char mode, unsigned char value);
 
+/* ---- STAOV041 (listing ovr_1d5a_a169:1769) ---- */
 /* NEW_VARIABLE_NODE: appends leaf op 'kind' whose left operand is the variable-table entry
    FIND_OR_ADD_VARIABLE returns for symbol 'value1' (with 'value3' as its last argument)
    and whose right operand is 'value2' (probably an offset added to the variable's
@@ -104,9 +104,9 @@ unsigned int far pascal NEW_VARIABLE_NODE(unsigned char kind,
     return _AX;
 }
 
-/* ---- STAOV042 (listing ovr_1d5a_a169:17D0) ---- */
 extern unsigned int far pascal POOL_ALLOC(char far *state, unsigned int size);
 
+/* ---- STAOV042 (listing ovr_1d5a_a169:17D0) ---- */
 /* NEW_PLAIN_CODE_NODE: appends op 'kind' with the raw operand words 'value1' (left) and
    'value2' (right) and no flag side effects; returns the op number. */
 unsigned int far pascal NEW_PLAIN_CODE_NODE(unsigned char kind,
@@ -126,9 +126,9 @@ unsigned int far pascal NEW_PLAIN_CODE_NODE(unsigned char kind,
     return _AX;
 }
 
-/* ---- STAOV043 (listing ovr_1d5a_a169:1824) ---- */
 extern unsigned int far pascal POOL_ALLOC(char far *state, unsigned int size);
 
+/* ---- STAOV043 (listing ovr_1d5a_a169:1824) ---- */
 /* NEW_CONSTANT_NODE: appends op 'kind' carrying a long constant. Callers pass a long (see
    the prototypes in SAVEREGS.C, NEW_CONSTANT_NODE(unsigned int,long)); in this pascal
    definition the long arrives as two words, value1 the high word and value2 the low word,
@@ -154,11 +154,11 @@ unsigned int far pascal NEW_CONSTANT_NODE(unsigned char kind,
     return _AX;
 }
 
-/* ---- STAOV044 (listing ovr_1d5a_a169:1878) ---- */
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern unsigned int VARIABLE_TABLE_SEG;
 
 
+/* ---- STAOV044 (listing ovr_1d5a_a169:1878) ---- */
 /* MARK_VARIABLE_ACCESS: walks the block chain starting at 'list' (through CNODE_NEXT) and,
    for each variable leaf op in a code block (kind 0) or switch block (kind 4), sets bits in
    the variable's VAR_FLAGS: 0x34 when the op probably takes its address (table flag 8;

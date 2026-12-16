@@ -28,6 +28,7 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "FRONTEND.H"
 
 /* ---- CHECK_MEMBER_CLASS_CALLABLE (listing E8F0) ---- */
 #include <dos.h>
@@ -117,11 +118,11 @@ next:
     return result;
 }
 
-/* ---- MAKE_MEMBER_ACCESS (listing EAC5) ---- */
 extern unsigned int far pascal MAKE_FIELD_REF_NODE(unsigned int);
 extern unsigned int far pascal MAKE_SYMBOL_NODE(unsigned int);
 extern unsigned int far pascal MAKE_BINARY_NODE(unsigned int, unsigned int, unsigned int);
 
+/* ---- MAKE_MEMBER_ACCESS (listing EAC5) ---- */
 /* MAKE_MEMBER_ACCESS: second.member, where second is a symbol (a parameter) and first
    a member record. */
 static unsigned int near pascal MAKE_MEMBER_ACCESS(unsigned int first, unsigned int second)
@@ -235,7 +236,6 @@ extern unsigned int SCOPE_POOL_SEG;
 extern unsigned int far pascal FIND_NAME_IN_LIST(unsigned int,unsigned int);
 extern unsigned int far pascal BUILD_VBASE_ADDRESS(unsigned int,int,unsigned int);
 extern unsigned int far pascal BUILD_BASE_ADDRESS(unsigned int,int,unsigned int);
-extern unsigned int far pascal BUILD_SPECIAL_MEMBER_CALL(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal JOIN_COMMA_EXPR(unsigned int,unsigned int);
 static unsigned int near pascal MAKE_MEMBER_ACCESS(unsigned int first, unsigned int second);
 static unsigned int near pascal COPY_VECTOR_ELEMENTS(unsigned int mode,unsigned int first, unsigned int second,register unsigned int type);

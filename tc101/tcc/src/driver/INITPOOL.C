@@ -32,7 +32,7 @@
 void far pascal BEGIN_SESSION(char far *name)
 {
     /* 1.01: the heap's limit is in paragraphs: 8437 (20F5h, 135000/16) is pushed and
-       compared, and the shortfall is shifted left by 4 (F_LXLSH@) to make bytes. */
+       compared, and the shortfall is shifted left by 4 (F_LXLSH) to make bytes. */
     if(!C31_MEMORY_OPTION)
         if(C31_SET_MEMORY_LIMIT(8437UL)<8437UL)
             REPORT_FATAL(MSG_OUT_MEMORY);
@@ -115,8 +115,8 @@ void far pascal BEGIN_BACKEND_PHASE(void)
    INIT_OPTION the heap's default owner tag (SET_DEFAULT_OWNER_TAG), sets up eight pools, resets the
    error counts, warnings and back-end state, and clears TOKEN_TEXT_BUFFER together with the
    0x1083 bytes of globals that follow it.
-   Each C31Bank is a pool descriptor: segment, growth step ("capacity"), unit ("used",
-   set to the same value) and an extra word cleared to 0; POOL_INIT allocates the first
+   Each struct Pool is a pool descriptor: segment, growth step, unit (set to the same value)
+   and the bytes used, cleared to 0; POOL_INIT allocates the first
    segment. The writes through C31_BANKS[CURRENT_BANK_INDEX=0] set CURRENT_BANK_INDEX to
    0 each time and fill bank 0. */
 static void near pascal INIT_POOLS_AND_KEYWORDS(void)
@@ -127,27 +127,27 @@ static void near pascal INIT_POOLS_AND_KEYWORDS(void)
     register int left;
     RTL_MEMSET(NAME_HASH_TABLE,0,2048);
     SET_DEFAULT_OWNER_TAG((unsigned char)INIT_OPTION);
-    SCOPE_POOL_SEG.used=SCOPE_POOL_SEG.capacity=2;
-    SCOPE_POOL_SEG.extra=0;
+    SCOPE_POOL_SEG.unit=SCOPE_POOL_SEG.step=2;
+    SCOPE_POOL_SEG.used=0;
     POOL_INIT(&SCOPE_POOL_SEG.segment,2);
-    NAME_POOL_SEG.used=NAME_POOL_SEG.capacity=2;
-    NAME_POOL_SEG.extra=0;
+    NAME_POOL_SEG.unit=NAME_POOL_SEG.step=2;
+    NAME_POOL_SEG.used=0;
     POOL_INIT(&NAME_POOL_SEG.segment,2);
-    HASH_CHAIN_LINK_SEG.used=HASH_CHAIN_LINK_SEG.capacity=2;
-    HASH_CHAIN_LINK_SEG.extra=0;
+    HASH_CHAIN_LINK_SEG.unit=HASH_CHAIN_LINK_SEG.step=2;
+    HASH_CHAIN_LINK_SEG.used=0;
     POOL_INIT(&HASH_CHAIN_LINK_SEG.segment,2);
-    EXPR_POOL_SEG.used=EXPR_POOL_SEG.capacity=2;
-    EXPR_POOL_SEG.extra=0;
+    EXPR_POOL_SEG.unit=EXPR_POOL_SEG.step=2;
+    EXPR_POOL_SEG.used=0;
     POOL_INIT(&EXPR_POOL_SEG.segment,2);
-    STRING_POOL_SEG.used=STRING_POOL_SEG.capacity=1;
-    STRING_POOL_SEG.extra=0;
+    STRING_POOL_SEG.unit=STRING_POOL_SEG.step=1;
+    STRING_POOL_SEG.used=0;
     POOL_INIT(&STRING_POOL_SEG.segment,1);
     /* 1.01: no POOL_HASH bank (the STRING_POOL_SEG block is followed by C31_BANKS's). */
-    C31_BANKS[CURRENT_BANK_INDEX=0].used=C31_BANKS[CURRENT_BANK_INDEX=0].capacity=1;
-    C31_BANKS[CURRENT_BANK_INDEX=0].extra=0;
+    C31_BANKS[CURRENT_BANK_INDEX=0].unit=C31_BANKS[CURRENT_BANK_INDEX=0].step=1;
+    C31_BANKS[CURRENT_BANK_INDEX=0].used=0;
     POOL_INIT(&C31_BANKS[CURRENT_BANK_INDEX=0].segment,1);
-    SRCFILE_POOL_SEG.used=SRCFILE_POOL_SEG.capacity=2;
-    SRCFILE_POOL_SEG.extra=0;
+    SRCFILE_POOL_SEG.unit=SRCFILE_POOL_SEG.step=2;
+    SRCFILE_POOL_SEG.used=0;
     POOL_INIT(&SRCFILE_POOL_SEG.segment,2);
     FUNCTION_NAME_TEXT=0;
     ERROR_COUNT=DIAGNOSTIC_COUNT=0;

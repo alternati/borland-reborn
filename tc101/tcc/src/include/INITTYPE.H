@@ -3,11 +3,8 @@
 #include "RTL.H"
 #include "DATA.H"
 #include "OVL.H"
+#include "STRUCTS.H"
 
-/* Original eight-byte bank descriptor; canonical segment scalars remain extern. */
-struct C9Bank {
-    unsigned int segment,spare,used,limit;
-};
 
 /* Real MZ record2 is resident0094; the original six-byte-argument RETF6 body. */
 extern unsigned int far pascal POOL_INIT(unsigned int far *,unsigned int);
@@ -41,23 +38,8 @@ extern unsigned int NAME_POOL_SEG; /* DS7832 */
 
 extern unsigned int near C9_TYPE_GRID[2][2][13];
 extern unsigned int far *BCC_TYPE_PTR;
-struct C9Token {
-    char near *name;
-    unsigned int flags;
-    signed char type;
-    unsigned char reserved[2];
-};
 extern struct C9Token PSEUDO_REGISTER_TABLE[];
-struct C9Intrinsic {
-    char near *name;
-    signed char result;
-    unsigned char reserved3;
-    signed char count;
-    unsigned char reserved5;
-    signed char parameters[4];
-};
 extern struct C9Intrinsic INTRINSIC_TABLE[];
-struct C9TokenName { unsigned int name,token; };
 extern struct C9TokenName C9_TOKEN_NAMES[];
 extern struct C9TokenName far *C9_TOKEN_END;
 extern void (far pascal *SET_SYMBOL_SEGMENT_HOOK)(unsigned int,unsigned int);

@@ -4,8 +4,10 @@
 #include <dir.h>
 #include "DATA.H"
 #include "OVL.H"
+
+struct ffblk;
+
 extern int ENVIRONMENT_SEG;
-extern char far *PCH_FILE_NAME;
 extern char far *C53_OPTION_PATH;
 extern unsigned char OPTION_OVERLAY_CODE; extern unsigned char COMPILER_MODE; extern unsigned char OPTION_COMPILE_VIA_ASM;
 extern char near _CTYPE[];

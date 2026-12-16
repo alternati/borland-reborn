@@ -36,7 +36,6 @@ void far pascal CHECK_UNDEFINED_LABELS(void);                                   
 void far pascal PARSE_FUNCTION_BODY(void);                                         /* STMTCPP.C */
 void far pascal RELEASE_SCOPE_OBJECTS(unsigned int marker);                          /* STMTCPP.C */
 int far pascal LOG2_POWER_OF_TWO(unsigned long value);                      /* CONSTFLD.C */
-void far pascal TRY_PCH_LOAD(void);                                        /* PCH.C */
 void far pascal REPORT_PRAGMA_ERROR(unsigned int error,char far *name);       /* PREPROC.C */
 unsigned int far pascal BUILD_SPECIAL_MEMBER_BODY(unsigned int node);                   /* SPECMEMB.C */
 void far pascal FLUSH_PENDING_INITIALIZERS(unsigned char partial);                        /* CPPFINAL.C */
@@ -92,7 +91,6 @@ unsigned int far pascal BCC_TYPE_CREATE(unsigned int name,unsigned int kind); /*
 void far pascal C0MARK(unsigned char both);                            /* CPPSCOPE.C */
 unsigned int far pascal C9_ALLOC_MEMBER(unsigned int kind);            /* CPPSCOPE.C */
 unsigned int far pascal ALLOC_FORMAL_RECORD(void);                  /* CPPSCOPE.C */
-void far pascal C9_CLEAR_MEMBER_TABLES(void);                          /* CPPSCOPE.C */
 unsigned int far pascal LIST_CONS_ALT(unsigned int next,unsigned int value); /* CPPSCOPE.C */
 unsigned int far pascal CREATE_TYPE(unsigned int kind);                    /* CPPSCOPE.C */
 unsigned int far pascal DECLARE_GLOBAL_SYMBOL(char far *name,unsigned int type,unsigned int value,unsigned int extra); /* CPPSCOPE.C */
@@ -100,13 +98,11 @@ unsigned int far pascal FIND_NAME_IN_LIST(unsigned int name,unsigned int list); 
 void far pascal POP_SCOPE(unsigned char leaving);                        /* CPPSCOPE.C */
 unsigned int far pascal PREPARE_SYMBOL(unsigned int symbol);                  /* CPPSCOPE.C */
 unsigned int far pascal GET_PREPARED_SYMBOL(unsigned int record);                  /* CPPSCOPE.C */
-unsigned int far pascal FIND_EQUIVALENT_TYPE(unsigned int type);                    /* CPPSCOPE.C */
 unsigned int far pascal TOKEN_FROM_NAME(unsigned int name);                    /* CPPSCOPE.C */
 void far pascal SET_PREPARED_FLAGS(unsigned int record,unsigned int bits);        /* CPPSCOPE.C */
 unsigned int far pascal GET_PREPARED_FLAGS(unsigned int record);                  /* CPPSCOPE.C */
 unsigned int far pascal DECLARE_MEMBER(unsigned int name,unsigned int kind);  /* CPPSCOPE.C */
 void far pascal LIST_CELL_FREE(unsigned int cell);                            /* CPPSCOPE.C */
-void far pascal SET_TYPE_DEBUG_ID(unsigned int type,unsigned int value);         /* CPPSCOPE.C */
 unsigned int far pascal ALLOC_LABEL_RECORD(void);                                 /* CPPSCOPE.C */
 unsigned int far pascal ALLOC_SYMBOL_ENTRY(unsigned int name,unsigned int kind);  /* CPPSCOPE.C */
 unsigned int far pascal ALLOC_SCOPE(void);                                 /* CPPSCOPE.C */

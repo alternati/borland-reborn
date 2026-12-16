@@ -19,35 +19,16 @@
    line words FINISH_FUNCTION_BLOCKS passes in, handed on to EMIT_EPILOGUE. */
 #include <dos.h>
 #include "DATA.H"
+#include "CODEGEN.H"
 
-
-
-/* ---- STAOV06B (listing ovr_1d69_a3c6:3C60) ---- */
 void far pascal BACKEND_NOOP_HOOK(void);
 void far pascal LOWER_SWITCHES(void);
 extern void far pascal RESOLVE_JUMP_TARGETS_STUB(void);
-extern void far pascal OPTIMIZE_JUMPS(void);
-extern void far pascal BEGIN_CODE_STREAM(void);
-extern void far pascal SIMPLIFY_ZERO_CONST_INSNS(void);
-extern void far pascal TALLY_WEIGHTED_USES(void);
-extern unsigned int far pascal RESERVE_ALL_REGISTERS(void);
-extern void far pascal ASSIGN_REGISTER_VARIABLES(void);
-extern void far pascal RESTORE_RESERVED_REGISTERS(unsigned int);
-extern void far pascal MAP_SEGMENTS_MARK_OPERANDS(void);
-extern void far pascal ALLOCATE_REGISTERS(unsigned int);
-extern void far pascal RESOLVE_STACK_BALANCE(void);
 extern void far pascal CROSS_JUMP_PASS_STUB(void);
-extern void far pascal ELIMINATE_REDUNDANT_LOADS(void);
 extern void far pascal ASSIGN_LOCAL_OFFSETS(unsigned int,int,unsigned int);
-extern void far pascal COMPUTE_PARAMS_SIZE(void);
-extern void far pascal EMIT_PROLOGUE(void);
-extern void far pascal EMIT_FUNCTION_BODY(void);
 extern void far pascal EMIT_EPILOGUE(void far *);
-extern void far pascal EMIT_SWITCH_TABLES(void);
-extern void far pascal SHRINK_JUMPS_AND_EMIT(void);
-extern void far pascal RELEASE_VARIABLE_TABLE(void);
-extern void far pascal CLEAR_VARIABLE_TABLE(void);
 
+/* ---- STAOV06B (listing ovr_1d69_a3c6:3C60) ---- */
 /* GENERATE_FUNCTION_CODE: generates and outputs the machine code of the current function
    from its flow-block list (CODE_BLOCK_LIST_HEAD); see the overview for the pass order. */
 void far pascal GENERATE_FUNCTION_CODE(void far *value)
@@ -101,10 +82,9 @@ void far pascal BACKEND_NOOP_HOOK(void)
 {
 }
 
-/* ---- STAOV06D (listing ovr_1d69_a3c6:3D85) ---- */
 extern unsigned int FLOW_BLOCK_POOL_SEG;
-extern void far pascal LOWER_SWITCH(unsigned int node);
 
+/* ---- STAOV06D (listing ovr_1d69_a3c6:3D85) ---- */
 /* LOWER_SWITCHES: clears SWITCH_TABLE_LIST and runs LOWER_SWITCH (SWITCH.C) on every
    switch block (kind 4) of the function. The next block is read first (word 6 is
    CNODE_NEXT) because lowering splices new blocks in after the switch block. */

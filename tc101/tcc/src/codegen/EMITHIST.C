@@ -17,10 +17,10 @@
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
+#include "CODEGEN.H"
 extern unsigned char SWAP_OPCODE_FLAG;
 extern void far pascal EMIT_INSN_REG(unsigned int,unsigned char);
 extern void far pascal EMIT_INSN_REG_REG(unsigned int,unsigned char,unsigned char);
-extern void far pascal EMIT_INSN_LOCAL(unsigned int,unsigned int);
 /* EMIT_REGISTER_HISTORY: emits every history entry at REGISTER_HISTORY_CURSOR tagged with
    op number 'index', advancing the cursor past them. Action 5 (reload) also sets
    SWAP_OPCODE_FLAG from the entry's RHIST_REGISTER byte, which then tells the emitter to

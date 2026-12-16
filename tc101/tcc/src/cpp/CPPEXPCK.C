@@ -31,8 +31,9 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "STRUCTS.H"
+#include "FRONTEND.H"
 
-/* ---- CHECK_CPP_ASSIGNMENT (listing 6DE0) ---- */
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned char far pascal IS_BASE_CLASS(unsigned int,unsigned int,unsigned char);
 extern unsigned char far pascal TYPES_COMPATIBLE(unsigned int,unsigned int,unsigned int);
@@ -53,6 +54,8 @@ extern unsigned int far pascal MAKE_INT_CONSTANT(unsigned int,long);
 extern unsigned int far pascal MAKE_CONDITIONAL_NODE(unsigned int,unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal JOIN_COMMA_EXPR(unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_SYMBOL_NODE(unsigned int);
+
+/* ---- CHECK_CPP_ASSIGNMENT (listing 6DE0) ---- */
 /* CHECK_CPP_ASSIGNMENT: finishes assignment node (EXPR_TYPE the left side's type):
    converts a derived class object on the right to the base on the left, applies a
    conversion function when a scalar is assigned from a class (mask 7), checks
@@ -106,8 +109,6 @@ unsigned int far pascal CHECK_CPP_ASSIGNMENT(unsigned int node)
     return node;
 }
 
-/* ---- CHECK_CPP_INITIALIZATION (listing 705E) ---- */
-struct C21Location { unsigned int first,second,third; };
 extern unsigned int far pascal FIND_USER_CONVERSION(unsigned int,unsigned int,unsigned char,unsigned int,unsigned int);
 extern unsigned int far pascal REWRITE_FOR_REFERENCE_BIND(unsigned int);
 extern unsigned int far pascal MAKE_REFERENCE(unsigned int);
@@ -123,6 +124,8 @@ extern char far * far pascal SYMBOL_NAME_TEXT(unsigned int);
 extern unsigned int far pascal CREATE_LOCAL_TEMP(unsigned int);
 extern unsigned int far pascal MAKE_BINARY_NODE(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal FIND_COPY_CTOR(unsigned int,unsigned char);
+
+/* ---- CHECK_CPP_INITIALIZATION (listing 705E) ---- */
 /* 1.01: two parameters (one word pushed after &node) */
 extern unsigned char far pascal TRY_BINARY_OPERATOR_CALL(unsigned int far *,unsigned int);
 #define LOCATION(n) (*(struct C21Location far *)MK_FP(EXPR_POOL_SEG,(n)+20))
@@ -210,14 +213,14 @@ unsigned int far pascal CHECK_CPP_INITIALIZATION(unsigned int node)
 }
 #undef LOCATION
 
-/* ---- CHECK_CPP_RETURN_VALUE (listing 7584) ---- */
 extern unsigned int SCOPE_POOL_SEG;
 extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int);
 extern unsigned int far pascal CONVERT_TO_RVALUE(unsigned int);
 extern unsigned int far pascal BUILD_TEMP_DESTRUCTORS(unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_LIST_NODE(unsigned int,unsigned int);
-extern unsigned int far pascal BUILD_CONSTRUCTOR_CALL(unsigned int,unsigned int,unsigned int);
 extern void far pascal FREE_EXPR_NODE(unsigned int);
+
+/* ---- CHECK_CPP_RETURN_VALUE (listing 7584) ---- */
 #define SCOPE_WORD(o) (*(unsigned int far *)MK_FP(SCOPE_POOL_SEG,CURRENT_SCOPE+(o)))
 /* CHECK_CPP_RETURN_VALUE: finishes the return of a value: node is an assignment-like
    node whose EXPR_TYPE is the function's return type, EXPR_LEFT the place for a class
@@ -306,9 +309,10 @@ unsigned int far pascal CHECK_CPP_RETURN_VALUE(unsigned int node,unsigned int sc
 }
 #undef SCOPE_WORD
 
-/* ---- RESOLVE_CONVERSION_MEMBER (listing 79E7) ---- */
 extern unsigned int far pascal CREATE_TYPE(unsigned int);
 extern char far * far pascal FORMAT_MEMBER_NAME(unsigned int,unsigned int,unsigned int,unsigned int);
+
+/* ---- RESOLVE_CONVERSION_MEMBER (listing 79E7) ---- */
 #define LOCATION(n) (*(struct C21Location far *)MK_FP(EXPR_POOL_SEG,(n)+20))
 /* RESOLVE_CONVERSION_MEMBER: object.operator T: the member name node (name kind 2)
    names a conversion function. Finds it with FIND_USER_CONVERSION from the class
@@ -341,16 +345,14 @@ static unsigned int far pascal RESOLVE_CONVERSION_MEMBER(unsigned int node)
 }
 #undef LOCATION
 
-/* ---- ANALYZE_MEMBER_SELECT (listing 7AF8) ---- */
 extern unsigned int far pascal RESOLVE_SYMBOL_REFERENCE(unsigned int,unsigned int);
-extern void far pascal FIND_MEMBER_IN_BASES(unsigned int,unsigned int,unsigned int far *,unsigned int far *,unsigned int far *);
 extern long far pascal FORMAT_MEMBER(unsigned int);
-extern unsigned char far pascal IS_UNIQUE_BASE(unsigned int,unsigned int);
 extern unsigned char far pascal MEMBER_ACCESSIBLE(unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_FIELD_REF_NODE(unsigned int);
-extern unsigned int far pascal MAKE_MEMBER_NODE(unsigned int,struct C21Location);
 extern unsigned int far pascal ADD_CV_QUALIFIERS(unsigned int,unsigned char,unsigned char);
 extern void far pascal FREE_EXPR_TREE(unsigned int);
+
+/* ---- ANALYZE_MEMBER_SELECT (listing 7AF8) ---- */
 #define LOCATION(n) (*(struct C21Location far *)MK_FP(EXPR_POOL_SEG,(n)+20))
 /* ANALYZE_MEMBER_SELECT: finishes a '.' node: EXPR_LEFT is the object, EXPR_RIGHT a
    member-name node (or an already found member node, op 0x4A, or a symbol). Looks the
@@ -452,9 +454,10 @@ unsigned int far pascal ANALYZE_MEMBER_SELECT(register unsigned int node,unsigne
 }
 #undef LOCATION
 
-/* ---- ANALYZE_DOT_STAR (listing 7F13) ---- */
 extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int,unsigned int,unsigned char);
 extern unsigned int far pascal MAKE_CAST_NODE(unsigned int,unsigned int);
+
+/* ---- ANALYZE_DOT_STAR (listing 7F13) ---- */
 /* ANALYZE_DOT_STAR: finishes object .* member pointer. The object must be a class
    whose base is the member pointer's class (it is converted to that class); a class
    on the right may be converted with a conversion function (mask 0x80). A pointer to
@@ -499,12 +502,12 @@ static unsigned char near pascal IS_NULL_MEMBER_PTR(register unsigned int node)
     return 0;
 }
 
-/* ---- COMPARE_MEMBER_POINTERS (listing 8161) ---- */
-extern unsigned int far pascal SWAP_OPERANDS(unsigned int);
 extern unsigned int far pascal CONVERT_CLASS_TO_SCALAR(unsigned int);
 extern unsigned int far pascal MAKE_UNARY_NODE(unsigned int,unsigned int);
 extern void far pascal SAVE_EXPR_IN_TEMP(unsigned int far *,unsigned int far *);
 extern unsigned int far pascal COPY_EXPR_TREE(unsigned int);
+
+/* ---- COMPARE_MEMBER_POINTERS (listing 8161) ---- */
 /* COMPARE_MEMBER_POINTERS: == or != between pointers to members (other operators are
    MSG_OPERANDS_ARE_DIFFERING). Against a null constant it becomes a test of the value
    (CONVERT_CLASS_TO_SCALAR, negated with ! for ==). Otherwise both sides are saved in
@@ -575,7 +578,6 @@ static unsigned int near pascal BUILD_ALLOC_CALL(register unsigned int symbol,un
     return MAKE_CAST_NODE(type,result);
 }
 
-/* ---- ANALYZE_NEW_EXPRESSION (listing 847F) ---- */
 extern unsigned char far pascal IS_LINK_TIME_CONSTANT(unsigned int);
 extern unsigned int far pascal SIMPLIFY_EXPRESSION(unsigned int,unsigned char);
 extern unsigned int far pascal FIND_MEMBER_REPORT(unsigned int,unsigned int);
@@ -583,6 +585,8 @@ extern unsigned int far pascal FIND_DEFAULT_CTOR(unsigned int,unsigned char);
 extern long far pascal FORMAT_SPECIAL_MEMBER(unsigned int,unsigned int,unsigned int);
 extern int far pascal DESTRUCTOR_CALL_FLAGS(unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_CALL_NODE(unsigned int,unsigned int,unsigned int,unsigned int,unsigned int,unsigned int);
+
+/* ---- ANALYZE_NEW_EXPRESSION (listing 847F) ---- */
 #define LOCATION(n) (*(struct C21Location far *)MK_FP(EXPR_POOL_SEG,(n)+20))
 /* ANALYZE_NEW_EXPRESSION: finishes a new node: EXPR_TYPE the allocated type, EXPR_LEFT
    the element count (0 for one object), EXPR_RIGHT a node with the placement arguments
@@ -709,9 +713,9 @@ static unsigned int near pascal FIND_DELETE_OPERATOR(unsigned int type)
     return symbol;
 }
 
-/* ---- ANALYZE_DELETE_EXPRESSION (listing 8906) ---- */
 extern unsigned int far pascal FIND_MEMBER_BY_NAME(unsigned int,unsigned int);
-extern unsigned int far pascal BUILD_DESTRUCTOR_CALL(unsigned int,unsigned int,unsigned int,int);
+
+/* ---- ANALYZE_DELETE_EXPRESSION (listing 8906) ---- */
 /* ANALYZE_DELETE_EXPRESSION: finishes delete: EXPR_RIGHT the pointer, EXPR_LEFT the
    count. A class with a destructor is destroyed by BUILD_DESTRUCTOR_CALL with flags 3
    (destroy and free: the destructor calls operator delete itself), or flags 2 followed

@@ -26,20 +26,19 @@
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
+#include "STRUCTS.H"
+#include "CODEGEN.H"
 /* 1.01: code ops and instruction numbers above 0x73 are one lower than 2.0's (2.0 inserted
    op 0x74, popf; tools/codes101.py): the case labels and instruction numbers below are
    1.01's (PUSH 0x93, POP 0x7E, LEA 0x94, LES 0x95, MOV 0x9A/0x9B, 0x8F, 0xA0; HINT+0x99,
    HINT+0x7E), and the comments keep 2.0's numbers. Under -a struct Operand is 10 bytes
-   (offset at +6; TCC.EXE copies INSN_9C_DEFERRED_OPERAND with cx=0Ah). */
-struct Operand { unsigned int kind; signed char index,scale,reg; unsigned int offset,symbol; };
+   (value at +6; TCC.EXE copies INSN_9C_DEFERRED_OPERAND with cx=0Ah). */
 extern unsigned int FLOW_BLOCK_POOL_SEG; extern unsigned int VARIABLE_TABLE_SEG;
 extern unsigned char OPTION_TARGET_CPU,OPTION_OPTIMIZE_SPEED,INSN_57_PENDING,INSN_9C_DEFERRED;
 extern signed char SWAP_OPCODE_FLAG;
 extern unsigned int FIRST_ASM_OPERAND;
-extern struct Operand SECOND_ASM_OPERAND,INSN_9C_DEFERRED_OPERAND;
 extern void (far pascal *BYTE_HOOK)(unsigned char);
 extern void (far pascal *LINE_NUMBER_HOOK)(unsigned int,unsigned int);
-extern void (far pascal *EMIT_INSTRUCTION_HOOK)(unsigned int);
 extern void (far pascal *EMIT_OP_AF_HOOK)(unsigned int);
 extern void (far pascal *EMIT_OP_B0_HOOK)(unsigned int);
 extern void (far pascal *EMIT_OP_76_HOOK)(void);
@@ -50,16 +49,10 @@ extern unsigned int near pascal REG_MOVE_OPCODE(unsigned int);
 extern void near pascal EMIT_REGISTER_HISTORY_ENTRY(unsigned int);
 extern signed char far pascal GET_ASSIGNED_REGISTER(unsigned int);
 extern unsigned int far pascal REMAP_JUMP_KIND(unsigned int);
-extern void far pascal EMIT_FPU_OP_ON_OPERAND(unsigned int,unsigned int);
 extern unsigned int far pascal SWAP_OPERAND_OPCODE(unsigned int);
 extern int far pascal FPU_STACK_OPERAND_OR_ZERO(unsigned int);
-extern void far pascal EMIT_INSN_NO_OPERANDS(unsigned int);
-extern void far pascal EMIT_INSN_NODE(unsigned int,unsigned int);
 extern void far pascal EMIT_INSN_REG(unsigned int,unsigned char);
-extern void far pascal EMIT_INSN_NODE_IMM(unsigned int,unsigned int,unsigned int);
-extern void far pascal EMIT_INSN_NODE_NODE(unsigned int,unsigned int,unsigned int);
 extern void far pascal EMIT_INSN_REG_IMM(unsigned int,unsigned char,unsigned int);
-extern void far pascal EMIT_INSN_REG_NODE(unsigned int,unsigned char,unsigned int);
 extern void far pascal EMIT_INSN_REG_REG(unsigned int,unsigned char,unsigned char);
 /* 1.01: CODE_OP_INFO_TABLE's entries are 20 bytes (2.0: 19) and _DI points at an entry
    minus 4 (TCC.EXE: mov dx,14h; add ax,3BA6h; mov ax,[di+4]), so FLAGS is +4 and HINT +8. */

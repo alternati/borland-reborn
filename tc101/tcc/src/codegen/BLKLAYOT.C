@@ -35,13 +35,14 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "CODEGEN.H"
+#include "FRONTEND.H"
+#include "OUTPUT.H"
 
-
-
-/* ---- STAOV076 (listing ovr_1d6f_a49b:49B0) ---- */
 void far pascal NEW_CODE_FRAGMENT(void);
 extern void (far pascal *STREAM_HOOK)(unsigned int value);
 
+/* ---- STAOV076 (listing ovr_1d6f_a49b:49B0) ---- */
 /* BEGIN_CODE_STREAM: starts collecting a function's code (called by GENERATE_FUNCTION_CODE
    before the passes): empties the fragment and byte pools, switches output to the
    function's code segment (STREAM_HOOK), opens the first fragment (offset 2 in the pool)
@@ -58,9 +59,9 @@ void far pascal BEGIN_CODE_STREAM(void)
     CODE_OUTPUT_FLAGS |= 4;
 }
 
-/* ---- STAOV077 (listing ovr_1d6f_a49b:49E6) ---- */
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *pool, unsigned int size);
 
+/* ---- STAOV077 (listing ovr_1d6f_a49b:49E6) ---- */
 #define RECORD(n) (*(unsigned int far *)MK_FP(CODE_FRAGMENT_POOL_SEG, CURRENT_CODE_FRAGMENT + (n)))
 
 /* NEW_CODE_FRAGMENT: opens a new current fragment starting at the segment's current size
@@ -81,9 +82,9 @@ void far pascal NEW_CODE_FRAGMENT(void)
 }
 #undef RECORD
 
-/* ---- STAOV078 (listing ovr_1d6f_a49b:4A45) ---- */
 extern unsigned char COMPILER_MODE;
 
+/* ---- STAOV078 (listing ovr_1d6f_a49b:4A45) ---- */
 /* CLOSE_CODE_FRAGMENT: sets the current fragment's size from the segment size (and in
    assembler mode its text length); nothing for a mark fragment. */
 void far pascal CLOSE_CODE_FRAGMENT(void)
@@ -117,9 +118,9 @@ void far pascal START_NEXT_FRAGMENT(void)
     ((unsigned int far *)MK_FP(CODE_FRAGMENT_POOL_SEG, node))[0] = CURRENT_CODE_FRAGMENT;
 }
 
-/* ---- STAOV07A (listing ovr_1d6f_a49b:4AD5) ---- */
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *pool, unsigned int size);
 
+/* ---- STAOV07A (listing ovr_1d6f_a49b:4AD5) ---- */
 /* ADD_FIXUP: records a fixup of kind 'first' to target 'second' at the current position
    of the current fragment. */
 void far pascal ADD_FIXUP(unsigned int first, unsigned int second)
@@ -147,10 +148,10 @@ void far pascal INSERT_OFFSET_MARK_FRAGMENT(void)
     START_NEXT_FRAGMENT();
 }
 
-/* ---- STAOV07C (listing ovr_1d6f_a49b:4B3C) ---- */
 extern unsigned char COMPILER_MODE;
 extern void (far pascal *OBJ_FRAGMENT_NODE_HOOK)(unsigned int node);
 
+/* ---- STAOV07C (listing ovr_1d6f_a49b:4B3C) ---- */
 /* INSERT_NODE_MARK_FRAGMENT: hands 'node' to OBJ_FRAGMENT_NODE_HOOK at this point of the
    code: at once in assembler mode, otherwise through a mark fragment when the object
    bytes are written. */
@@ -167,17 +168,18 @@ void far pascal INSERT_NODE_MARK_FRAGMENT(unsigned int node)
     }
 }
 
-/* ---- STAOV07D (listing ovr_1d6f_a49b:4B70) ---- */
 void far pascal DEFINE_LABEL(unsigned int node);
+
+/* ---- STAOV07D (listing ovr_1d6f_a49b:4B70) ---- */
 /* DEFINE_LABEL_ENTRY: entry point for DEFINE_LABEL. */
 void far pascal DEFINE_LABEL_ENTRY(unsigned int value)
 {
     DEFINE_LABEL(value);
 }
 
-/* ---- STAOV07E (listing ovr_1d6f_a49b:4B7F) ---- */
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
+/* ---- STAOV07E (listing ovr_1d6f_a49b:4B7F) ---- */
 /* ADD_JUMP: ends the current fragment with a jump of 'kind' to block 'node'. Kinds 0x14
    to 0x18, or 'flag' set (a jump fixed short), get the short form (bit 0x100, 2 bytes);
    others are counted long: 3 bytes for an unconditional jump, 5 for a conditional one.
@@ -216,9 +218,9 @@ void far pascal ADD_JUMP(unsigned int kind, unsigned int node, unsigned int flag
     }
 }
 
-/* ---- STAOV07F (listing ovr_1d6f_a49b:4C1C) ---- */
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
+/* ---- STAOV07F (listing ovr_1d6f_a49b:4C1C) ---- */
 /* DEFINE_LABEL: places block 'node''s label here: starts a new fragment, records it as
    the block's CNODE_FRAGMENT and points every pending jump to it. */
 void far pascal DEFINE_LABEL(unsigned int node)
@@ -236,17 +238,15 @@ void far pascal DEFINE_LABEL(unsigned int node)
     }
 }
 
-/* ---- STAOV080 (listing ovr_1d6f_a49b:4C54) ---- */
 void far pascal PUT_CODE_STRING(char far *text);
 extern signed char OPTION_SOURCE_DEBUG, OPTION_LINE_NUMBERS, OPTION_COMPILE_VIA_ASM;
 extern unsigned int CODE_BYTE_POOL_SEG;
 extern void far pascal SEEK_ECHO_FILE(unsigned int,unsigned int,unsigned int,unsigned int);
-extern void far pascal DUMP_SOURCE_LINES(unsigned int);
-extern void far pascal RESTORE_ECHO_POSITION(void);
 extern void far pascal OUTPUT_CHAR(unsigned char);
 extern void far pascal BCC_OUTPUT_STRING(char far *);
 extern void far pascal EMIT_DECIMAL(unsigned int);
-extern unsigned int far pascal INVERT_JUMP_KIND(unsigned int);
+
+/* ---- STAOV080 (listing ovr_1d6f_a49b:4C54) ---- */
 #define BYTE(r) (*((unsigned char far *)MK_FP(CODE_BYTE_POOL_SEG,(r))))
 #define TEXT(o) ((char near *)(o))
 
@@ -338,15 +338,12 @@ static void near pascal WRITE_ASM_LISTING(void)
 #undef BYTE
 #undef TEXT
 
-/* ---- STAOV081 (listing ovr_1d6f_a49b:4EDF) ---- */
 extern signed char OPTION_SOURCE_DEBUG;
 extern unsigned int FLOW_BLOCK_POOL_SEG; extern unsigned int CODE_BYTE_POOL_SEG;
 extern void (far pascal *OBJ_FRAGMENT_LABEL_HOOK)(unsigned int);
 extern void (far pascal *EMIT_LOCALS_DEBUG_HOOK)(void);
-extern void far pascal EMIT_DATA_BYTE(unsigned char);
-extern void far pascal ADD_RELOCATION(unsigned int,unsigned int);
-extern unsigned int far pascal INVERT_JUMP_KIND(unsigned int);
 
+/* ---- STAOV081 (listing ovr_1d6f_a49b:4EDF) ---- */
 /* WRITE_OBJECT_CODE: writes the function's bytes to the object output (EMIT_DATA_BYTE),
    starting again at the first fragment's offset. Mark fragments call their hooks (the
    first offset mark also emits the locals debug records). For a code fragment: its bytes
@@ -434,9 +431,9 @@ static void near pascal WRITE_OBJECT_CODE(void)
     /* 1.01: no OBJ_FLUSH_QUEUED_WORDS at the end. */
 }
 
-/* ---- STAOV082 (listing ovr_1d6f_a49b:5137) ---- */
 extern unsigned char COMPILER_MODE;
 
+/* ---- STAOV082 (listing ovr_1d6f_a49b:5137) ---- */
 /* SHRINK_JUMPS_AND_EMIT: closes the last fragment, shortens jumps (first loop), fixes the
    line records (second loop) and writes the function out (see the overview). Called near
    the end of GENERATE_FUNCTION_CODE, after the switch tables. The goto structure and
@@ -551,11 +548,11 @@ second_test:
         WRITE_OBJECT_CODE();
 }
 
-/* ---- STAOV083 (listing ovr_1d6f_a49b:5282) ---- */
 extern unsigned int CODE_SEGMENT_ID;
 extern unsigned int CODE_BYTE_POOL_SEG;
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *pool, unsigned int size);
 
+/* ---- STAOV083 (listing ovr_1d6f_a49b:5282) ---- */
 /* PUT_CODE_CHAR: assembler-text output of one character: into the current fragment's text
    (the output buffer, then the code byte pool when the buffer is full) while code is
    being collected for the code segment, otherwise straight to the output (OUTPUT_CHAR). */
@@ -575,13 +572,13 @@ void far pascal PUT_CODE_CHAR(int value)
     OUTPUT_CHAR(value);
 }
 
-/* ---- STAOV084 (listing ovr_1d6f_a49b:52E5) ---- */
 extern unsigned int STRING_POOL_SEG; extern unsigned int VARIABLE_TABLE_SEG;
 extern char _CTYPE[];
 extern void (far pascal *NAME_HOOK)(unsigned int);
 extern char far * far pascal REGISTER_NAME(unsigned char,unsigned char);
 extern void far pascal EMIT_SIGNED_DECIMAL(int);
 
+/* ---- STAOV084 (listing ovr_1d6f_a49b:52E5) ---- */
 /* EMIT_ASM_STATEMENT: emits the inline assembler statement whose text record is at
    'text' in STRING_POOL_SEG (from a kind 5 block, EMIT_FUNCTION_BODY). Blank statements
    are skipped. 1.01 has no built-in assembler, so this is assembler output only: the
@@ -646,9 +643,9 @@ void far pascal EMIT_ASM_STATEMENT(unsigned int text)
     *((long far *)MK_FP(_ES,_BX+SEGDEF_SIZE)) += 6;
 }
 
-/* ---- STAOV085 (listing ovr_1d6f_a49b:55FC) ---- */
 extern unsigned int CODE_SEGMENT_ID;
 
+/* ---- STAOV085 (listing ovr_1d6f_a49b:55FC) ---- */
 /* PUT_CODE_STRING: PUT_CODE_CHAR for each character of 'text' (to the output directly
    when no code is being collected). */
 void far pascal PUT_CODE_STRING(char far *text)
@@ -664,9 +661,9 @@ void far pascal PUT_CODE_STRING(char far *text)
     BCC_OUTPUT_STRING(text);
 }
 
-/* ---- STAOV086 (listing ovr_1d6f_a49b:5644) ---- */
 extern unsigned int CODE_SEGMENT_ID;
 
+/* ---- STAOV086 (listing ovr_1d6f_a49b:5644) ---- */
 /* PUT_FAR_STRING: the same for the string at *segment:position. */
 void far pascal PUT_FAR_STRING(unsigned int position, unsigned int near *segment)
 {

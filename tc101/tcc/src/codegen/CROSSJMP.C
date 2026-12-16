@@ -20,14 +20,14 @@
 #include "RTL.H"
 #include "DATA.H"
 #include "POOL.H"
+#include "STRUCTS.H"
 
 
 
-/* ---- OPERAND_TREES_EQUAL (listing ovr_1dc5_b0d9:0D90) ---- */
 static int far pascal OPERAND_TREES_EQUAL(unsigned int left,unsigned int right);
 extern unsigned int VARIABLE_TABLE_SEG;
-struct Descriptor { unsigned char prefix[3]; long flags; unsigned char tail[12]; };
-extern struct Descriptor OPCODE_DESCRIPTOR_TABLE[];
+
+/* ---- OPERAND_TREES_EQUAL (listing ovr_1dc5_b0d9:0D90) ---- */
 /* OPERAND_TREES_EQUAL: true when code ops 'left' and 'right' (op numbers, 0 for none)
    compute the same operand. Ops not folded into their parent (COP_FLAGS 1 clear) are
    equal when they sit in the same register. Folded ops must have the same opcode, flags
@@ -62,10 +62,10 @@ static int far pascal OPERAND_TREES_EQUAL(unsigned int left,unsigned int right)
     }
 }
 
-/* ---- COUNT_BLOCK_HISTORY_ENTRIES (listing ovr_1dc5_b0d9:0F25) ---- */
 static unsigned int far pascal COUNT_BLOCK_HISTORY_ENTRIES(unsigned int value);
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
+/* ---- COUNT_BLOCK_HISTORY_ENTRIES (listing ovr_1dc5_b0d9:0F25) ---- */
 /* COUNT_BLOCK_HISTORY_ENTRIES: counts the register history entries of block 'value':
    those from its CNODE_HISTORY on whose op number lies in the block's op range. */
 static unsigned int far pascal COUNT_BLOCK_HISTORY_ENTRIES(unsigned int value)
@@ -99,10 +99,11 @@ done:
     return _DI;
 }
 
-/* ---- SPLIT_COMMON_TAIL (listing ovr_1dc5_b0d9:0F74) ---- */
 static unsigned int far pascal SPLIT_COMMON_TAIL(unsigned int left,unsigned int right);
 extern unsigned int FLOW_BLOCK_POOL_SEG; extern unsigned int VARIABLE_TABLE_SEG;
 extern unsigned int far pascal NEW_BLOCK(void);
+
+/* ---- SPLIT_COMMON_TAIL (listing ovr_1dc5_b0d9:0F74) ---- */
 #define FLAGS (*((unsigned long near *)(description+4)))
 /* SPLIT_COMMON_TAIL: compares blocks 'left' and 'right' backwards from their last ops
    (skipping dead ops, COP_FLAGS 0x40) and their history entries backwards in step. If at
@@ -204,10 +205,11 @@ static unsigned int far pascal SPLIT_COMMON_TAIL(unsigned int left,unsigned int 
 }
 #undef FLAGS
 
-/* ---- CROSS_JUMP_PASS (listing ovr_1dc5_b0d9:13A2) ---- */
 static void far pascal CROSS_JUMP_PASS(void);
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern unsigned char OPTION_OPTIMIZE_SPEED;
+
+/* ---- CROSS_JUMP_PASS (listing ovr_1dc5_b0d9:13A2) ---- */
 /* CROSS_JUMP_PASS: runs the cross-jumping described in the overview over the current
    function's block list until nothing changes. */
 static void far pascal CROSS_JUMP_PASS(void)

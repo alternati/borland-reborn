@@ -23,15 +23,14 @@
 #include "RTL.H"
 #include "DATA.H"
 #include "POOL.H"
+#include "CODEGEN.H"
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern unsigned char OPTION_SOURCE_DEBUG;
 extern void (far pascal *BLOCK_START_HOOK)(unsigned int);
 extern void (far pascal *BLOCK_JUMP_HOOK)(unsigned int,unsigned int,int);
 extern void (far pascal *SCOPE_ENTER_DEBUG_HOOK)(void);
-extern void (far pascal *SCOPE_EXIT_DEBUG_HOOK)(unsigned int);
 extern void (far pascal *RETURN_BLOCK_WORD20_HOOK)(unsigned int);
 extern void near pascal EMIT_BLOCK_INSTRUCTIONS_ENTRY(unsigned int);
-extern void far pascal EMIT_ASM_STATEMENT(unsigned int);
 extern void far pascal EMIT_INSN_REG_IMM(unsigned int,unsigned char,unsigned int);
 #define EMIT() BLOCK_JUMP_HOOK(ES_W(_SI,CNODE_JUMP_KIND),ES_W(_SI,CNODE_TARGET),((ES_W(_SI,CNODE_JUMP_KIND)&0xF8FF)!=1 && (ES_W(_SI,CNODE_FLAGS)&0x100)))
 

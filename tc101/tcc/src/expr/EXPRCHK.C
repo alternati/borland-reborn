@@ -30,6 +30,8 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "STRUCTS.H"
+#include "FRONTEND.H"
 
 /* ---- SCALE_BY_ELEMENT_SIZE (listing 2DD0) ---- */
 #include <dos.h>
@@ -223,7 +225,6 @@ extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int
 extern unsigned int far pascal REWRITE_FOR_REFERENCE_BIND(unsigned int);
 extern unsigned char far pascal IS_LVALUE(unsigned int);
 extern unsigned int far pascal NULL_CONSTANT_TO_POINTER(unsigned int,unsigned int);
-extern unsigned int far pascal CHECK_CPP_ASSIGNMENT(unsigned int);
 extern unsigned char far pascal C7_TYPE_COMPAT(unsigned int,unsigned int,unsigned char);
 extern char far * far pascal FORMAT_TYPE(unsigned int);
 extern unsigned int far pascal REPORT_EXPR_ERROR(unsigned int,char far *,char far *,unsigned int);
@@ -284,7 +285,6 @@ extern unsigned int far pascal NULL_CONSTANT_TO_POINTER(unsigned int,unsigned in
 extern unsigned char far pascal C7_TYPE_COMPAT(unsigned int,unsigned int,unsigned char);
 extern char far * far pascal FORMAT_TYPE(unsigned int);
 /* unnamed stub 0C08:0034 */
-extern unsigned int far pascal CHECK_CPP_INITIALIZATION(unsigned int);
 unsigned char far pascal ELIDE_COPY_ASSIGN(unsigned int far *);
 
 /* CHECK_INITIALIZATION: analyses an initialisation (operator 0x47: object = value in a
@@ -330,7 +330,6 @@ extern unsigned int far pascal COPY_EXPR_TREE(unsigned int);
 extern unsigned int far pascal MAKE_BINARY_NODE(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal JOIN_COMMA_EXPR(unsigned int,unsigned int);
 /* unnamed stub 0C43:0020 */
-extern unsigned int far pascal PICK_WIDER_TYPE(unsigned int,unsigned int);
 extern unsigned char far pascal IS_MODIFIABLE_NODE(unsigned int);
 extern unsigned int far pascal CONVERT_TO_RVALUE(unsigned int);
 extern unsigned int far pascal NODE_ENUM_TO_INT(unsigned int);
@@ -438,7 +437,6 @@ extern unsigned int far pascal CONVERT_EXPR_TO_TYPE(unsigned int,unsigned int,un
 extern unsigned int far pascal NULL_CONSTANT_TO_POINTER(unsigned int,unsigned int);
 extern unsigned char far pascal C7_TYPE_COMPAT(unsigned int,unsigned int,unsigned char);
 /* unnamed stub 0C08:003E */
-extern unsigned int far pascal CHECK_CPP_RETURN_VALUE(unsigned int,unsigned int);
 unsigned char far pascal ELIDE_COPY_ASSIGN(unsigned int far *);
 
 /* CHECK_RETURN_VALUE: analyses a return-value node (operator 0x46: EXPR_TYPE is the
@@ -516,7 +514,6 @@ unsigned int far pascal CHECK_MULTIPLICATIVE_OP(unsigned int node,
 /* ---- CHECK_INTEGRAL_OP (listing 3C2D) ---- */
 #include <dos.h>
 extern unsigned int EXPR_POOL_SEG;
-extern unsigned int far pascal ENUM_UNDERLYING_TYPE(unsigned int);
 extern unsigned int far pascal CONVERT_EXPR_TO_TYPE(unsigned int,unsigned int,unsigned int);
 
 /* CHECK_INTEGRAL_OP: analyses << and >>: the left operand is promoted (to int or
@@ -543,8 +540,9 @@ unsigned int far pascal CHECK_INTEGRAL_OP(unsigned int node) /* 1.01: no mode */
     return node;
 }
 
-/* ---- CHECK_SUBSCRIPT (listing 3CE3) ---- */
 unsigned int far pascal CHECK_ADDITION(unsigned int node,unsigned int kind);
+
+/* ---- CHECK_SUBSCRIPT (listing 3CE3) ---- */
 #include <dos.h>
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_UNARY_NODE(unsigned int,unsigned int);
@@ -563,7 +561,6 @@ unsigned int far pascal CHECK_SUBSCRIPT(unsigned int node) /* 1.01: no mode */
 
 /* ---- BUILD_MEMBER_ACCESS (listing 3D4F) ---- */
 #include <dos.h>
-struct C21Location { unsigned int first,second,third; };
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int);
 extern unsigned int far pascal FIND_MEMBER_BY_NAME(unsigned int,unsigned int);
@@ -571,7 +568,6 @@ extern char far * far pascal NAME_TEXT_COPY(unsigned int);
 extern char far * far pascal FORMAT_TYPE(unsigned int);
 extern unsigned int far pascal REPORT_EXPR_ERROR(unsigned int,char far *,char far *,unsigned int);
 extern void far pascal FREE_EXPR_NODE(unsigned int);
-extern unsigned int far pascal MAKE_MEMBER_NODE(unsigned int,struct C21Location);
 extern unsigned int far pascal ADD_CV_QUALIFIERS(unsigned int,unsigned char,unsigned char);
 extern unsigned int far pascal CONVERT_EXPR_TO_TYPE(unsigned int,unsigned int,unsigned int);
 #define LOCATION(n) (*(struct C21Location far *)MK_FP(EXPR_POOL_SEG,(n)+20))
@@ -618,7 +614,6 @@ extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int);
 extern unsigned int far pascal CONVERT_TO_RVALUE(unsigned int);
-extern unsigned int far pascal ANALYZE_MEMBER_SELECT(unsigned int,unsigned char);
 
 /* CHECK_DOT_MEMBER: analyses object.member: the left side must be a struct or union;
    C++ goes to ANALYZE_MEMBER_SELECT (mode passed on), C to BUILD_MEMBER_ACCESS. */
@@ -683,7 +678,6 @@ unsigned int far pascal CHECK_POINTER_INDIRECTION(unsigned int node,unsigned int
 #include <dos.h>
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int);
-extern unsigned int far pascal SWAP_OPERANDS(unsigned int);
 extern unsigned int far pascal USUAL_ARITHMETIC_CONVERSIONS(unsigned int,unsigned int);
 extern unsigned char far pascal TYPES_COMPATIBLE(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int,unsigned int,unsigned char);
@@ -735,7 +729,6 @@ extern unsigned int far pascal CONVERT_EXPR_TO_TYPE(unsigned int,unsigned int,un
 extern unsigned int far pascal USUAL_ARITHMETIC_CONVERSIONS(unsigned int,unsigned int);
 extern long far pascal TYPE_SIZE(unsigned int);
 extern unsigned char far pascal TYPES_COMPATIBLE(unsigned int,unsigned int,unsigned int);
-
 
 /* CHECK_SUBTRACTION: analyses a - b; "type" is the wanted type. Pointer - pointer needs
    compatible pointers (or, outside strict ANSI, equal element sizes) and gives
@@ -803,7 +796,6 @@ extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int
 extern unsigned int far pascal BALANCE_BINARY_OPERANDS(unsigned int,unsigned int);
 extern unsigned char far pascal TYPES_COMPATIBLE(unsigned int,unsigned int,unsigned int);
 extern void far pascal REPORT_DIAGNOSTIC_AT(int,char far *,char far *,unsigned int,unsigned int);
-extern unsigned int far pascal COMPARE_MEMBER_POINTERS(unsigned int);
 
 /* CHECK_COMPARISON: analyses == != < > <= >=: the operands are balanced (with char as
    wanted type, so byte compares stay possible) and the result is int. Member function

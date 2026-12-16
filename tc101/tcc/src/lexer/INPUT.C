@@ -42,6 +42,7 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "FRONTEND.H"
 /* 1.01: the message numbers are 1.01's, from MSG.H. */
 
 /* ---- INPOP (listing 2460) ---- */
@@ -352,7 +353,6 @@ void far pascal BCC_INPUT_STRING_PTR(register unsigned int segment_word,unsigned
 /* CO032 0x0546 INPUT_REFILL: refill the input buffer (next byte when the current buffer is empty). */
 /* 6-word switch table at 0x08D5..0x08EC belongs to this function. */
 #include <dos.h>
-extern unsigned int PENDING_STRING_TEXT;
 extern unsigned char MACRO_MARK_FC_PENDING;
 void far pascal BCC_INPUT_STRING(char far *);   /* 0x04A6 */
 #define C(o,n) FAR_W(CONTEXT_SEG,(o),(n))

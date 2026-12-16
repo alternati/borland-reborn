@@ -20,13 +20,13 @@
    bytes 12-13 are unused here. The pool starts at offset 2, so 0 means "no record".
    Serials come from NODE_SERIAL_COUNTER, reset for each compile by CLEAR_BACKEND_STATE. */
 #include <dos.h>
+#include "STRUCTS.H"
+#include "OVL.H"
 
-/* Bank descriptor view shared with INITPOOL.H (segment/capacity/used/extra). */
-struct C82Bank { unsigned int segment,capacity,used,extra; };
 /* 14-byte slot; bytes 12..13 are not accessed by this unit. */
 struct C82Node { unsigned int key,flag,serial,mark,context,next; };
 
-extern struct C82Bank SRCFILE_POOL_SEG;
+extern struct Pool SRCFILE_POOL_SEG;
 extern unsigned int CODE_SEGMENT_ID;
 extern unsigned int NODE_SERIAL_COUNTER;
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *pool,unsigned int size);
@@ -35,8 +35,6 @@ extern unsigned int far pascal POOL_ALLOC(unsigned int far *pool,unsigned int si
    loaded from SRCFILE_POOL_SEG.segment instead of reading it again (as the original
    does). This assumes arena stores never alias DS:818E or DS:86CA. */
 #define NODE(h) ((struct C82Node far *)MK_FP(SRCFILE_POOL_SEG.segment,(h)))
-
-unsigned int far pascal FIND_NODE_BY_SERIAL(unsigned int key);
 
 /* Returns the new serial: -Z keeps the value just loaded from NODE_SERIAL_COUNTER. */
 /* Adds a record for file name key in the current code segment (1 if none is defined
@@ -100,7 +98,7 @@ unsigned int far pascal FIND_NODE_BY_SERIAL(unsigned int key)
 {
     register unsigned int node,found;
     found=0;
-    for(node=2;node<SRCFILE_POOL_SEG.used;node+=14)
+    for(node=2;node<SRCFILE_POOL_SEG.unit;node+=14)
         if(NODE(node)->serial==key) found=node;
     return found;
 }

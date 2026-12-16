@@ -17,9 +17,9 @@
 #include "DATA.H"
 #include "FIELDS.H"
 #include "POOL.H"
+#include "CODEGEN.H"
 extern unsigned int VARIABLE_TABLE_SEG;
 extern void far pascal EMIT_INSN_REG(unsigned int,unsigned char);
-extern void far pascal EMIT_INSN_NODE(unsigned int,unsigned int);
 #define ARG(r) (*((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG,(r))))
 /* 1.01: VAR_FLAGS is at 0Fh of the variable entry (test byte [es:bx+0Fh],2; 2.0: 0Eh). */
 #define SYMBOL_FLAGS(r) (*((unsigned char far *)MK_FP(VARIABLE_TABLE_SEG,(r)+VAR_FLAGS)))

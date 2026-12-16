@@ -17,20 +17,22 @@
    it does not. All slots are forgotten at a block whose register contents are unknown
    (CNODE_FLAGS 0x10, e.g. a jump target), at inline-assembler blocks (kind 5) and after
    an op with table flag 0x400 (probably a call or another op that destroys everything);
-   other ops forget the registers they destroy (REGISTER_MASK_TABLE[tail[5]]). Register
+   other ops forget the registers they destroy (REGISTER_MASK_TABLE[bytes8[5]]). Register
    history entries (pops, moves, exchanges) also overwrite slots. Table entry bytes used:
    flags (1 variable leaf, 8 constant, 0x20 raw word operand, 4 writes its left operand,
-   0x100, 0x400), tail[2]/tail[3] the register classes allowed for the left/right operand
-   (REG_CLASS_MASK_TABLE), tail[5] the destroyed-register set. The _SI/_DI/_ES register
+   0x100, 0x400), bytes8[2]/bytes8[3] the register classes allowed for the left/right operand
+   (REG_CLASS_MASK_TABLE), bytes8[5] the destroyed-register set. The _SI/_DI/_ES register
    code is a shape kept for byte matching. */
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
+#include "STRUCTS.H"
 
 
+
+static void near pascal CLEAR_REGISTER_SLOTS(void);
 
 /* ---- CLEAR_REGISTER_SLOTS (listing ovr_1dc8_b159:1590) ---- */
-static void near pascal CLEAR_REGISTER_SLOTS(void);
 /* CLEAR_REGISTER_SLOTS: forgets the contents of all 16 register slots (the value words
    from DS:8762 to DS:879E) and the last pointer store. */
 static void near pascal CLEAR_REGISTER_SLOTS(void)
@@ -56,11 +58,10 @@ static void near pascal CLEAR_SLOTS_BY_MASK(unsigned int mask)
     }
 }
 
-/* ---- REGISTER_HOLDS_VALUE (listing ovr_1dc8_b159:15D9) ---- */
 static int near pascal REGISTER_HOLDS_VALUE(unsigned int left,unsigned int right,unsigned int limit);
 extern unsigned int VARIABLE_TABLE_SEG;
-struct Descriptor { unsigned char prefix[3]; long flags; unsigned char tail[12]; };
-extern struct Descriptor OPCODE_DESCRIPTOR_TABLE[];
+
+/* ---- REGISTER_HOLDS_VALUE (listing ovr_1dc8_b159:15D9) ---- */
 /* REGISTER_HOLDS_VALUE: true when op 'right' computes the same value as op 'left', the
    value a register was loaded with when the store stamp was 'limit'. Only leaves count:
    the same opcode (not a table flag 0x400 op) and either the same variable and offset
@@ -106,10 +107,10 @@ failed:
     return 0;
 }
 
-/* ---- FIND_ASSIGNED_REGISTER (listing ovr_1dc8_b159:170B) ---- */
 static unsigned char near pascal FIND_ASSIGNED_REGISTER(unsigned int value);
 
 
+/* ---- FIND_ASSIGNED_REGISTER (listing ovr_1dc8_b159:170B) ---- */
 /* FIND_ASSIGNED_REGISTER: the register op 'value' occupies at its own position: the last
    history entry at or before it that moves the value (following exchanges, action 6,
    backwards to the partner op), or else its COP_REGISTER. REGALLOC.C has the same search. */
@@ -136,9 +137,9 @@ static unsigned char near pascal FIND_ASSIGNED_REGISTER(unsigned int value)
     return *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, (value << 2) + COP_REGISTER));
 }
 
-/* ---- MARK_REDUNDANT_OPERAND (listing ovr_1dc8_b159:1774) ---- */
 static void far pascal MARK_REDUNDANT_OPERAND(unsigned int second, unsigned int first);
 
+/* ---- MARK_REDUNDANT_OPERAND (listing ovr_1dc8_b159:1774) ---- */
 /* MARK_REDUNDANT_OPERAND: folded operand op 'second' may use registers of class 'first'.
    If one of them already holds its value, the operand becomes that register: COP_REGISTER
    is set and the op is marked dead (0x40) apart from its folded flag, so it is emitted as
@@ -168,11 +169,10 @@ static void far pascal MARK_REDUNDANT_OPERAND(unsigned int second, unsigned int 
     }
 }
 
-/* ---- STAOV15E (listing ovr_1dc8_b159:17E6) ---- */
 extern unsigned int FLOW_BLOCK_POOL_SEG; extern unsigned int VARIABLE_TABLE_SEG;
 
+/* ---- STAOV15E (listing ovr_1dc8_b159:17E6) ---- */
 struct Slot { unsigned int value,stamp; };
-extern struct Descriptor OPCODE_DESCRIPTOR_TABLE[];
 extern signed char far pascal GET_ASSIGNED_REGISTER(unsigned int);
 #define SLOT(n) (((struct Slot near *)((char near *)&PEEPHOLE_STORE_STAMP+2))+(n))
 /* ELIMINATE_REDUNDANT_LOADS: the pass described in the overview, over the current
@@ -317,7 +317,7 @@ void far pascal ELIMINATE_REDUNDANT_LOADS(void)
                         _ES=CODE_OP_POOL_SEG;
                         /* 1.01: -y on the opts line keeps this call apart from the
                            alternate descriptor path; 2.0's no-op _AX=_AX is not needed. */
-                        if (ES_B(_BX,COP_FLAGS)&1) MARK_REDUNDANT_OPERAND(rightIndex,(unsigned int)entry->tail[3]);
+                        if (ES_B(_BX,COP_FLAGS)&1) MARK_REDUNDANT_OPERAND(rightIndex,(unsigned int)entry->bytes8[3]);
                     }
                 /* An ordinary operation (not a leaf, constant, raw-word op or 0x400 op, and not a
                    register copy): replace folded memory operands by registers holding the same value. */
@@ -331,7 +331,7 @@ void far pascal ELIMINATE_REDUNDANT_LOADS(void)
                         if (leftIndex) {
                             _BX=left;
                             _ES=CODE_OP_POOL_SEG;
-                            if (ES_B(_BX,COP_FLAGS)&1) MARK_REDUNDANT_OPERAND(leftIndex,(unsigned int)entry->tail[2]);
+                            if (ES_B(_BX,COP_FLAGS)&1) MARK_REDUNDANT_OPERAND(leftIndex,(unsigned int)entry->bytes8[2]);
                         }
                         _ES=CODE_OPERAND_POOL_SEG;
                         _AX=ES_W(_SI,OPND_RIGHT);
@@ -340,12 +340,12 @@ void far pascal ELIMINATE_REDUNDANT_LOADS(void)
                         if (rightIndex) {
                             _BX=right;
                             _ES=CODE_OP_POOL_SEG;
-                            if (ES_B(_BX,COP_FLAGS)&1) MARK_REDUNDANT_OPERAND(rightIndex,(unsigned int)entry->tail[3]);
+                            if (ES_B(_BX,COP_FLAGS)&1) MARK_REDUNDANT_OPERAND(rightIndex,(unsigned int)entry->bytes8[3]);
                         }
                     }
                 }
                 if (entry->flags&0x400L) CLEAR_REGISTER_SLOTS();
-                else if (entry->tail[5]) CLEAR_SLOTS_BY_MASK(REGISTER_MASK_TABLE[entry->tail[5]]);
+                else if (entry->bytes8[5]) CLEAR_SLOTS_BY_MASK(REGISTER_MASK_TABLE[entry->bytes8[5]]);
 advance:
                 ++index;
                 --count;

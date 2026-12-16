@@ -39,16 +39,16 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "FRONTEND.H"
+#include "OVL.H"
 
-
-
-/* ---- STRIP_REFERENCE (listing ovr_1dad_add3:DD30) ---- */
 static unsigned int near pascal STRIP_REFERENCE(register unsigned int value);
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int first,
                                         unsigned int second,
                                         unsigned char third);
 
+/* ---- STRIP_REFERENCE (listing ovr_1dad_add3:DD30) ---- */
 #define NODE_TYPE(v) (*((unsigned int far *)MK_FP(EXPR_POOL_SEG, (v) + 8)))
 
 /* STRIP_REFERENCE: if node value has a reference type, retypes it in place as the
@@ -67,10 +67,11 @@ static unsigned int near pascal STRIP_REFERENCE(register unsigned int value)
 }
 #undef NODE_TYPE
 
-/* ---- MAKE_REFERENCE (listing ovr_1dad_add3:DD98) ---- */
 unsigned int far pascal MAKE_REFERENCE(unsigned int value);
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int,unsigned int,unsigned char);
+
+/* ---- MAKE_REFERENCE (listing ovr_1dad_add3:DD98) ---- */
 /* MAKE_REFERENCE: if node value has a (non-reference) pointer type, retypes it in place
    as a reference to the same target, keeping the pointer mode and word 9. */
 unsigned int far pascal MAKE_REFERENCE(register unsigned int value)
@@ -87,12 +88,12 @@ unsigned int far pascal MAKE_REFERENCE(register unsigned int value)
     return value;
 }
 
-/* ---- DEREF_REFERENCE_EXPR (listing ovr_1dad_add3:DE24) ---- */
 unsigned int far pascal DEREF_REFERENCE_EXPR(unsigned int value);
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int);
 extern void far pascal FREE_EXPR_NODE(unsigned int);
-extern unsigned int far pascal MAKE_DEREF_NODE(unsigned int);
+
+/* ---- DEREF_REFERENCE_EXPR (listing ovr_1dad_add3:DE24) ---- */
 /* DEREF_REFERENCE_EXPR: turns a reference-valued expression into the referred object:
    &x typed as a reference to x's type gives back x itself, anything else gets a
    dereference node (MAKE_DEREF_NODE). A reference to type kind 18 (probably a
@@ -122,12 +123,12 @@ unsigned int far pascal DEREF_REFERENCE_EXPR(unsigned int value)
     return value;
 }
 
-/* ---- MAKE_VBASE_POINTER_EXPR (listing ovr_1dad_add3:DF00) ---- */
 static unsigned int far pascal MAKE_VBASE_POINTER_EXPR(unsigned int value);
 extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int, unsigned int, unsigned char);
 extern unsigned int far pascal MAKE_UNARY_NODE(unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_CAST_NODE(unsigned int, unsigned int);
 
+/* ---- MAKE_VBASE_POINTER_EXPR (listing ovr_1dad_add3:DF00) ---- */
 /* MAKE_VBASE_POINTER_EXPR: *(value **)<hole>: reads a virtual base pointer of class
    value. The cast's operand is left 0; BUILD_BASE_ADJUST_EXPR fills it in. */
 static unsigned int far pascal MAKE_VBASE_POINTER_EXPR(unsigned int value)
@@ -138,13 +139,13 @@ static unsigned int far pascal MAKE_VBASE_POINTER_EXPR(unsigned int value)
     return MAKE_UNARY_NODE(24, MAKE_CAST_NODE(intermediate, 0));
 }
 
-/* ---- BUILD_BASE_ADJUST_EXPR (listing ovr_1dad_add3:DF3D) ---- */
 static unsigned int far pascal BUILD_BASE_ADJUST_EXPR(register unsigned int node, int value, register unsigned int third);
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal MAKE_CAST_NODE(unsigned int, unsigned int);
 extern unsigned int far pascal MAKE_BINARY_NODE(unsigned int, unsigned int, unsigned int);
 extern unsigned int far pascal MAKE_INT_CONSTANT(unsigned int, long);
 
+/* ---- BUILD_BASE_ADJUST_EXPR (listing ovr_1dad_add3:DF3D) ---- */
 /* BUILD_BASE_ADJUST_EXPR: makes (char *)third + value (no addition when value is 0).
    If node, a chain of virtual base pointer reads, is given, the result is stored in
    the chain's innermost empty cast (op 0x35 with EXPR_LEFT 0; [0] and [5] are
@@ -168,8 +169,9 @@ static unsigned int far pascal BUILD_BASE_ADJUST_EXPR(register unsigned int node
     return original;
 }
 
-/* ---- ACCUMULATE_BASE_OFFSET (listing ovr_1dad_add3:DFAD) ---- */
 static void far pascal ACCUMULATE_BASE_OFFSET(register unsigned int left,unsigned int right, int far *delta,unsigned int far *out, unsigned char far *state);
+
+/* ---- ACCUMULATE_BASE_OFFSET (listing ovr_1dad_add3:DFAD) ---- */
 /* ACCUMULATE_BASE_OFFSET: finds base class left inside class right (depth first, the
    first path found) and accumulates how to get there: *delta collects constant
    offsets; at a virtual base the offset so far and a virtual base pointer read are
@@ -209,7 +211,6 @@ static void far pascal ACCUMULATE_BASE_OFFSET(register unsigned int left,unsigne
     *state=1;
 }
 
-/* ---- CONVERT_DERIVED_TO_BASE (listing ovr_1dad_add3:E08D) ---- */
 unsigned int far pascal CONVERT_DERIVED_TO_BASE(unsigned int node,unsigned int target, unsigned int middle,unsigned int type, unsigned char flag,unsigned char extra);
 extern void far pascal SAVE_EXPR_IN_TEMP(unsigned int far *,unsigned int far *);
 extern unsigned int far pascal COPY_EXPR_TREE(unsigned int);
@@ -219,6 +220,8 @@ extern unsigned int far pascal JOIN_COMMA_EXPR(unsigned int,unsigned int);
 extern unsigned int far pascal CHECK_CAST(unsigned int);
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int,unsigned int,unsigned char);
+
+/* ---- CONVERT_DERIVED_TO_BASE (listing ovr_1dad_add3:E08D) ---- */
 /* CONVERT_DERIVED_TO_BASE: converts node, a pointer to class target, to a pointer to
    base class type, going through class middle first when it is not 0. With flag the
    value is a reference: the result is retyped as a reference and no null test is
@@ -264,8 +267,6 @@ unsigned int far pascal CONVERT_DERIVED_TO_BASE(unsigned int node,unsigned int t
     return node;
 }
 
-/* ---- CONVERT_BASE_TO_DERIVED (listing ovr_1dad_add3:E1D1) ---- */
-unsigned int far pascal CONVERT_BASE_TO_DERIVED(unsigned int node,unsigned int target, unsigned int type,unsigned char flag);
 extern void far pascal SAVE_EXPR_IN_TEMP(unsigned int far *,unsigned int far *);
 extern unsigned int far pascal COPY_EXPR_TREE(unsigned int);
 extern unsigned int far pascal MAKE_CAST_NODE(unsigned int,unsigned int);
@@ -274,6 +275,8 @@ extern unsigned int far pascal JOIN_COMMA_EXPR(unsigned int,unsigned int);
 extern unsigned int far pascal CHECK_CAST(unsigned int);
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int,unsigned int,unsigned char);
+
+/* ---- CONVERT_BASE_TO_DERIVED (listing ovr_1dad_add3:E1D1) ---- */
 /* CONVERT_BASE_TO_DERIVED: converts node, a pointer to base class target, to a pointer
    to derived class type by subtracting the base's constant offset (a virtual base
    cannot be converted this way; only the constant part is used). A pointer (flag 0)
@@ -306,12 +309,9 @@ unsigned int far pascal CONVERT_BASE_TO_DERIVED(unsigned int node,unsigned int t
     return node;
 }
 
-/* ---- ADJUST_MEMBER_FUNC_PTR_BASE (listing ovr_1dad_add3:E2CB) ---- */
-unsigned int far pascal ADJUST_MEMBER_FUNC_PTR_BASE(unsigned int node,unsigned int left, unsigned int right);
 extern unsigned int EXPR_POOL_SEG;
 extern void far pascal FREE_EXPR_NODE(unsigned int);
 extern unsigned char far pascal IS_BASE_CLASS(unsigned int,unsigned int,unsigned char);
-extern unsigned char far pascal IS_SIDE_EFFECT_FREE(unsigned int);
 extern unsigned int far pascal CREATE_LOCAL_TEMP(unsigned int);
 extern unsigned int far pascal MAKE_SYMBOL_NODE(unsigned int);
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
@@ -321,6 +321,8 @@ extern unsigned int far pascal MAKE_FIELD_REF_NODE(unsigned int);
 extern unsigned int far pascal MAKE_INT_CONSTANT(unsigned int,long);
 extern unsigned int far pascal MAKE_CONDITIONAL_NODE(unsigned int,unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal JOIN_COMMA_EXPR(unsigned int,unsigned int);
+
+/* ---- ADJUST_MEMBER_FUNC_PTR_BASE (listing ovr_1dad_add3:E2CB) ---- */
 /* ADJUST_MEMBER_FUNC_PTR_BASE: converts a pointer to member function between classes
    left and right. node is the conversion node (it is freed; its operand is used and
    the result gets the node's type). The offset between the classes is added to the
@@ -371,11 +373,11 @@ unsigned int far pascal ADJUST_MEMBER_FUNC_PTR_BASE(register unsigned int node,u
 /* 1.01: there is no ADJUST_NODE_BASE_OFFSET (2.0's pointer to data member
    conversion): GET_BASE_OFFSET follows ADJUST_MEMBER_FUNC_PTR_BASE in TCC.EXE. */
 
-/* ---- GET_BASE_OFFSET (listing ovr_1dad_add3:E54E) ---- */
-unsigned int far pascal GET_BASE_OFFSET(unsigned int left,unsigned int right);
 extern void far pascal FREE_EXPR_TREE(unsigned int);
 extern unsigned int far pascal COLLECT_VBASES(unsigned int);
 extern void far pascal FREE_PARAM_ITEM(unsigned int);
+
+/* ---- GET_BASE_OFFSET (listing ovr_1dad_add3:E54E) ---- */
 /* GET_BASE_OFFSET: the offset of base class left inside class right as a constant: 0
    when left is not a base of right; when the path goes through a virtual base, the
    offset of left in COLLECT_VBASES(right) (right taken as a complete object; 0 if left
@@ -407,18 +409,17 @@ unsigned int far pascal GET_BASE_OFFSET(unsigned int left,unsigned int right)
     return result;
 }
 
-/* ---- CONSTRUCT_TEMP_OBJECT (listing ovr_1dad_add3:E5F0) ---- */
 unsigned int far pascal CONSTRUCT_TEMP_OBJECT(unsigned int type,unsigned int value,unsigned int node);
 extern unsigned int EXPR_POOL_SEG; extern unsigned int SCOPE_POOL_SEG;
 extern unsigned char far pascal TYPES_COMPATIBLE(unsigned int,unsigned int,unsigned int);
-extern unsigned char far pascal IS_SIDE_EFFECT_FREE(unsigned int);
 extern unsigned int far pascal CREATE_LOCAL_TEMP(unsigned int);
 extern unsigned int far pascal MAKE_SYMBOL_NODE(unsigned int);
 extern unsigned int far pascal COPY_EXPR_TREE(unsigned int);
-extern unsigned int far pascal BUILD_CONSTRUCTOR_CALL(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal JOIN_COMMA_EXPR(unsigned int,unsigned int);
 extern unsigned int far pascal REGISTER_TEMP_DESTRUCTOR(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
+
+/* ---- CONSTRUCT_TEMP_OBJECT (listing ovr_1dad_add3:E5F0) ---- */
 #define CURRENT_WORD(n) (*((unsigned int far *)MK_FP(SCOPE_POOL_SEG,CURRENT_SCOPE+(n))))
 /* CONSTRUCT_TEMP_OBJECT: constructs an object of type with argument list value.
    When node is an object of the same type without side effects, it is constructed
@@ -446,10 +447,10 @@ unsigned int far pascal CONSTRUCT_TEMP_OBJECT(unsigned int type,unsigned int val
 }
 #undef CURRENT_WORD
 
-/* ---- IS_OBJECT_RVALUE (listing ovr_1dad_add3:E6BF) ---- */
-unsigned char far pascal IS_OBJECT_RVALUE(unsigned int node);
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned char far pascal IS_LVALUE(unsigned int);
+
+/* ---- IS_OBJECT_RVALUE (listing ovr_1dad_add3:E6BF) ---- */
 /* IS_OBJECT_RVALUE: tells whether node is an expression that
    yields an object in C++ although it is not a plain lvalue: an assignment or compound
    assignment, a ++ or -- without node flag 2 (the prefix form, probably), a comma
@@ -476,7 +477,6 @@ unsigned char far pascal IS_OBJECT_RVALUE(unsigned int node)
     }
 }
 
-/* ---- REWRITE_FOR_REFERENCE_BIND (listing ovr_1dad_add3:E7C0) ---- */
 unsigned int far pascal REWRITE_FOR_REFERENCE_BIND(unsigned int node);
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned char far pascal IS_LVALUE(unsigned int);
@@ -485,6 +485,8 @@ extern void far pascal SAVE_EXPR_IN_TEMP(unsigned int far *,unsigned int far *);
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal JOIN_COMMA_EXPR(unsigned int,unsigned int);
 extern unsigned int far pascal COPY_EXPR_TREE(unsigned int);
+
+/* ---- REWRITE_FOR_REFERENCE_BIND (listing ovr_1dad_add3:E7C0) ---- */
 /* REWRITE_FOR_REFERENCE_BIND: makes an object-yielding expression (see
    IS_OBJECT_RVALUE) addressable, before & is applied or a reference is bound:
    x op= y becomes *(save, x op= y, &x) with x's address kept in a temporary when

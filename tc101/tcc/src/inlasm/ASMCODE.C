@@ -9,6 +9,9 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "FIELDS.H"
+#include "STRUCTS.H"
+#include "CODEGEN.H"
+#include "OUTPUT.H"
 extern char near STR_FIARQQ[],near STR_FJARQQ[],near STR_FIERQQ[],near STR_FISRQQ[],near STR_FJSRQQ[],
     near STR_FICRQQ[],near STR_FJCRQQ[],near STR_FIDRQQ[],near STR_FIWRQQ[];
 
@@ -27,23 +30,19 @@ extern char near STR_FIARQQ[],near STR_FJARQQ[],near STR_FIERQQ[],near STR_FISRQ
    (self-relative), 7 far address, 10 the data group's segment, 11 a named external,
    16 the location's own offset).
    Operand record: kind (1 register, 2 offset of a symbol, 3 segment of a symbol,
-   4 immediate, 5 memory), index (segment override register), scale (index register),
-   reg (register, or base register), offset (immediate or displacement), symbol.
+   4 immediate, 5 memory), seg_reg (segment override register), index_reg (index register),
+   reg (register, or base register), value (immediate or displacement), symbol.
    Register numbers 12..15 are ES, DS, CS, SS (see SEGMENT_PREFIX_OFFSET);
    REGISTER_ENCODING_TABLE maps a register number to its 3-bit machine encoding.
    x87 instructions (descriptor flag 2) under the emulator get an FWAIT (9Bh) and named
    fixups to FIDRQQ, FIERQQ, FIARQQ/FJARQQ and similar symbols in front, so that the
    emulator library can patch them at link time. */
-struct Operand { unsigned int kind; signed char index,scale,reg; unsigned int offset,symbol; };
-struct Descriptor { char near *name; unsigned char pad; long flags; unsigned char reserved7[6]; unsigned int prefix,opcode,mode; };
-struct HookTable { unsigned char bytes[96]; };
 
 extern unsigned int CODE_BYTE_POOL_SEG;
 extern unsigned int STRING_POOL_SEG;
 extern unsigned char OPTION_MEMORY_MODEL,OPTION_TARGET_CPU;
 extern struct HookTable EMIT_DEPENDENCY_HOOK,OBJ_OUTPUT_DEFAULT_HOOKS;
-extern struct Descriptor OPCODE_DESCRIPTOR_TABLE[];
-extern struct Operand FIRST_ASM_OPERAND,SECOND_ASM_OPERAND;
+extern struct Operand FIRST_ASM_OPERAND;
 extern unsigned int (far pascal *DECLARE_NAMED_GLOBAL_HOOK)(char near *,unsigned int);
 extern unsigned int (far pascal *GET_SYMBOL_KIND_HOOK)(unsigned int);
 extern unsigned int (far pascal *GET_SYMBOL_SEGMENT_HOOK)(unsigned int);
@@ -51,16 +50,10 @@ extern unsigned int (far pascal *GET_SYMBOL_SEGMENT_HOOK)(unsigned int);
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *,unsigned int);
 extern void far pascal DEFINE_LABEL(unsigned int);
 extern void far pascal ADD_JUMP(unsigned int,unsigned int,unsigned int);
-extern void far pascal ADD_FIXUP(unsigned int,unsigned int);
-extern void far pascal EMIT_DATA_BYTE(unsigned char);
-extern void far pascal ADD_RELOCATION(unsigned int,unsigned int);
-extern void far pascal EMIT_WORD_RELOC(unsigned int,unsigned int);
-extern void far pascal EMIT_DWORD_RELOC(unsigned int,unsigned int);
 extern char far * far pascal STRING_COPY(char far *,char far *);
 extern void far pascal STRING_APPEND(char far *,char far *);
 extern int far pascal CREATE_OUTPUT_FILE(char far *);
 extern void far cdecl REPORT_FATAL(unsigned int,char far *);
-extern void far pascal OBJ_WRITE_MODULE_HEADER(char far *);
 extern void far pascal EMIT_INSN_REG(unsigned int,unsigned char);
 
 static void near pascal ADD_FIXUP_KIND(signed char kind,unsigned int node);
@@ -302,28 +295,28 @@ void far pascal ENCODE_ASM_INSTRUCTION(int instruction) /* 1.01: on the stack */
         EMIT_IMMEDIATE_OPERAND(1);
         break;
     case 0xa3:
-        EMIT_WORD_RELOC(LEFT.symbol,LEFT.offset);
+        EMIT_WORD_RELOC(LEFT.symbol,LEFT.value);
         break;
     case 0xa4:
-        EMIT_DWORD_RELOC(LEFT.symbol,LEFT.offset);
+        EMIT_DWORD_RELOC(LEFT.symbol,LEFT.value);
         break;
     case 0x79:
-        OUT(LEFT.offset);
+        OUT(LEFT.value);
         break;
     case 0x72:
-        if(LEFT.offset==3) OUT(0xcc);
-        else { OUT(0xcd);OUT(LEFT.offset); }
+        if(LEFT.value==3) OUT(0xcc);
+        else { OUT(0xcd);OUT(LEFT.value); }
         break;
     case 0x70:case 0x71:
         if(RIGHT.kind==4) {
             OUT(0xe4);   /* 1.01: the byte form only, for in and out alike (no instruction test) */
-            OUT(RIGHT.offset);
+            OUT(RIGHT.value);
         } else OUT(0xec);
         break;
     case 0x6e:case 0x6f:
         if(LEFT.kind!=1) {
             OUT(0xe6);
-            OUT(LEFT.offset);
+            OUT(LEFT.value);
         } else OUT(0xee);
         break;
     case 0x20:case 0x21:case 0x22:case 0x29:case 0x2a:case 0x2b:case 0x2c:case 0x2d:case 0x2e:case 0x33:case 0x34:case 0x35:case 0x38:case 0x39:case 0x3a:case 0x3b:case 0x3c:case 0x3d:case 0x52:case 0x5c:case 0x5d:case 0x5e:case 0x5f:case 0x60:case 0x61:case 0x62:case 0x63:case 0x64:case 0x65:case 0x66:case 0x67:case 0x68:case 0x69:case 0x6a:case 0x6b:case 0x6c:case 0x81:case 0x82:case 0x83:case 0x86:case 0x87:case 0x88:case 0x89:case 0x8a:case 0x8b:case 0x8c:case 0x8d:case 0x8e:case 0x8f:case 0x90:case 0xd4:
@@ -356,7 +349,7 @@ void far pascal ENCODE_ASM_INSTRUCTION(int instruction) /* 1.01: on the stack */
         COMMENT(STR_FIWRQQ);WORD(0x9b90);
         break;
     case 0x91:
-        WORD(RIGHT.offset);OUT(0);
+        WORD(RIGHT.value);OUT(0);
         break;
     case 0x5a:
         OUT(0xfe);FORMAT(&LEFT,8);
@@ -383,7 +376,7 @@ void far pascal ENCODE_ASM_INSTRUCTION(int instruction) /* 1.01: on the stack */
             if(LEFT.reg>=12 && LEFT.reg<=15) OUT(SEGMENT_PREFIX_OFFSET(LEFT.reg)+6);
             else OUT(REGISTER_ENCODING(LEFT.reg)+0x50);
         } else if(LEFT.kind==4) {
-            value=LEFT.offset;
+            value=LEFT.value;
             if(value<=127 && value>=-128) { OUT(0x6a);OUT(value&0xff); }
             else { OUT(0x68);WORD(value); }
         } else if(LEFT.kind==2 || LEFT.kind==3) {
@@ -398,7 +391,7 @@ void far pascal ENCODE_ASM_INSTRUCTION(int instruction) /* 1.01: on the stack */
         break;
     case 0x32:
         if(LEFT.kind==4) {
-            value=LEFT.offset;
+            value=LEFT.value;
             if(value<=127 && value>=-128) { OUT(0x6b);OUT(0xc0);OUT(value&0xff); }
             else { OUT(0x69);OUT(0xc0);WORD(value); }
         } else { OUT(0xf7);FORMAT(&RIGHT,description->opcode); }
@@ -414,13 +407,13 @@ void far pascal ENCODE_ASM_INSTRUCTION(int instruction) /* 1.01: on the stack */
                 if(RIGHT.kind==1 && RIGHT.reg>=12 && RIGHT.reg<=15) {
                     OUT(0x8c);FORMAT(&LEFT,SEGMENT_PREFIX_OFFSET(RIGHT.reg));break;
                 }
-                if(LEFT.reg==0 && RIGHT.kind!=1 && RIGHT.reg==-1 && RIGHT.scale==-1) {
+                if(LEFT.reg==0 && RIGHT.kind!=1 && RIGHT.reg==-1 && RIGHT.index_reg==-1) {
                     FORMAT(&RIGHT,0x9a);break;
                 }
                 value+=2;
                 bits=REGISTER_ENCODING(LEFT.reg)<<3;
             } else {
-                if(RIGHT.reg==0 && LEFT.reg==-1 && LEFT.scale==-1) {
+                if(RIGHT.reg==0 && LEFT.reg==-1 && LEFT.index_reg==-1) {
                     FORMAT(&LEFT,0x9c);break;
                 }
                 bits=REGISTER_ENCODING(RIGHT.reg)<<3;
@@ -443,7 +436,7 @@ void far pascal ENCODE_ASM_INSTRUCTION(int instruction) /* 1.01: on the stack */
                 if(RIGHT.kind==1 && RIGHT.reg>=12 && RIGHT.reg<=15) {
                     OUT(0x8c);FORMAT(&LEFT,SEGMENT_PREFIX_OFFSET(RIGHT.reg));break;
                 }
-                if(LEFT.reg==0 && RIGHT.kind!=1 && RIGHT.reg==-1 && RIGHT.scale==-1) {
+                if(LEFT.reg==0 && RIGHT.kind!=1 && RIGHT.reg==-1 && RIGHT.index_reg==-1) {
                     FORMAT(&RIGHT,0x9b);break;
                 }
                 value+=2;
@@ -452,7 +445,7 @@ void far pascal ENCODE_ASM_INSTRUCTION(int instruction) /* 1.01: on the stack */
                 if(RIGHT.reg>=12 && RIGHT.reg<=15) {
                     OUT(0x8c);FORMAT(&LEFT,SEGMENT_PREFIX_OFFSET(RIGHT.reg));break;
                 }
-                if(RIGHT.reg==0 && LEFT.reg==-1 && LEFT.scale==-1) {
+                if(RIGHT.reg==0 && LEFT.reg==-1 && LEFT.index_reg==-1) {
                     FORMAT(&LEFT,0x9d);break;
                 }
                 bits=REGISTER_ENCODING(RIGHT.reg)<<3;
@@ -480,17 +473,17 @@ void far pascal ENCODE_ASM_INSTRUCTION(int instruction) /* 1.01: on the stack */
         FORMAT(&RIGHT,REGISTER_ENCODING(LEFT.reg)<<3);
         break;
     case 0x44:case 0x45:case 0x46:case 0x47:case 0x48:case 0x49:case 0x55:case 0x56:case 0xd2:case 0xd3:
-        if(RIGHT.kind==4 && RIGHT.offset!=1) value=0xc0;
+        if(RIGHT.kind==4 && RIGHT.value!=1) value=0xc0;
         else {
             value=0xd0;
             if(RIGHT.kind!=4) value+=2;
         }
         OUT(value+description->opcode);
         FORMAT(&LEFT,description->mode);
-        if(RIGHT.kind==4 && RIGHT.offset!=1) OUT(RIGHT.offset&0xff);
+        if(RIGHT.kind==4 && RIGHT.value!=1) OUT(RIGHT.value&0xff);
         break;
     case 0xa0:case 0xa1:
-        if(RIGHT.kind!=0) { OUT(description->opcode);WORD(RIGHT.offset); }
+        if(RIGHT.kind!=0) { OUT(description->opcode);WORD(RIGHT.value); }
         else OUT(description->mode);
         break;
     case 0x74:case 0x75:
@@ -514,7 +507,7 @@ void far pascal ENCODE_ASM_INSTRUCTION(int instruction) /* 1.01: on the stack */
 /* The segment-override register of a memory operand, or -1. */
 static signed char near pascal OPERAND_SEGMENT_OVERRIDE(register struct Operand near *operand)
 {
-    if(operand->kind==5) return operand->index;
+    if(operand->kind==5) return operand->seg_reg;
     return -1;
 }
 
@@ -548,7 +541,7 @@ static int near pascal ENCODE_IMMEDIATE_FORM(int opcode,struct Descriptor far *d
             EMIT_CODE_BYTE(desc->mode);
             mode=desc->opcode&1;
         } else {
-            mode=SECOND_ASM_OPERAND.offset&0xFF80;
+            mode=SECOND_ASM_OPERAND.value&0xFF80;
             if(SECOND_ASM_OPERAND.kind==4 && (desc->flags&0x8000L)!=0L && (mode==0 || mode==-128))
                 mode=2;
             else mode=0;
@@ -573,16 +566,16 @@ static void near pascal EMIT_IMMEDIATE_OPERAND(int mode)
 {
     switch(SECOND_ASM_OPERAND.kind) {
     case 4:
-        EMIT_CODE_BYTE(SECOND_ASM_OPERAND.offset&0xFF);
-        if(mode==1) EMIT_CODE_BYTE((int)SECOND_ASM_OPERAND.offset>>8);
+        EMIT_CODE_BYTE(SECOND_ASM_OPERAND.value&0xFF);
+        if(mode==1) EMIT_CODE_BYTE((int)SECOND_ASM_OPERAND.value>>8);
         break;
     case 2:
         ADD_OFFSET_FIXUP(SECOND_ASM_OPERAND.symbol);
-        EMIT_CODE_WORD(SECOND_ASM_OPERAND.offset);
+        EMIT_CODE_WORD(SECOND_ASM_OPERAND.value);
         break;
     case 5:
         if(SECOND_ASM_OPERAND.symbol) ADD_OFFSET_FIXUP(SECOND_ASM_OPERAND.symbol);
-        EMIT_CODE_WORD(SECOND_ASM_OPERAND.offset);
+        EMIT_CODE_WORD(SECOND_ASM_OPERAND.value);
         break;
     default:
         ADD_FIXUP_KIND_3(SECOND_ASM_OPERAND.symbol);
@@ -595,7 +588,7 @@ static void near pascal EMIT_IMMEDIATE_OPERAND(int mode)
    /digit), and any displacement. A register gives mod 11. A direct address gives r/m 110
    with a 16-bit displacement (and a fixup if it names a symbol). Otherwise mod is 10
    (16-bit displacement: a symbol or a large value), 01 (8-bit, also for a plain [bp]) or
-   00, and r/m is built from the base (reg: BX 4, BP 10) and index (scale: SI, DI 9)
+   00, and r/m is built from the base (reg: BX 4, BP 10) and index (index_reg: SI, DI 9)
    registers: [bx+si] 0, [bx+di] 1, [bp+si] 2, [bp+di] 3, [si] 4, [di] 5, [bp] 6, [bx] 7. */
 static void near pascal EMIT_MODRM(struct Operand near *operand,unsigned int format)
 {
@@ -604,19 +597,19 @@ static void near pascal EMIT_MODRM(struct Operand near *operand,unsigned int for
     if(current->kind==1) {
         EMIT_CODE_BYTE(REGISTER_ENCODING(current->reg)+format+0xC0);
     } else {
-        if(current->reg==-1 && current->scale==-1) {
+        if(current->reg==-1 && current->index_reg==-1) {
             format+=6;
             mode=0x80;
         } else {
-            if(current->symbol || (int)current->offset>127 || (int)current->offset<-128)
+            if(current->symbol || (int)current->value>127 || (int)current->value<-128)
                 mode=0x80;
-            else if(current->offset) mode=0x40;
-            else if(current->reg==10 && current->scale==-1) mode=0x40;
+            else if(current->value) mode=0x40;
+            else if(current->reg==10 && current->index_reg==-1) mode=0x40;
             else mode=0;
             format|=mode;
-            if(current->scale==9) format|=1;
+            if(current->index_reg==9) format|=1;
             if(current->reg==10) format|=2;
-            if(current->scale==-1 || current->reg==-1) {
+            if(current->index_reg==-1 || current->reg==-1) {
                 format|=4;
                 if(current->reg==4) format|=3;
             }
@@ -624,7 +617,7 @@ static void near pascal EMIT_MODRM(struct Operand near *operand,unsigned int for
         EMIT_CODE_BYTE(format);
         if(mode==0x80) {
             if(current->symbol) ADD_OFFSET_FIXUP(current->symbol);
-            EMIT_CODE_WORD(current->offset);
-        } else if(mode==0x40) EMIT_CODE_BYTE(current->offset);
+            EMIT_CODE_WORD(current->value);
+        } else if(mode==0x40) EMIT_CODE_BYTE(current->value);
     }
 }

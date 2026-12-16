@@ -36,6 +36,7 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "STRUCTS.H"
 
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *,unsigned int);
 extern unsigned int far pascal CREATE_TYPE(unsigned int kind);
@@ -67,11 +68,10 @@ unsigned int far pascal C9_ALLOC_MEMBER(unsigned int kind)
     return member;
 }
 
-/* ---- TOKEN_FROM_NAME ---- */
-struct C9TokenName { unsigned int name,token; };
 extern struct C9TokenName  C9_TOKEN_NAMES[];
 extern struct C9TokenName far *C9_TOKEN_END;
 
+/* ---- TOKEN_FROM_NAME ---- */
 /* TOKEN_FROM_NAME: the token code whose interned name is name, searching the
    C9_TOKEN_NAMES table backwards from C9_TOKEN_END; entry 0 is the sentinel, so a name
    that is no keyword gives entry 0's token. */
@@ -111,9 +111,9 @@ unsigned int far pascal CREATE_TYPE(unsigned int kind)
     return type;
 }
 
-/* ---- ALLOC_SYMBOL_ENTRY ---- */
 extern signed char SYMBOL_RECORD_SIZE[][2];
 
+/* ---- ALLOC_SYMBOL_ENTRY ---- */
 /* ALLOC_SYMBOL_ENTRY: a zeroed symbol record named name; its size depends on kind and
    on C or C++ mode (SYMBOL_RECORD_SIZE[kind][CPP_MODE]). */
 unsigned int far pascal ALLOC_SYMBOL_ENTRY(unsigned int name,unsigned int kind)
@@ -126,9 +126,10 @@ unsigned int far pascal ALLOC_SYMBOL_ENTRY(unsigned int name,unsigned int kind)
     return symbol;
 }
 
-/* ---- BCC_TYPE_CREATE ---- */
 extern unsigned int  SCOPE_POOL_SEG;
 extern unsigned int  NAME_POOL_SEG;
+
+/* ---- BCC_TYPE_CREATE ---- */
 /* FIND_NAME_IN_LIST is defined later in this file: a far call that TLINK rewrites. */
 extern unsigned int far pascal FIND_NAME_IN_LIST(unsigned int,unsigned int);
 extern void far pascal REPORT_NAME_DIAGNOSTIC(unsigned int,unsigned int);
@@ -330,9 +331,9 @@ unsigned int far pascal DECLARE_MEMBER(unsigned int name,unsigned int kind)
     return member;
 }
 
-/* ---- DECLARE_GLOBAL_SYMBOL ---- */
 extern unsigned int far pascal BCC_SYMBOL_CREATE(char far *,unsigned int);
 
+/* ---- DECLARE_GLOBAL_SYMBOL ---- */
 /* DECLARE_GLOBAL_SYMBOL: a global symbol (storage class 2) for a name given as text,
    used for compiler-made functions such as _STCON_ and run-time helpers. value goes to
    SYM_GLOBAL_FLAGS; in C++, extra is the function kind and linkage is 1.
@@ -395,11 +396,11 @@ void far pascal PUSH_SCOPE(unsigned char kind)
     CURRENT_SCOPE=scope;
 }
 
-/* ---- POP_SCOPE ---- */
 extern char far * far pascal NAME_TEXT_COPY(unsigned int);
 extern void far pascal REPORT_DIAGNOSTIC(unsigned int,char far *,long);
 extern void far pascal FREE_TEMP_ENTRY(unsigned int);
 
+/* ---- POP_SCOPE ---- */
 /* POP_SCOPE: closes the current scope. Unless leaving is set (the scope is being
    abandoned and its temporaries handed to the parent):
    - warns about unused names: a parameter never used (MSG_PARAMETER_NEVER_USED, class
@@ -516,9 +517,10 @@ unsigned int far pascal ALLOC_JUMP_RECORD(void)
     return block;
 }
 
-/* ---- PREPARE_SYMBOL ---- */
 extern unsigned int  CODE_SEGMENT_ID;
 extern unsigned int far pascal DEFINE_FAR_SEGMENT(void);
+
+/* ---- PREPARE_SYMBOL ---- */
 struct X02CTypeRecord { unsigned int head,value,extra,type,flags; };
 
 /* PREPARE_SYMBOL: returns the storage record of symbol (cached in SYM_STORAGE), making
@@ -645,9 +647,9 @@ unsigned int far pascal C56_NAME_FLAGS(unsigned int record)
     return SYM_B(GET_PREPARED_SYMBOL(record),SYM_FLAGS);
 }
 
-/* ---- LIST_CONS ---- */
 extern unsigned int far pascal POOL_ALLOC_REUSE(unsigned int far *,unsigned int);
 
+/* ---- LIST_CONS ---- */
 /* LIST_CONS: a new CONS cell (next, value); LIST_CELL_FREE frees one. LIST_CONS_ALT
    makes the same kind of cell in LIST_CELL_POOL_SEG (the LCELL pool). */
 unsigned int far pascal LIST_CONS(unsigned int next,unsigned int value)
@@ -660,8 +662,9 @@ unsigned int far pascal LIST_CONS(unsigned int next,unsigned int value)
     return cell;
 }
 
-/* ---- LIST_CELL_FREE ---- */
 extern void far pascal POOL_FREE_ITEM(unsigned int far *,unsigned int);
+
+/* ---- LIST_CELL_FREE ---- */
 /* LIST_CELL_FREE: returns a CONS cell to CONS_CELL_POOL_SEG (despite the name, not the LCELL pool). */
 void far pascal LIST_CELL_FREE(unsigned int cell)
 {

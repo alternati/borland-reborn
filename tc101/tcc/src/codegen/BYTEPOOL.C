@@ -29,10 +29,10 @@ unsigned int far pascal BYTE_POOL_LENGTH(void)
     return DATA_BYTE_POOL_LENGTH;
 }
 
-/* ---- STAOV069 (listing ovr_1d64_a3bb:3BB8) ---- */
 extern unsigned int far POOL_ALLOC(unsigned int far *pool, unsigned int size);
 extern unsigned int DATA_BYTE_POOL_SEG;
 
+/* ---- STAOV069 (listing ovr_1d64_a3bb:3BB8) ---- */
 /* EMIT_VALUE: appends one byte to the data byte pool. */
 void far pascal EMIT_VALUE(char value)
 {
@@ -42,9 +42,9 @@ void far pascal EMIT_VALUE(char value)
     *(char far *)MK_FP(DATA_BYTE_POOL_SEG, position) = value;
 }
 
-/* ---- STAOV06A (listing ovr_1d64_a3bb:3BDB) ---- */
 extern unsigned int DATA_BYTE_POOL_SEG;
 
+/* ---- STAOV06A (listing ovr_1d64_a3bb:3BDB) ---- */
 /* Look the byte string at offset `value` in segment DATA_BYTE_POOL_SEG up among the
    bytes before it (it ends at DATA_BYTE_POOL_LENGTH).  If an earlier copy exists, the
    pool is cut back to `value` (DATA_BYTE_POOL_LENGTH = value, DATA_BYTE_POOL_WORD6 = 0) and the

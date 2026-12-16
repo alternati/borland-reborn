@@ -9,6 +9,9 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "STRUCTS.H"
+#include "CODEGEN.H"
+#include "FRONTEND.H"
 
 /* CO049: expression-tree simplification and constant folding.  The whole
    overlay as one source; the section headers name the original listing
@@ -34,9 +37,10 @@
    combination, 51 bitfield, 53 cast, 54 call. EXPR_FLAGS bit 0x20 marks unsigned kinds.
    The stack check in FOLD_EXPRESSION stops very deep trees with MSG_OUT_MEMORY. */
 
-/* ---- STOVR3 (listing 5B10) ---- */
 extern unsigned int  EXPR_POOL_SEG;
 static void near pascal HOIST_SIDE_EFFECTS(unsigned int far *,unsigned int far *,unsigned int,unsigned int);
+
+/* ---- STOVR3 (listing 5B10) ---- */
 /* 1.01: the calls to FOLD_EXPRESSION, LOG2_POWER_OF_TWO and NARROW_FAR_POINTER, defined
    later in this file, are far calls that the linker turned into `nop; push cs; call near`
    to the bodies; 2.0's source named its _BODY labels instead. */
@@ -50,10 +54,10 @@ unsigned int far pascal FOLD_STATEMENT_EXPR(unsigned int node)
     return FOLD_EXPRESSION(node);
 }
 
-/* ---- STOVR4 (listing 5B49) ---- */
-struct Node20 { unsigned char bytes[20]; };
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *,unsigned int);
 extern unsigned int (far pascal *NEW_EXPR_NODE_HOOK)(unsigned int,unsigned int,unsigned int,unsigned int);
+
+/* ---- STOVR4 (listing 5B49) ---- */
 #define N(n) (*(struct Node20 far *)MK_FP(EXPR_POOL_SEG,(n)))
 /* HOIST_SIDE_EFFECTS: in the statement tree *root, finds x += c / x -= c and x++ / x--
    applied to a simple variable (leaf operator <= 7) somewhere below the root, replaces
@@ -115,17 +119,13 @@ static void near pascal HOIST_SIDE_EFFECTS(unsigned int far *root,unsigned int f
 }
 #undef N
 
-/* ---- STOVR5 (listing 5DF2) ---- */
 unsigned int far pascal FOLD_CONSTANT_NODE(unsigned int node);
 extern unsigned int (far pascal *MODE_HOOK)(unsigned int);
 static unsigned int near pascal REASSOCIATE_OPERANDS(unsigned int,unsigned int,unsigned int);
 static void near pascal FOLD_ADDRESS_OFFSET(unsigned int,unsigned int);
 int far pascal LOG2_POWER_OF_TWO(unsigned long);
-unsigned int far pascal NARROW_FAR_POINTER(unsigned int);
-extern int far pascal IS_ADDRESSABLE_NODE(unsigned int);
-extern unsigned int far pascal CONVERT_EXPRESSION_TYPE(unsigned int,unsigned int);
-extern unsigned int far pascal NARROW_INTEGER_EXPR(unsigned int);
-extern unsigned int far pascal INVERT_COMPARE_OP(unsigned int);
+
+/* ---- STOVR5 (listing 5DF2) ---- */
 /* FOLD_EXPRESSION: simplifies the tree input (see the overview) and returns the new
    tree. Enum-typed nodes are first given their int or char type; casts (operator 53)
    and leaves are returned unchanged; bitfield nodes only fold their object. */
@@ -303,7 +303,6 @@ unsigned int far pascal FOLD_EXPRESSION(unsigned int input)
    float compares return a new node from NEW_CONST_NODE_HOOK instead. */
 extern unsigned int (far pascal *NEW_CONST_NODE_HOOK)(unsigned int,long);
 extern long (far pascal *TOKEN_CONVERT)(long,int);
-extern int far pascal RTL_LDOUBLE_COMPARE(void far *,void far *);
 extern void far pascal RTL_LDOUBLE_ADD(void far *,void far *);
 extern void far pascal RTL_LDOUBLE_SUB(void far *,void far *);
 extern void far pascal RTL_LDOUBLE_MUL(void far *,void far *);
@@ -626,10 +625,11 @@ int far pascal LOG2_POWER_OF_TWO(unsigned long value)
     return bit;
 }
 
-/* ---- STOVR11 (listing 71B0) ---- */
 static int near pascal FAR_POINTER_NARROW_MASK(unsigned int);
 static void near pascal RETYPE_POINTER_TREE(unsigned int,unsigned int);
 extern unsigned int far pascal NEW_POINTER_TYPE(unsigned int,unsigned char,int,unsigned int,int);
+
+/* ---- STOVR11 (listing 71B0) ---- */
 /* NARROW_FAR_POINTER: if all values the far pointer expression node can have lie in one
    known segment (FAR_POINTER_NARROW_MASK gives its near-pointer mode), retypes the tree
    to a near pointer of that mode and folds it again. Not done when DATA and BSS are in
@@ -678,7 +678,6 @@ static void near pascal RETYPE_POINTER_TREE(register unsigned int node,register 
 }
 
 /* ---- STOVR14 (listing 72D4) ---- */
-extern int far pascal STBIN9(unsigned int);
 /* FAR_POINTER_NARROW_MASK: the near-pointer mode (TYPE_C_FUNC_FLAGS byte, e.g. 2 code,
    3 stack, 4 data) that every value of the far pointer expression node shares, or 0 when
    unknown: the address of a variable whose leaf has EXPR_QUAL_FLAGS bit 4 (STBIN9 then

@@ -40,7 +40,6 @@ extern unsigned int far pascal GET_TYPE_DEBUG_ID(unsigned int);
 extern unsigned int far pascal C56_NAME_FLAGS(unsigned int);
 extern long far pascal TYPE_SIZE(unsigned int);
 extern char far * far pascal MANGLE_SYMBOL_NAME(unsigned int);
-extern void far pascal EMIT_COMM_DECLARATION(unsigned int,unsigned int,unsigned int,unsigned long);
 static int near pascal NEEDS_CPP_MANGLING(unsigned int);
 void far pascal DEBUG_NUMBERS(int);
 static void near pascal DUMP_ONE(unsigned int);

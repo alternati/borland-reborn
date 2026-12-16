@@ -32,8 +32,7 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
-
-
+#include "FRONTEND.H"
 
 /* 1.01: the records are 1.01's (FIELDS.H names instead of 2.0's raw offsets): type kind
    at 2, attributes 4, member class 6, target 8, parameters 0Ah, function flags 0Dh; a
@@ -42,11 +41,11 @@
    function kind 0Eh, linkage 10h, next overload 12h. Token 0x82 (no storage class) is
    0x81, and literal message numbers above 9 are one lower. */
 
-/* ---- TREL (listing ovr_1cce_8758:7580) ---- */
 extern void far pascal REPORT_CURRENT_TOKEN(unsigned int);
 extern void far pascal REPORT_NAME_DIAGNOSTIC(unsigned int,unsigned int);
 extern unsigned int far pascal CREATE_TEMP_SYMBOL(unsigned int,unsigned char);
-extern void far pascal DECLARE_MEMBER_ALIAS(unsigned int,unsigned int);
+
+/* ---- TREL (listing ovr_1cce_8758:7580) ---- */
 /* BCC_TYPE_RELATION: type is the type of a declaration that declares no name, op its
    storage class token. An unnamed union becomes an anonymous union: a temporary object
    is created and each data member is declared as an alias of its member
@@ -81,7 +80,6 @@ void far pascal BCC_TYPE_RELATION(unsigned int type,unsigned int op)
         REPORT_CURRENT_TOKEN(MSG_DECLARATION_DOES_NOT);
 }
 
-/* ---- TMETHOD (listing ovr_1cce_8758:7671) ---- */
 extern void far pascal REPORT_NAME_DIAGNOSTIC(unsigned int,unsigned int);
 extern unsigned int far pascal FIND_MEMBER_BY_NAME(unsigned int,unsigned int);
 extern char far * far pascal NAME_TEXT_COPY(unsigned int);
@@ -98,6 +96,8 @@ extern long far pascal TYPE_SIZE(unsigned int);
 extern void far pascal EMIT_ZERO_BYTES(unsigned int);
 extern void far pascal SET_STREAM(unsigned int);
 extern void (far pascal *SET_SYMBOL_SEGMENT_HOOK)(unsigned int,unsigned int);
+
+/* ---- TMETHOD (listing ovr_1cce_8758:7671) ---- */
 /* DEFINE_STATIC_DATA_MEMBER: defines the static data member name of class context, declared
    type base (token is the storage class; any is an error). The class must have a
    static member of that name and type, else MSG_NOT_MEMBER or MSG_MULTIPLE_DECLARATION
@@ -148,8 +148,9 @@ unsigned int far pascal DEFINE_STATIC_DATA_MEMBER(unsigned int base,unsigned int
     return 0;
 }
 
-/* ---- TLINK (listing ovr_1cce_8758:7804) ---- */
 extern void far pascal REPORT_CURRENT_TOKEN(unsigned int);
+
+/* ---- TLINK (listing ovr_1cce_8758:7804) ---- */
 /* BCC_TYPE_LINK: merges the default arguments of a redeclaration: left is the new
    function type, right the old one. A parameter defaulted in both is an error (0xA0);
    a default of the old declaration is copied into the new one. */
@@ -174,7 +175,6 @@ void far pascal BCC_TYPE_LINK(unsigned int left,unsigned int right)
 }
 
 /* ---- TCOMP (listing ovr_1cce_8758:78CD) ---- */
-extern unsigned char far pascal BCC_TYPE_PRED(unsigned int, unsigned int);
 /* BCC_TYPE_COMPARE: 1 if two function types differ in their parameters, so the
    functions can be overloaded. When only one is a member function its this parameter
    is skipped. Parameters match when compatible (BCC_TYPE_PRED) or when one is an
@@ -218,12 +218,13 @@ next:
     return a != b || (AT_B(TYPE_POOL,left+TYPE_FUNC_FLAGS) & 4) != (AT_B(TYPE_POOL,right+TYPE_FUNC_FLAGS) & 4);
 }
 
-/* ---- TMATCH (listing ovr_1cce_8758:7A0F) ---- */
 extern void far pascal REPORT_CURRENT_TOKEN(unsigned int);
 extern unsigned char far pascal TYPES_COMPATIBLE(unsigned int,unsigned int,unsigned int);
 extern long far pascal SPELL_SYMBOL_WITH_TYPE(unsigned int,unsigned int);
 extern long far pascal FORMAT_SYMBOL(unsigned int);
 extern long far pascal LINKAGE_NAME(unsigned int);
+
+/* ---- TMATCH (listing ovr_1cce_8758:7A0F) ---- */
 /* BCC_TYPE_MATCH: a function named like the existing overload chain node is declared
    with type value and linkage mode. Walks the chain: a compatible type means a
    redeclaration (*selected gets it, default arguments are merged, the linkage must
@@ -279,11 +280,12 @@ void far pascal BCC_TYPE_MATCH(unsigned int node,unsigned int value,unsigned int
     *result = active;
 }
 
-/* ---- TVALID (listing ovr_1cce_8758:7BE1) ---- */
 extern unsigned int far pascal TOKEN_FROM_NAME(unsigned int);
 extern void far pascal REPORT_CURRENT_TOKEN(unsigned int);
 extern unsigned char far pascal TYPES_COMPATIBLE(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int,unsigned int,unsigned char);
+
+/* ---- TVALID (listing ovr_1cce_8758:7BE1) ---- */
 /* BCC_TYPE_VALIDATE: checks function record of type type when it is declared. Marks
    it (SYM_FUNC_FLAGS 1) unless it is a conversion function. By the token its name
    stands for (TOKEN_FROM_NAME):
@@ -408,7 +410,6 @@ mode_two:
     }
 }
 
-/* ---- TBIND (listing ovr_1cce_8758:80A0) ---- */
 extern unsigned int far pascal LOOKUP_NAME(unsigned int);
 extern unsigned int far pascal FIND_MEMBER_BY_NAME(unsigned int,unsigned int);
 extern char far * far pascal FORMAT_MEMBER_NAME(unsigned int,unsigned int,unsigned int,unsigned int);
@@ -417,6 +418,8 @@ extern void far pascal REPORT_DIAGNOSTIC(unsigned int,char far *,long);
 extern unsigned char far pascal TYPES_COMPATIBLE(unsigned int,unsigned int,unsigned int);
 extern void far pascal ADD_THIS_PARAMETER(unsigned int,unsigned int);
 extern void far pascal DECLARE_FUNCTION(unsigned int,unsigned int,unsigned int,unsigned int,unsigned int far *,unsigned char far *);
+
+/* ---- TBIND (listing ovr_1cce_8758:80A0) ---- */
 /* TYPE_BUILD: finds the member function of class scope that the out-of-class
    definition X::name with function type type defines; kind is the special kind (3
    constructor when name is the class name, which is then replaced by the constructor
@@ -473,10 +476,10 @@ finish:
     return result;
 }
 
-/* ---- TNORM (listing ovr_1cce_8758:82D2) ---- */
 extern unsigned int far pascal LOOKUP_NAME(unsigned int);
 extern void far pascal ADD_HIDDEN_PARAMETER(unsigned int, unsigned int);
 
+/* ---- TNORM (listing ovr_1cce_8758:82D2) ---- */
 /* BCC_TYPE_NORMALIZE: prepares the type node of member function owner of class
    current before its definition: sets CURRENT_CLASS_TYPE, recognizes a constructor (a
    name equal to the class name; *kind becomes 3), gives constructors a result type of

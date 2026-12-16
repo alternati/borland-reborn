@@ -39,11 +39,10 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "STRUCTS.H"
+#include "FRONTEND.H"
 static unsigned int near pascal BCC_STMT_CHECK_TYPE_NEAR(unsigned int kind,unsigned int type);
 
-
-
-/* ---- STMAIN (listing ovr_1cf2_9000:0000) ---- */
 int far pascal TOKEN_STARTS_TYPE(register unsigned int kind);
 unsigned int far pascal BCC_STMT_BUILD(void);
 static int near pascal BCC_STMT_PARSE_NEXT(unsigned int kind,unsigned int base,unsigned int allowed);
@@ -55,6 +54,8 @@ extern void (far pascal *RESET_EXPR_POOL_HOOK)(void);
 extern int far pascal LEX_NEXT_TOKEN(void);
 extern void far pascal NESTING_CHECK(void);
 extern void far pascal PARSE_ASM_STATEMENT(void);
+
+/* ---- STMAIN (listing ovr_1cf2_9000:0000) ---- */
 #define NEXT() (TOKEN_PUSHED_BACK ? (TOKEN_PUSHED_BACK=0,TOKEN_TYPE) : LEX_NEXT_TOKEN())
 /* Parses a whole C file: external declarations, file-level asm
    statements, stray '}' errors.  A declaration without storage class is a
@@ -99,9 +100,10 @@ next:
 }
 #undef NEXT
 
-/* ---- STCLASS (listing ovr_1cf2_9000:0118) ---- */
 static unsigned int near pascal BCC_STMT_SPECIAL_CHECK(unsigned int name);
 extern long TOKEN_CONST_VALUE;
+
+/* ---- STCLASS (listing ovr_1cf2_9000:0118) ---- */
 /* Nonzero if token kind can start declaration specifiers: a keyword with
    flag 0x30 in TOKEN_START_FLAGS, or an identifier naming a typedef
    (BCC_STMT_SPECIAL_CHECK reads the identifier from TOKEN_CONST_VALUE). */
@@ -112,16 +114,16 @@ int far pascal TOKEN_STARTS_TYPE(register unsigned int kind)
     return 0;
 }
 
-/* ---- STBUILD (listing ovr_1cf2_9000:0147) ---- */
 static unsigned int near pascal BCC_STMT_ALLOC(int kind);
 static unsigned int near pascal BCC_STMT_LOOKUP(void);
-struct Flags { unsigned char first,second,third; };
-extern struct Flags C_DECL_MODIFIERS;
-extern unsigned int C_DECL_STORAGE_CLASS; extern unsigned int C_DECL_SYMBOL_FLAGS; extern unsigned int TOKEN_TYPE;
+extern struct C16Spec C_DECL_MODIFIERS;
+extern unsigned int C_DECL_STORAGE_CLASS;  extern unsigned int TOKEN_TYPE;
 extern unsigned char TOKEN_PUSHED_BACK,UNSIGNED_CHAR;
 extern unsigned int (far pascal *MODE_HOOK)(unsigned int);
-extern struct Flags far pascal BCC_STMT_BEGIN(struct Flags);
+extern struct C16Spec far pascal BCC_STMT_BEGIN(struct C16Spec);
 extern int far pascal LEX_NEXT_TOKEN(void);
+
+/* ---- STBUILD (listing ovr_1cf2_9000:0147) ---- */
 /* Parses declaration specifiers and returns the base type (0 after an
    error).  Leaves the storage class in C_DECL_STORAGE_CLASS (0 if none),
    const and volatile in C_DECL_SYMBOL_FLAGS and modifiers in
@@ -214,9 +216,10 @@ conflict:
     return node;
 }
 
-/* ---- LG0BB (listing ovr_1cf2_9000:053C) ---- */
-extern struct Flags C_DECL_MODIFIERS;
+extern struct C16Spec C_DECL_MODIFIERS;
 extern unsigned int far pascal LOOKUP_SYMBOL(unsigned int,unsigned int,unsigned char);
+
+/* ---- LG0BB (listing ovr_1cf2_9000:053C) ---- */
 /* If name is a typedef in scope, returns its type (a typedef declared with
    far data, flag 0x10, also sets the far modifier); else 0. */
 static unsigned int near pascal BCC_STMT_SPECIAL_CHECK(unsigned int name)
@@ -233,22 +236,18 @@ static unsigned int near pascal BCC_STMT_SPECIAL_CHECK(unsigned int name)
     return 0;
 }
 
-/* ---- STALLOC (listing ovr_1cf2_9000:0592) ---- */
 static void near pascal BCC_STMT_CHECK_NEAR(unsigned int name);
-extern unsigned int C_DECL_STORAGE_CLASS; extern unsigned int TOKEN_TYPE; extern unsigned int DIAG_NAME_BUFFER; extern unsigned int C_DECL_SYMBOL_FLAGS;
+extern unsigned int C_DECL_STORAGE_CLASS; extern unsigned int TOKEN_TYPE; extern unsigned int DIAG_NAME_BUFFER; 
 extern unsigned char TOKEN_PUSHED_BACK,LANGUAGE_MODE;
 extern signed char BCC_PACK_FLAG;
 extern int far pascal LEX_NEXT_TOKEN(void);
-extern unsigned int far pascal BCC_STMT_FIND2(unsigned int,unsigned int,unsigned char);
 extern unsigned int far pascal LOOKUP_SYMBOL(unsigned int,unsigned int,unsigned char);
-extern unsigned int far pascal NEW_STRUCT_TYPE(signed char);
 extern unsigned int far pascal DECLARE_SYMBOL(unsigned int,unsigned int,unsigned char,unsigned int,unsigned int,unsigned int,unsigned int);
 extern char far *far pascal NAME_TEXT_COPY(unsigned int);
 
+/* ---- STALLOC (listing ovr_1cf2_9000:0592) ---- */
 void far cdecl REPORT_AND_SKIP(unsigned int error,char far *text);
 extern unsigned int far pascal PARSE_CONSTANT_EXPR(unsigned int);
-extern unsigned int far pascal BCC_STMT_DECL_NEW(unsigned int);
-extern unsigned int far pascal BCC_STMT_BIND_TYPE(unsigned int,unsigned int);
 extern unsigned int (far pascal *MODE_HOOK)(unsigned int);
 extern unsigned int (far pascal *TYPE_ALIGNMENT_HOOK)(unsigned int);
 extern unsigned int (far pascal *SIZE_OF_TYPE_CHECKED_HOOK)(unsigned int);
@@ -435,18 +434,17 @@ done:
 }
 #undef NEXT
 
-/* ---- STLOOK (listing ovr_1cf2_9000:0C48) ---- */
 extern unsigned char TOKEN_PUSHED_BACK,OPTION_SOURCE_DEBUG;
 extern signed char OPTION_ENUMS_AS_INT;
 extern unsigned int TOKEN_TYPE;
 extern long BCC_ENUM_LIMIT_LO;
 extern int far pascal LEX_NEXT_TOKEN(void);
-extern unsigned int far pascal BCC_STMT_FIND2(unsigned int,unsigned int,unsigned char);
 extern unsigned int far pascal LOOKUP_SYMBOL(unsigned int,unsigned int,unsigned char);
-extern unsigned int far pascal MAKE_ENUM_TYPE(unsigned int);
 extern unsigned int far pascal DECLARE_SYMBOL(unsigned int,unsigned int,unsigned char,unsigned int,unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal PARSE_CONSTANT_EXPR(unsigned int);
 void far cdecl REPORT_AND_SKIP(unsigned int error,char far *text);
+
+/* ---- STLOOK (listing ovr_1cf2_9000:0C48) ---- */
 #define NEXT() (TOKEN_PUSHED_BACK ? (TOKEN_PUSHED_BACK=0,TOKEN_TYPE) : LEX_NEXT_TOKEN())
 /* Parses an enum specifier after its keyword and returns the type.  Each
    enumerator becomes a class 9 symbol holding its value; values count up
@@ -530,12 +528,12 @@ static unsigned int near pascal BCC_STMT_LOOKUP(void)
 }
 #undef NEXT
 
-/* ---- STERR (listing ovr_1cf2_9000:0EEF) ---- */
 extern unsigned int TOKEN_TYPE;
 extern unsigned char TOKEN_PUSHED_BACK;
 extern int far pascal LEX_NEXT_TOKEN(void);
 extern void far pascal BCC_LEX_RESTORE(unsigned int);
 
+/* ---- STERR (listing ovr_1cf2_9000:0EEF) ---- */
 #define NEXT() (TOKEN_PUSHED_BACK ? (TOKEN_PUSHED_BACK=0,TOKEN_TYPE) : LEX_NEXT_TOKEN())
 /* Reports error (with text) and recovers: skips tokens up to ';' or a '}'
    (left pushed back), stepping over whole brace groups and draining the
@@ -576,8 +574,9 @@ void far cdecl REPORT_AND_SKIP(unsigned int error,char far *text)
 }
 #undef NEXT
 
-/* ---- STWRAP (listing ovr_1cf2_9000:0FDE) ---- */
 extern unsigned int C_DECL_STORAGE_CLASS,TOKEN_TYPE;
+
+/* ---- STWRAP (listing ovr_1cf2_9000:0FDE) ---- */
 /* Parses one local declaration (no storage class means auto). */
 void far pascal BCC_STMT_DECL_PARSE(void)
 {
@@ -588,22 +587,17 @@ void far pascal BCC_STMT_DECL_PARSE(void)
     }
 }
 
-/* ---- STPARSE (listing ovr_1cf2_9000:100E) ---- */
 static int near pascal BCC_STMT_MEMBER_NEAR(unsigned int kind,unsigned int binding,unsigned int flags);
-void far pascal BCC_STMT_FUNCTION_NEAR(void);
 unsigned int far pascal STINIT(unsigned int type,unsigned int fixed,unsigned int mode);
 static void near pascal BCC_STMT_FINISH_NEAR(unsigned int record);
-extern unsigned int C_DECL_SYMBOL_FLAGS; extern unsigned int TOKEN_TYPE; extern unsigned int DIAG_NAME_BUFFER;
+ extern unsigned int TOKEN_TYPE; extern unsigned int DIAG_NAME_BUFFER;
 extern unsigned char LANGUAGE_MODE; extern unsigned char TOKEN_PUSHED_BACK; extern unsigned char OPTION_CALLING_CONVENTION; extern unsigned char OPTION_MEMORY_MODEL;
 extern signed char OPTION_AUTO_FAR_DATA;
-extern unsigned int far pascal BCC_STMT_DECL_NEW(unsigned int);
-extern int far pascal IS_BARE_DECLARATOR(unsigned int);
-extern unsigned int far pascal BCC_STMT_BIND_TYPE(unsigned int,unsigned int);
 extern unsigned int far pascal DECLARE_SYMBOL(unsigned int,unsigned int,unsigned char,unsigned int,unsigned int,unsigned int,unsigned int);
 
+/* ---- STPARSE (listing ovr_1cf2_9000:100E) ---- */
 extern char far * far pascal NAME_TEXT_COPY(unsigned int);
 extern int far pascal LEX_NEXT_TOKEN(void);
-extern unsigned int far pascal ALLOC_ARRAY_SEGMENTS(unsigned int);
 extern unsigned int far pascal DEFINE_FAR_SEGMENT(void);
 extern unsigned int far pascal FIND_OR_ADD_VARIABLE(unsigned int,unsigned char,unsigned char);
 extern unsigned int far pascal BYTE_POOL_LENGTH(void);
@@ -766,7 +760,6 @@ output_ready:
 }
 #undef NEXT
 
-/* ---- STMEMBER (listing ovr_1cf2_9000:16CB) ---- */
 static void near pascal BCC_STMT_END_NEAR(unsigned int record,unsigned int right,register unsigned int left);
 void far pascal STBEGIN(register unsigned int node);
 unsigned int far pascal BCC_STMT_COUNT_NEAR(register unsigned int item);
@@ -780,11 +773,11 @@ extern char far * far pascal NAME_TEXT_COPY(unsigned int);
 extern void far pascal POOL_TRIM(unsigned int far *,unsigned int);
 extern unsigned int far pascal INIT_FUNCTION_STATE(unsigned int,unsigned int,unsigned int,unsigned char,unsigned char,unsigned int,unsigned int,unsigned int,unsigned int,unsigned int);
 
+/* ---- STMEMBER (listing ovr_1cf2_9000:16CB) ---- */
 extern int far pascal LEX_NEXT_TOKEN(void);
 extern unsigned int far pascal NEW_SCOPE_ENTER_BLOCK(unsigned int,unsigned int);
 extern void far pascal APPEND_BLOCK_CHAIN(unsigned int,unsigned int,unsigned int);
 extern unsigned int (far pascal *DECLARE_NAMED_GLOBAL_HOOK)(char near *,unsigned int);
-extern int far pascal PARSE_BLOCK_BODY(unsigned int,unsigned int);
 extern unsigned int far pascal NEW_SCOPE_EXIT_BLOCK(unsigned int);
 extern void far pascal FINISH_FUNCTION_BLOCKS(unsigned int,unsigned int,unsigned int);
 #define NEXT() (TOKEN_PUSHED_BACK ? (TOKEN_PUSHED_BACK=0,TOKEN_TYPE) : LEX_NEXT_TOKEN())
@@ -867,12 +860,13 @@ static int near pascal BCC_STMT_MEMBER_NEAR(unsigned int kind,unsigned int bindi
 }
 #undef NEXT
 
-/* ---- STEND (listing ovr_1cf2_9000:19D1) ---- */
 extern unsigned int DIAG_NAME_BUFFER;
 extern unsigned char LANGUAGE_MODE;
 extern unsigned int (far pascal *MODE_HOOK)(unsigned int);
 extern int far pascal TYPE_RECORDS_COMPATIBLE(unsigned int,unsigned int,unsigned char);
 extern char far *far pascal NAME_TEXT_COPY(unsigned int);
+
+/* ---- STEND (listing ovr_1cf2_9000:19D1) ---- */
 /* Checks old-style parameter types left (after the default promotions:
    float to double, small integers by INTEGRAL_PROMOTION_KIND) against the
    prototype parameter list right of function record, then the counts:
@@ -915,15 +909,14 @@ static void near pascal BCC_STMT_END_NEAR(unsigned int record,unsigned int right
     }
 }
 
-/* ---- STCTYPE (listing ovr_1cf2_9000:1B3B) ---- */
 void far pascal BCC_STMT_BIND_FIELD(unsigned int field,unsigned int name,unsigned int flags,unsigned int type);
-extern unsigned int C_DECL_SYMBOL_FLAGS; extern unsigned int TOKEN_TYPE;
+ extern unsigned int TOKEN_TYPE;
 extern unsigned char TOKEN_PUSHED_BACK;
-extern unsigned int far pascal BCC_STMT_DECL_NEW(unsigned int);
-extern unsigned int far pascal BCC_STMT_BIND_TYPE(unsigned int,unsigned int);
 extern unsigned int far pascal PTR_TYPE_FOR_MODIFIER(unsigned int,unsigned char,unsigned int,unsigned char);
 extern unsigned int far pascal DECLARE_SYMBOL(unsigned int,unsigned int,unsigned char,unsigned int,unsigned int,unsigned int,unsigned int);
 extern int far pascal LEX_NEXT_TOKEN(void);
+
+/* ---- STCTYPE (listing ovr_1cf2_9000:1B3B) ---- */
 #define NEXT() (TOKEN_PUSHED_BACK ? (TOKEN_PUSHED_BACK=0,TOKEN_TYPE) : LEX_NEXT_TOKEN())
 /* Parses the declarators of one old-style parameter declaration ("int a,
    *b;") and gives each named parameter its type (functions become
@@ -957,9 +950,10 @@ static unsigned int near pascal BCC_STMT_CHECK_TYPE_NEAR(unsigned int kind,unsig
 }
 #undef NEXT
 
-/* ---- STFUNC (listing ovr_1cf2_9000:1C05) ---- */
 extern unsigned int SCOPE_POOL_SEG;
 extern unsigned int BCC_TREE_SPECIAL;
+
+/* ---- STFUNC (listing ovr_1cf2_9000:1C05) ---- */
 /* Begins a function's parameter scope: clears the per-function state and
    makes C_FUNCTION_SCOPE (emptied) the current scope.  An old-style
    parameter list inside a block is an error. */
@@ -976,10 +970,11 @@ void far pascal BCC_STMT_FUNCTION_NEAR(void)
     }
 }
 
-/* ---- STFIELD (listing ovr_1cf2_9000:1C5D) ---- */
 extern unsigned int DIAG_NAME_BUFFER;
 extern unsigned int far pascal PTR_TYPE_FOR_MODIFIER(unsigned int,unsigned char,unsigned int,unsigned char);
 extern char far *far pascal NAME_TEXT_COPY(unsigned int);
+
+/* ---- STFIELD (listing ovr_1cf2_9000:1C5D) ---- */
 /* Sets the type of parameter name in the old-style list field (arrays and
    functions become pointers; flag 8, register, marks it 0xFE).  A name not
    in the list, or declared twice, is an error. */
@@ -1026,9 +1021,10 @@ void far pascal STBEGIN(register unsigned int node)
     }
 }
 
-/* ---- STADD (listing ovr_1cf2_9000:1D24) ---- */
 extern unsigned int far pascal POOL_ALLOC_REUSE(char far *,unsigned int);
 extern unsigned int far pascal PTR_TYPE_FOR_MODIFIER(unsigned int,unsigned char,unsigned int,unsigned char);
+
+/* ---- STADD (listing ovr_1cf2_9000:1D24) ---- */
 /* Appends a parameter (name, type adjusted as for BCC_STMT_BIND_FIELD,
    register mark 0xFE if flags has 8, else 0xFF) to the C_PARAM_POOL_SEG
    list head and returns the list.  A repeated name is reported. */
@@ -1078,10 +1074,11 @@ unsigned int far pascal BCC_STMT_ADD_FIELD(unsigned int head,unsigned int name,u
     return head;
 }
 
-/* ---- STCOUNT (listing ovr_1cf2_9000:1E03) ---- */
 extern unsigned int far pascal NEW_POINTER_TYPE(unsigned int,unsigned char,unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal DECLARE_SYMBOL(unsigned int,unsigned int,unsigned char,unsigned int,unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal FIND_OR_ADD_VARIABLE(unsigned int,unsigned char,unsigned char);
+
+/* ---- STCOUNT (listing ovr_1cf2_9000:1E03) ---- */
 /* Declares the parameters in list item as class 6 symbols of the current
    function (flag 64, plus 8 for register) with their variable entries,
    and returns their count.  A function returning a struct not of size 1,
@@ -1111,10 +1108,10 @@ unsigned int far pascal BCC_STMT_COUNT_NEAR(register unsigned int item)
     return count-1;
 }
 
-/* ---- LG0BC (listing ovr_1cf2_9000:1F1E) ---- */
 extern unsigned int DIAG_NAME_BUFFER;
 extern char far * far pascal NAME_TEXT_COPY(unsigned int);
 
+/* ---- LG0BC (listing ovr_1cf2_9000:1F1E) ---- */
 /* Reports "multiple declaration" of name. */
 static void near pascal BCC_STMT_CHECK_NEAR(unsigned int name)
 {
@@ -1143,21 +1140,17 @@ static void near pascal BCC_STMT_FLUSH_NEAR(void)
 }
 
 #pragma option -G -k
-/* ---- STINIT (listing ovr_1cf2_9000:1F8F) ---- */
 static unsigned int near pascal BCC_STMT_BITFIELD_NEAR(unsigned int member);
 static void near pascal BCC_STMT_OUTPUT_NEAR(unsigned char value);
 extern unsigned int TOKEN_TYPE;
 extern unsigned char  TOKEN_PUSHED_BACK;
 extern int far pascal LEX_NEXT_TOKEN(void);
 
+/* ---- STINIT (listing ovr_1cf2_9000:1F8F) ---- */
 extern void far pascal BCC_LEX_RESTORE(unsigned int);
 extern void far pascal EMIT_VALUE(unsigned char);
 extern unsigned int far pascal NEW_ARRAY_TYPE(unsigned long,unsigned int,unsigned int);
-extern void far pascal RESERVE_ARRAY_REMAINDER(unsigned int,unsigned int);
-extern void far pascal ADVANCE_IF_SEGMENT_FULL(void);
 extern unsigned int far pascal PARSE_EXPRESSION(unsigned int,unsigned int);
-extern unsigned int far pascal STASSIGN(unsigned int,unsigned int);
-extern void far pascal MARK_SYMBOLS_REFERENCED(unsigned int);
 extern unsigned int far pascal FOLD_EXPRESSION(unsigned int);
 extern void far pascal EMIT_INITIALIZER_VALUE_FAR(unsigned int,unsigned int);
 extern void (far pascal *BYTE_HOOK)(unsigned char);
@@ -1344,14 +1337,13 @@ struct_done:
 #undef NEXT
 #undef FAIL
 
-/* ---- STBITS (listing ovr_1cf2_9000:27CA) ---- */
 extern unsigned int TOKEN_TYPE; extern unsigned int EXPR_POOL_SEG;
 extern unsigned char TOKEN_PUSHED_BACK;
 extern int far pascal LEX_NEXT_TOKEN(void);
 extern unsigned int far pascal PARSE_EXPRESSION(unsigned int,unsigned int);
-extern unsigned int far pascal STASSIGN(unsigned int,unsigned int);
 extern unsigned int far pascal FOLD_EXPRESSION(unsigned int);
 
+/* ---- STBITS (listing ovr_1cf2_9000:27CA) ---- */
 #define NEXT() (TOKEN_PUSHED_BACK ? (TOKEN_PUSHED_BACK=0,TOKEN_TYPE) : LEX_NEXT_TOKEN())
 /* Parses the constant value of bitfield member and adds it, masked to its
    width and shifted to its bit position, into BITFIELD_INIT_BITS (the
@@ -1382,9 +1374,10 @@ static unsigned int near pascal BCC_STMT_BITFIELD_NEAR(unsigned int member)
 }
 #undef NEXT
 
-/* ---- STOUT (listing ovr_1cf2_9000:28C6) ---- */
 extern void (far pascal *STREAM_HOOK)(unsigned int);
 extern void (far pascal *BYTE_HOOK)(unsigned char);
+
+/* ---- STOUT (listing ovr_1cf2_9000:28C6) ---- */
 /* Writes one byte of initialised data to the data segment. */
 static void near pascal BCC_STMT_OUTPUT_NEAR(unsigned char value)
 {
@@ -1392,14 +1385,12 @@ static void near pascal BCC_STMT_OUTPUT_NEAR(unsigned char value)
     BYTE_HOOK(value);
 }
 
-/* ---- STFIN (listing ovr_1cf2_9000:28DF) ---- */
 static unsigned int near pascal BCC_STMT_CONVERT_NEAR(register unsigned int left,unsigned int right);
 extern unsigned int TOKEN_TYPE; extern unsigned int LOOP_BLOCK_WEIGHT; extern unsigned int BCC_TREE_SPECIAL;
 extern unsigned char TOKEN_PUSHED_BACK;
 extern unsigned int far pascal DECLARE_SYMBOL(unsigned int,unsigned int,unsigned char,unsigned int,unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal PARSE_EXPRESSION(unsigned int,unsigned int);
 extern unsigned int far pascal FOLD_EXPRESSION(unsigned int);
-extern void far pascal MARK_SYMBOLS_REFERENCED(unsigned int);
 extern unsigned int far pascal NEW_EXPRESSION_BLOCK(unsigned int,unsigned int,unsigned int,unsigned int,unsigned int);
 extern void far pascal APPEND_BLOCK_CHAIN(unsigned int,unsigned int,unsigned int);
 extern int far pascal LEX_NEXT_TOKEN(void);
@@ -1412,6 +1403,8 @@ extern unsigned int (far pascal *NEW_EXPR_NODE_HOOK)(unsigned int,unsigned int,u
 extern unsigned int (far pascal *NEW_CONST_NODE_HOOK)(unsigned int,unsigned long);
 extern unsigned int (far pascal *SIZE_OF_TYPE_CHECKED_HOOK)(unsigned int);
 extern unsigned int (far pascal *MODE_HOOK)(unsigned int);
+
+/* ---- STFIN (listing ovr_1cf2_9000:28DF) ---- */
 #define NEXT() (TOKEN_PUSHED_BACK ? (TOKEN_PUSHED_BACK=0,TOKEN_TYPE) : LEX_NEXT_TOKEN())
 /* Initialises the local (auto or register) variable record.  An array or
    struct with a brace or string initializer is built as an unnamed static
@@ -1474,12 +1467,11 @@ emitted:
 }
 #undef NEXT
 
-/* ---- STCONV (listing ovr_1cf2_9000:2B00) ---- */
 extern unsigned int EXPR_POOL_SEG;
 extern int far pascal TYPE_RECORDS_COMPATIBLE(unsigned int,unsigned int,unsigned char);
-extern unsigned int far pascal STASSIGN(unsigned int,unsigned int);
-extern unsigned int far pascal STCVT8(void);
 extern unsigned int (far pascal *NEW_EXPR_NODE_HOOK)(unsigned int,unsigned int,unsigned int,unsigned int);
+
+/* ---- STCONV (listing ovr_1cf2_9000:2B00) ---- */
 /* Builds the assignment node "left = right" for an initialisation,
    converting right to left's type (STASSIGN); struct values must have
    compatible types.  Error nodes (kind TK_UNDEFINED) pass through. */

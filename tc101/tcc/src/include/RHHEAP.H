@@ -54,4 +54,21 @@ extern struct HeapControl ACTIVE_HEAP;
 /* Observed word at +14h beyond the common 20-byte node prefix: the node's
    handle in another bank (HPRELND, RHAPI). */
 struct HeapReleaseNode { HeapNode prefix; unsigned int bank_handle; };
+/* Descriptor-bank entry view: 22 bytes (the grow loop's stride); only the
+   free-chain link at +10h, the same place as HeapNode.next_free, is used. */
+typedef struct HeapDescriptor HeapDescriptor;
+struct HeapDescriptor {
+    unsigned char leading_fields[0x10];
+    HeapDescriptor near *next_free;
+    unsigned char trailing_fields[4];
+};
+/* A page of handle items (HPGETITM.C) and an item; the page and item are reached by far
+   pointers whose halves the code also sets one by one. */
+struct HeapPage { unsigned int next_segment,self_segment,count,free_offset; };
+struct HeapItem { unsigned int next_offset; };
+union HeapAddress {
+    struct HeapPage far *page;
+    struct HeapItem far *item;
+    struct { unsigned int offset,segment; } words;
+};
 #endif

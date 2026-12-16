@@ -45,16 +45,18 @@
 #include "MSG.H"
 #include "FIELDS.H"
 #include "POOL.H"
+#include "CODEGEN.H"
+#include "FRONTEND.H"
 
 /* CO031: the preprocessor lexer (token scanner, number, character and
    string scanning, macro-argument reading and the pool replay helpers).
    1.01: no asm in this file (2.0's hand-written LEX_WHITESPACE is plain C
    here), so it is compiled directly, without 2.0's -B -TjNOSMART. */
 
-/* ---- INIT_LEXER_POOLS: lexer pool initialisation (0000) ---- */
 extern char  INIT_OPTION;
 extern void far POOL_INIT(unsigned int far *pool, unsigned int unit);
 
+/* ---- INIT_LEXER_POOLS: lexer pool initialisation (0000) ---- */
 /* Sets up the lexer's six pools (the POOL_A list of macro arguments, the
    line pool, the input context pool, TOKEN_POOL for macro and string
    text, and the scratch pools POOL_E and POOL_F) for a new compile, under
@@ -88,14 +90,13 @@ void far pascal INIT_LEXER_POOLS(void)
     POOL_INIT(&POOL_F, 1);
 }
 
-/* ---- INIT_LEXER_STATE: lexer state initialisation (00BA) ---- */
 extern signed char *CHAR_CLASS_PTR;
 extern signed char  CHAR_CLASS[];
 extern char *TOKEN_PTR;
-extern unsigned int  PENDING_STRING_TEXT;
 extern unsigned int  TOKEN_TYPE;
 extern unsigned int  CURRENT_TOKEN_RECORD;
 
+/* ---- INIT_LEXER_STATE: lexer state initialisation (00BA) ---- */
 /* Resets the lexer for a new source file: no open input, the normal
    character class table, an empty token text buffer and empty current and
    lookahead tokens (0x81 means "none yet"; 2.0 0x82). */
@@ -114,16 +115,14 @@ void far pascal INIT_LEXER_STATE(void)
     CURRENT_TOKEN = 0x81;          /* 1.01: 2.0 0x82 */
 }
 
-/* ---- LEX_NEXT_TOKEN: the token scanner (0101) ---- */
 static int near pascal SCAN_NUMBER_TEXT(char c);
 static int near pascal CONVERT_NUMBER_TOKEN(int base);
 
+/* ---- LEX_NEXT_TOKEN: the token scanner (0101) ---- */
 extern unsigned char far pascal INPUT_REFILL(void);
-extern unsigned long far pascal INPUT_POSITION(void);
 extern void far pascal SCAN_EMIT_FAR(char);
 extern void far pascal COMMENT_BLOCK(void);
 extern void far pascal COMMENT_LINE(void);
-extern void far pascal SCAN_WRITE(char);
 extern int far pascal SCAN_NEXT(int);
 extern void far cdecl REPORT_ERROR();
 extern unsigned int far pascal POP_INPUT_CONTEXT(unsigned int);
@@ -134,7 +133,6 @@ extern int far pascal COPY_STRING_LITERAL(signed char, void (far pascal *)(signe
    with the body name (LEX_NEWLINE_BODY = OVL:006A:118C, CLASSIFY_IDENTIFIER_BODY =
    OVL:006A:1333, the body of CLASSIFY_IDENTIFIER) jumped straight to the body. */
 extern int far pascal CLASSIFY_IDENTIFIER_BODY(void);
-void far pascal LEX_HASH(char value);
 void far pascal LEX_NEWLINE(char value);
 void far pascal LEX_WHITESPACE(unsigned char value);
 static int near pascal LEX_CHARACTER(void);
@@ -438,10 +436,10 @@ reclass:
 #undef CLASS_TABLE
 #undef MARK_TOKEN
 
-/* ---- LEX_HASH (0A52) ---- */
 extern void far LEX_NEWLINE_BODY(char value);
 extern void far DIRECTIVE_START(int mode);
 
+/* ---- LEX_HASH (0A52) ---- */
 /* Called for a line end (value is its first character, CR or LF): counts
    the line, skips blanks at the start of the next line and, if the first
    other character is '#', processes the directive (DIRECTIVE_START,
@@ -507,18 +505,16 @@ finish:
 }
 #pragma option -G -y
 
-/* ---- COLLECT_MACRO_ARGUMENTS (0B15) ---- */
 static int near pascal READ_MACRO_ARGUMENT(unsigned int far *offset);
+
+/* ---- COLLECT_MACRO_ARGUMENTS (0B15) ---- */
 /* CO031 0x0B15: collect the parenthesised arguments of a function-like
    macro call into POOL_A and push the expansion context. */
 
-extern unsigned char far pascal BCC_INPUT_BYTE(unsigned int offset);
-extern void far pascal PUSH_MACRO_EXPANSION(unsigned int macro, unsigned int arguments, unsigned int token);
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *, unsigned int);
 extern char far * far pascal STRING_COPY(char far *, char far *);
 static void near pascal LEX_ERROR(int value);
 extern int  MACRO_EXPANSION_DEPTH;
-
 
 /* Returns 1 if the expansion was pushed, 0 if a function-like macro name
    was not followed by '(' (then it is an ordinary identifier).  The
@@ -615,10 +611,9 @@ no_arguments:
     return 1;
 }
 
-
-/* ---- LEX_ERROR (0CC0) ---- */
 extern char far *far NAME_TEXT_COPY();
 
+/* ---- LEX_ERROR (0CC0) ---- */
 /* Reports "wrong number of arguments" for the macro whose name node is
    value. */
 static void near pascal LEX_ERROR(int value)
@@ -626,10 +621,10 @@ static void near pascal LEX_ERROR(int value)
     REPORT_ERROR(MSG_WRONG_NUMBER_ARGUMENTS, NAME_TEXT_COPY(value));
 }
 
-/* ---- NAME_VALIDATE (0CDF) ---- */
 extern int far COMPARE_NAME(char far *first, char far *second);
 extern char  OPTION_FLAGS;
 
+/* ---- NAME_VALIDATE (0CDF) ---- */
 /* Recognises the predefined macro names.  Returns 0 for any other name,
    1 for __STDC__ (only in strict ANSI mode, LANGUAGE_MODE 1) or __cplusplus
    (only in C++ mode, OPTION_FLAGS bit 0), 2 for __FILE__, 3 for __LINE__,
@@ -680,7 +675,6 @@ return_one:
 extern unsigned int far pascal BCC_SYMBOL_CREATE(char far *, unsigned int);
 extern void far pascal RTL_MEMMOVE(void far *, void far *, unsigned int);
 
-extern char  TOKEN_LIMIT;
 extern char  MACRO_MARK_FC_PENDING;
 
 #define GETBYTE (INPUT_INDEX>=INPUT_LIMIT ? INPUT_REFILL() : ((unsigned char far *)MK_FP(*(unsigned int near *)INPUT_BUFFER,0))[INPUT_INDEX++])
@@ -884,9 +878,9 @@ void far pascal LEX_NEWLINE(char value)
     TOKEN_POSITION = INPUT_POSITION();
 }
 
-/* ---- LEX_WHITESPACE (11F6) ---- */
 extern char  NAME_LIMIT;
 
+/* ---- LEX_WHITESPACE (11F6) ---- */
 /* Despite its name it scans an identifier: copy the identifier that starts
    with value - characters of class 0xF6 (letter) or 0xF5 (digit) - from
    the input buffer into the token buffer, at most as many characters as
@@ -1053,7 +1047,6 @@ store:
 /* ---- LEX_DEFINED (1562) ---- */
 #pragma option -G-   /* LEX_DEFINED: compiled without -G.  1.01: no -y- here (2.0 had -G- -y-): the line numbers keep REPORT_ERROR; INPUT_INDEX-- apart from the else INPUT_INDEX-- (15DB) */
 
-extern int far pascal SCAN_TOKEN(int value);
 extern int far pascal MACRO_DEFINED(char far *name);
 
 /* The defined operator in #if: reads "name" or "(name)" and returns the
@@ -1295,8 +1288,6 @@ int far pascal LEX_COMPARE(char far *text)
    SCAN_NUMBER_TEXT, 0 = floating) into TOKEN_CONST_VALUE and pick its type. */
 
 extern void far pascal RTL_SCAN_LDOUBLE(char far *text, void far *value);
-extern void far pascal RTL_LDOUBLE_ROUND_TO_FLOAT(void far *value);
-extern void far pascal RTL_LDOUBLE_ROUND_TO_DOUBLE(void far *value);
 extern void far * far pascal RTL_MEMSET(void far *, int, unsigned int);
 extern void far cdecl REPORT_WARNING(int error);
 
@@ -1728,8 +1719,9 @@ int far pascal NEXT_POOL_CHARACTER(int reset)
 
 #undef POOL
 
-/* ---- FLUSH_PENDING_POOL: pool flush (23B0) ---- */
 extern char far *PENDING_POOL;
+
+/* ---- FLUSH_PENDING_POOL: pool flush (23B0) ---- */
 /* Copies a string into STRING_POOL_SEG (1.01; 2.0 POOL_HASH) and returns its offset: the pending text
    at PENDING_POOL (0xFC marks dropped) if there is one, else a string
    literal read from the input; the copy ends with ';'.  Used by the C

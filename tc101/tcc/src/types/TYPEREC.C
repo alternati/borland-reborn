@@ -38,8 +38,7 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
-
-
+#include "OVL.H"
 
 /* KIND_TIMES_10: probably the byte offset of a kind's 10-byte entry in some per-kind
    table; it has no other logic. */
@@ -52,9 +51,10 @@ int far pascal KIND_TIMES_10(unsigned char kind)
 /* NEW_ARRAY_TYPE: makes a new (unshared) C array type of "extent" elements of "type".
    flag nonzero marks a huge array (byte 9), which may be up to 16M bytes; others must
    fit in 64K, else MSG_ARRAY_SIZE_TOO_LARGE is reported (the type is still built). */
-/* ---- STOVR99 (listing ovr_1d22_9b84:B851) ---- */
 extern unsigned int (far pascal *SIZE_OF_TYPE_CHECKED_HOOK)(unsigned int);
 extern unsigned int far pascal POOL_ALLOC_REUSE(unsigned int far *,unsigned int);
+
+/* ---- STOVR99 (listing ovr_1d22_9b84:B851) ---- */
 unsigned int far pascal NEW_ARRAY_TYPE(long extent,unsigned int type,unsigned int flag)   /* new array type of extent elements */
 {
     long size;
@@ -81,8 +81,9 @@ unsigned int far pascal NEW_ARRAY_TYPE(long extent,unsigned int type,unsigned in
 
 /* MAKE_ENUM_TYPE: makes a new enum type record (kind 0x15, size 2) with
    "value" in the word at +5; parser/CDECL.C calls it with 0 for each new enum tag. */
-/* ---- STOVR100 (listing ovr_1d22_9b84:B90D) ---- */
 extern unsigned int far pascal POOL_ALLOC_REUSE(unsigned int far *,unsigned int);
+
+/* ---- STOVR100 (listing ovr_1d22_9b84:B90D) ---- */
 struct Cell10 { unsigned char kind,reserved1[2]; unsigned int flags,value; unsigned char reserved7[3]; };
 unsigned int far pascal MAKE_ENUM_TYPE(unsigned int value)   /* new enum type record */
 {
@@ -97,8 +98,9 @@ unsigned int far pascal MAKE_ENUM_TYPE(unsigned int value)   /* new enum type re
 
 /* NEW_FUNCTION_TYPE: makes a C function type: first = return type (+3), second =
    parameter list (+5), third = calling convention (+7), fourth = flags (+8). */
-/* ---- STOVR101 (listing ovr_1d22_9b84:B94E) ---- */
 extern unsigned int far pascal POOL_ALLOC_REUSE(unsigned int far *,unsigned int);
+
+/* ---- STOVR101 (listing ovr_1d22_9b84:B94E) ---- */
 struct Cell10_STOVR101 { unsigned char kind,reserved1[2]; unsigned int first,second; unsigned char third,fourth,reserved9; };
 unsigned int far pascal NEW_FUNCTION_TYPE(unsigned int first,unsigned int second,unsigned char third,int fourth)   /* new function type record */
 {
@@ -151,10 +153,11 @@ unsigned int far pascal NEW_STRUCT_TYPE(signed char value)
    been defined: MSG_UNDEFINED_STRUCTURE is reported with its tag name and the size is set
    to 1 so the error is given only once. Enums use their own size word; other kinds take
    the size from KIND_INFO_TABLE. */
-/* ---- STOVR104 (listing ovr_1d22_9b84:BA2B) ---- */
 extern unsigned int DIAG_NAME_BUFFER;
 extern signed char KIND_INFO_TABLE[];
 extern char far * far pascal NAME_TEXT_COPY(unsigned int);
+
+/* ---- STOVR104 (listing ovr_1d22_9b84:BA2B) ---- */
 long far pascal SIZE_OF_TYPE_CHECKED(unsigned int node)   /* size in bytes; reports undefined structs */
 {
     long length;
@@ -187,8 +190,9 @@ long far pascal SIZE_OF_TYPE_CHECKED(unsigned int node)   /* size in bytes; repo
    node keeps its type under the default argument promotions, so a declaration without
    a prototype can agree with it. float parameters always fail; char and short ones
    (kind < TK_INT) fail only when LANGUAGE_MODE is 1 (probably strict ANSI mode, -A). */
-/* ---- STOVR105 (listing ovr_1d22_9b84:BB07) ---- */
 extern unsigned char LANGUAGE_MODE;
+
+/* ---- STOVR105 (listing ovr_1d22_9b84:BB07) ---- */
 #define KIND(n) (*(unsigned char far *)MK_FP(TYPE_POOL,FAR_W(C_PARAM_POOL_SEG,(n),CPARM_TYPE)))
 static int near pascal PARAMS_UNCHANGED_BY_PROMOTE(unsigned int node)   /* 1 if no parameter changes under promotion */
 {
@@ -298,9 +302,9 @@ children:
 /* BCC_INTEGER_COERCE: truncates a constant to an integer width; same body and mode
    numbers as CODE_MASK in expr/TRUNCVAL.C (1/2 signed/unsigned int, 3/4 char,
    5/6 long). */
-/* ---- STOVR108 (listing ovr_1d22_9b84:BE4F) ---- */
 extern long MASK_C;
 
+/* ---- STOVR108 (listing ovr_1d22_9b84:BE4F) ---- */
 long far pascal BCC_INTEGER_COERCE(long value, unsigned char mode)   /* truncates value to the width of mode */
 {
     switch (mode) {
@@ -341,9 +345,10 @@ long far pascal BCC_INTEGER_COERCE(long value, unsigned char mode)   /* truncate
    straddle a segment boundary, so 0x10000 % element-size padding bytes are put in front
    and returned in *adjustment (0 otherwise); more than 128K with padding is reported as
    too large. */
-/* ---- STOVR110 (listing ovr_1d22_9b84:BF4B) ---- */
 extern unsigned int (far pascal *SIZE_OF_TYPE_CHECKED_HOOK)(unsigned int);
 extern int far pascal LOG2_POWER_OF_TWO(unsigned long);
+
+/* ---- STOVR110 (listing ovr_1d22_9b84:BF4B) ---- */
 static long far pascal ARRAY_DATA_LENGTH(unsigned int node,unsigned int far *adjustment)   /* array bytes, with huge-array padding */
 {
     unsigned int alignment;
@@ -371,8 +376,9 @@ static long far pascal ARRAY_DATA_LENGTH(unsigned int node,unsigned int far *adj
 
 /* ALLOC_ARRAY_SEGMENTS: defines one far segment for each started 64K of the array type
    node and returns the first one. *result is used only as scratch for the padding. */
-/* ---- STOVR111 (listing ovr_1d22_9b84:C02A) ---- */
 extern unsigned int far pascal DEFINE_FAR_SEGMENT(void);
+
+/* ---- STOVR111 (listing ovr_1d22_9b84:C02A) ---- */
 unsigned int far pascal ALLOC_ARRAY_SEGMENTS(unsigned int node)   /* defines the far segments of a huge array */
 {
     long length;
@@ -391,10 +397,11 @@ unsigned int far pascal ALLOC_ARRAY_SEGMENTS(unsigned int node)   /* defines the
    in 64K pieces, selecting the next segment (STREAM_HOOK) for each piece starting from
    the symbol's CSYM_SEGMENT. A full 64K piece is reserved as two 0x8000 calls because
    the hook takes a 16-bit count. */
-/* ---- STOVR112 (listing ovr_1d22_9b84:C070) ---- */
 extern void (far pascal *DEFINE_SYMBOL_HERE_HOOK)(unsigned int);
 extern int (far pascal *STREAM_HOOK)(unsigned int);
 extern void (far pascal *RESERVE_BYTES_HOOK)(unsigned int);
+
+/* ---- STOVR112 (listing ovr_1d22_9b84:C070) ---- */
 void far pascal RESERVE_ARRAY_STORAGE(unsigned int node)   /* emits uninitialised huge-array storage */
 {
     long remaining;
@@ -423,10 +430,9 @@ void far pascal RESERVE_ARRAY_STORAGE(unsigned int node)   /* emits uninitialise
     }
 }
 
+/* ---- STOVR113 (listing ovr_1d22_9b84:C140) ---- */
 /* ADVANCE_IF_SEGMENT_FULL: when the current output segment holds exactly 64K, switches
    output to the next segment (STREAM_HOOK(0) probably returns the current one). */
-/* ---- STOVR113 (listing ovr_1d22_9b84:C140) ---- */
-extern long far pascal CURRENT_SEGMENT_SIZE(void);
 void far pascal ADVANCE_IF_SEGMENT_FULL(void)   /* moves output on when the segment holds 64K */
 {
     int stream;
@@ -439,9 +445,9 @@ void far pascal ADVANCE_IF_SEGMENT_FULL(void)   /* moves output on when the segm
 /* RESERVE_ARRAY_REMAINDER: after an initializer has filled the first "offset" elements
    of the huge array type node, reserves the space of the remaining elements, filling the
    current segment first and moving on segment by segment. */
-/* ---- STOVR114 (listing ovr_1d22_9b84:C167) ---- */
-extern long far pascal CURRENT_SEGMENT_SIZE(void);
 extern void (far pascal *RESERVE_BYTES_HOOK)(unsigned int);
+
+/* ---- STOVR114 (listing ovr_1d22_9b84:C167) ---- */
 void far pascal RESERVE_ARRAY_REMAINDER(unsigned int node,unsigned int offset)   /* reserves the uninitialised tail of a huge array */
 {
     long chunk;
@@ -468,8 +474,9 @@ void far pascal RESERVE_ARRAY_REMAINDER(unsigned int node,unsigned int offset)  
 /* TYPE_ALIGNMENT_OR_HUGE_PAD: for a huge array returns its padding byte count
    (see ARRAY_DATA_LENGTH); otherwise the alignment of the innermost element kind from
    KIND_INFO_TABLE. */
-/* ---- STOVR115 (listing ovr_1d22_9b84:C233) ---- */
 extern signed char KIND_INFO_TABLE[];
+
+/* ---- STOVR115 (listing ovr_1d22_9b84:C233) ---- */
 int far pascal TYPE_ALIGNMENT_OR_HUGE_PAD(register unsigned int node)   /* huge-array padding, else element alignment */
 {
     unsigned int result;

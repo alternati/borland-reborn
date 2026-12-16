@@ -33,12 +33,12 @@
    1.01 (TCC.EXE ovr165, the whole segment): no COMM and no publicdll lines; flag 0x2000
    writes a '$' after the name instead of an '@' before it. This file's strings are
    DS:3444-3498 in 1.01, in the order the code first uses them. */
-/* ---- EMIT_HEX_BYTE_LIST (listing ovr_1dbb_afa6:FA60) ---- */
 extern unsigned int DEBUG_STATE;
 extern unsigned int far pascal OBJ_RECORD_BUFFER(void);
 extern void far pascal PUT_CODE_STRING(char far *text);
 extern void far pascal EMIT_HEX_BYTE(int value);
 
+/* ---- EMIT_HEX_BYTE_LIST (listing ovr_1dbb_afa6:FA60) ---- */
 /* Writes the bytes of the current object record buffer (OBJ_RECORD_BUFFER, skipping its
    first byte) as hex values after "\t?debug\tC ", 20 per line, continued with
    "+\r\n\t?debug\tC ", ending with "\r\n". count is the record length
@@ -76,11 +76,12 @@ done:
     DEBUG_STATE = saved;
 }
 
-/* ---- EMIT_ASM_EXTERNALS (listing ovr_1dbb_afa6:FAC3) ---- */
 static void near pascal EMIT_ASM_FUNCTION_DEBUG(unsigned int records);
 extern unsigned int SCOPE_POOL_SEG; extern unsigned int NAME_POOL_SEG;
 extern unsigned char OPTION_SOURCE_DEBUG;
 extern signed char OPTION_UNDERSCORES;
+
+/* ---- EMIT_ASM_EXTERNALS (listing ovr_1dbb_afa6:FAC3) ---- */
 /* 1.01: near pointers, starting at kind 1 (push ds; push word [bx+558Ah] with bx the
    kind times 2; the table is DS:558C), as ASMSYMS.H declares it. */
 extern char near * near ASM_TYPE_NAME_TABLE[];
@@ -185,13 +186,14 @@ next:
 }
 #undef TEXT
 
-/* ---- EMIT_ASM_FUNCTION_DEBUG (listing ovr_1dbb_afa6:FD26) ---- */
 extern signed char  OPTION_MEMORY_MODEL;
 extern void (far pascal *DEBUG_HEADER_DONE_HOOK)(void);
 extern void far pascal PUT_CODE_STRING(char far *);
 extern char far *far pascal NAME_TEXT_COPY(unsigned int);
 extern void far pascal PUT_CODE_CHAR(unsigned int);
 extern void far pascal EMIT_DECIMAL(unsigned int);
+
+/* ---- EMIT_ASM_FUNCTION_DEBUG (listing ovr_1dbb_afa6:FD26) ---- */
 #define RECORD_TYPE(r) FAR_W(CSYM_POOL_SEG,(r),CSYM_TYPE)
 /* With -v: writes "\t?debug\tC EA01mm" (a Turbo Debugger header comment: class EAh,
    version 01, memory model with the -u flag in bit 3), calls DEBUG_HEADER_DONE_HOOK, then
@@ -225,12 +227,13 @@ static void near pascal EMIT_ASM_FUNCTION_DEBUG(unsigned int records)
 }
 #undef RECORD_TYPE
 
-/* ---- EMIT_ASM_SYMBOL_NAME (listing ovr_1dbb_afa6:FE31) ---- */
 extern unsigned int NAME_POOL_SEG;
 extern unsigned char (far pascal *SYMBOL_ELEMENT_KIND_HOOK)(unsigned int);
 extern void far pascal PUT_CODE_STRING(char far *);
 extern void far pascal PUT_CODE_CHAR(unsigned int);
 extern void far pascal EMIT_DECIMAL(unsigned int);
+
+/* ---- EMIT_ASM_SYMBOL_NAME (listing ovr_1dbb_afa6:FE31) ---- */
 #define TEXT(n) ((char near *)(n))
 #define NAME_WORD(r,n) FAR_W(NAME_POOL_SEG,FAR_W(CSYM_POOL_SEG,(r),CSYM_NAME),(n))
 /* Writes the assembly spelling of symbol record node. Class 4: "d@+n" (in the data

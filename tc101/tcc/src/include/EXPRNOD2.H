@@ -2,13 +2,12 @@
 #define EXPRNOD2_H
 #include <dos.h>
 #include "OVL.H"
+#include "STRUCTS.H"
 typedef unsigned int C58Word;
 typedef unsigned char C58Byte;
-/* Existing canonical eight-byte bank layout. */
-struct C31Bank { unsigned int segment,capacity,used,extra; };
 /* The allocator/copy protocol observes the entire twenty-byte record. */
 struct C58Record { unsigned char bytes[20]; };
-extern struct C31Bank EXPR_POOL_SEG;
+extern struct Pool EXPR_POOL_SEG;
 extern unsigned char (far pascal *GET_TYPE_KIND_HOOK)(unsigned int);
 extern unsigned int (far pascal *NEW_EXPR_NODE_HOOK)(signed char,unsigned int,unsigned int,unsigned int);
 extern unsigned int (far pascal *NEW_SYMBOL_NODE_HOOK)(signed char,unsigned int,unsigned int,unsigned int,signed char);

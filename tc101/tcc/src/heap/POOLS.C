@@ -19,9 +19,11 @@
 #include <dos.h>
 #include "RTL.H"
 #include "MSG.H"
+#include "HEAP.H"
+
+unsigned int far pascal POOL_ALLOC(unsigned int far *pool,unsigned int size);
 
 /* ---- POOL_ALLOC_REUSE (listing D430) ---- */
-unsigned int far pascal POOL_ALLOC(unsigned int far *pool,unsigned int size);
 /* row X043_00 (offset 0x0): stub 0CE6:0025 = POOL_ALLOC_REUSE */
 /* A pool is four words: segment, capacity, bytes used, free-list head. */
 
@@ -49,8 +51,6 @@ void far pascal POOL_FREE_ITEM(unsigned int far *pool,register unsigned int item
 
 /* ---- POOL_ALLOC (listing D486) ---- */
 /* row X043_02 (offset 0x56): stub 0CE6:002F = POOL_ALLOC */
-extern void far pascal RESIZE_POOL_BLOCK(unsigned int far *,unsigned int);
-
 /* -G: the original pops the REPORT_FATAL argument with inc sp; inc sp
    (0089) and allocates its local with dec sp; dec sp (0059). */
 #pragma option -G

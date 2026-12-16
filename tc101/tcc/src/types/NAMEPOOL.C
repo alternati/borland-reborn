@@ -27,9 +27,9 @@
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
+#include "STRUCTS.H"
 
-struct C31Bank { unsigned int segment,capacity,used,extra; };
-extern struct C31Bank near C31_BANKS[];
+extern struct Pool near C31_BANKS[];
 extern unsigned int NAME_POOL_SEG,HASH_CHAIN_LINK_SEG;
 extern unsigned int NAME_HASH_TABLE[];
 extern void far pascal POOL_INIT(unsigned int far *pool,int units);
@@ -44,7 +44,7 @@ extern int far pascal COMPARE_NAME(char far *,char far *);
    HASH_CHAIN_LINK_SEG: +0 hash-chain link, +2 macro definition (0 if none),
                +4 value (token or keyword code).
    NAME_POOL_SEG: +0 head of the symbols bound to this name, +2 offset of the
-               text, +4 near pointer to its C31Bank entry. */
+               text, +4 near pointer to its C31_BANKS entry. */
 
 /* The bank entry that new text goes to. */
 #define CURRENT_BANK C31_BANKS[CURRENT_BANK_INDEX]
@@ -53,7 +53,7 @@ extern int far pascal COMPARE_NAME(char far *,char far *);
 
 /* Copy the text, with its NUL, into the current pool bank, opening the next
    bank when used+length reaches 0xFF00. Returns the far pointer
-   bank:offset, the bank as a near pointer to its C31Bank entry in the high
+   bank:offset, the bank as a near pointer to its C31_BANKS entry in the high
    word and the offset of the copy within bank->segment in the low word
    (stored as NAME_TEXT_OFFSET and the bank pointer of the name record). */
 /* 1.01: public and far (TCC.EXE's overlay has a stub entry for offset 0, and
@@ -69,13 +69,13 @@ extern int far pascal COMPARE_NAME(char far *,char far *);
 void far * far pascal COPY_NAME_TO_BANK(char far *text)
 {
     register unsigned int length;
-    struct C31Bank near *bank;
+    struct Pool near *bank;
     unsigned int offset;
 
     length=STRING_LENGTH(text)+1;
-    if(CURRENT_BANK.used+length>=0xFF00) {
-        NEXT_BANK.used=NEXT_BANK.capacity=1;
-        NEXT_BANK.extra=0;
+    if(CURRENT_BANK.unit+length>=0xFF00) {
+        NEXT_BANK.unit=NEXT_BANK.step=1;
+        NEXT_BANK.used=0;
         POOL_INIT(&NEXT_BANK.segment,1);
     }
     bank=&CURRENT_BANK;
@@ -119,7 +119,7 @@ unsigned int far pascal BCC_SYMBOL_CREATE(char far *text,unsigned int value)
     /* chain search; the compare includes the NUL */
     node=NAME_HASH_TABLE[hash];
     for(;;) {
-        if(COMPARE_NAME(MK_FP(((struct C31Bank near *)NAME_W(node,4))->segment,
+        if(COMPARE_NAME(MK_FP(((struct Pool near *)NAME_W(node,4))->segment,
                               NAME_W(node,NAME_TEXT_OFFSET)),text)==0)
             return node;
         if(HLINK_W(node,HLINK_NEXT)==0) break;

@@ -7,23 +7,23 @@
    tested in EMIT_BLOCK_INSTRUCTIONS). This file turns such a code op into a call: it makes
    the op a leaf op (16) naming the helper symbol, emits the call, then puts back the op's
    assigned register. 'Descriptor' is the op's CODE_OP_INFO_TABLE entry seen from 3 bytes
-   earlier (the caller passes CODE_OP_INFO_TABLE-3+opcode*19), so 'index' is the word at
-   offset 10 of the entry: the helper's number in a table of near name pointers at DS:5338.
+   earlier (the caller passes CODE_OP_INFO_TABLE-3+opcode*19), so 'prefix' is the word at
+   +0Eh of the 20-byte entry: the helper's number in a table of near name pointers at DS:5338.
    Instruction numbers used: 0x94 probably PUSH, 0x77 near CALL, 0x78 far CALL; register 14
    is probably CS (see EMIT_INSN_REG_REG, which moves segment registers 12 and up through
    the stack). */
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
-struct Descriptor { unsigned char reserved[14]; unsigned int index; }; /* 1.01: index at +0Eh */
+#include "STRUCTS.H"
+#include "CODEGEN.H"
 extern signed char OPTION_MEMORY_MODEL,NEAR_HELPER_CALLS;
 extern unsigned int (far pascal *DECLARE_NAMED_GLOBAL_HOOK)(char near *,unsigned int);
 extern unsigned int far pascal FIND_OR_ADD_VARIABLE(unsigned int,unsigned char,unsigned char);
 extern void far pascal EMIT_INSN_REG(unsigned int,unsigned char);
-extern void far pascal EMIT_INSN_NODE(unsigned int,unsigned int);
 
 /* EMIT_HELPER_CALL_FOR_NODE: rewrites code op 'node' (its CODE_OP_POOL_SEG offset, op
-   number*4) into a call of the run-time helper named by descriptor->index and emits the
+   number*4) into a call of the run-time helper named by descriptor->prefix and emits the
    call for the op CURRENT_INSN_INDEX. The helper symbol is declared through
    DECLARE_NAMED_GLOBAL_HOOK and entered in the variable table by FIND_OR_ADD_VARIABLE.
    The op's opcode and operands are overwritten for good; only COP_REGISTER is restored.
@@ -41,7 +41,7 @@ static void near pascal EMIT_HELPER_CALL_FOR_NODE(register unsigned int node,
     saved=COP_B(node,COP_REGISTER);
     /* Clear the register so EMIT_INSN_NODE emits a memory/symbol operand, not a register. */
     COP_B(node,COP_REGISTER)=0xFF;
-    OPND_W(node,OPND_LEFT)=FIND_OR_ADD_VARIABLE(DECLARE_NAMED_GLOBAL_HOOK(((char near * near *)(STR_SLXMUL))[descriptor->index],1),0,16);
+    OPND_W(node,OPND_LEFT)=FIND_OR_ADD_VARIABLE(DECLARE_NAMED_GLOBAL_HOOK(((char near * near *)(STR_SLXMUL))[descriptor->prefix],1),0,16);
     OPND_W(node,OPND_RIGHT)=0;
     /* Tiny model: push CS and make a near call, so a helper that returns far still works
        inside the single segment. Otherwise a near or far call as NEAR_HELPER_CALLS says. */

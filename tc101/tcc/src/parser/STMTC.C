@@ -34,9 +34,11 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "FRONTEND.H"
+
+static void near pascal PARSE_STATEMENT_C(unsigned int far *flag);
 
 /* ---- STOVR46 (listing 82E0) ---- */
-static void near pascal PARSE_STATEMENT_C(unsigned int far *flag);
 #include <dos.h>
 extern unsigned int SCOPE_POOL_SEG; extern unsigned int BCC_TREE_SPECIAL;
 extern int  LOOP_BLOCK_WEIGHT;
@@ -101,8 +103,9 @@ int far pascal PARSE_BLOCK_BODY(unsigned int opened,unsigned int value)
 }
 #undef NEXT
 
-/* ---- STOVR47 (listing 842E) ---- */
 extern unsigned char  OPTION_OPTIMIZE_SPEED;
+
+/* ---- STOVR47 (listing 842E) ---- */
 /* Entering a loop body: triples the block weight (when optimising for
    speed, up to a limit). */
 static void near pascal ENTER_LOOP_WEIGHT(void)
@@ -147,18 +150,15 @@ extern unsigned int far pascal POOL_ALLOC_REUSE(unsigned int far *,unsigned int)
 extern void far pascal PARSE_ASM_STATEMENT(void);
 extern unsigned int far pascal PARSE_EXPRESSION(unsigned int,unsigned int);
 extern unsigned int far pascal FOLD_EXPRESSION(unsigned int);
-extern unsigned int far pascal FOLD_STATEMENT_EXPR(unsigned int);
 extern unsigned int far pascal NEW_EXPRESSION_BLOCK(unsigned int,unsigned int,unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal NEW_BRANCH_BLOCK(unsigned int,unsigned int,unsigned int,unsigned int,unsigned int,unsigned int,unsigned int);
 extern void far pascal SET_BLOCK_1C_FLAG_1(unsigned int);
-extern unsigned int far pascal STASSIGN(unsigned int,unsigned int);
 extern unsigned int far pascal NEW_SWITCH_BLOCK(unsigned int,unsigned int,unsigned int,unsigned int,unsigned int);
 extern void far pascal SET_SWITCH_BLOCK_INFO(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal NEW_RETURN_JUMP_BLOCK(unsigned int,unsigned int,unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal LOOKUP_SYMBOL(unsigned int,unsigned int,unsigned char);
 extern unsigned int far pascal DECLARE_SYMBOL(unsigned int,unsigned int,unsigned char,unsigned int,unsigned int,unsigned int,unsigned int);
 extern char far * far pascal NAME_TEXT_COPY(unsigned int);
-extern int far pascal PARSE_BLOCK_BODY(unsigned int,unsigned int);
 static void near pascal ENTER_LOOP_WEIGHT(void);
 static void near pascal LEAVE_LOOP_WEIGHT(void);
 static void near pascal WARN_IF_UNREACHABLE(unsigned int far *);
@@ -167,7 +167,6 @@ static int near pascal BRANCH_IF_FALSE(unsigned int,unsigned int,unsigned int,un
 static int near pascal BRANCH_IF_TRUE(unsigned int,unsigned int,unsigned int,unsigned int,unsigned int,unsigned int);
 static void near pascal EMIT_JUMP(unsigned int,unsigned int,unsigned int,unsigned int,unsigned int);
 extern void far pascal CHECK_EXPRESSION_EFFECT(unsigned int);
-extern void far pascal MARK_SYMBOLS_REFERENCED(unsigned int);
 static unsigned int near pascal COPY_STRUCT_RETURN(unsigned int);
 #define NEXT() (TOKEN_PUSHED_BACK ? (TOKEN_PUSHED_BACK=0,TOKEN_TYPE) : LEX_NEXT_TOKEN())
 /* Parses one statement and appends its flow blocks (see the file
@@ -682,8 +681,6 @@ static int near pascal CLASSIFY_CONDITION(register unsigned int node)
 }
 
 /* ---- STOVR53 (listing 968B) ---- */
-extern unsigned int far pascal STBIN3(unsigned int);
-extern void far pascal MARK_SYMBOLS_REFERENCED(unsigned int input);
 /* Emits code that goes to label first when the condition node is false:
    nothing if it is always true, a jump if always false, else a branch
    block.  second to fifth are the file and line positions of the start and
@@ -721,8 +718,9 @@ static int near pascal BRANCH_IF_TRUE(register unsigned int node,unsigned int fi
     return classification;
 }
 
-/* ---- STOVR55 (listing 9778) ---- */
 extern unsigned int far pascal NEW_JUMP_BLOCK(unsigned int,unsigned int,unsigned int,unsigned int,unsigned int);
+
+/* ---- STOVR55 (listing 9778) ---- */
 /* Appends a jump to label first (second to fifth: source positions). */
 static void near pascal EMIT_JUMP(unsigned int first,unsigned int second,unsigned int third,unsigned int fourth,unsigned int fifth)
 {
@@ -766,7 +764,6 @@ void far pascal CHECK_EXPRESSION_EFFECT(register unsigned int node)
 
 /* ---- STOVR57 (listing 98AC) ---- */
 #include <dos.h>
-extern void far pascal WARN_USE_BEFORE_ASSIGN(unsigned int);
 /* Walks an expression and sets the C symbol flags of the variables in it:
    0x80 used, 0x40 assigned, 0x100 address taken.  A local read before
    anything was assigned to it gets the "possibly used before definition"

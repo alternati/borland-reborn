@@ -39,49 +39,13 @@
    cmp ax,3; ja; mov bx,ax; jmp cs:[bx+table] with the table right after
    the jump, no -a pad, and locals laid out in reverse order of declaration
    (result [bp-4], caller [bp-2]); TCC 1.01 puts the table at the end of the
-   function and loads the selector into BX).  So the declarations below are
-   this file's own, as in the run-time library's Turbo C 2.01 sources: the
-   leading part of RHHEAP.H's HeapNode and HeapControl, RHOUT.H's output
-   view and DATA.H's HEAP_DESCRIPTOR_SEGMENTS.  Turbo C 2.01 has no
+   function and loads the selector into BX).  Turbo C 2.01 has no
    immediate segment of a variable in C, so DGROUP is written in asm, and
    the +0Eh stores below the block go through asm (TC 2.01 builds the far
    pointer in BX: mov bx,es; mov es,bx; mov bx,0Eh). */
 #include <dos.h>
-typedef struct HeapNode HeapNode;
-struct HeapNode {
-    unsigned int key,size;
-    HeapNode near *previous,*next;
-    unsigned int request_size,flags;
-    unsigned char owner_tag,ring_slot;
-    HeapNode near *previous_free,*next_free;
-    unsigned char callback_index,bank_bits;
-};
-typedef void (near pascal *HeapHook)(int request);
-typedef unsigned int (near pascal *HeapNodeHook)(HeapNode near *node);
-typedef unsigned int (near pascal *HeapWordHook)(unsigned int value);
-typedef void (near pascal *HeapMoveCallback)(HeapNode near *node,unsigned int new_key);
-struct HeapControl {
-    unsigned int leading_fields[2];
-    unsigned char bank_number,bank_flags;
-    unsigned int round_mask,unit_size,program_segment;
-    HeapNode near *current;
-    HeapNode near *chain_head,*chain_tail;
-    HeapNode near *free_head,*head,*end;
-    unsigned int free_nodes,free_size;
-    HeapNode near *free_cursor;
-    unsigned int descriptor_base,bank_adjustment;
-    HeapWordHook hook_22;
-    HeapNodeHook hook_24;
-    HeapHook hook_26;
-    HeapMoveCallback hook_28;
-    HeapMoveCallback hook_2a;
-};
-extern struct HeapControl ACTIVE_HEAP;
-struct HeapOutputNodeView {
-    unsigned char preceding_observed_fields[0x0e];
-    unsigned int far *output;
-};
-extern unsigned int HEAP_DESCRIPTOR_SEGMENTS[];
+#include "RHOUT.H"
+#include "DATA.H"
 
 /* Call hook `operation' (0 allocate, 1 release, 2 write in, 3 read out) of
    bank `bank' with that bank in DS; see the notes above. */

@@ -18,6 +18,7 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "FRONTEND.H"
 
 /* ---- FIND_ASM_MEMBER (listing BA90) ---- */
 #include <dos.h>
@@ -154,7 +155,6 @@ void far pascal ENCODE_ASM_SYMBOL_ALT(void)
 extern unsigned int CURRENT_TOKEN_RECORD;
 extern int  TOKEN_TYPE;
 extern long  TOKEN_CONST_VALUE;
-extern int far pascal SCAN_ASM_TOKEN(void);
 extern void far pascal ADVANCE_TOKEN(void);
 extern unsigned char far pascal TOKEN_IS_TYPE_START(void far *);
 extern void far pascal REPORT_CURRENT_TOKEN(unsigned int);

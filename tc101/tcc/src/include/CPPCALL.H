@@ -21,7 +21,6 @@ extern unsigned int far pascal BCC_MEMBER_LOOKUP(unsigned int);
 extern unsigned int far pascal REGISTER_TEMP_DESTRUCTOR(unsigned int,unsigned int,unsigned int);
 extern unsigned char far pascal IS_BASE_CLASS(unsigned int,unsigned int,unsigned char);
 extern unsigned char far pascal CANNOT_CONVERT_TYPES(unsigned int,unsigned int);
-extern unsigned int far pascal STRIP_CV_QUALIFIERS(unsigned int);
 extern void far pascal REPORT_CURRENT_TOKEN(unsigned int);
 extern void far pascal REPORT_DIAGNOSTIC(unsigned int,char far *,long);
 extern void far pascal REPORT_DIAGNOSTIC_AT(unsigned int,char far *,long,unsigned int,unsigned int);

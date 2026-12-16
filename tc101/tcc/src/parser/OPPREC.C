@@ -33,6 +33,8 @@
 #include "MSG.H"
 #include "TOKEN.H"
 #include "POOL.H"
+#include "STRUCTS.H"
+#include "FRONTEND.H"
 
 /* ---- INIT_EXPR_PARSER (listing CCD0) ---- */
 #include <dos.h>
@@ -334,7 +336,6 @@ static void near pascal REDUCE_OPERATOR(void)
 #include <dos.h>
 extern unsigned long  CURRENT_TOKEN_VALUE;
 extern void far pascal ADVANCE_TOKEN(void);
-extern unsigned int far pascal PARSE_MEMBER_SELECTOR(unsigned int);
 extern unsigned int far pascal MAKE_MEMBER_NAME_NODE(unsigned int,unsigned int);
 
 /* Handles '.' or '->' (the current token) after the operand on top of the
@@ -360,13 +361,6 @@ static unsigned int near pascal PARSE_MEMBER_OPERATOR(void)
 /* ---- X022_05 (listing D3A2) ---- */
 #include <dos.h>
 #include "BCCREC6.H"
-struct C24Token {
-    unsigned int kind;
-    unsigned char flags;
-    unsigned int location[3];
-    unsigned int name;
-    unsigned char payload[8];
-};
 extern unsigned int SCOPE_POOL_SEG;
 extern unsigned int NAME_POOL_SEG;
 extern unsigned char LANGUAGE_MODE;
@@ -429,7 +423,6 @@ unsigned int far pascal BUILD_IDENTIFIER_NODE(unsigned int type,struct C24Token 
 #define TOKEN (*(struct C24Token near *)&CURRENT_TOKEN_RECORD)
 extern unsigned int CURRENT_TOKEN_RECORD;
 extern unsigned int far pascal LOOKUP_NAME(unsigned int);
-unsigned int far pascal BUILD_IDENTIFIER_NODE(unsigned int,struct C24Token far *,struct C77Record6);
 
 /* C form of a primary identifier: looks up the current name (CURRENT_TOKEN_VALUE
    is the token's value word: the name record), saves the
@@ -510,7 +503,6 @@ static unsigned int near pascal PARSE_LITERAL(void)
 
 /* ---- X022_04 (listing D6B8) ---- */
 #include <dos.h>
-struct C16Spec { signed char first,second,third; };
 extern void far pascal PARSE_DECL_SPECIFIERS(unsigned int,unsigned int far *,unsigned char far *,unsigned char far *,unsigned int far *,struct C16Spec far *,unsigned char far *);
 /* 1.01: PARSE_DECLARATOR takes one spec pointer, not 2.0's two (seven arguments pushed) */
 extern void far pascal PARSE_DECLARATOR(unsigned int,unsigned int,unsigned int far *,unsigned int far *,unsigned int far *,unsigned int far *,struct C16Spec far *);
@@ -622,13 +614,10 @@ static unsigned int near pascal PARSE_SIZEOF_TYPE(void)
     return node;
 }
 
-/* ---- PARSE_EXPRESSION_PREC (listing D8A6) ---- */
 unsigned int far pascal PARSE_ARGUMENT_LIST(unsigned int flag);
+
+/* ---- PARSE_EXPRESSION_PREC (listing D8A6) ---- */
 #include <dos.h>
-extern unsigned int far pascal MAKE_ADDR_OF_CONTEXT_NODE(void);
-extern unsigned int far pascal PARSE_NEW_EXPRESSION(void);
-extern unsigned int far pascal PARSE_TYPE_CONSTRUCTOR_CALL(void);
-extern unsigned int far pascal PARSE_QUALIFIED_NAME(void);
 extern unsigned int far pascal BUILD_THIS_NODE(unsigned int);
 extern void far pascal SKIP_TO_SYNC_TOKEN(unsigned int);
 #define STK(i) (*(unsigned int far *)MK_FP(OPERATOR_STACK_POOL,OPERATOR_STACK_OFFSET+(i)*2))
@@ -1027,7 +1016,6 @@ unsigned int far pascal PARSE_ARGUMENT_LIST(unsigned int flag)
 
 /* ---- RESET_EXPR_PARSER (listing E011) ---- */
 #include <dos.h>
-struct Pool { unsigned int segment,step,unit,used; };
 #define POOL(name) (*(struct Pool near *)&(name))
 extern unsigned int far pascal POOL_INIT(unsigned int far *,unsigned int);
 

@@ -41,10 +41,8 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "CODEGEN.H"
 
-
-
-/* ---- STAOV0A4 (listing ovr_1d83_a6f1:6F10) ---- */
 static void near pascal COLLECT_REGISTER_HINTS(unsigned int node);
 static void near pascal ALLOCATE_BLOCK_REGISTERS(unsigned int node);
 extern unsigned int FLOW_BLOCK_POOL_SEG;
@@ -52,6 +50,7 @@ extern void far cdecl REPORT_FATAL(unsigned int);
 extern unsigned int far pascal ALL_REGISTERS_MASK(void);
 extern unsigned int far pascal BLOCK_FREE_REGISTERS(unsigned int);
 
+/* ---- STAOV0A4 (listing ovr_1d83_a6f1:6F10) ---- */
 /* ALLOCATE_REGISTERS: allocates registers for the current function: empties the history
    and live-value pools, collects register hints over the blocks from last to first, then
    walks the blocks from first to last: each block's CNODE_HISTORY is set to where its
@@ -98,8 +97,9 @@ void far pascal ALLOCATE_REGISTERS(unsigned int unused)
     /* 1.01: no check for values left live at the end (TCC.EXE returns after the loop). */
 }
 
-/* ---- STAOV0A5 (listing ovr_1d83_a6f1:6FF1) ---- */
 extern unsigned int VARIABLE_TABLE_SEG;
+
+/* ---- STAOV0A5 (listing ovr_1d83_a6f1:6FF1) ---- */
 #define FLAGS (*((unsigned long near *)(entry+4)))
 
 /* TREE_USES_REGISTER_MASK: true when the operand tree of op 'node' reads a register
@@ -125,12 +125,13 @@ static int near pascal TREE_USES_REGISTER_MASK(unsigned int mask,unsigned int no
 }
 #undef FLAGS
 
-/* ---- STAOV0A6 (listing ovr_1d83_a6f1:70A0) ---- */
 static void near pascal NARROW_REGISTER_HINT(unsigned int first, unsigned int second);
 extern unsigned int FLOW_BLOCK_POOL_SEG; extern unsigned int VARIABLE_TABLE_SEG;
 extern unsigned int far pascal OP3_REGISTER_HINT(unsigned int,unsigned int);
 extern unsigned int far pascal REFINE_KIND_10_OPERAND_STUB(unsigned int,unsigned int);
 extern int far pascal IS_MARKED_MEM_OPERAND(unsigned int,unsigned int);
+
+/* ---- STAOV0A6 (listing ovr_1d83_a6f1:70A0) ---- */
 #define FLAGS(p) (*((unsigned long near *)((p)+4)))
 
 /* COLLECT_REGISTER_HINTS: walks block 'node''s ops backwards and passes register class
@@ -256,7 +257,6 @@ static void near pascal NARROW_REGISTER_HINT(unsigned int first, unsigned int se
     *((unsigned char far *)MK_FP(_ES, _DI + COP_REG_CLASS)) = _AL;
 }
 
-/* ---- STAOV0A8 (listing ovr_1d83_a6f1:738F) ---- */
 static void near pascal ENSURE_REGISTERS_FREE(unsigned int flags);
 static void near pascal RESOLVE_PENDING_REGISTERS(unsigned int node,unsigned int flags);
 static unsigned char near pascal PICK_FREE_REGISTER(unsigned int first, unsigned int second);
@@ -271,9 +271,8 @@ extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern int far pascal IS_OP_97_98_OR_LONG_PAIR(unsigned int);
 extern int far pascal IS_LONG_MEM_PAIR(unsigned int);
 extern unsigned char far pascal REGISTER_HINT_CODE(unsigned char,unsigned int);
-extern void far pascal POP_EVAL_STACK_OPERANDS(unsigned int,unsigned int);
-extern void far pascal SPILL_EVAL_STACK_TO_TEMPS(unsigned int);
-extern void far pascal PUSH_EVAL_STACK(unsigned int);
+
+/* ---- STAOV0A8 (listing ovr_1d83_a6f1:738F) ---- */
 #define FIELD(n) description[n]
 #define FLAGS (*((unsigned long near *)(description+4)))
 
@@ -511,9 +510,10 @@ unsigned char far pascal GET_ASSIGNED_REGISTER(unsigned int value)
     return ((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, index))[2];
 }
 
-/* ---- STAOV0AB (listing ovr_1d83_a6f1:786D) ---- */
 static void near pascal ADD_NODE_REGISTER_REQUESTS(unsigned int index, unsigned int mode);
 static unsigned char near pascal ACQUIRE_VALUE_REGISTER(unsigned int node,unsigned int hint);
+
+/* ---- STAOV0AB (listing ovr_1d83_a6f1:786D) ---- */
 struct Entry {
     unsigned int node;
     signed char reg;
@@ -604,10 +604,11 @@ finalize:
     PENDING_REGISTER_MASK=0;
 }
 
-/* ---- STAOV0AC (listing ovr_1d83_a6f1:7B55) ---- */
 static void near pascal ADD_OPERAND_REQUEST(register unsigned int first, unsigned int second, unsigned int third);
 static void near pascal ADD_REGISTER_REQUEST(unsigned int node,unsigned int mode);
 extern unsigned int far pascal REFINE_KIND_10_OPERAND_STUB(unsigned int, unsigned int);
+
+/* ---- STAOV0AC (listing ovr_1d83_a6f1:7B55) ---- */
 #define FLAGS (*((unsigned long near *)(_DI+4)))
 #define FIELD(n) (*((unsigned char near *)(_DI+(n))))
 
@@ -716,9 +717,9 @@ static unsigned char near pascal PICK_FREE_REGISTER(unsigned int first,
     }
 }
 
-/* ---- STAOV0AF (listing ovr_1d83_a6f1:7CFF) ---- */
 extern void far cdecl REPORT_FATAL(unsigned int);
 
+/* ---- STAOV0AF (listing ovr_1d83_a6f1:7CFF) ---- */
 /* SPILL_REGISTER: frees the register of the oldest unspilled live value: normally by
    PUSHing it (action 1) and moving LIVE_VALUE_SPILL_END past it; when the current op is
    itself a PUSH (0x93/0x94), which would upset the stack order, the value is moved to
@@ -751,10 +752,10 @@ static void near pascal SPILL_REGISTER(void)
     }
 }
 
-/* ---- STAOV0B0 (listing ovr_1d83_a6f1:7E12) ---- */
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *pool,
                                           unsigned int size);
 
+/* ---- STAOV0B0 (listing ovr_1d83_a6f1:7E12) ---- */
 /* RECORD_REGISTER_MOVE: appends a history entry before the current op: action 'first',
    word flag 'second', target register 'third', value op 'fourth', partner op 'fifth'. */
 static void near pascal RECORD_REGISTER_MOVE(unsigned char first,
@@ -773,9 +774,9 @@ static void near pascal RECORD_REGISTER_MOVE(unsigned char first,
     *((unsigned int far *)MK_FP(REG_HISTORY_POOL_SEG, entry + RHIST_PARTNER)) = fifth;
 }
 
-/* ---- STAOV0B1 (listing ovr_1d83_a6f1:7E5A) ---- */
 extern void far * far pascal RTL_MEMMOVE(void far *,void far *,unsigned int);
 
+/* ---- STAOV0B1 (listing ovr_1d83_a6f1:7E5A) ---- */
 /* ADD_REGISTER_REQUEST: adds a request that value op 'node' be in a register of class
    'mode'. A value requested twice for the same op only counts one use less. A live value
    is taken off the live list (its remaining uses go into the request); a spilled one is
@@ -838,8 +839,9 @@ static void near pascal ADD_REGISTER_REQUEST(unsigned int node,unsigned int mode
     } else RESOLVED_REQUEST_COUNT++;
 }
 
-/* ---- STAOV0B2 (listing ovr_1d83_a6f1:7FAC) ---- */
 static unsigned char near pascal FREE_REGISTER_FROM(unsigned int available);
+
+/* ---- STAOV0B2 (listing ovr_1d83_a6f1:7FAC) ---- */
 #define SLOT(r) (*((unsigned int far *)MK_FP(LIVE_VALUE_POOL_SEG,(r))))
 
 /* ACQUIRE_VALUE_REGISTER: returns the register value op 'node' will be read from, taking
@@ -892,8 +894,9 @@ static unsigned char near pascal ACQUIRE_VALUE_REGISTER(unsigned int node,unsign
 }
 #undef SLOT
 
-/* ---- STAOV0B3 (listing ovr_1d83_a6f1:814A) ---- */
 extern void far cdecl REPORT_FATAL(unsigned int);
+
+/* ---- STAOV0B3 (listing ovr_1d83_a6f1:814A) ---- */
 #define NW(n) (*((unsigned int near *)(_SI+(n))))
 #define NB(n) (*((signed char near *)(_SI+(n))))
 
@@ -968,7 +971,6 @@ static unsigned char near pascal FREE_REGISTER_FROM(unsigned int available)
 
 /* ---- STAOV0B4 (listing ovr_1d83_a6f1:838A) ---- */
 
-
 /* FIND_VALUE_REGISTER: the register value op 'value' is in now: the latest history entry
    that moved it (following exchanges), else its COP_REGISTER. PEEPHOLE.C has the same
    search as FIND_ASSIGNED_REGISTER. */
@@ -995,9 +997,9 @@ static unsigned char near pascal FIND_VALUE_REGISTER(unsigned int value)
     return *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, (value << 2) + COP_REGISTER));
 }
 
-/* ---- STAOV0B5 (listing ovr_1d83_a6f1:83F3) ---- */
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
+/* ---- STAOV0B5 (listing ovr_1d83_a6f1:83F3) ---- */
 /* RESOLVE_PENDING_NEXT_BLOCK: when values are still live at the end of block 'node',
    resolves the requests of the first op of the next non-empty block now, recording the
    moves with the negated op number so they are replayed at the end of 'node'. */
@@ -1012,9 +1014,9 @@ static void near pascal RESOLVE_PENDING_NEXT_BLOCK(register unsigned int node)
     }
 }
 
-/* ---- STAOV0B6 (listing ovr_1d83_a6f1:8431) ---- */
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
+/* ---- STAOV0B6 (listing ovr_1d83_a6f1:8431) ---- */
 /* CLAIM_REGISTERS: takes the registers in 'flags' out of the free set and records them as
    used in the block, the function and every scope from the current one outwards (word 2
    CNODE_SCOPE_REG_MASK, word 8 CNODE_SCOPE_PARENT). */
@@ -1033,7 +1035,6 @@ static void near pascal CLAIM_REGISTERS(register unsigned int flags)
 
 /* ---- STAOV0B7 (listing ovr_1d83_a6f1:8467) ---- */
 /* -Z: ES is kept across far stores into the same segment (user-accepted, batch290-admission/policy-Z-extension.json). */
-
 
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *segment,
                                             unsigned int size);

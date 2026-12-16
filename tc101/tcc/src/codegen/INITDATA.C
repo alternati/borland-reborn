@@ -19,6 +19,7 @@
 #include <dos.h>
 #include "MSG.H"
 #include "POOL.H"
+#include "CODEGEN.H"
 extern unsigned int EXPR_POOL_SEG;
 typedef void (far pascal *EmitByte)(unsigned char);
 extern EmitByte BYTE_HOOK;
@@ -29,8 +30,6 @@ extern void (far pascal *RESET_EXPR_POOL_HOOK)(void);
 extern void far cdecl REPORT_FATAL(unsigned int);
 extern void far cdecl REPORT_ERROR(unsigned int);
 extern void far *far pascal RTL_MEMMOVE(void far *,void far *,unsigned int);
-extern void far pascal RTL_LDOUBLE_TO_FLOAT(void far *,void far *);
-extern void far pascal RTL_LDOUBLE_TO_DOUBLE(void far *,void far *);
 /* EMIT_INITIALIZER_VALUE_FAR: emits constant expression 'node' as initialiser bytes, low
    byte first; 'direct' non-zero sends them to the data byte pool (EMIT_VALUE), zero to
    BYTE_HOOK. Called by STMTBLK.C and CDECL.C. */

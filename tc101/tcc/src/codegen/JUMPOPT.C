@@ -21,6 +21,7 @@
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
+#include "STRUCTS.H"
 /* 1.01: built with -a (word alignment): RESOLVE_JUMP_TARGETS's switch table is at an
    even offset after a pad byte (jmp cs:[bx+0118h], 00 after the retf), and IS_BLOCK_EMPTY
    indexes struct Descriptor as 0x14-byte records with the long at +4 (imul 14h,
@@ -28,11 +29,12 @@
 
 
 
-/* ---- RESOLVE_JUMP_TARGETS (listing ovr_1dc1_b052:0520) ---- */
 static void far pascal RESOLVE_JUMP_TARGETS(void);
 static unsigned int near pascal FIND_REAL_TARGET(unsigned int value);
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern void far pascal POOL_FREE_ITEM(unsigned int far *,unsigned int);
+
+/* ---- RESOLVE_JUMP_TARGETS (listing ovr_1dc1_b052:0520) ---- */
 /* RESOLVE_JUMP_TARGETS: first pass: replaces each jump target and switch case target by
    FIND_REAL_TARGET; inline-assembler blocks (kind 5) get 0x7FFF references so they are
    never removed (probably because asm text may refer to them), scope blocks 1. Second pass:
@@ -87,7 +89,6 @@ static void far pascal RESOLVE_JUMP_TARGETS(void)
     }
 }
 
-/* ---- STAOV147 (listing ovr_1dc1_b052:0643) ---- */
 static int near pascal IS_JUMP_ONLY_BLOCK(register unsigned int value);
 int far pascal IS_BLOCK_EMPTY(register unsigned int node);
 static int near pascal IS_SKIPPABLE_JUMP_TARGET(unsigned int value);
@@ -98,6 +99,8 @@ void far pascal UNLINK_NODE(register unsigned int value);
 static unsigned int near pascal NEXT_CODE_NODE(register unsigned int node);
 extern unsigned int FLOW_BLOCK_POOL_SEG; extern unsigned int JUMP_OPT_CHANGED;
 extern void far pascal NESTING_CHECK(void);
+
+/* ---- STAOV147 (listing ovr_1dc1_b052:0643) ---- */
 /* OPTIMIZE_JUMPS: the main loop described in the overview, over the current function's
    block list; 'candidate' is the next block of code after the current one (_SI). */
 void far pascal OPTIMIZE_JUMPS(void)
@@ -252,9 +255,9 @@ step:
     } while(JUMP_OPT_CHANGED);
 }
 
-/* ---- IS_JUMP_ONLY_BLOCK (listing ovr_1dc1_b052:093B) ---- */
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
+/* ---- IS_JUMP_ONLY_BLOCK (listing ovr_1dc1_b052:093B) ---- */
 /* IS_JUMP_ONLY_BLOCK: true when 'value' is an empty code block (IS_BLOCK_EMPTY) whose only
    effect is an unconditional jump to another block. */
 static int near pascal IS_JUMP_ONLY_BLOCK(register unsigned int value)
@@ -270,10 +273,9 @@ static int near pascal IS_JUMP_ONLY_BLOCK(register unsigned int value)
     return 0;
 }
 
-/* ---- IS_BLOCK_EMPTY (listing ovr_1dc1_b052:0979) ---- */
 extern unsigned int FLOW_BLOCK_POOL_SEG;
-struct Descriptor { unsigned char prefix[3];long flags;unsigned char tail[12]; };
-extern struct Descriptor OPCODE_DESCRIPTOR_TABLE[];
+
+/* ---- IS_BLOCK_EMPTY (listing ovr_1dc1_b052:0979) ---- */
 /* IS_BLOCK_EMPTY: true when code block 'node' produces no instructions: no ops, a single
    unreferenced op whose table flags are all 0, or only dead ops (COP_FLAGS 0x40). Other
    kinds are never empty. */
@@ -300,9 +302,9 @@ int far pascal IS_BLOCK_EMPTY(register unsigned int node)
     return 1;
 }
 
-/* ---- IS_SKIPPABLE_JUMP_TARGET (listing ovr_1dc1_b052:0A1D) ---- */
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
+/* ---- IS_SKIPPABLE_JUMP_TARGET (listing ovr_1dc1_b052:0A1D) ---- */
 /* IS_SKIPPABLE_JUMP_TARGET: true when block 'value' jumps to a block that can be jumped
    past: a scope entry or exit block, or an empty code block that falls through to a next
    block. */
@@ -322,8 +324,9 @@ static int near pascal IS_SKIPPABLE_JUMP_TARGET(register unsigned int value)
     return 0;
 }
 
-/* ---- FIND_REAL_TARGET (listing ovr_1dc1_b052:0A81) ---- */
 extern unsigned int FLOW_BLOCK_POOL_SEG;
+
+/* ---- FIND_REAL_TARGET (listing ovr_1dc1_b052:0A81) ---- */
 #define W0(r) (*((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG,(r))))
 
 /* FIND_REAL_TARGET: from jump target 'value', skips labels, scope blocks and empty code
@@ -346,10 +349,10 @@ static unsigned int near pascal FIND_REAL_TARGET(register unsigned int value)
 }
 #undef W0
 
-/* ---- ADD_TARGET_REF (listing ovr_1dc1_b052:0AE5) ---- */
 static void near pascal ADD_TARGET_REF(unsigned int node);
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
+/* ---- ADD_TARGET_REF (listing ovr_1dc1_b052:0AE5) ---- */
 /* ADD_TARGET_REF: counts one more reference on the jump target of block 'node'. */
 static void near pascal ADD_TARGET_REF(unsigned int node)
 {
@@ -361,10 +364,10 @@ static void near pascal ADD_TARGET_REF(unsigned int node)
     CNODE_W(linked,CNODE_JUMP_REFS)++;
 }
 
-/* ---- DROP_TARGET_REF (listing ovr_1dc1_b052:0B01) ---- */
 static void near pascal DROP_TARGET_REF(unsigned int node);
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
+/* ---- DROP_TARGET_REF (listing ovr_1dc1_b052:0B01) ---- */
 /* DROP_TARGET_REF: counts one reference less on the jump target of block 'node'. */
 /* 1.01: 'node' is not register (TCC.EXE: mov bx,[bp+4] before mov es, no push si);
    written with CNODE_W as in ADD_TARGET_REF. */
@@ -373,9 +376,10 @@ static void near pascal DROP_TARGET_REF(unsigned int node)
     CNODE_W(CNODE_W(node,CNODE_TARGET),CNODE_JUMP_REFS)--;
 }
 
-/* ---- MOVE_TARGET_AFTER_JUMP (listing ovr_1dc1_b052:0B1B) ---- */
 static unsigned int near pascal PREV_CODE_NODE(register unsigned int node);
 extern unsigned int FLOW_BLOCK_POOL_SEG;
+
+/* ---- MOVE_TARGET_AFTER_JUMP (listing ovr_1dc1_b052:0B1B) ---- */
 /* MOVE_TARGET_AFTER_JUMP: block 'stop' jumps unconditionally to 'node', its only
    reference. If the block of code before 'node' ends with an unconditional jump (so
    nothing falls into 'node'), the run of unreferenced blocks from 'node' up to the first
@@ -423,10 +427,10 @@ static void near pascal MOVE_TARGET_AFTER_JUMP(unsigned int stop,unsigned int no
     }
 }
 
-/* ---- MERGE_JUMP_OVER_JUMP (listing ovr_1dc1_b052:0C1D) ---- */
 int far pascal INVERT_JUMP_CONDITION(unsigned int index);
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
+/* ---- MERGE_JUMP_OVER_JUMP (listing ovr_1dc1_b052:0C1D) ---- */
 /* MERGE_JUMP_OVER_JUMP: 'first' jumps conditionally to the block after 'second', which is
    an empty block with an unconditional jump. The condition of 'first' is inverted and it
    now jumps to the target of 'second', which is unlinked ('jcc L1; jmp L2; L1:' becomes
@@ -462,10 +466,10 @@ int far pascal INVERT_JUMP_CONDITION(unsigned int index)
     return JUMP_CONDITION_INVERSE_TABLE[index];
 }
 
-/* ---- RETARGET_JUMP (listing ovr_1dc1_b052:0C91) ---- */
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern unsigned int JUMP_OPT_CHANGED;
 
+/* ---- RETARGET_JUMP (listing ovr_1dc1_b052:0C91) ---- */
 /* RETARGET_JUMP: makes block 'first' jump to 'second' instead, moving the reference count. */
 static void near pascal RETARGET_JUMP(register unsigned int first, unsigned int second)
 {
@@ -475,11 +479,11 @@ static void near pascal RETARGET_JUMP(register unsigned int first, unsigned int 
     JUMP_OPT_CHANGED = 1;
 }
 
-/* ---- UNLINK_NODE (listing ovr_1dc1_b052:0CB8) ---- */
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern unsigned int JUMP_OPT_CHANGED;
 
 
+/* ---- UNLINK_NODE (listing ovr_1dc1_b052:0CB8) ---- */
 /* UNLINK_NODE: takes block 'value' out of the function's list (fixing the head and tail)
    and, if it was a jump-only block, drops its reference on its target. The block is not
    freed. */
@@ -498,9 +502,9 @@ void far pascal UNLINK_NODE(register unsigned int value)
     JUMP_OPT_CHANGED = 1;
 }
 
-/* ---- NEXT_CODE_NODE (listing ovr_1dc1_b052:0D26) ---- */
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
+/* ---- NEXT_CODE_NODE (listing ovr_1dc1_b052:0D26) ---- */
 /* NEXT_CODE_NODE: the next block after 'node' that is not a scope entry or exit block, or
    0. */
 static unsigned int near pascal NEXT_CODE_NODE(register unsigned int node)
@@ -520,9 +524,9 @@ nonzero:
     }
 }
 
-/* ---- PREV_CODE_NODE (listing ovr_1dc1_b052:0D57) ---- */
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
+/* ---- PREV_CODE_NODE (listing ovr_1dc1_b052:0D57) ---- */
 /* PREV_CODE_NODE: the same backwards. */
 static unsigned int near pascal PREV_CODE_NODE(register unsigned int node)
 {

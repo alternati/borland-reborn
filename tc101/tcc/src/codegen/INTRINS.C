@@ -24,9 +24,10 @@
 
 
 
-/* ---- GENERATE_ARGUMENTS_BY_WEIGHT (listing ovr_1dea_b42c:42C0) ---- */
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned long far pascal GENERATE_EXPRESSION(unsigned int,unsigned int);
+
+/* ---- GENERATE_ARGUMENTS_BY_WEIGHT (listing ovr_1dea_b42c:42C0) ---- */
 #define SCORE(n) (*((signed char far *)MK_FP(EXPR_POOL_SEG,(n)+6)))
 #define LOW(v) (((volatile unsigned int far *)&(v))[0])
 #define HIGH(v) (((volatile unsigned int far *)&(v))[1])
@@ -58,8 +59,9 @@ static void near pascal GENERATE_ARGUMENTS_BY_WEIGHT(int count,unsigned int far 
 #undef LOW
 #undef HIGH
 
-/* ---- GENERATE_INTRINSIC_CALL (listing ovr_1dea_b42c:43B2) ---- */
 static void near pascal EMIT_INLINE_ARGUMENTS(unsigned int value);
+
+/* ---- GENERATE_INTRINSIC_CALL (listing ovr_1dea_b42c:43B2) ---- */
 struct Node {unsigned int kind,type,padding[3],left,right;};
 struct Builtin {unsigned char prefix[2];signed char result;unsigned char byte3;signed char count; signed char types[5];};
 extern unsigned int EXPR_POOL_SEG;
@@ -180,10 +182,11 @@ static long far pascal GENERATE_INTRINSIC_CALL(unsigned int input,unsigned int u
 #undef LOW
 #undef HIGH
 
-/* ---- EMIT_INLINE_ARGUMENTS (listing ovr_1dea_b42c:47A7) ---- */
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int,long);
 extern unsigned int far pascal NEW_VARIABLE_NODE(unsigned int,unsigned int,unsigned int,unsigned char);
+
+/* ---- EMIT_INLINE_ARGUMENTS (listing ovr_1dea_b42c:47A7) ---- */
 /* EMIT_INLINE_ARGUMENTS: turns the __emit__ argument list 'value' (0x2B chain, handled
    left to right by recursion) into raw-byte code ops. An int or short constant from 0 to
    255 counts as a byte. Accepted: '&auto' or '&parameter' (EXPR_OP 50 = 0x32 over op 5
@@ -263,9 +266,9 @@ done:
     ;
 }
 
-/* ---- CHECK_EMIT_ARGUMENTS (listing ovr_1dea_b42c:49FD) ---- */
 static void near pascal CHECK_EMIT_ARGUMENT_LIST(register unsigned int value);
 
+/* ---- CHECK_EMIT_ARGUMENTS (listing ovr_1dea_b42c:49FD) ---- */
 /* CHECK_EMIT_ARGUMENTS: for intrinsic number 'kind' 6 (__emit__) checks the argument list
    'value': at least one argument, and each a constant or an address, possibly cast. */
 void far pascal CHECK_EMIT_ARGUMENTS(unsigned int kind, unsigned int value)
@@ -277,9 +280,9 @@ void far pascal CHECK_EMIT_ARGUMENTS(unsigned int kind, unsigned int value)
     }
 }
 
-/* ---- CHECK_EMIT_ARGUMENT_LIST (listing ovr_1dea_b42c:4A28) ---- */
 extern unsigned int EXPR_POOL_SEG;
 
+/* ---- CHECK_EMIT_ARGUMENT_LIST (listing ovr_1dea_b42c:4A28) ---- */
 /* CHECK_EMIT_ARGUMENT_LIST: checks each argument of the 0x2B chain 'value': constants
    (EXPR_OP 2, 3) and addresses (0x32) pass, casts (0x35) are looked through. Note that
    after MSG_ILLEGAL_PARAMETER_EMIT the loop runs again on the same node, so it repeats

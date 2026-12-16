@@ -4,6 +4,9 @@
 #include <dir.h>
 #include "DATA.H"
 #include "OVL.H"
+
+struct ffblk;
+
 struct Argument { struct Argument far *next; char text[1]; };
 struct search_entry { unsigned char reserved[2]; struct search_entry far *next; char far *directory; };
 struct LineBuffer { struct LineBuffer far *next; char far *text; };

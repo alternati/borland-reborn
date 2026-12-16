@@ -3,6 +3,9 @@
    Generated during the readability pass. */
 #ifndef RTL_H
 #define RTL_H
+
+struct ffblk;
+
 void far * far pascal MALLOC(unsigned int size);                       /* R5ALLOC.C */
 void far cdecl REPORT_FATAL(int error,...);                          /* FATAL.C */
 void far cdecl REPORT_ERROR(int error,...);                            /* ERRREPT.C */
@@ -30,4 +33,12 @@ int far pascal STRING_COMPARE(char far *a,char far *b);                /* RSTRIC
 void far pascal RTL_STRUPR(char far *text);                      /* RSTRLOW.C */
 unsigned int far pascal RTL_TOUPPER(int value);                       /* RTOUPPER.C */
 unsigned int far pascal TOLOWER(int value);                            /* TOLOWER.C */
+
+/* RPUTS.C: run-time library */
+void far pascal PRINT_USAGE_AND_EXIT(void);
+
+/* SETTOP.C: run-time library: SET_PROGRAM_TOP resizes BCC's memory block (DOS 4Ah, or the
+   DOS extender's call) so the program ends at a paragraph */
+unsigned int near pascal SET_PROGRAM_TOP(unsigned int top);
+
 #endif

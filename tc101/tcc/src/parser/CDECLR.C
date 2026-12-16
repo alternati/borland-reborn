@@ -28,9 +28,12 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "STRUCTS.H"
+#include "FRONTEND.H"
+
+static unsigned int near pascal PARSE_DECLARATOR_TREE(unsigned int input,int level);
 
 /* ---- STOVR83 (listing AAC0) ---- */
-static unsigned int near pascal PARSE_DECLARATOR_TREE(unsigned int input,int level);
 /* Parses a declarator that must have a name and returns its DCLR tree (0
    after an error).  input is passed on as permission for an old-style
    identifier list "f(a, b)" (nonzero at file level, probably).  Copies the
@@ -45,8 +48,9 @@ unsigned int far pascal BCC_STMT_DECL_NEW(unsigned int input)
     return result;
 }
 
-/* ---- STOVR84 (listing AAF1) ---- */
 static unsigned int near pascal PARSE_DECLARATOR_TREE(unsigned int input,int level);
+
+/* ---- STOVR84 (listing AAF1) ---- */
 #include <dos.h>
 /* Parses a parameter's declarator (name optional, left in PARAM_NAME). */
 unsigned int far pascal PARSE_PARAM_DECLARATOR(void)
@@ -57,8 +61,9 @@ unsigned int far pascal PARSE_PARAM_DECLARATOR(void)
     return result;
 }
 
-/* ---- STOVR85 (listing AB11) ---- */
 static unsigned int near pascal PARSE_DECLARATOR_TREE(unsigned int input,int level);
+
+/* ---- STOVR85 (listing AB11) ---- */
 #include <dos.h>
 /* Parses an abstract declarator (no name), for type names. */
 unsigned int far pascal PARSE_ABSTRACT_DECLARATOR(void)
@@ -66,12 +71,12 @@ unsigned int far pascal PARSE_ABSTRACT_DECLARATOR(void)
     return PARSE_DECLARATOR_TREE(0,-1);
 }
 
-/* ---- STOVR86 (listing AB20) ---- */
-struct Flags { signed char first,second,third; };
 extern unsigned int TOKEN_TYPE;
 extern unsigned char  TOKEN_PUSHED_BACK;
 extern void far cdecl REPORT_ERROR(unsigned int,...);
 extern unsigned int far pascal LEX_NEXT_TOKEN(void);
+
+/* ---- STOVR86 (listing AB20) ---- */
 #define NEXT() (TOKEN_PUSHED_BACK ? (TOKEN_PUSHED_BACK=0,TOKEN_TYPE) : LEX_NEXT_TOKEN())
 /* Reads any run of modifier keywords, adding them to flags, which is
    returned.  first is the calling convention (cdecl 1, pascal 2, 0x49 3,
@@ -79,7 +84,7 @@ extern unsigned int far pascal LEX_NEXT_TOKEN(void);
    4, _seg 7, near 8, far 9, huge 10), third a mask (_loadds 2, _saveregs
    0x10, _export 0x80).  Repeats and contradictions are "conflicting type
    modifiers" errors. */
-struct Flags far pascal BCC_STMT_BEGIN(struct Flags flags)
+struct C16Spec far pascal BCC_STMT_BEGIN(struct C16Spec flags)
 {
     int second,first,mask;
     for(;;) {
@@ -130,15 +135,15 @@ struct Flags far pascal BCC_STMT_BEGIN(struct Flags flags)
 
 extern long  TOKEN_CONST_VALUE;
 extern unsigned char PARAM_LIST_KIND;
-extern struct Flags  C_DECL_MODIFIERS;
+extern struct C16Spec  C_DECL_MODIFIERS;
 extern void far cdecl REPORT_FATAL(unsigned int);
 extern void far cdecl REPORT_AND_SKIP(unsigned int,...);
 extern unsigned int far pascal FLUSH_PENDING_POOL(void);
 extern unsigned int far pascal PARSE_CONSTANT_EXPR(unsigned int);
-extern struct Flags far pascal BCC_STMT_BEGIN(struct Flags);
+extern struct C16Spec far pascal BCC_STMT_BEGIN(struct C16Spec);
 extern unsigned int far pascal PARSE_PARAMETER_LIST(unsigned int);
 static unsigned int near pascal PARSE_CV_QUALIFIERS(void);
-static unsigned int near pascal NEW_DECLARATOR_NODE(unsigned int,long,unsigned int,unsigned int,unsigned char,struct Flags);
+static unsigned int near pascal NEW_DECLARATOR_NODE(unsigned int,long,unsigned int,unsigned int,unsigned char,struct C16Spec);
 #define NEXT() (TOKEN_PUSHED_BACK ? (TOKEN_PUSHED_BACK=0,TOKEN_TYPE) : LEX_NEXT_TOKEN())
 /* Parses one declarator into a DCLR tree, recursively for '*' and
    parentheses, then any number of () and [] suffixes; level is the name
@@ -148,7 +153,7 @@ static unsigned int near pascal NEW_DECLARATOR_NODE(unsigned int,long,unsigned i
 static unsigned int near pascal PARSE_DECLARATOR_TREE(unsigned int input,int level)
 {
     int flags,array;
-    struct Flags local;
+    struct C16Spec local;
     unsigned int second;
     unsigned int node;
     /* 1.01: no stack check (2.0's cmp sp,STACK_FLOOR is not in TCC.EXE) */
@@ -238,14 +243,11 @@ static unsigned int near pascal PARSE_DECLARATOR_TREE(unsigned int input,int lev
 
 /* ---- STOVR88 (listing B0A6) ---- */
 #include <dos.h>
-extern unsigned int C_DECL_SYMBOL_FLAGS; extern unsigned int C_DECL_STORAGE_CLASS;
+ extern unsigned int C_DECL_STORAGE_CLASS;
 extern unsigned int far pascal CREATE_SCOPE(unsigned int);
 extern int far pascal TOKEN_STARTS_TYPE(unsigned int);
 extern unsigned int far pascal BCC_STMT_BUILD(void);
-extern void far pascal BCC_STMT_FUNCTION_NEAR(void);
-extern unsigned int far pascal BCC_STMT_ADD_FIELD(unsigned int,unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal PARSE_PARAM_DECLARATOR(void);
-extern unsigned int far pascal BCC_STMT_BIND_TYPE(unsigned int input,unsigned int type);
 #define NEXT() (TOKEN_PUSHED_BACK ? (TOKEN_PUSHED_BACK=0,TOKEN_TYPE) : LEX_NEXT_TOKEN())
 /* 1.01: the parameters always get their own scope (no LANGUAGE_MODE test), restored from
    the new scope cell's parent; no oldscope (TCC.EXE reads SCOPE_C_PARENT through SI). */
@@ -346,7 +348,7 @@ extern unsigned int far pascal POOL_ALLOC_REUSE(unsigned int far *,unsigned int)
 /* Allocates a 13-byte DCLR node: kind, array size value, inner node
    first, parameter list or pointer base second, flags (cv-qualifiers,
    function flags, or the huge-array mark) and the modifiers local. */
-static unsigned int near pascal NEW_DECLARATOR_NODE(unsigned int kind,long value,unsigned int first,unsigned int second,unsigned char flags,struct Flags local)
+static unsigned int near pascal NEW_DECLARATOR_NODE(unsigned int kind,long value,unsigned int first,unsigned int second,unsigned char flags,struct C16Spec local)
 {
     register unsigned int node=POOL_ALLOC_REUSE(&DECLARATOR_NODE_POOL_SEG,14); /* 1.01: 0Eh */
     DCLR_B(node,DCLR_KIND)=kind;
@@ -354,14 +356,13 @@ static unsigned int near pascal NEW_DECLARATOR_NODE(unsigned int kind,long value
     *(long far *)MK_FP(DECLARATOR_NODE_POOL_SEG,node+DCLR_ARRAY_SIZE)=value;
     DCLR_B(node,DCLR_FLAGS)=flags;
     DCLR_W(node,DCLR_CHILD)=first;
-    *(struct Flags far *)MK_FP(DECLARATOR_NODE_POOL_SEG,node+DCLR_CALL_CONV)=local;
+    *(struct C16Spec far *)MK_FP(DECLARATOR_NODE_POOL_SEG,node+DCLR_CALL_CONV)=local;
     return node;
 }
 
 /* ---- STOVR91 (listing B443) ---- */
 #include <dos.h>
 static void near pascal REPORT_TYPE_NOT_ALLOWED(void);
-extern unsigned int far pascal BUILD_FUNCTION_TYPE(register unsigned int node,unsigned int value,unsigned char mode,signed char flags);
 extern unsigned int far pascal BUILD_POINTER_TYPE(unsigned int,signed char,unsigned int,signed char);
 extern unsigned int far pascal NEW_ARRAY_TYPE(long,unsigned int,unsigned int);
 extern void far pascal POOL_FREE_ITEM(unsigned int far *,unsigned int);
@@ -447,8 +448,6 @@ int far pascal IS_BARE_DECLARATOR(unsigned int node)
 #include <dos.h>
 extern signed char  OPTION_CALLING_CONVENTION;
 extern unsigned char  OPTION_MEMORY_MODEL,MODEL_FAR_CODE;
-/* The original call promotes signed flags to a word; the callee stores its low byte. */
-extern unsigned int far pascal NEW_FUNCTION_TYPE(unsigned int,unsigned int,unsigned char,int);
 /* Builds the type "function returning node" with parameter list value.
    mode is the calling convention (0 means the default from the -p option,
    OPTION_CALLING_CONVENTION); an interrupt function (4) is always far

@@ -33,6 +33,8 @@
 #include "RTL.H"
 #include "DATA.H"
 #include "POOL.H"
+#include "STRUCTS.H"
+#include "FRONTEND.H"
 /* 1.01: the C++ type record's head is kind +2, attribute byte +4, member class +6
    (C7_TYPE_COMPAT, PICK_WIDER_TYPE); FIELDS.H has 1.01's offsets (tools/fields101.py). */
 
@@ -65,11 +67,11 @@ static unsigned int far pascal TOKEN_TO_OPERATOR(unsigned int op,unsigned char f
     return code;
 }
 
-/* ---- ALLOC_EXPR_NODE (listing E0B1) ---- */
-/* row ALLOC_EXPR_NODE (offset 0x61): stub 0C43:00A2 = ALLOC_EXPR_NODE */
 extern unsigned int  EXPR_POOL_SEG;
 extern unsigned int far pascal POOL_ALLOC_REUSE(unsigned int far *,unsigned int);
 
+/* ---- ALLOC_EXPR_NODE (listing E0B1) ---- */
+/* row ALLOC_EXPR_NODE (offset 0x61): stub 0C43:00A2 = ALLOC_EXPR_NODE */
 /* ALLOC_EXPR_NODE: returns a new zeroed node stamped with the current token's source
    position (file, line, third word) for later diagnostics. */
 unsigned int far pascal ALLOC_EXPR_NODE(void)
@@ -95,10 +97,10 @@ void far pascal RESET_EXPR_POOL_ALT(void)
     EXPR_POOL_UNIT=2;
 }
 
-/* ---- X023_20 (listing E105) ---- */
-/* row X023_20 (offset 0xB5): stub 0C43:0043 = FREE_EXPR_TREE */
 extern void far pascal POOL_FREE_ITEM(unsigned int far *,unsigned int);
 
+/* ---- X023_20 (listing E105) ---- */
+/* row X023_20 (offset 0xB5): stub 0C43:0043 = FREE_EXPR_TREE */
 /* FREE_EXPR_TREE: frees every node of a tree without recursion. A node with a right
    operand is pushed on a stack threaded through its own EXPR_RIGHT word (variable
    stack) while the right subtree is freed; when it is popped its right word is cleared
@@ -249,7 +251,6 @@ unsigned int far pascal MAKE_FIELD_REF_NODE(unsigned int value)
 
 /* ---- MAKE_MEMBER_NODE (listing E2C3) ---- */
 /* row MAKE_MEMBER_NODE (offset 0x273): stub 0C43:0052 = MAKE_MEMBER_NODE */
-struct C21Location { unsigned int first,second,third; };
 
 /* MAKE_MEMBER_NODE: operator 0x39 node for a class member: type, offset (MEMB_VALUE),
    name and, for a bitfield (MEMB_FLAGS 0x40), the shift and width with node flag 4.
@@ -276,11 +277,11 @@ unsigned int far pascal MAKE_MEMBER_NODE(register unsigned int member,struct C21
     return node;
 }
 
-/* ---- X023_15 (listing E384) ---- */
-/* row X023_15 (offset 0x334): stub 0C43:0089 = MAKE_ADDR_OF_CONTEXT_NODE */
 unsigned int far pascal MAKE_UNARY_NODE(unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int,unsigned int,unsigned char);
 
+/* ---- X023_15 (listing E384) ---- */
+/* row X023_15 (offset 0x334): stub 0C43:0089 = MAKE_ADDR_OF_CONTEXT_NODE */
 /* MAKE_ADDR_OF_CONTEXT_NODE: builds "& <operator 7 leaf of type int>" with type
    pointer-to-int, both marked analysed. Operator 7 is probably the "..." leaf that the
    C-mode parser (STUNARY in expr/EXPRPARS.C) builds for the token "..." inside a
@@ -352,7 +353,6 @@ unsigned int far pascal MAKE_CONDITIONAL_NODE(unsigned int op,unsigned int left,
 /* ---- X023_12 (listing E479) ---- */
 /* row X023_12 (offset 0x429): stub 0C43:0084 = MAKE_CAST_NODE */
 
-
 /* MAKE_CAST_NODE: cast (operator 0x35) of operand to type, taking the operand's source
    position. */
 unsigned int far pascal MAKE_CAST_NODE(unsigned int type,register unsigned int operand)
@@ -400,12 +400,12 @@ unsigned int far pascal MAKE_CALL_NODE(unsigned int value,unsigned int first_arg
     return node;
 }
 
-/* ---- BUILD_SYMBOL_EXPR (listing E546) ---- */
-/* row BUILD_SYMBOL_EXPR (offset 0x4F6): stub 0C43:009D = BUILD_SYMBOL_EXPR */
 extern unsigned int far pascal ANALYZE_AND_DECAY(unsigned int,unsigned int);
 extern unsigned int far pascal SIMPLIFY_EXPRESSION(unsigned int,unsigned char);
 extern void far pascal QUEUE_DEFERRED_SYMBOL(unsigned int);
 
+/* ---- BUILD_SYMBOL_EXPR (listing E546) ---- */
+/* row BUILD_SYMBOL_EXPR (offset 0x4F6): stub 0C43:009D = BUILD_SYMBOL_EXPR */
 /* BUILD_SYMBOL_EXPR: builds, analyses and simplifies the expression for one symbol (with
    token 0x1D as its unary operator), with CURRENT_CLASS_TYPE set to the symbol's class
    for a member. Marks the symbol used (SYM_FLAGS 4); in C++ a function is also queued
@@ -425,10 +425,10 @@ unsigned int far pascal BUILD_SYMBOL_EXPR(register unsigned int symbol)
     return result;
 }
 
-/* ---- GENERATE_TEMP_NAME (listing E5C6) ---- */
-/* row GENERATE_TEMP_NAME (offset 0x576): stub none (static) = GENERATE_TEMP_NAME */
 extern unsigned int far pascal BCC_SYMBOL_CREATE(char far *,unsigned int);
 
+/* ---- GENERATE_TEMP_NAME (listing E5C6) ---- */
+/* row GENERATE_TEMP_NAME (offset 0x576): stub none (static) = GENERATE_TEMP_NAME */
 /* GENERATE_TEMP_NAME: invents the next temporary name, "_$" followed by the counter
    TEMP_NAME_COUNTER written in base 26 with letters (A, B, ... least significant
    first), and returns its name record. */
@@ -450,13 +450,13 @@ static unsigned int far pascal GENERATE_TEMP_NAME(void)
     return BCC_SYMBOL_CREATE((char far *)name,0);
 }
 
-/* ---- X023_0D (listing E630) ---- */
-/* row X023_0D (offset 0x5E0): stub 0C43:0034 = CREATE_TEMP_SYMBOL */
 extern void (far pascal *SET_SYMBOL_SEGMENT_HOOK)(unsigned int,unsigned int);
 extern unsigned int far pascal ALLOC_SYMBOL_ENTRY(unsigned int,unsigned int);
 extern unsigned int far pascal PREPARE_SYMBOL(unsigned int);
 extern void far pascal C0MARK(unsigned char);
 
+/* ---- X023_0D (listing E630) ---- */
+/* row X023_0D (offset 0x5E0): stub 0C43:0034 = CREATE_TEMP_SYMBOL */
 /* CREATE_TEMP_SYMBOL: a static temporary of the given type: class 3 at file level, 4
    inside a function; global puts it in the data segment (initialised), otherwise in BSS. */
 unsigned int far pascal CREATE_TEMP_SYMBOL(unsigned int type,unsigned char global)
@@ -475,13 +475,13 @@ unsigned int far pascal CREATE_TEMP_SYMBOL(unsigned int type,unsigned char globa
     return symbol;
 }
 
-/* ---- X023_04 (listing E6BB) ---- */
-/* row X023_04 (offset 0x66B): stub 0C43:00C0 = CREATE_LOCAL_TEMP */
 extern unsigned int SCOPE_POOL_SEG;
 extern void far pascal PUSH_SCOPE(unsigned char);
 extern void far pascal APPEND_SCOPE_ENTER_BLOCK(void);
 extern void far pascal REGISTER_SYMBOL_VARIABLE(unsigned int);
 
+/* ---- X023_04 (listing E6BB) ---- */
+/* row X023_04 (offset 0x66B): stub 0C43:00C0 = CREATE_LOCAL_TEMP */
 /* CREATE_LOCAL_TEMP: an automatic (class 5) temporary of the given type, registered as a
    variable of the function. When the parser is inside a nested block that has no scope
    of its own yet, a scope is opened first so the temporary lives in that block. */
@@ -520,11 +520,11 @@ static unsigned char far pascal EXPR_HAS_ERROR(register unsigned int node)
     return EXPR_HAS_ERROR(EXPR_W(node,EXPR_LEFT)) || EXPR_HAS_ERROR(EXPR_W(node,EXPR_RIGHT));
 }
 
-/* ---- X023_21 (listing E79D) ---- */
-/* row X023_21 (offset 0x74D): stub 0C43:003E = REPORT_EXPR_ERROR */
 extern void far pascal REPORT_DIAGNOSTIC(unsigned int,char far *,long);
 extern void far pascal REPORT_DIAGNOSTIC_AT(unsigned int,char far *,long,unsigned int,unsigned int);
 
+/* ---- X023_21 (listing E79D) ---- */
+/* row X023_21 (offset 0x74D): stub 0C43:003E = REPORT_EXPR_ERROR */
 /* REPORT_EXPR_ERROR: reports message code (with arguments first and second) at the
    node's source line, unless code is 0 or the tree already contains an error, which
    was then reported before. Frees the tree and returns a fresh error node (operator 0,
@@ -623,12 +623,12 @@ static unsigned char far pascal NEAR_PTR_BASES_MATCH(register unsigned int left,
     return 1;
 }
 
-/* ---- IS_CONSTANT_EXPR (listing E97B) ---- */
-/* row IS_CONSTANT_EXPR (offset 0x92B): stub 0C43:002A = C7_TYPE_COMPAT */
 extern unsigned char far pascal TYPES_COMPATIBLE(unsigned int,unsigned int,unsigned int);
 extern unsigned char far pascal IS_BASE_CLASS(unsigned int,unsigned int,unsigned char);
 extern unsigned char far pascal SAME_SIGNATURE(unsigned int,unsigned int);
 
+/* ---- IS_CONSTANT_EXPR (listing E97B) ---- */
+/* row IS_CONSTANT_EXPR (offset 0x92B): stub 0C43:002A = C7_TYPE_COMPAT */
 /* The early returns share exits in the original: BC cross-jumps the identical
    "return 1" and "return 0" copies onto one mov al,1 (0960) and one mov al,0
    (0C48), and both IS_BASE_CLASS(...,1) tails onto one call (0C3C).  The
@@ -715,8 +715,9 @@ unsigned int far pascal PICK_WIDER_TYPE(register unsigned int first,register uns
     return second;
 }
 
-/* ---- CHECK_NULL_CONSTANT (listing ECD1) ---- */
 unsigned char far pascal IS_LINK_TIME_CONSTANT(unsigned int expression);
+
+/* ---- CHECK_NULL_CONSTANT (listing ECD1) ---- */
 /* row CHECK_NULL_CONSTANT (offset 0xC81): stub 0C43:0075 = CHECK_NULL_CONSTANT */
 
 /* CHECK_NULL_CONSTANT: simplifies expression if it is a constant expression and sets
@@ -734,10 +735,10 @@ unsigned int far pascal CHECK_NULL_CONSTANT(register unsigned int expression,uns
     return expression;
 }
 
-/* ---- NULL_CONSTANT_TO_POINTER (listing ED2C) ---- */
-/* row NULL_CONSTANT_TO_POINTER (offset 0xCDC): stub 0C43:00D4 = NULL_CONSTANT_TO_POINTER */
 extern unsigned int far pascal CONVERT_EXPR_TO_TYPE(unsigned int,unsigned int,unsigned int);
 
+/* ---- NULL_CONSTANT_TO_POINTER (listing ED2C) ---- */
+/* row NULL_CONSTANT_TO_POINTER (offset 0xCDC): stub 0C43:00D4 = NULL_CONSTANT_TO_POINTER */
 /* The test of type!=0 appears twice in the original: the macro repeats it. */
 /* Despite its name, IS_AGGREGATE tests for a pointer kind (EXPR_FLAGS bits 0x14). */
 #define IS_AGGREGATE(t) ((t)!=0 && (EXPR_FLAGS[TYPE_W((t),TYPE_KIND)]&0x14))
@@ -893,8 +894,6 @@ unsigned char far pascal IS_NAMED_OBJECT_EXPR(register unsigned int expression)
 
 /* ---- EXPRESSIONS_EQUAL (listing F270) ---- */
 /* row EXPRESSIONS_EQUAL (offset 0x1220): stub 0C43:00B1 = EXPRESSIONS_EQUAL */
-extern int far pascal RTL_LDOUBLE_COMPARE(void far *,void far *);
-
 /* EXPRESSIONS_EQUAL: 1 when two trees compute the same value: same operators, types and
    leaves (commutative operators may have swapped operands). Without strict, calls and
    other side-effecting operators never compare equal; with strict they are compared
@@ -952,7 +951,6 @@ unsigned char far pascal EXPRESSIONS_EQUAL(register unsigned int first,register 
 
 /* ---- X023_1E (listing F555) ---- */
 /* row X023_1E (offset 0x1505): stub 0C43:0066 = COPY_EXPR_TREE */
-struct C023Node { unsigned int words[13]; };
 
 /* COPY_EXPR_TREE: deep copy of a tree (leaf nodes are copied whole, including their
    data words). */
@@ -992,11 +990,11 @@ static unsigned int far pascal FIND_BASE_SYMBOL(register unsigned int expression
     return 0;
 }
 
-/* ---- X023_1B (listing F60D) ---- */
-/* row X023_1B (offset 0x15BD): stub 0C43:0061 = SAVE_EXPR_IN_TEMP */
 extern long far pascal TYPE_SIZE(unsigned int);
 extern unsigned int far pascal MAKE_ADDRESS_OF(unsigned int);
 
+/* ---- X023_1B (listing F60D) ---- */
+/* row X023_1B (offset 0x15BD): stub 0C43:0061 = SAVE_EXPR_IN_TEMP */
 /* SAVE_EXPR_IN_TEMP: prepares *expression to be used twice. On return *expression is a
    cheap expression for its value (a symbol, or *temp for an lvalue) and *result an
    assignment that must run first (temp = value, or temp = &lvalue), or 0 when no
@@ -1034,12 +1032,12 @@ void far pascal SAVE_EXPR_IN_TEMP(unsigned int far *expression,unsigned int far 
     *result=value;
 }
 
-/* ---- APPEND_TEMP_DESTRUCTORS (listing F718) ---- */
-/* row APPEND_TEMP_DESTRUCTORS (offset 0x16C8): stub 0C43:005C = APPEND_TEMP_DESTRUCTORS */
 extern unsigned int far pascal BUILD_TEMP_DESTRUCTORS(unsigned int,unsigned int);
 extern void far pascal FREE_TEMP_ENTRY(unsigned int);
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
 
+/* ---- APPEND_TEMP_DESTRUCTORS (listing F718) ---- */
+/* row APPEND_TEMP_DESTRUCTORS (offset 0x16C8): stub 0C43:005C = APPEND_TEMP_DESTRUCTORS */
 /* APPEND_TEMP_DESTRUCTORS: at the end of a full expression, appends the destructor
    calls for the temporaries created since the scope's SCOPE_TEMPS list stood at
    "scope", frees those list entries, and returns expression, list combined so the value
