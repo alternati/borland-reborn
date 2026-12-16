@@ -31,6 +31,7 @@
 #include "DATA.H"
 #include "POOL.H"
 #include "OUTPUT.H"
+#include "SYMKIND.H"
 
 static void near pascal EMIT_FUNCTION_DEBUG_RECORD(unsigned int node);
 static int near pascal ADD_EXTDEF_ENTRY(unsigned int node);
@@ -70,10 +71,10 @@ void far pascal EMIT_EXTDEF_PUBDEF_RECORDS(unsigned int base)
     node=0;   /* record 0 is skipped: the walk starts at node 10 */
     for(node+=10,i=1; i<=STORAGE_RECORD_COUNT; i++,node+=10) {
         type=GET_PREPARED_SYMBOL(node);
-        if((SYM_B(type,SYM_STORAGE_CLASS)>>3)==2) {
+        if((SYM_B(type,SYM_STORAGE_CLASS)>>3)==SC_EXTERN) {
             if(CSYM_W(node,CSYM_PREP_FLAGS)&0x100) EMIT_FUNCTION_DEBUG_RECORD(node);
             else if((SYM_B(type,SYM_FLAGS)&6) || (CSYM_W(node,CSYM_PREP_FLAGS)&0x80)) mode=ADD_EXTDEF_ENTRY(node);
-        } else if((SYM_B(type,SYM_STORAGE_CLASS)>>3)==3 && (CSYM_W(node,CSYM_PREP_FLAGS)&0x100)) EMIT_FUNCTION_DEBUG_RECORD(node);
+        } else if((SYM_B(type,SYM_STORAGE_CLASS)>>3)==SC_STATIC && (CSYM_W(node,CSYM_PREP_FLAGS)&0x100)) EMIT_FUNCTION_DEBUG_RECORD(node);
     }
     if(CODE_OUTPUT_FLAGS&2) {
         if(PENDING_EXTERN_RECORD_TYPE==0xb0) {
@@ -88,11 +89,11 @@ void far pascal EMIT_EXTDEF_PUBDEF_RECORDS(unsigned int base)
     for(node+=10,i=1; i<=STORAGE_RECORD_COUNT; i++,node+=10) {
         type=GET_PREPARED_SYMBOL(node);
         switch(SYM_B(type,SYM_STORAGE_CLASS)>>3) {
-        case 1:
+        case SC_GLOBAL:
             EMIT_PUBDEF_RECORD(node,0);
             break;
-        case 3:
-            if((SYM_B(type,SYM_FLAGS)&0x20) && !(SYM_B(type,SYM_FLAGS)&4)) break;
+        case SC_STATIC:
+            if((SYM_B(type,SYM_FLAGS)&SYF_COMPILER_MADE) && !(SYM_B(type,SYM_FLAGS)&SYF_USED)) break;
             if(!GET_SYMBOL_SEGMENT_HOOK(node)) {
                 SET_SYMBOL_SEGMENT_HOOK(node,DATA_SEGMENT_ID);
                 SET_SYMBOL_OFFSET_HOOK(node,SYMBOL_INDEX_HOOK(node)+base);
@@ -100,7 +101,7 @@ void far pascal EMIT_EXTDEF_PUBDEF_RECORDS(unsigned int base)
             /* 1.01: no Windows mode (0153 cmp byte [OPTION_OVERLAY_CODE],0), and the
                flag word is tested as a byte (0184 test byte [es:di+0Ah],8). */
             if(OPTION_OVERLAY_CODE) {
-                if(TYPE_W(SYM_W(type,SYM_TYPE),TYPE_KIND)==0x12 && (TYPE_B(SYM_W(type,SYM_TYPE),TYPE_FUNC_FLAGS)&1) && (SYM_B(type,SYM_FUNC_FLAGS)&8))
+                if(TYPE_W(SYM_W(type,SYM_TYPE),TYPE_KIND)==TK_FUNCTION && (TYPE_B(SYM_W(type,SYM_TYPE),TYPE_FUNC_FLAGS)&FF_FAR) && (SYM_B(type,SYM_FUNC_FLAGS)&SYMF_ADDRESS_TAKEN))
                     EMIT_PUBDEF_RECORD(node,1);
             }
             break;
@@ -126,13 +127,13 @@ static void near pascal EMIT_FUNCTION_DEBUG_RECORD(unsigned int node)
     register unsigned int type,tp;
     type=GET_PREPARED_SYMBOL(node);
     tp=SYM_W(type,SYM_TYPE);
-    if((SYM_B(type,SYM_STORAGE_CLASS)>>3)==3 && (SYM_B(type,SYM_FLAGS)&0x20) && !(SYM_B(type,SYM_FLAGS)&4)) return;
+    if((SYM_B(type,SYM_STORAGE_CLASS)>>3)==SC_STATIC && (SYM_B(type,SYM_FLAGS)&SYF_COMPILER_MADE) && !(SYM_B(type,SYM_FLAGS)&SYF_USED)) return;
     if(PENDING_EXTERN_RECORD_TYPE) {
         OBJ_WRITE_RECORD(PENDING_EXTERN_RECORD_TYPE);
         OBJ_RESET_RECORD();
     }
     if(OPTION_SOURCE_DEBUG) {
-        if(CPP_MODE && TYPE_W(tp,TYPE_KIND)==0x12 && (SYM_B(type,SYM_FLAGS)&0x10))
+        if(CPP_MODE && TYPE_W(tp,TYPE_KIND)==TK_FUNCTION && (SYM_B(type,SYM_FLAGS)&SYF_MEMBER))
             EMIT_DEBUG_METHOD_TYPE(type,GLOBAL_SCOPE_TAGS);
         else EMIT_DEBUG_TYPE(tp,GLOBAL_SCOPE_TAGS);
         OBJ_RESET_RECORD();
@@ -141,7 +142,7 @@ static void near pascal EMIT_FUNCTION_DEBUG_RECORD(unsigned int node)
     OBJ_PUT_SYMBOL_NAME(type,0);
     /* 1.01: reads the type's debug id directly (025D mov es,[TYPE_POOL]; push [es:di]). */
     OBJ_PUT_INDEX(TYPE_W(tp,TYPE_DEBUG_ID));
-    OBJ_PUT_BYTE((GET_PREPARED_FLAGS(node)&0x20) ? (TYPE_B(tp,TYPE_CALL_CONV)==4 ? 0x98 : 0x18) : 0);
+    OBJ_PUT_BYTE((GET_PREPARED_FLAGS(node)&0x20) ? (TYPE_B(tp,TYPE_CALL_CONV)==CC_INTERRUPT ? 0x98 : 0x18) : 0);
     OBJ_WRITE_RECORD(0x88);
     OBJ_RESET_RECORD();
     PENDING_EXTERN_RECORD_TYPE=0;
@@ -205,10 +206,10 @@ static int near pascal ADD_EXTDEF_ENTRY(unsigned int node)
     if(OPTION_SOURCE_DEBUG) {
         tp=SYM_W(type,SYM_TYPE);
         OBJ_WRITE_RECORD(mode);
-        if(CPP_MODE && TYPE_W(tp,TYPE_KIND)==TK_FUNCTION && (SYM_B(type,SYM_FLAGS)&0x10))
+        if(CPP_MODE && TYPE_W(tp,TYPE_KIND)==TK_FUNCTION && (SYM_B(type,SYM_FLAGS)&SYF_MEMBER))
             EMIT_DEBUG_METHOD_TYPE(type,GLOBAL_SCOPE_TAGS);
         else EMIT_DEBUG_TYPE(tp,GLOBAL_SCOPE_TAGS);
-        if(CPP_MODE && (SYM_B(type,SYM_FLAGS)&0x10))
+        if(CPP_MODE && (SYM_B(type,SYM_FLAGS)&SYF_MEMBER))
             EMIT_DEBUG_TYPE(SYM_W(SYM_W(type,SYM_OWNER_CLASS),SYM_TYPE),GLOBAL_SCOPE_TAGS);
         OBJ_RESET_RECORD();
         OBJ_PUT_WORD(0xe000);
@@ -268,15 +269,15 @@ static void near pascal EMIT_PUBDEF_RECORD(unsigned int node,int flag)
     OBJ_WRITE_RECORD(flag ? 0xb6 : 0x90);
     if(!flag && OPTION_SOURCE_DEBUG) {
         tp=SYM_W(type,SYM_TYPE);
-        if(CPP_MODE && TYPE_W(tp,TYPE_KIND)==TK_FUNCTION && (SYM_B(type,SYM_FLAGS)&0x10))
+        if(CPP_MODE && TYPE_W(tp,TYPE_KIND)==TK_FUNCTION && (SYM_B(type,SYM_FLAGS)&SYF_MEMBER))
             EMIT_DEBUG_METHOD_TYPE(type,GLOBAL_SCOPE_TAGS);
         else EMIT_DEBUG_TYPE(tp,GLOBAL_SCOPE_TAGS);
-        if(CPP_MODE && (SYM_B(type,SYM_FLAGS)&0x10))
+        if(CPP_MODE && (SYM_B(type,SYM_FLAGS)&SYF_MEMBER))
             EMIT_DEBUG_TYPE(SYM_W(SYM_W(type,SYM_OWNER_CLASS),SYM_TYPE),GLOBAL_SCOPE_TAGS);
         OBJ_RESET_RECORD();
         OBJ_PUT_WORD(0xe100);
         OBJ_PUT_INDEX(TYPE_W(tp,TYPE_DEBUG_ID));  /* 1.01: read directly (0617) */
-        if(TYPE_W(tp,TYPE_KIND)==TK_FUNCTION && (CSYM_W(node,CSYM_PREP_FLAGS)&0x20)) count=TYPE_B(tp,TYPE_CALL_CONV)==4 ? 0x98 : 0x18;
+        if(TYPE_W(tp,TYPE_KIND)==TK_FUNCTION && (CSYM_W(node,CSYM_PREP_FLAGS)&0x20)) count=TYPE_B(tp,TYPE_CALL_CONV)==CC_INTERRUPT ? 0x98 : 0x18;
         else count=0;
         OBJ_PUT_BYTE(count);
         OBJ_WRITE_RECORD(0x88);
@@ -296,12 +297,12 @@ void far pascal OBJ_PUT_SYMBOL_NAME(register unsigned int type,int flag)
 {
     char far *p;
     register int special;
-    special=CPP_MODE && ((SYM_B(type,SYM_FLAGS)&0x10) || (TYPE_W(SYM_W(type,SYM_TYPE),TYPE_KIND)==0x12 && SYM_W(type,SYM_LINKAGE)==1));
+    special=CPP_MODE && ((SYM_B(type,SYM_FLAGS)&SYF_MEMBER) || (TYPE_W(SYM_W(type,SYM_TYPE),TYPE_KIND)==TK_FUNCTION && SYM_W(type,SYM_LINKAGE)==1));
     if(special) p=MANGLE_SYMBOL_NAME(type);
     else p=STRING_COPY(BCC_DEBUG_NAME,(char far *)MK_FP(
         *(unsigned int near *)NAME_W(SYM_W(type,SYM_NAME),NAME_TEXT_BANK),
         NAME_W(SYM_W(type,SYM_NAME),NAME_TEXT_OFFSET)));
-    if(SYM_B(type,SYM_FLAGS)&0x40) {
+    if(SYM_B(type,SYM_FLAGS)&SYF_PASCAL) {
         OBJ_PUT_BYTE(STRING_LENGTH(p));
         while(*p) OBJ_PUT_BYTE(RTL_TOUPPER((int)*p++));
     } else {

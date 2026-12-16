@@ -24,6 +24,8 @@
    here are back-end entry points reached through the hook table. */
 #include "SEGNAMES.H"
 #include "MSG.H"
+#include "KIND.H"
+#include "SYMKIND.H"
 
 /* Returns the lower-case assembler name ("ax", "dl" ...) of register number kind for
    an operand of type kind suffix (the pseudo-register entry whose flags field is kind and
@@ -80,7 +82,7 @@ void far pascal INIT_SEGMENT_NAMES(char far *filename)
     BSS_SEGMENT_SEPARATE=1;
     /* OPTION_MEMORY_MODEL: 0 tiny, 1 small, 2 medium, 3 compact, 4 large, 5 huge. */
     switch(OPTION_MEMORY_MODEL) {
-    case 5:
+    case MM_HUGE:
         DATA_SEGMENT_NAME=POOL_ALLOC(&STRING_POOL_SEG,STRING_LENGTH(C52_MODULE_NAME)+6);
         STRING_COPY((char far *)MK_FP(STRING_POOL_SEG,DATA_SEGMENT_NAME),C52_MODULE_NAME);
         STRING_APPEND((char far *)MK_FP(STRING_POOL_SEG,DATA_SEGMENT_NAME),STR__);
@@ -90,12 +92,12 @@ void far pascal INIT_SEGMENT_NAMES(char far *filename)
         DATA_GROUP_NAME=0;
         /* 1.01: the huge model's data keeps class DATA (no FAR_DATA class name here). */
         /* The original model5 path continues through the model2/4 code-name case. */
-    case 2: case 4:
+    case MM_MEDIUM: case MM_LARGE:
         CODE_SEGMENT_NAME=POOL_ALLOC(&STRING_POOL_SEG,STRING_LENGTH(C52_MODULE_NAME)+6);
         STRING_COPY((char far *)MK_FP(STRING_POOL_SEG,CODE_SEGMENT_NAME),C52_MODULE_NAME);
         STRING_APPEND((char far *)MK_FP(STRING_POOL_SEG,CODE_SEGMENT_NAME),STR_TEXT_2);
         break;
-    case 0: case 1: case 3:
+    case MM_TINY: case MM_SMALL: case MM_COMPACT:
         if(OPTION_OVERLAY_CODE!=0) {
             saved_line=LOGICAL_LINE;
             LOGICAL_LINE=0;
@@ -225,7 +227,7 @@ unsigned int far pascal DEFINE_FAR_SEGMENT(void)
 unsigned int far pascal PTR_SCALE_TYPE(unsigned int node)
 {
     /* 1.01: offset added before the segment is loaded (mov bx,[bp+6]; mov es,...). */
-    return MODE_HOOK(*(unsigned int far *)MK_FP(EXPR_POOL_SEG.segment,node+2)==16 ? 7 : 5);
+    return MODE_HOOK(*(unsigned int far *)MK_FP(EXPR_POOL_SEG.segment,node+2)==TK_HUGE_PTR ? TK_LONG : TK_INT);
 }
 
 /* Writes one #pragma startup/exit table entry: switches the data stream to the
@@ -240,7 +242,7 @@ void far pascal EMIT_STARTUP_EXIT_RECORD(unsigned int node,unsigned char byte,un
     stream=STREAM_HOOK(((unsigned int (far pascal *)(unsigned int,unsigned int,unsigned int,unsigned int))DEFINE_SEGMENT)(2,second,0,first));
     BYTE_HOOK(FLAG_HOOK(TYPE_HOOK(node))&1 ? 1 : 0);
     BYTE_HOOK(byte);
-    if(OPTION_MEMORY_MODEL==0) {
+    if(OPTION_MEMORY_MODEL==MM_TINY) {
         WORD_HOOK(node,0);
         BYTE_HOOK(0);
         BYTE_HOOK(0);

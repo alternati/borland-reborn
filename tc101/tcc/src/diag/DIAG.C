@@ -104,7 +104,7 @@ void far pascal REPORT_NAME_DIAGNOSTIC(int code,unsigned int name)
    identifier token (kind 0x31), else the token's text from TOKEN_NAMES. */
 void far pascal REPORT_TOKEN_DIAGNOSTIC(struct C25Token far *token,int code)
 {
-    REPORT_DIAGNOSTIC_AT(code,(long)NAME_TEXT_COPY(token->kind==0x31?token->name:TOKEN_NAMES[token->kind]),
+    REPORT_DIAGNOSTIC_AT(code,(long)NAME_TEXT_COPY(token->kind==TOK_IDENT?token->name:TOKEN_NAMES[token->kind]),
         0L,token->location[1],token->location[2]);
 }
 /* 01E7 */
@@ -139,7 +139,7 @@ void far pascal SKIP_BRACE_GROUP(void)
             if(CURRENT_TOKEN==TOK_RBRACE)
                 --nesting;
             ADVANCE_TOKEN();
-        } while(nesting && CURRENT_TOKEN!=0);
+        } while(nesting && CURRENT_TOKEN!=TOK_EOF);
     }
 }
 /* 0268: name offset plus indirect near segment-word pointer. */

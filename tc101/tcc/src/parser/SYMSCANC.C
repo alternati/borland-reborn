@@ -30,6 +30,7 @@
 #include "POOL.H"
 #include "STRUCTS.H"
 #include "FRONTEND.H"
+#include "SYMKIND.H"
 
 extern struct C31Dispatch  OBJ_RECORD_HOOK,C_FRONTEND_HOOK_TABLE;
 static void near pascal BEGIN_SOURCE_FILE(char far *);
@@ -127,30 +128,30 @@ static void near pascal SCAN_FILE_SYMBOLS_C(void)
                 CSYM_W(record,CSYM_NEXT)=SCOPE_W(C_GLOBAL_SCOPE,SCOPE_TAGS);
                 SCOPE_W(C_GLOBAL_SCOPE,SCOPE_TAGS)=record;
                 switch(CSYM_B(record,CSYM_CLASS)) {
-                case 11:
-                    if(TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_KIND)!=0x15
+                case SC_TAG:
+                    if(TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_KIND)!=TK_ENUM
                        && TYPE_W(CSYM_W(record,CSYM_TYPE),TYPE_C_SIZE)==0) {
                         DIAG_NAME_BUFFER=0;
                         REPORT_WARNING(MSG_UNDEFINED_STRUCTURE_383,NAME_TEXT_COPY(CSYM_W(record,CSYM_NAME)));
                     }
                     break;
-                case 2:
+                case SC_EXTERN:
                     /* 1.01: no test of DX after the call (2.0 has or dx,dx
                        after or ax,ax; TCC.EXE +178 or ax,ax, then +17F the and). */
-                    if(!(CSYM_W(record,CSYM_FLAGS)&0x800)
+                    if(!(CSYM_W(record,CSYM_FLAGS)&CSF_COMMUNAL)
                        || SIZE_OF_TYPE_CHECKED_HOOK(CSYM_W(record,CSYM_TYPE))) break;
-                    CSYM_W(record,CSYM_FLAGS)&=~0x800;
+                    CSYM_W(record,CSYM_FLAGS)&=~CSF_COMMUNAL;
                     break;
-                case 3: case 4:
-                    if(!(CSYM_W(record,CSYM_FLAGS)&0x80)) {
+                case SC_STATIC: case SC_LOCAL_STATIC:
+                    if(!(CSYM_W(record,CSYM_FLAGS)&CSF_USED)) {
                         DIAG_NAME_BUFFER=0;
                         REPORT_WARNING(MSG_DECLARED_BUT_NEVER,NAME_TEXT_COPY(CSYM_W(record,CSYM_NAME)));
                     }
                     /* fall through */
-                case 1:
-                    if(CSYM_W(record,CSYM_FLAGS)&0x20) break;
-                    if(TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_KIND)==0x12) {
-                        if(CSYM_W(record,CSYM_FLAGS)&0x80) {
+                case SC_GLOBAL:
+                    if(CSYM_W(record,CSYM_FLAGS)&CSF_DEFINED) break;
+                    if(TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_KIND)==TK_FUNCTION) {
+                        if(CSYM_W(record,CSYM_FLAGS)&CSF_USED) {
                             DIAG_NAME_BUFFER=0;
                             REPORT_ERROR(MSG_UNDEFINED_SYMBOL,NAME_TEXT_COPY(CSYM_W(record,CSYM_NAME)));
                         }
@@ -159,7 +160,7 @@ static void near pascal SCAN_FILE_SYMBOLS_C(void)
                     if(CSYM_W(record,CSYM_SEGMENT)==0xFFFF)
                         CSYM_W(record,CSYM_SEGMENT)=BSS_SEGMENT_ID;
                     STREAM_HOOK(CSYM_W(record,CSYM_SEGMENT));
-                    if(TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_KIND)==0x11
+                    if(TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_KIND)==TK_ARRAY
                        && TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_BYTE9)!=0) {
                         RESERVE_ARRAY_STORAGE(record);
                         break;
@@ -234,14 +235,14 @@ void far pascal BEGIN_BACKEND_OUTPUT(void)
     register unsigned int entry;
     if(SESSION_PHASE==2)
         return;
-    BACKEND_MODE3_TYPE=MODE_HOOK(3);
+    BACKEND_MODE3_TYPE=MODE_HOOK(TK_SHORT);
     STRING_COPY(BCC_DEBUG_NAME,(char far *)MK_FP(STRING_POOL_SEG,SOURCE_FILE_LIST+STRPOOL_SRCLIST_NAME));
     INIT_SEGMENT_NAMES(BCC_DEBUG_NAME);
     BACKEND_OUTPUT_BEGUN_FLAG=1;
     IMPLICIT_FUNCTION_TYPE=BUILD_FUNCTION_TYPE(PLAIN_INT_TYPE,0,0,8);
     C_HELPER_FUNC_TYPE=NEW_FUNCTION_TYPE(PLAIN_INT_TYPE,0,2,NEAR_HELPER_CALLS?0x40:1);
     RTL_MEMSET(MK_FP(SCOPE_POOL_SEG,C_FUNCTION_SCOPE),0,8);
-    C_STRING_LITERAL_SYMBOL=DECLARE_SYMBOL(BCC_SYMBOL_CREATE(STR_S,0),C_FUNCTION_SCOPE,0,3,PLAIN_INT_TYPE,0,0xE4);
+    C_STRING_LITERAL_SYMBOL=DECLARE_SYMBOL(BCC_SYMBOL_CREATE(STR_S,0),C_FUNCTION_SCOPE,0,SC_STATIC,PLAIN_INT_TYPE,0,0xE4);
     SESSION_PHASE=2;
     STRING_COPY(BCC_DEBUG_NAME,(char far *)MK_FP(STRING_POOL_SEG,SOURCE_FILE_LIST+STRPOOL_SRCLIST_NAME));
     INIT_BACKEND(BCC_DEBUG_NAME);
@@ -352,7 +353,7 @@ static void near pascal INIT_COMPILER_TABLES(void)
     if(!LANGUAGE_MODE) {
         for(token=PSEUDO_REGISTER_TABLE;token->name;token++) {
             symbol=BCC_SYMBOL_CREATE(token->name,0);
-            record=DECLARE_SYMBOL(symbol,C_GLOBAL_SCOPE,0,7,MODE_HOOK(token->type),0,0);
+            record=DECLARE_SYMBOL(symbol,C_GLOBAL_SCOPE,0,SC_PSEUDO_REG,MODE_HOOK(token->type),0,0);
             CSYM_W(record,CSYM_OFFSET)=token->flags;
             if(CSYM_W(record,CSYM_OFFSET)==10) PSEUDO_REG_BP_SYMBOL=record;
             else if(CSYM_W(record,CSYM_OFFSET)==11) PSEUDO_REG_SP_SYMBOL=record;
@@ -361,14 +362,14 @@ static void near pascal INIT_COMPILER_TABLES(void)
     /* Intrinsics: memory models from 3 up (probably compact, large, huge)
        have far data pointers, so pointer parameters become kind 15
        (TK_FAR_PTR) instead of 13 (TK_NEAR_PTR). */
-    extended=OPTION_MEMORY_MODEL>=3;
+    extended=OPTION_MEMORY_MODEL>=MM_COMPACT;
     for(entry=INTRINSIC_TABLE,number=0;entry->name;entry++,number++) {
         for(index=0;index<entry->count;index++) {
-            if(EXPR_FLAGS[(int)entry->parameters[index]]&0x14)
+            if(EXPR_FLAGS[(int)entry->parameters[index]]&KF_PTR_OR_SEG)
                 entry->parameters[index]=extended?15:13;
         }
-        record=DECLARE_SYMBOL(BCC_SYMBOL_CREATE(entry->name,0),C_GLOBAL_SCOPE,0,10,0,0,0);
-        if(EXPR_FLAGS[(int)entry->result]&0x14)
+        record=DECLARE_SYMBOL(BCC_SYMBOL_CREATE(entry->name,0),C_GLOBAL_SCOPE,0,SC_INTRINSIC,0,0,0);
+        if(EXPR_FLAGS[(int)entry->result]&KF_PTR_OR_SEG)
             entry->result=extended?15:13;
         CSYM_W(record,CSYM_OFFSET)=number;
     }
@@ -396,7 +397,7 @@ static void near pascal INIT_COMPILER_TABLES(void)
             --number;
         }
     }
-    PLAIN_INT_TYPE=MODE_HOOK(5);
-    STRING_CHAR_TYPE=MODE_HOOK(UNSIGNED_CHAR?2:1);
+    PLAIN_INT_TYPE=MODE_HOOK(TK_INT);
+    STRING_CHAR_TYPE=MODE_HOOK(UNSIGNED_CHAR?TK_UCHAR:TK_CHAR);
 }
 #undef BANK

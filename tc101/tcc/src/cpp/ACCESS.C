@@ -35,6 +35,7 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "SYMKIND.H"
 
 
 
@@ -45,10 +46,10 @@ static unsigned int near pascal MEMBER_RESULT_TYPE(unsigned int value);
    enumerator, the owner class of the symbol for a static member or a function. */
 static unsigned int near pascal MEMBER_RESULT_TYPE(register unsigned int value)
 {
-    switch (MEMBER_B(value, MEMB_FLAGS) & 3) {
-    case 0:
+    switch (MEMBER_B(value, MEMB_FLAGS) & MBF_KIND) {
+    case MBK_FIELD:
         return MEMBER_W(value, MEMB_CLASS);
-    case 1:
+    case MBK_ENUMERATOR:
         return MEMBER_W(value, MEMB_CLASS);
     default:
         return SYM_W(SYM_W(MEMBER_W(value, MEMB_VALUE), SYM_OWNER_CLASS), SYM_TYPE);
@@ -85,9 +86,9 @@ void far pascal FIND_MEMBER_IN_BASES(unsigned int mode,unsigned int node,
                 if(flag!=0 && _SI==child) goto next;
                 if(flag==childflag) goto conflict;
                 _ES=MEMBER_SEGMENT;
-                if((ES_B(_SI,MEMB_FLAGS)&3)!=3) goto conflict;
+                if((ES_B(_SI,MEMB_FLAGS)&MBF_KIND)!=MBK_FUNCTION) goto conflict;
                 _BX=child;
-                if((ES_B(_BX,MEMB_FLAGS)&3)!=3) goto conflict;
+                if((ES_B(_BX,MEMB_FLAGS)&MBF_KIND)!=MBK_FUNCTION) goto conflict;
                 {
                     first=MEMBER_RESULT_TYPE(_SI);
                     second=MEMBER_RESULT_TYPE(child);
@@ -237,15 +238,15 @@ unsigned char far pascal MEMBER_ACCESSIBLE(unsigned int node, unsigned int value
 unsigned char far pascal MEMBER_ACCESSIBLE(register unsigned int node, unsigned int value)
 {
     register unsigned int target;
-    switch (MEMBER_B(node, MEMB_FLAGS) & 3) {
-    case 0:
+    switch (MEMBER_B(node, MEMB_FLAGS) & MBF_KIND) {
+    case MBK_FIELD:
         target = MEMBER_W(node, MEMB_CLASS);
         break;
-    case 1:
+    case MBK_ENUMERATOR:
         target = MEMBER_W(node, MEMB_CLASS);
         break;
-    case 2:
-    case 3:
+    case MBK_STATIC:
+    case MBK_FUNCTION:
         target = SYM_W(SYM_W(MEMBER_W(node, MEMB_VALUE), SYM_OWNER_CLASS), SYM_TYPE);
         break;
     }

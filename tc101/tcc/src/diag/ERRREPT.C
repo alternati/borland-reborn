@@ -11,6 +11,7 @@
    in OPTIONS.C). Driver code that must always show a message sets the limits to 0 first.
    The printf arguments follow error on the stack; arguments points at them. */
 #include "DATA.H"
+#include "MSG.H"
 extern int DIAGNOSTIC_COUNT,ERROR_COUNT;
 extern unsigned char ERROR_JUMP_BUFFER[];
 extern void near pascal BCC_FORMAT_DIAGNOSTIC(char far *,char far *,unsigned int);
@@ -26,7 +27,7 @@ void far cdecl REPORT_ERROR(int error,...)   /* prints and counts an error */
        message is 60 (mov ax,3Ch). */
     if(OPTION_ERROR_LIMIT && (int)OPTION_ERROR_LIMIT<=ERROR_COUNT
        || OPTION_WARNING_LIMIT && (int)OPTION_WARNING_LIMIT<=DIAGNOSTIC_COUNT) {
-        BCC_FORMAT_DIAGNOSTIC(STR_ERROR,arguments,60);
+        BCC_FORMAT_DIAGNOSTIC(STR_ERROR,arguments,MSG_TOO_MANY_MESSAGES);
         ++ERROR_COUNT;
         C45_LONGJUMP(ERROR_JUMP_BUFFER,2);
     }

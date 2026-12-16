@@ -32,6 +32,7 @@
 #include "HEAP.H"
 #include "OUTPUT.H"
 #include "OVL.H"
+#include "BACKEND.H"
 /* 1.01: built with -a (word alignment): the segment record's word after the alignment
    byte moves up one byte, so SEGDEF_NAME is +12h (push es:[si+12h] in DEFINE_SEGMENT),
    SEGDEF_PARENT_ID +1Ah, the buffer handle +14h, and the record is 1Ch bytes long
@@ -299,7 +300,7 @@ void far pascal ADD_RELOCATION(unsigned int kind, unsigned int value)
         _ES = SEGDEF_POOL_SEG;
         _SI = ES_W(_BX, SEGDEF_LAST_BLOCK);
     }
-    if (kind == 7) {
+    if (kind == FIX_FAR_PTR) {
         _ES = SEG_DATA_BLOCK_POOL_SEG;
         if (ES_W(_SI, SEGBLK_LENGTH) > 0x3FC) {
             _SI = ALLOCATE_DATA_BLOCK(current);
@@ -446,7 +447,7 @@ void far pascal ADD_JUMP_18_NEXT_FRAGMENT_ALT(unsigned int value)
 /* Writes a 16-bit address of target mode plus value (relocation kind 1). */
 void far pascal EMIT_WORD_RELOC(unsigned int mode, unsigned int value)
 {
-    ADD_RELOCATION(1, mode);
+    ADD_RELOCATION(FIX_OFFSET, mode);
     EMIT_DATA_BYTE((unsigned char)value);
     EMIT_DATA_BYTE((unsigned char)(value >> 8));
 }
@@ -456,7 +457,7 @@ void far pascal EMIT_WORD_RELOC(unsigned int mode, unsigned int value)
    segment word is left 0 for the linker. */
 void far pascal EMIT_DWORD_RELOC(unsigned int mode, unsigned int value)
 {
-    ADD_RELOCATION(7, mode);
+    ADD_RELOCATION(FIX_FAR_PTR, mode);
     EMIT_DATA_BYTE((unsigned char)value);
     EMIT_DATA_BYTE((unsigned char)(value >> 8));
     EMIT_DATA_BYTE(0);

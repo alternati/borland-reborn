@@ -39,6 +39,7 @@
 #include <dos.h>
 #include "TOKSTRM.H"
 #include "POOL.H"
+#include "TOKEN.H"
 #define STREAM(n) (*(struct C28Stream far *)MK_FP(TOKEN_STREAM_POOL_SEG,(n)))
 #define BLOCK(n) (*(struct C28Block far *)MK_FP(TOKEN_STREAM_POOL_SEG,(n)))
 /* Actual slots6420..6426 are addressed by one-based stream kinds. */
@@ -126,19 +127,19 @@ static void far pascal STREAM_ENCODE_TOKEN(struct C28Token far *token,register u
     STREAM_PUT_BYTE(token->kind,stream);
     STREAM_PUT_INT(token->location[2],stream);
     switch(token->kind) {
-    case 0x31:
+    case TOK_IDENT:
         STREAM_PUT_INT(token->value.name,stream);
         break;
-    case 0x32:
-    case 0x65:
+    case TOK_INT_CONST:
+    case TOK_CHAR_CONST:
         STREAM_PUT_LONG(token->value.number,stream);
         STREAM_PUT_BYTE(token->flags,stream);
         break;
-    case 0x34:
+    case TOK_STRING:
         C28_LITERAL_PATCH=STREAM_TELL(stream);
         STREAM_PUT_INT(-1,stream);
         break;
-    case 0x33:
+    case TOK_FLOAT_CONST:
         STREAM_PUT_REAL(token,stream);
         break;
     }
@@ -234,19 +235,19 @@ static void far pascal STREAM_DECODE_TOKEN(struct C28Token far *token,register u
     token->kind=kind;
     token->location[2]=STREAM_GET_INT(stream);
     switch(kind) {
-    case 0x31:
+    case TOK_IDENT:
         token->value.name=STREAM_GET_INT(stream);
         break;
-    case 0x32:
-    case 0x65:
+    case TOK_INT_CONST:
+    case TOK_CHAR_CONST:
         token->value.number=STREAM_GET_LONG(stream);
         token->flags=STREAM_GET_BYTE(stream);
         break;
-    case 0x33:
+    case TOK_FLOAT_CONST:
         STREAM_GET_REAL(token->value.real,stream);
         token->flags=STREAM_GET_BYTE(stream);
         break;
-    case 0x34:
+    case TOK_STRING:
         token->value.name=-STREAM_GET_INT(stream)-1;
         break;
     }
@@ -376,7 +377,7 @@ void far pascal BCC_PARSE_POP(register unsigned int kind)
 {
     if(STRING_TOKEN_PENDING)
         STREAM_PATCH_LITERAL();
-    if(TOKEN_TYPE.kind==0x34) {
+    if(TOKEN_TYPE.kind==TOK_STRING) {
         ADVANCE_TOKEN();
         STREAM_PATCH_LITERAL();
     }

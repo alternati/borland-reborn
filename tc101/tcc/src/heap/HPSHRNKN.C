@@ -30,7 +30,7 @@ void near pascal SHRINK_NODE(HeapNode near *node,unsigned int request)
     node->size=needed;
     tail->key=node->key+needed;
     RHLINK(node,tail);
-    tail->flags=4;
+    tail->flags=HNF_FREE;
     if(tail->next==ACTIVE_HEAP.head)
         ACTIVE_HEAP.head=tail;
     if(tail->key>=ACTIVE_HEAP.head->key &&
@@ -40,6 +40,6 @@ void near pascal SHRINK_NODE(HeapNode near *node,unsigned int request)
     } else
         RH_MARK_FREE_AND_MERGE(tail);
     node->request_size=request;
-    if(node->flags&0x60)
+    if(node->flags&HNF_RECLAIMS)
         ACTIVE_HEAP.tracked_size-=remainder;
 }

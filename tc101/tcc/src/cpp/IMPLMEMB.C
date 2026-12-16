@@ -30,6 +30,7 @@
 #include "MSG.H"
 #include "TOKEN.H"
 #include "POOL.H"
+#include "SYMKIND.H"
 
 /* IMPLMEMB: for an implicit default constructor: a base (member 0) or data member of
    class type with constructors must have an accessible default constructor
@@ -41,18 +42,18 @@ static unsigned char near pascal IMPLMEMB(register unsigned int type,
 {
     register unsigned int symbol;
 
-    if(!(TYPE_B(type,TYPE_ATTRS)&4))
+    if(!(TYPE_B(type,TYPE_ATTRS)&TA_CTOR))
         return 1;
     while(TYPE_W(type,TYPE_KIND)==TK_ARRAY)
         type=TYPE_W(type,TYPE_TARGET);
     symbol=FIND_DEFAULT_CTOR(type,0);
     if(!symbol) {
         REPORT_DIAGNOSTIC(member==0?MSG_CANNOT_FIND_INITIALIZE:MSG_CANNOT_FIND_INITIALIZE_224,
-                FORMAT_SPECIAL_MEMBER(5,0,type),MEMBER_NAME_TEXT(member));
+                FORMAT_SPECIAL_MEMBER(TOK_CTOR,0,type),MEMBER_NAME_TEXT(member));
         return 0;
     }
     if(!SYMBOL_ACCESSIBLE(symbol,STRUCT_BODY_TYPE)) {
-        REPORT_DIAGNOSTIC(0xB5,(long)FORMAT_SYMBOL(symbol),0L); /* 1.01: message 181 */
+        REPORT_DIAGNOSTIC(MSG_NOT_ACCESSIBLE,(long)FORMAT_SYMBOL(symbol),0L);
         return 0;
     }
     return 1;
@@ -76,14 +77,14 @@ static unsigned char near pascal C12SCAN(void)
     }
     member=TYPE_W(STRUCT_BODY_TYPE,TAG_MEMBERS);
     while(member) {
-        if((MEMBER_B(member,MEMB_FLAGS)&3)==0) {
+        if((MEMBER_B(member,MEMB_FLAGS)&MBF_KIND)==MBK_FIELD) {
             valid=valid&IMPLMEMB(MEMBER_W(member,MEMB_TYPE),member);
-            if((EXPR_FLAGS[TYPE_W(MEMBER_W(member,MEMB_TYPE),TYPE_KIND)]&0x14) &&
-                    (TYPE_B(MEMBER_W(member,MEMB_TYPE),TYPE_ATTRS)&0x20)) {
+            if((EXPR_FLAGS[TYPE_W(MEMBER_W(member,MEMB_TYPE),TYPE_KIND)]&KF_PTR_OR_SEG) &&
+                    (TYPE_B(MEMBER_W(member,MEMB_TYPE),TYPE_ATTRS)&TA_REFERENCE)) {
                 REPORT_NAME_DIAGNOSTIC(MSG_REFERENCE_MEMBER_NOT,MEMBER_W(member,MEMB_NAME));
                 valid=0;
             }
-            if(TYPE_B(MEMBER_W(member,MEMB_TYPE),TYPE_ATTRS)&1) {
+            if(TYPE_B(MEMBER_W(member,MEMB_TYPE),TYPE_ATTRS)&TA_CONST) {
                 REPORT_NAME_DIAGNOSTIC(MSG_CONSTANT_MEMBER_NOT,MEMBER_W(member,MEMB_NAME));
                 valid=0;
             }
@@ -99,7 +100,7 @@ static unsigned char near pascal C12CHECK8(register unsigned int type)
 {
     register unsigned int member;
 
-    if(!(TYPE_B(type,TYPE_ATTRS)&8))
+    if(!(TYPE_B(type,TYPE_ATTRS)&TA_DTOR))
         return 1;
     while(TYPE_W(type,TYPE_KIND)==TK_ARRAY)
         type=TYPE_W(type,TYPE_TARGET);
@@ -107,7 +108,7 @@ static unsigned char near pascal C12CHECK8(register unsigned int type)
     if(!member)
         return 1;
     if(!MEMBER_ACCESSIBLE(member,STRUCT_BODY_TYPE)) {
-        REPORT_DIAGNOSTIC(0xB5,(long)FORMAT_SYMBOL(MEMBER_W(member,MEMB_VALUE)),0L); /* 1.01: 181 */
+        REPORT_DIAGNOSTIC(MSG_NOT_ACCESSIBLE,(long)FORMAT_SYMBOL(MEMBER_W(member,MEMB_VALUE)),0L);
         return 0;
     }
     return 1;
@@ -128,7 +129,7 @@ static unsigned char near pascal C12SCAN8(void)
     }
     member=TYPE_W(STRUCT_BODY_TYPE,TAG_MEMBERS);
     while(member) {
-        if((MEMBER_B(member,MEMB_FLAGS)&3)==0)
+        if((MEMBER_B(member,MEMB_FLAGS)&MBF_KIND)==MBK_FIELD)
             valid=valid&C12CHECK8(MEMBER_W(member,MEMB_TYPE));
         member=MEMBER_W(member,MEMB_NEXT);
     }
@@ -150,19 +151,19 @@ static unsigned int near pascal C12SPECIAL(unsigned int kind,
     register unsigned int symbol;
     register unsigned int member;
 
-    type=CREATE_TYPE(0x12);
+    type=CREATE_TYPE(TK_FUNCTION);
     TYPE_W(type,TYPE_TARGET)=result;
     TYPE_W(type,TYPE_PARAMS)=argument;
-    TYPE_B(type,TYPE_FUNC_FLAGS)=MODEL_FAR_CODE?1:0x40;
-    TYPE_B(type,TYPE_CALL_CONV)=1;
+    TYPE_B(type,TYPE_FUNC_FLAGS)=MODEL_FAR_CODE?FF_FAR:FF_NEAR;
+    TYPE_B(type,TYPE_CALL_CONV)=CC_CDECL;
     symbol=ALLOC_SYMBOL_ENTRY(TOKEN_NAMES[kind],6);
-    SET_FUNCTION_SYMBOL_TYPE(symbol,0,type,0x35);
-    if(kind==6)
-        SYM_W(symbol,SYM_FUNC_KIND)=4;
-    else if(kind==5)
-        SYM_W(symbol,SYM_FUNC_KIND)=3;
+    SET_FUNCTION_SYMBOL_TYPE(symbol,0,type,TOK_STATIC);
+    if(kind==TOK_DTOR)
+        SYM_W(symbol,SYM_FUNC_KIND)=FK_DTOR;
+    else if(kind==TOK_CTOR)
+        SYM_W(symbol,SYM_FUNC_KIND)=FK_CTOR;
     else
-        SYM_W(symbol,SYM_FUNC_KIND)=1;
+        SYM_W(symbol,SYM_FUNC_KIND)=FK_OPERATOR;
     SYM_W(symbol,SYM_NEXT_OVERLOAD)=0;
     SYM_B(symbol,SYM_INLINE_ACCESS)=SYM_B(symbol,SYM_INLINE_ACCESS)&0xE3;
     SYM_B(symbol,SYM_INLINE_ACCESS)=(SYM_B(symbol,SYM_INLINE_ACCESS)&0xFC)|2;
@@ -190,8 +191,8 @@ static void near pascal C12COPY(unsigned int valid)
     unsigned int argument;
     register unsigned int symbol;
 
-    argument=CREATE_PARAM_RECORD(STRUCT_BODY_TYPE,valid,0x68);
-    symbol=C12SPECIAL(11,0,MAKE_POINTER_TYPE(STRUCT_BODY_TYPE,0,1),argument);
+    argument=CREATE_PARAM_RECORD(STRUCT_BODY_TYPE,valid,TOK_CLASS);
+    symbol=C12SPECIAL(TOK_ASSIGN,0,MAKE_POINTER_TYPE(STRUCT_BODY_TYPE,0,1),argument);
     ADD_THIS_PARAMETER(STRUCT_BODY_TYPE,SYM_W(symbol,SYM_TYPE));
     SYM_W(symbol,SYM_VIRTUAL_INDEX)=TYPE_OFFSET_FAR(0,symbol);
 }
@@ -205,10 +206,10 @@ static void near pascal C12CONSTRUCT(unsigned char inherited,unsigned int valid)
     unsigned int argument;
     register unsigned int symbol;
 
-    argument=CREATE_PARAM_RECORD(STRUCT_BODY_TYPE,valid,0x68);
-    symbol=C12SPECIAL(5,1,MAKE_POINTER_TYPE(STRUCT_BODY_TYPE,0,0),argument);
+    argument=CREATE_PARAM_RECORD(STRUCT_BODY_TYPE,valid,TOK_CLASS);
+    symbol=C12SPECIAL(TOK_CTOR,SMK_COPY_CTOR,MAKE_POINTER_TYPE(STRUCT_BODY_TYPE,0,0),argument);
     if(inherited)
-        ADD_HIDDEN_PARAMETER(SYM_W(symbol,SYM_TYPE),0x73);
+        ADD_HIDDEN_PARAMETER(SYM_W(symbol,SYM_TYPE),TOK_VIRTUAL);
     ADD_THIS_PARAMETER(STRUCT_BODY_TYPE,SYM_W(symbol,SYM_TYPE));
 }
 
@@ -219,9 +220,9 @@ static void near pascal C12DEFAULT(unsigned char inherited)
 {
     register unsigned int symbol;
 
-    symbol=C12SPECIAL(5,2,MAKE_POINTER_TYPE(STRUCT_BODY_TYPE,0,0),0);
+    symbol=C12SPECIAL(TOK_CTOR,SMK_DEFAULT_CTOR,MAKE_POINTER_TYPE(STRUCT_BODY_TYPE,0,0),0);
     if(inherited)
-        ADD_HIDDEN_PARAMETER(SYM_W(symbol,SYM_TYPE),0x73);
+        ADD_HIDDEN_PARAMETER(SYM_W(symbol,SYM_TYPE),TOK_VIRTUAL);
     ADD_THIS_PARAMETER(STRUCT_BODY_TYPE,SYM_W(symbol,SYM_TYPE));
 }
 
@@ -233,8 +234,8 @@ static void near pascal C12DESTROY(void)
 {
     register unsigned int symbol;
 
-    symbol=C12SPECIAL(6,3,VOID_TYPE,0);
-    ADD_HIDDEN_PARAMETER(SYM_W(symbol,SYM_TYPE),0x69);
+    symbol=C12SPECIAL(TOK_DTOR,SMK_DTOR,VOID_TYPE,0);
+    ADD_HIDDEN_PARAMETER(SYM_W(symbol,SYM_TYPE),TOK_DELETE);
     ADD_THIS_PARAMETER(STRUCT_BODY_TYPE,SYM_W(symbol,SYM_TYPE));
     SYM_W(symbol,SYM_VIRTUAL_INDEX)=TYPE_OFFSET_FAR(0,symbol);
     TYPE_W(STRUCT_BODY_TYPE,TAG_VTABLE_SIZE)=CLASS_VTABLE_SIZE;
@@ -253,19 +254,19 @@ static void near pascal C12HIDDEN(void)
     register unsigned int symbol;
     register unsigned int member;
 
-    type=CREATE_TYPE(0x11);
+    type=CREATE_TYPE(TK_ARRAY);
     TYPE_W(type,TYPE_TARGET)=CHAR_TYPE;
     TYPE_W(type,TYPE_PARAMS)=1; /* 1.01: 0Ah before 0Ch */
     TYPE_W(type,TYPE_CALL_CONV)=0;
     symbol=CREATE_TEMP_SYMBOL(type,0);
     SYM_W(symbol,SYM_NAME)=BCC_SYMBOL_CREATE((char far *)STR_EMPTY_2,0);
     SYM_W(symbol,SYM_OWNER_CLASS)=ACTIVE_LIST;
-    SYM_B(symbol,SYM_FLAGS)|=0x10;
+    SYM_B(symbol,SYM_FLAGS)|=SYF_MEMBER;
     /* 1.01: no far vtable (OPTION_FLAG, huge class): 2.0 added it */
     if(CPU_IS_286)
-        SYM_B(symbol,SYM_STORAGE_CLASS)=(SYM_B(symbol,SYM_STORAGE_CLASS)&7)|8;
+        SYM_B(symbol,SYM_STORAGE_CLASS)=(SYM_B(symbol,SYM_STORAGE_CLASS)&7)|(SC_GLOBAL<<3);
     else if(CPU_LEVEL_1_FLAG)
-        SYM_B(symbol,SYM_STORAGE_CLASS)=(SYM_B(symbol,SYM_STORAGE_CLASS)&7)|0x10;
+        SYM_B(symbol,SYM_STORAGE_CLASS)=(SYM_B(symbol,SYM_STORAGE_CLASS)&7)|(SC_EXTERN<<3);
     member=DECLARE_MEMBER(0,2);
     MEMBER_W(member,MEMB_VALUE)=symbol;
     MEMBER_B(member,MEMB_FLAGS)|=0x80;
@@ -291,7 +292,7 @@ static void near pascal C12FINISH(void)
 
     member=TYPE_W(STRUCT_BODY_TYPE,TAG_MEMBERS);
     while(member) {
-        if((MEMBER_B(member,MEMB_FLAGS)&3)==3) {
+        if((MEMBER_B(member,MEMB_FLAGS)&MBF_KIND)==MBK_FUNCTION) {
             symbol=MEMBER_W(member,MEMB_VALUE);
             while(symbol) {
                 if((SYM_B(symbol,SYM_INLINE_ACCESS)&3)==1)
@@ -323,12 +324,12 @@ static void near pascal C12INHERITED(unsigned int type)
 
     for(member=TYPE_W(type,TAG_MEMBERS);member;member=MEMBER_W(member,MEMB_NEXT)) {
         peer=0;
-        if((MEMBER_B(member,MEMB_FLAGS)&3)!=3) continue;
+        if((MEMBER_B(member,MEMB_FLAGS)&MBF_KIND)!=MBK_FUNCTION) continue;
         /* 1.01: a for loop with continue; the flags a byte, tested unnarrowed
            (mov al; mov ah,0; test ax,20h) as only !(x&0x20) gives */
         for(symbol=MEMBER_W(member,MEMB_VALUE);symbol;symbol=SYM_W(symbol,SYM_NEXT_OVERLOAD)) {
             signature=SYM_W(symbol,SYM_TYPE);
-            if(!(SYM_B(symbol,SYM_FUNC_FLAGS)&0x20)) continue;
+            if(!(SYM_B(symbol,SYM_FUNC_FLAGS)&SYMF_PURE_VIRTUAL)) continue;
             if(!peer)
                 peer=FIND_MEMBER_BY_NAME(MEMBER_W(member,MEMB_NAME),STRUCT_BODY_TYPE);
             SYM_W(0,SYM_TYPE)=signature;
@@ -400,18 +401,18 @@ void far pascal DECLARE_IMPLICIT_MEMBERS(void)
     }
     /* Direct bases: inherit attributes and model flags; copy qualifiers needed. */
     parameter=TYPE_W(STRUCT_BODY_TYPE,TAG_BASES);
-    simple=BASE_W(parameter,BASE_NEXT)==0 && !(flags&4);
+    simple=BASE_W(parameter,BASE_NEXT)==0 && !(flags&TAGF_VIRTUAL_BASES);
     while(parameter) {
         type=BASE_W(parameter,BASE_TYPE);
-        if(TYPE_B(type,TAG_CLASS_FLAGS)&0x80)
+        if(TYPE_B(type,TAG_CLASS_FLAGS)&TAGF_ABSTRACT)
             C12INHERITED(type);
         attributes=attributes|(TYPE_B(type,TYPE_ATTRS)&0x1C);
         flags|=0x41|(TYPE_B(type,TAG_CLASS_FLAGS)&0x18); /* 1.01: no huge flag 0x100 */
-        simple=simple && (TYPE_B(type,TAG_CLASS_FLAGS)&2);
-        if(TYPE_B(type,TYPE_ATTRS)&4)
-            valid&=COPY_PARAM_QUALIFIERS(5,type);
-        if(TYPE_B(type,TYPE_ATTRS)&0x10)
-            valid8&=COPY_PARAM_QUALIFIERS(11,type);
+        simple=simple && (TYPE_B(type,TAG_CLASS_FLAGS)&TAGF_SIMPLE_BASES);
+        if(TYPE_B(type,TYPE_ATTRS)&TA_CTOR)
+            valid&=COPY_PARAM_QUALIFIERS(TOK_CTOR,type);
+        if(TYPE_B(type,TYPE_ATTRS)&TA_ASSIGN)
+            valid8&=COPY_PARAM_QUALIFIERS(TOK_ASSIGN,type);
         parameter=BASE_W(parameter,BASE_NEXT);
     }
     /* Members: access other than public, statics and functions make it a C++ class;
@@ -419,41 +420,41 @@ void far pascal DECLARE_IMPLICIT_MEMBERS(void)
     for(member=TYPE_W(owner,TAG_MEMBERS);member;member=MEMBER_W(member,MEMB_NEXT)) {
         if(((int)MEMBER_B(member,MEMB_FLAGS)>>2)&7)
             flags|=0x41;
-        if((MEMBER_B(member,MEMB_FLAGS)&3)==2)
+        if((MEMBER_B(member,MEMB_FLAGS)&MBF_KIND)==MBK_STATIC)
             flags|=1;
-        if((MEMBER_B(member,MEMB_FLAGS)&3)==3) {
+        if((MEMBER_B(member,MEMB_FLAGS)&MBF_KIND)==MBK_FUNCTION) {
             register unsigned int symbol;
             symbol=MEMBER_W(member,MEMB_VALUE);
             flags|=1;
             /* 1.01: no virtual destructor/operator= flag 0x400 */
             switch(SYM_W(symbol,SYM_FUNC_KIND)) {
-            case 3:
-                attributes=attributes|4;
+            case FK_CTOR:
+                attributes=attributes|TA_CTOR;
                 break;
-            case 4:
-                attributes=attributes|8;
+            case FK_DTOR:
+                attributes=attributes|TA_DTOR;
                 break;
-            case 1:
+            case FK_OPERATOR:
                 if(MEMBER_W(member,MEMB_NAME)==TOKEN_NAMES[TOK_ASSIGN])
-                    attributes=attributes|0x10;
+                    attributes=attributes|TA_ASSIGN;
                 break;
             }
-        } else if((MEMBER_B(member,MEMB_FLAGS)&3)==0 && MEMBER_W(member,MEMB_TYPE)!=0) {
+        } else if((MEMBER_B(member,MEMB_FLAGS)&MBF_KIND)==MBK_FIELD && MEMBER_W(member,MEMB_TYPE)!=0) {
             register unsigned int fieldtype;
             fieldtype=MEMBER_W(member,MEMB_TYPE);
             attributes=attributes|(TYPE_B(fieldtype,TYPE_ATTRS)&0x1C);
-            if(((EXPR_FLAGS[TYPE_W(fieldtype,TYPE_KIND)]&0x14) &&
-                (TYPE_B(fieldtype,TYPE_ATTRS)&0x20)) ||
-                ((flags&1) && (TYPE_B(fieldtype,TYPE_ATTRS)&1))) {
-                attributes=attributes|4;
+            if(((EXPR_FLAGS[TYPE_W(fieldtype,TYPE_KIND)]&KF_PTR_OR_SEG) &&
+                (TYPE_B(fieldtype,TYPE_ATTRS)&TA_REFERENCE)) ||
+                ((flags&1) && (TYPE_B(fieldtype,TYPE_ATTRS)&TA_CONST))) {
+                attributes=attributes|TA_CTOR;
                 flags|=0x41;
             }
-            if(EXPR_FLAGS[TYPE_W(fieldtype,TYPE_KIND)]&0x40)
+            if(EXPR_FLAGS[TYPE_W(fieldtype,TYPE_KIND)]&KF_STRUCT)
                 flags|=TYPE_B(fieldtype,TAG_CLASS_FLAGS)&0x59; /* 1.01: no 0x100 */
-            if(TYPE_B(fieldtype,TYPE_ATTRS)&4)
-                valid&=COPY_PARAM_QUALIFIERS(5,fieldtype);
-            if(TYPE_B(fieldtype,TYPE_ATTRS)&0x10)
-                valid8&=COPY_PARAM_QUALIFIERS(11,fieldtype);
+            if(TYPE_B(fieldtype,TYPE_ATTRS)&TA_CTOR)
+                valid&=COPY_PARAM_QUALIFIERS(TOK_CTOR,fieldtype);
+            if(TYPE_B(fieldtype,TYPE_ATTRS)&TA_ASSIGN)
+                valid8&=COPY_PARAM_QUALIFIERS(TOK_ASSIGN,fieldtype);
         }
     }
     /* Declare whatever special members the class needs but does not have. */
@@ -462,22 +463,22 @@ void far pascal DECLARE_IMPLICIT_MEMBERS(void)
     CURRENT_CLASS_TYPE=owner;
     if(hidden)
         C12HIDDEN();
-    if((attributes&0x10) && !FIND_MEMBER_BY_NAME(TOKEN_NAMES[TOK_ASSIGN],owner))
+    if((attributes&TA_ASSIGN) && !FIND_MEMBER_BY_NAME(TOKEN_NAMES[TOK_ASSIGN],owner))
         C12COPY(valid8);
-    if(attributes&4) {
+    if(attributes&TA_CTOR) {
         if(!FIND_MEMBER_BY_NAME(CTOR_NAME,owner)) {
             C12SCAN();
-            C12DEFAULT((flags&4)!=0);
+            C12DEFAULT((flags&TAGF_VIRTUAL_BASES)!=0);
         }
         if(!FIND_COPY_CTOR(owner,0))
-            C12CONSTRUCT((flags&4)!=0,valid);
+            C12CONSTRUCT((flags&TAGF_VIRTUAL_BASES)!=0,valid);
     }
-    if((attributes&8) && !FIND_MEMBER_BY_NAME(DTOR_NAME,owner)) {
+    if((attributes&TA_DTOR) && !FIND_MEMBER_BY_NAME(DTOR_NAME,owner)) {
         if(C12SCAN8())
             C12DESTROY();
     }
     if(simple)
-        flags|=2;
+        flags|=TAGF_SIMPLE_BASES;
     TYPE_B(owner,TYPE_ATTRS)=attributes;
     TYPE_B(owner,TAG_CLASS_FLAGS)=flags;
     TYPE_W(owner,TAG_OWN_SIZE)=ownsize;

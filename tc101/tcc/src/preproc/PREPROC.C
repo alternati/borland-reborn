@@ -40,6 +40,7 @@
 #include "MSG.H"
 #include "FIELDS.H"
 #include "FRONTEND.H"
+#include "SYMKIND.H"
 
 extern signed char  LANGUAGE_MODE;
 
@@ -48,7 +49,7 @@ extern signed char  LANGUAGE_MODE;
    1), where unknown or malformed pragmas are silently ignored. */
 void far pascal REPORT_PRAGMA_ERROR(unsigned int error,char far *name)
 {
-    if(LANGUAGE_MODE!=1) REPORT_ERROR(error,name);
+    if(LANGUAGE_MODE!=LANG_ANSI) REPORT_ERROR(error,name);
 }
 
 /* ---- LEXTOKEN (listing CC4F) ---- */
@@ -269,7 +270,7 @@ static int near pascal PRAGMA_OPTION(int value)
             SCAN_EMIT_FAR((char)value);
             value=GETBYTE;
         }
-        if(!APPLY_OPTION(TOKEN_TEXT_BUFFER+1,1) && LANGUAGE_MODE!=1)
+        if(!APPLY_OPTION(TOKEN_TEXT_BUFFER+1,1) && LANGUAGE_MODE!=LANG_ANSI)
             REPORT_ERROR(MSG_INCORRECT_OPTION,(char far *)STR_PRAGMA_DIRECTIVE,(char far *)TOKEN_TEXT_BUFFER);
         /* 1.01: no SAVE_OPTION_STRING (2.0's precompiled headers). */
         value=SCAN_NEXT(value);
@@ -963,7 +964,7 @@ int far pascal SCAN_NEXT(volatile int value)
             if (value == 42) {
                 COMMENT_BLOCK();
             } else {
-                if (LANGUAGE_MODE != 1 && value == 47) {
+                if (LANGUAGE_MODE != LANG_ANSI && value == 47) {
                     COMMENT_LINE();
                 } else {
                     INPUT_INDEX--;
@@ -1019,7 +1020,7 @@ static void near pascal CHECK_DIRECTIVE_END(int value)
         case '/':
             value=GETBYTE;
             if(value=='*') COMMENT_BLOCK();
-            else if(LANGUAGE_MODE!=1 && value=='/') COMMENT_LINE();
+            else if(LANGUAGE_MODE!=LANG_ANSI && value=='/') COMMENT_LINE();
             else --INPUT_INDEX;
             break;
         case '\\':
@@ -1029,7 +1030,7 @@ static void near pascal CHECK_DIRECTIVE_END(int value)
         case 9:case 32:
             break;
         default:
-            if(LANGUAGE_MODE==1) REPORT_ERROR(MSG_ILLEGAL_CHARACTER_0X,value,value);
+            if(LANGUAGE_MODE==LANG_ANSI) REPORT_ERROR(MSG_ILLEGAL_CHARACTER_0X,value,value);
             SCAN_FINISH(value);
             return;
         }
@@ -1065,7 +1066,7 @@ static void near pascal SCAN_FINISH(int value)
         case '/':
             value=GETBYTE;
             if(value=='*') COMMENT_BLOCK();
-            else if(LANGUAGE_MODE!=1 && value=='/') COMMENT_LINE();
+            else if(LANGUAGE_MODE!=LANG_ANSI && value=='/') COMMENT_LINE();
             else --INPUT_INDEX;
             break;
         case '\\':
@@ -1112,7 +1113,7 @@ void far pascal COMMENT_BLOCK(void)
     for(;;) {
         switch(c=GETBYTE) {
         case 26:
-            REPORT_ERROR(40,line);
+            REPORT_ERROR(MSG_UNEXPECTED_END_COMMENT,line);
             return;
         case 10:case 13:
             LEX_NEWLINE(c);
@@ -1141,7 +1142,7 @@ void far pascal COMMENT_LINE(void)
     for(;;) {
         switch(GETBYTE) {
         case 26:
-            REPORT_ERROR(40,line);
+            REPORT_ERROR(MSG_UNEXPECTED_END_COMMENT,line);
             return;
         case 10:case 13:
             /* leave the newline in the buffer for the caller */

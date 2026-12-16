@@ -19,6 +19,9 @@
 #include "MSG.H"
 #include "POOL.H"
 #include "FRONTEND.H"
+#include "BACKEND.H"
+#include "SYMKIND.H"
+#include "TOKEN.H"
 
 /* ---- FIND_ASM_MEMBER (listing BA90) ---- */
 #include <dos.h>
@@ -102,22 +105,22 @@ void far pascal ENCODE_ASM_SYMBOL_ALT(void)
     symbol=BCC_SYMBOL_CREATE(TOKEN_TEXT_BUFFER,0x31);
     node=LOOKUP_NAME(symbol);
     if(node==0) return;
-    SYM_B(node,SYM_FLAGS)|=4;
-    if(TYPE_W(SYM_W(node,SYM_TYPE),TYPE_KIND)!=0x12) SYM_B(node,SYM_FLAGS)|=2;
+    SYM_B(node,SYM_FLAGS)|=SYF_USED;
+    if(TYPE_W(SYM_W(node,SYM_TYPE),TYPE_KIND)!=TK_FUNCTION) SYM_B(node,SYM_FLAGS)|=SYF_ASSIGNED;
     TOKEN_TEXT_BUFFER[0]=0;
     dest=TOKEN_TEXT_BUFFER;
     switch(SYM_B(node,SYM_STORAGE_CLASS)>>3) {
         /* Falls into case 2 on purpose; case 3 below likewise falls into 4. */
-    case 1:
-        if(TYPE_W(SYM_W(node,SYM_TYPE),TYPE_KIND)!=0x12 && DATA_GROUP_NAME) {
+    case SC_GLOBAL:
+        if(TYPE_W(SYM_W(node,SYM_TYPE),TYPE_KIND)!=TK_FUNCTION && DATA_GROUP_NAME) {
             STRING_COPY(TOKEN_TEXT_BUFFER,(char far *)MK_FP(STRING_POOL_SEG,DATA_GROUP_NAME));
             STRING_APPEND(TOKEN_TEXT_BUFFER,STR_COLON);
         }
-    case 2:
+    case SC_EXTERN:
         dest=TOKEN_TEXT_BUFFER+STRING_LENGTH(TOKEN_TEXT_BUFFER);
         p=(char far *)MK_FP(*((unsigned int near *)NAME_W(SYM_W(node,SYM_NAME),NAME_TEXT_BANK)),
                            NAME_W(SYM_W(node,SYM_NAME),NAME_TEXT_OFFSET));
-        if(SYM_B(node,SYM_FLAGS)&0x40) {
+        if(SYM_B(node,SYM_FLAGS)&SYF_PASCAL) {
             while(*p) *dest++=RTL_TOUPPER((int)*p++);
             *dest++=0;
         } else {
@@ -125,23 +128,23 @@ void far pascal ENCODE_ASM_SYMBOL_ALT(void)
             STRING_COPY(dest,p);
         }
         break;
-    case 3:
-        if(TYPE_W(SYM_W(node,SYM_TYPE),TYPE_KIND)!=0x12 && DATA_GROUP_NAME) {
+    case SC_STATIC:
+        if(TYPE_W(SYM_W(node,SYM_TYPE),TYPE_KIND)!=TK_FUNCTION && DATA_GROUP_NAME) {
             STRING_COPY(dest,(char far *)MK_FP(STRING_POOL_SEG,DATA_GROUP_NAME));
             STRING_APPEND(dest,STR_COLON);
             dest+=STRING_LENGTH(dest);
         }
-    case 4: case 5: case 6:
+    case SC_LOCAL_STATIC: case SC_AUTO: case SC_PARAM:
         dest[0]=0x1A;
         entry=FIND_OR_ADD_VARIABLE(PREPARE_SYMBOL(node),0,GET_PREPARED_FLAGS(PREPARE_SYMBOL(node)));
         ++VAR_W(entry,VAR_USE_COUNT);
-        VAR_B(entry,VAR_FLAGS)|=4;
+        VAR_B(entry,VAR_FLAGS)|=VARF_IN_MEMORY;
         number=entry;
         dest[1]=NIB(number,12);dest[2]=NIB(number,8);
         dest[3]=NIB(number,4);dest[4]=((unsigned char)number&15)+'a';
         dest[5]=0;
         break;
-    case 9:
+    case SC_CONSTANT:
         RTL_ITOA10(SYM_W(node,SYM_STORAGE),TOKEN_TEXT_BUFFER);
         break;
     default:
@@ -174,7 +177,7 @@ int far pascal PARSE_ASM_MEMBER(void)
     register unsigned int node;
     register unsigned int member;
     token=SCAN_ASM_TOKEN();
-    if(token==1) {
+    if(token==TOK_LPAREN) {
         ADVANCE_TOKEN();
         if(!TOKEN_IS_TYPE_START(&CURRENT_TOKEN_RECORD)) {
             REPORT_CURRENT_TOKEN(MSG_EXPRESSION_SYNTAX);
@@ -183,34 +186,34 @@ int far pascal PARSE_ASM_MEMBER(void)
         node=PARSE_TYPE_NAME(3);
         LEX_NEXT_TOKEN();
         if(!node) return 0;
-        if(TYPE_W(node,TYPE_KIND)!=0x13) {
+        if(TYPE_W(node,TYPE_KIND)!=TK_STRUCT) {
             REPORT_CURRENT_TOKEN(MSG_NOT_ALLOWED_TYPE);
             node=0;
         }
-        if(TOKEN_TYPE!=0x31) {
+        if(TOKEN_TYPE!=TOK_IDENT) {
             REPORT_CURRENT_TOKEN(MSG_INVALID_USE_DOT);
             return 2;
         }
         STRING_COPY(TOKEN_TEXT_BUFFER,(char far *)MK_FP(
             *((unsigned int near *)NAME_W((unsigned int)TOKEN_CONST_VALUE,NAME_TEXT_BANK)),
             NAME_W((unsigned int)TOKEN_CONST_VALUE,NAME_TEXT_OFFSET)));
-        token=0x31;
+        token=TOK_IDENT;
     } else node=0;
     switch(token) {
-    case 0x31: case 0x74: case 0x75: case 0x76: case 0x77: case 0x78:
-    case 0x79: case 0x7A: case 0x7B: case 0x7C: case 0x7D: case 0x7E:
-    case 0x7F: case 0x80:
+    case TOK_IDENT: case TOK_ASM_MNEMONIC: case TOK_ASM_REP: case TOK_ASM_STRING_OP: case TOK_ASM_JUMP: case TOK_ASM_SIZE:
+    case TOK_ASM_REGISTER: case TOK_ASM_OTHER: case TOK_ASM_EOL: case TOK_ASM_LOCK: case TOK_ASM_FAR: case TOK_ASM_NEAR:
+    case TOK_ASM_SHORT: case TOK_ASM_PTR:
         name=BCC_SYMBOL_CREATE(TOKEN_TEXT_BUFFER,0x31);
         member=node==0 ? FIND_ASM_MEMBER(name) : FIND_MEMBER_BY_NAME(name,node);
-        if(member && (MEMBER_B(member,MEMB_FLAGS)&3)==0) {
+        if(member && (MEMBER_B(member,MEMB_FLAGS)&MBF_KIND)==MBK_FIELD) {
             TOKEN_TEXT_BUFFER[0]='+';
             RTL_ITOA10(MEMBER_W(member,MEMB_VALUE),TOKEN_TEXT_BUFFER+1);
         } else BCC_LEX_SPECIAL('.');
         break;
     default:
         BCC_LEX_SPECIAL('.');
-        if(token==0x7B) return 0;
-        if(token==7) return 0;
+        if(token==TOK_ASM_EOL) return 0;
+        if(token==TOK_SEMICOLON) return 0;
     }
     return 1;
 }
@@ -247,7 +250,7 @@ void far pascal PARSE_ASM_JUMP_LABEL(unsigned int value)
     if(NO_ERRORS_YET) {
         node=NEW_JUMP_BLOCK(LABEL_W(label,LABEL_BLOCK),TOKEN_FILE_NODE,TOKEN_LINE,TOKEN_FILE_NODE,TOKEN_LINE);
         CNODE_W(node,CNODE_JUMP_KIND)=value;
-        CNODE_W(node,CNODE_FLAGS)|=0x100;
+        CNODE_W(node,CNODE_FLAGS)|=CNF_JUMP_FIXED;
         APPEND_BLOCK_CHAIN(BCC_PARSE_BUFFER,node,LOOP_NEST_FACTOR);
     }
 }

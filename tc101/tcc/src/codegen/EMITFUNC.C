@@ -24,6 +24,8 @@
 #include "DATA.H"
 #include "POOL.H"
 #include "CODEGEN.H"
+#include "BACKEND.H"
+#include "CODEOP.H"
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern unsigned char OPTION_SOURCE_DEBUG;
 extern void (far pascal *BLOCK_START_HOOK)(unsigned int);
@@ -32,7 +34,7 @@ extern void (far pascal *SCOPE_ENTER_DEBUG_HOOK)(void);
 extern void (far pascal *RETURN_BLOCK_WORD20_HOOK)(unsigned int);
 extern void near pascal EMIT_BLOCK_INSTRUCTIONS_ENTRY(unsigned int);
 extern void far pascal EMIT_INSN_REG_IMM(unsigned int,unsigned char,unsigned int);
-#define EMIT() BLOCK_JUMP_HOOK(ES_W(_SI,CNODE_JUMP_KIND),ES_W(_SI,CNODE_TARGET),((ES_W(_SI,CNODE_JUMP_KIND)&0xF8FF)!=1 && (ES_W(_SI,CNODE_FLAGS)&0x100)))
+#define EMIT() BLOCK_JUMP_HOOK(ES_W(_SI,CNODE_JUMP_KIND),ES_W(_SI,CNODE_TARGET),((ES_W(_SI,CNODE_JUMP_KIND)&JMP_KIND_MASK)!=JMP_ALWAYS && (ES_W(_SI,CNODE_FLAGS)&CNF_JUMP_FIXED)))
 
 /* EMIT_FUNCTION_BODY: emits the code of the current function, block by block (see the
    overview). Sets OUTER_SCOPE_EXIT_VALUE when the outermost scope closes at the end. */
@@ -46,22 +48,22 @@ void far pascal EMIT_FUNCTION_BODY(void)
         if (CTRL_BREAK_SEEN) LINE_HOOK();
         _ES=FLOW_BLOCK_POOL_SEG;
         switch (ES_W(_SI,CNODE_KIND)) {
-        case 5:
+        case CNK_ASM_LABEL:
             EMIT_ASM_STATEMENT(*((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG,_SI+CNODE_ASM_TEXT)));
             _ES=FLOW_BLOCK_POOL_SEG;
-            if (ES_W(_SI,CNODE_JUMP_KIND)&0xF8FF) {
+            if (ES_W(_SI,CNODE_JUMP_KIND)&JMP_KIND_MASK) {
                 EMIT();
                 /* Keep the callback return register live in this branch. */
                 _AX=_AX;
             }
             break;
-        case 1:
+        case CNK_SCOPE_ENTRY:
             if (OPTION_SOURCE_DEBUG) SCOPE_ENTER_DEBUG_HOOK();
             break;
         /* Scope exit. When it is the last block (no next block, or the next is block 2, probably
            the function's return label) its scope value is kept in OUTER_SCOPE_EXIT_VALUE for the
            epilogue instead of going to SCOPE_EXIT_DEBUG_HOOK now. */
-        case 2:
+        case CNK_SCOPE_EXIT:
             if (OPTION_SOURCE_DEBUG) {
                 _ES=FLOW_BLOCK_POOL_SEG;
                 _DI=ES_W(_SI,CNODE_NEXT);
@@ -76,10 +78,10 @@ void far pascal EMIT_FUNCTION_BODY(void)
                 }
             }
             break;
-        case 0:
+        case CNK_CODE:
             EMIT_BLOCK_INSTRUCTIONS_ENTRY(_SI);
             _ES=FLOW_BLOCK_POOL_SEG;
-            if (ES_W(_SI,CNODE_JUMP_KIND)&0xF8FF) {
+            if (ES_W(_SI,CNODE_JUMP_KIND)&JMP_KIND_MASK) {
                 EMIT();
                 /* Keep the callback return register live in this branch. */
                 _AX=_AX;
@@ -89,11 +91,11 @@ void far pascal EMIT_FUNCTION_BODY(void)
            with register 4 and 1, probably SHL BX,1 to scale the index to words, and let
            RETURN_BLOCK_WORD20_HOOK emit the jump through the table record at offset 0x14)
            or the ordinary closing jump. */
-        case 4:
+        case CNK_SWITCH:
             EMIT_BLOCK_INSTRUCTIONS_ENTRY(_SI);
             _ES=FLOW_BLOCK_POOL_SEG;
             if (ES_W(_SI,CNODE_FLAGS)&2) {
-                EMIT_INSN_REG_IMM(0x45,4,1);
+                EMIT_INSN_REG_IMM(OPC_SHL_W,REG_BX,1);
                 RETURN_BLOCK_WORD20_HOOK(*((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG,_SI+CNODE_SWITCH_TABLE)));
             } else {
                 _ES=FLOW_BLOCK_POOL_SEG;

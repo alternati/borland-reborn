@@ -37,6 +37,7 @@
 #include "MSG.H"
 #include "POOL.H"
 #include "STRUCTS.H"
+#include "SYMKIND.H"
 
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *,unsigned int);
 extern unsigned int far pascal CREATE_TYPE(unsigned int kind);
@@ -193,7 +194,7 @@ void far pascal DECLARE_MEMBER_ALIAS(unsigned int member,unsigned int record)
     unsigned int symbol;
 
     symbol=BCC_TYPE_CREATE(MEMBER_W(member,MEMB_NAME),8);
-    SYM_B(symbol,SYM_STORAGE_CLASS)=SYM_B(symbol,SYM_STORAGE_CLASS)&7|0x70;
+    SYM_B(symbol,SYM_STORAGE_CLASS)=SYM_B(symbol,SYM_STORAGE_CLASS)&7|(SC_MEMBER_ALIAS<<3);
     SYM_W(symbol,SYM_TYPE)=MEMBER_W(member,MEMB_TYPE);
     SYM_W(symbol,SYM_ALIAS_MEMBER)=member;
     SYM_W(symbol,SYM_ALIAS_OBJECT)=record;
@@ -344,7 +345,7 @@ unsigned int far pascal DECLARE_GLOBAL_SYMBOL(char far *name,unsigned int type,u
 
     symbol=ALLOC_SYMBOL_ENTRY(BCC_SYMBOL_CREATE(name,0),6);
     SYM_B(symbol,SYM_STORAGE_CLASS)=(SYM_B(symbol,SYM_STORAGE_CLASS)&0xF8)|1;
-    SYM_B(symbol,SYM_STORAGE_CLASS)=(SYM_B(symbol,SYM_STORAGE_CLASS)&7)|0x10;
+    SYM_B(symbol,SYM_STORAGE_CLASS)=(SYM_B(symbol,SYM_STORAGE_CLASS)&7)|(SC_EXTERN<<3);
     SYM_W(symbol,SYM_NEXT)=NAME_W(SYM_W(symbol,SYM_NAME),NAME_SYMBOLS);
     NAME_W(SYM_W(symbol,SYM_NAME),NAME_SYMBOLS)=symbol;
     SYM_W(symbol,SYM_TYPE)=type;
@@ -432,15 +433,15 @@ void far pascal POP_SCOPE(unsigned char leaving)
             if (SYM_W(symbol,SYM_NAME)!=0) {
                 message=0;
                 switch (SYM_B(symbol,SYM_STORAGE_CLASS)>>3) {
-                case 6:
-                    if (!(SYM_B(symbol,SYM_FLAGS)&4)) message=MSG_PARAMETER_NEVER_USED;
+                case SC_PARAM:
+                    if (!(SYM_B(symbol,SYM_FLAGS)&SYF_USED)) message=MSG_PARAMETER_NEVER_USED;
                     break;
-                case 4:
-                case 5:
+                case SC_LOCAL_STATIC:
+                case SC_AUTO:
                     if (!(SYM_B(symbol,SYM_FLAGS)&7)) message=MSG_DECLARED_BUT_NEVER;
-                    else if (!(SYM_B(symbol,SYM_FLAGS)&4))
-                        message=(EXPR_FLAGS[TYPE_W(SYM_W(symbol,SYM_TYPE),TYPE_KIND)]&0x14) &&
-                            (TYPE_B(SYM_W(symbol,SYM_TYPE),TYPE_ATTRS)&0x20) ? MSG_DECLARED_BUT_NEVER : MSG_ASSIGNED_VALUE_THAT;
+                    else if (!(SYM_B(symbol,SYM_FLAGS)&SYF_USED))
+                        message=(EXPR_FLAGS[TYPE_W(SYM_W(symbol,SYM_TYPE),TYPE_KIND)]&KF_PTR_OR_SEG) &&
+                            (TYPE_B(SYM_W(symbol,SYM_TYPE),TYPE_ATTRS)&TA_REFERENCE) ? MSG_DECLARED_BUT_NEVER : MSG_ASSIGNED_VALUE_THAT;
                     break;
                 }
                 if (message)
@@ -470,7 +471,7 @@ void far pascal POP_SCOPE(unsigned char leaving)
         symbol=SCOPE_W(scope,SCOPE_NAMES);
         while (symbol) {
             next=SYM_W(symbol,SYM_NEXT);
-            if ((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)==2) {
+            if ((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)==SC_EXTERN) {
                 SYM_B(symbol,SYM_STORAGE_CLASS)=SYM_B(symbol,SYM_STORAGE_CLASS)&0xF8;
                 SYM_W(symbol,SYM_NEXT)=NAME_W(SYM_W(symbol,SYM_NAME),NAME_SYMBOLS);
                 NAME_W(SYM_W(symbol,SYM_NAME),NAME_SYMBOLS)=symbol;
@@ -541,7 +542,7 @@ unsigned int far pascal PREPARE_SYMBOL(register unsigned int symbol)
     struct X02CTypeRecord record;
     unsigned int type;
 
-    if ((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)==14) return PREPARE_SYMBOL(SYM_W(symbol,SYM_ALIAS_OBJECT));
+    if ((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)==SC_MEMBER_ALIAS) return PREPARE_SYMBOL(SYM_W(symbol,SYM_ALIAS_OBJECT));
     if (SYM_W(symbol,SYM_STORAGE)!=0) return SYM_W(symbol,SYM_STORAGE);
     type=SYM_W(symbol,SYM_TYPE);
     flags=SYM_B(symbol,SYM_FLAGS);
@@ -549,33 +550,33 @@ unsigned int far pascal PREPARE_SYMBOL(register unsigned int symbol)
     record.head=0;
     RTL_MEMSET((void far *)&record,0,10);
     if (TYPE_W(type,TYPE_KIND)==TK_FUNCTION)
-        record.value=flags&0x80 ? 0xFFFF : CODE_SEGMENT_ID;
+        record.value=flags&SYF_FAR ? 0xFFFF : CODE_SEGMENT_ID;
     else switch (kind) {
-    case 2:
-        if ((flags&0x80) || DATA_BSS_GROUPS_DIFFER) {
+    case SC_EXTERN:
+        if ((flags&SYF_FAR) || DATA_BSS_GROUPS_DIFFER) {
             record.value=0xFFFF;
             break;
         }
         /* fall through */
-    case 1:
-    case 3:
-    case 4:
-        if (TYPE_W(type,TYPE_KIND)==TK_ARRAY && (TYPE_B(type,TYPE_ATTRS)&0x40))
+    case SC_GLOBAL:
+    case SC_STATIC:
+    case SC_LOCAL_STATIC:
+        if (TYPE_W(type,TYPE_KIND)==TK_ARRAY && (TYPE_B(type,TYPE_ATTRS)&TA_FAR_ARRAY))
             record.value=0xFFFF;
-        if (flags&0x80) record.value=DEFINE_FAR_SEGMENT();
-        else record.value=flags&1 ? DATA_SEGMENT_ID : BSS_SEGMENT_ID;
+        if (flags&SYF_FAR) record.value=DEFINE_FAR_SEGMENT();
+        else record.value=flags&SYF_DEFINED ? DATA_SEGMENT_ID : BSS_SEGMENT_ID;
         break;
     default:
         record.value=BSS_SEGMENT_ID;
     }
     record.extra=(SYM_B(symbol,SYM_INLINE_ACCESS)&3)==3 ? SYM_W(symbol,SYM_INTRINSIC_NUM) : 0;
     record.type=symbol;
-    record.flags=(flags&0x40)|(flags&0x80 ? 0x10 : 4);
-    if (TYPE_B(type,TYPE_ATTRS)&1) record.flags|=1;
-    if (TYPE_B(type,TYPE_ATTRS)&2) record.flags|=2;
+    record.flags=(flags&SYF_PASCAL)|(flags&SYF_FAR ? 0x10 : 4);
+    if (TYPE_B(type,TYPE_ATTRS)&TA_CONST) record.flags|=1;
+    if (TYPE_B(type,TYPE_ATTRS)&TA_VOLATILE) record.flags|=2;
     /* Each branch has its own `copy` (one shared stack slot); the block locals
        keep BC from merging the two struct-copy tails, as in the original. */
-    if (kind==5 || kind==6) {
+    if (kind==SC_AUTO || kind==SC_PARAM) {
         unsigned int copy;
 
         copy=POOL_ALLOC(&STORAGE_POOL_SEG,10);

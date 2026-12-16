@@ -16,6 +16,9 @@
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
+#include "BACKEND.H"
+#include "CODEOP.H"
+#include "SYMKIND.H"
 
 
 
@@ -32,7 +35,7 @@ unsigned int far pascal CODE_OP_FOR_NODE(unsigned int value)
     register unsigned int kind,index;
     kind=((unsigned int far *)MK_FP(EXPR_POOL_SEG,value))[0];
     index=((unsigned int far *)MK_FP(EXPR_POOL_SEG,value))[1];
-    if((int)kind<=7 || kind==0x31)
+    if((int)kind<=EOP_ELLIPSIS || kind==EOP_DEREF)
         return OPERAND_BASE_BY_KIND[kind]+LEAF_OPCODE_KIND_OFFSET[index];
     return OPERAND_BASE_BY_KIND[kind]+OPER_OPCODE_KIND_OFFSET[index];
 }
@@ -56,28 +59,28 @@ unsigned int far pascal REFINE_KIND_10_OPERAND_STUB(unsigned int kind,unsigned i
     if(value==0) goto fallback;
     _SI=value<<2;
     _ES=CODE_OP_POOL_SEG;
-    if(ES_B(_SI,COP_OPCODE)==16) {
+    if(ES_B(_SI,COP_OPCODE)==OPC_VAR_W) {
         _ES=CODE_OPERAND_POOL_SEG;_BX=ES_W(_SI,OPND_VARIABLE);_ES=VARIABLE_TABLE_SEG;
-        if(ES_B(_BX,VAR_FLAGS)&2) {
+        if(ES_B(_BX,VAR_FLAGS)&VARF_IN_REGISTER) {
             _ES=CODE_OPERAND_POOL_SEG;_BX=ES_W(_SI,OPND_VARIABLE);_ES=VARIABLE_TABLE_SEG;
             _AL=ES_B(_BX,VAR_REGISTER);_DL=_AL;
-            if(_DL==8 || _DL==9) return 13;
+            if(_DL==REG_SI || _DL==REG_DI) return 13;
             /* Retain the separate fallback edge without emitted instructions. */
             _DL=_DL;
             goto fallback;
         }
     }
     _ES=CODE_OP_POOL_SEG;
-    if(ES_B(_SI,COP_OPCODE)==8) {
+    if(ES_B(_SI,COP_OPCODE)==OPC_REG_W) {
         _ES=CODE_OPERAND_POOL_SEG;_AL=ES_B(_SI,OPND_REGISTER);_DL=_AL;
-        if(_DL==8 || _DL==9) return 13;
+        if(_DL==REG_SI || _DL==REG_DI) return 13;
     }
     _ES=CODE_OP_POOL_SEG;
-    if(ES_B(_SI,COP_OPCODE)==13) {
+    if(ES_B(_SI,COP_OPCODE)==OPC_ADDR_OFF) {
         _ES=CODE_OPERAND_POOL_SEG;_BX=ES_W(_SI,OPND_VARIABLE);_ES=VARIABLE_TABLE_SEG;
-        if(ES_B(_BX,VAR_SYMBOL_KIND)==5) goto thirtytwo;
+        if(ES_B(_BX,VAR_SYMBOL_KIND)==SC_AUTO) goto thirtytwo;
         _ES=CODE_OPERAND_POOL_SEG;_BX=ES_W(_SI,OPND_VARIABLE);_ES=VARIABLE_TABLE_SEG;
-        if(ES_B(_BX,VAR_SYMBOL_KIND)==6) {
+        if(ES_B(_BX,VAR_SYMBOL_KIND)==SC_PARAM) {
 thirtytwo:
             return 32;
         }

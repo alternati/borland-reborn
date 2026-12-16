@@ -21,6 +21,9 @@
 #include "DATA.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "BACKEND.H"
+#include "CODEOP.H"
+#include "SYMKIND.H"
 
 
 
@@ -89,10 +92,10 @@ static long far pascal GENERATE_INTRINSIC_CALL(unsigned int input,unsigned int u
     register unsigned int cursor;
     register int index;
     LOW(result)=HIGH(result)=0;
-    if(EXPR_W(EXPR_W(input,EXPR_LEFT),EXPR_OP)!=1) return result;
+    if(EXPR_W(EXPR_W(input,EXPR_LEFT),EXPR_OP)!=EOP_SYMBOL) return result;
     head=EXPR_W(input,EXPR_LEFT);
     symbol=EXPR_W(head,EXPR_LEFT);
-    if(GET_SYMBOL_KIND_HOOK(symbol)!=10) return result;
+    if(GET_SYMBOL_KIND_HOOK(symbol)!=SC_INTRINSIC) return result;
     description=&INTRINSIC_TABLE[SYMBOL_INDEX_HOOK(symbol)];
     cursor=EXPR_W(input,EXPR_RIGHT);
     count=description->count;
@@ -102,7 +105,7 @@ static long far pascal GENERATE_INTRINSIC_CALL(unsigned int input,unsigned int u
     }
     if(cursor!=0 && count>=0) {
         index=count;
-        while(NODE(cursor)->kind==0x2B) {
+        while(NODE(cursor)->kind==EOP_LIST) {
             if(index<=0 || NODE(NODE(cursor)->right)->type!=description->types[index]) {
                 REPORT_FATAL(MSG_BAD_CALL_INTRINSIC);
                 return result;
@@ -127,24 +130,24 @@ static long far pascal GENERATE_INTRINSIC_CALL(unsigned int input,unsigned int u
     switch(SYMBOL_INDEX_HOOK(symbol)) {
     case 1:
         temp=values[0];
-        LOW(temp)=NEW_CODE_NODE(0xAB,0,LOW(temp),0);
-        HIGH(temp)=NEW_CODE_NODE(8,0,2,0);
-        LOW(temp)=NEW_CODE_NODE(0x4F,0,LOW(temp),HIGH(temp));
-        LOW(result)=NEW_CODE_NODE(0x28,0,LOW(temp),HIGH(temp));
+        LOW(temp)=NEW_CODE_NODE(OPC_CWD,0,LOW(temp),0);
+        HIGH(temp)=NEW_CODE_NODE(OPC_REG_W,0,REG_DX,0);
+        LOW(temp)=NEW_CODE_NODE(OPC_XOR_W,0,LOW(temp),HIGH(temp));
+        LOW(result)=NEW_CODE_NODE(OPC_SUB_W,0,LOW(temp),HIGH(temp));
         break;
     case 2:
-        LOW(result)=NEW_CODE_NODE(0x6E,0,LOW(values[0]),LOW(values[1]));
+        LOW(result)=NEW_CODE_NODE(OPC_OUT_B,0,LOW(values[0]),LOW(values[1]));
         break;
     case 3:
-        NEW_CODE_NODE(0x70,0,NEW_CODE_NODE(8,0,0,0),LOW(values[0]));
-        LOW(result)=NEW_CONSTANT_NODE(0xC1,0L);
+        NEW_CODE_NODE(OPC_IN_B,0,NEW_CODE_NODE(OPC_REG_W,0,REG_AX,0),LOW(values[0]));
+        LOW(result)=NEW_CONSTANT_NODE(OPC_FROM_AX,0L);
         break;
     case 4:
-        LOW(result)=NEW_CODE_NODE(0x6F,0,LOW(values[0]),LOW(values[1]));
+        LOW(result)=NEW_CODE_NODE(OPC_OUT_W,0,LOW(values[0]),LOW(values[1]));
         break;
     case 5:
-        NEW_CODE_NODE(0x71,0,NEW_CODE_NODE(8,0,0,0),LOW(values[0]));
-        LOW(result)=NEW_CONSTANT_NODE(0xC1,0L);
+        NEW_CODE_NODE(OPC_IN_W,0,NEW_CODE_NODE(OPC_REG_W,0,REG_AX,0),LOW(values[0]));
+        LOW(result)=NEW_CONSTANT_NODE(OPC_FROM_AX,0L);
         break;
     case 0:
         if(EXPR_W(args[0],EXPR_OP)==EOP_CONST) {
@@ -152,17 +155,17 @@ static long far pascal GENERATE_INTRINSIC_CALL(unsigned int input,unsigned int u
                 REPORT_FATAL(MSG_BAD_CALL_INTRINSIC);
                 return result;
             }
-            LOW(result)=NEW_CONSTANT_NODE(0x72,(long)(EXPR_W(args[0],EXPR_LEFT)&255));
+            LOW(result)=NEW_CONSTANT_NODE(OPC_INT,(long)(EXPR_W(args[0],EXPR_LEFT)&255));
         } else {
             temp=values[0];
-            value1=NEW_CODE_NODE(0x45,0,LOW(temp),NEW_CONSTANT_NODE(9,1L));
-            value1=NEW_CODE_NODE(0x45,0,value1,NEW_CONSTANT_NODE(9,1L));
-            NEW_CODE_NODE(0x73,0,0,0);
-            NEW_CODE_NODE(0xA5,0,0,0);
-            value3=NEW_CONSTANT_NODE(10,0L);
-            value2=NEW_CODE_NODE(0x1B,0,value1,value3);
-            value1=NEW_CODE_NODE(0x16,0,value1,value3);
-            LOW(result)=NEW_CODE_NODE(0x75,0,value1,value2);
+            value1=NEW_CODE_NODE(OPC_SHL_W,0,LOW(temp),NEW_CONSTANT_NODE(OPC_CONST_B,1L));
+            value1=NEW_CODE_NODE(OPC_SHL_W,0,value1,NEW_CONSTANT_NODE(OPC_CONST_B,1L));
+            NEW_CODE_NODE(OPC_PUSHF,0,0,0);
+            NEW_CODE_NODE(OPC_CLI,0,0,0);
+            value3=NEW_CONSTANT_NODE(OPC_CONST_W,0L);
+            value2=NEW_CODE_NODE(OPC_IND_W_NEXT,0,value1,value3);
+            value1=NEW_CODE_NODE(OPC_IND_W,0,value1,value3);
+            LOW(result)=NEW_CODE_NODE(OPC_CALL_IND_FAR,0,value1,value2);
         }
         break;
     case 6:
@@ -174,8 +177,8 @@ static long far pascal GENERATE_INTRINSIC_CALL(unsigned int input,unsigned int u
     }
     /* 'flag' is never set above, so this POP DS (0x7F of register 13) is never generated. A
        far pointer result (kind 15) takes its high word from op 0xC7. */
-    if(flag) NEW_CODE_NODE(0x7E,0,NEW_CODE_NODE(8,0,13,0),0);
-    if(description->result==15) HIGH(result)=NEW_CONSTANT_NODE(0xC6,0L);
+    if(flag) NEW_CODE_NODE(OPC_POP,0,NEW_CODE_NODE(OPC_REG_W,0,REG_DS,0),0);
+    if(description->result==15) HIGH(result)=NEW_CONSTANT_NODE(OPC_FROM_ES,0L);
     return result;
 }
 #undef NODE
@@ -201,42 +204,42 @@ static void near pascal EMIT_INLINE_ARGUMENTS(unsigned int value)
     unsigned int kind;
     _SI=value;
     _ES=EXPR_POOL_SEG;
-    if(ES_W(_SI,EXPR_OP)==0x2B) {
+    if(ES_W(_SI,EXPR_OP)==EOP_LIST) {
         EMIT_INLINE_ARGUMENTS(ES_W(_SI,EXPR_LEFT));
         _ES=EXPR_POOL_SEG;
         _SI=ES_W(_SI,EXPR_RIGHT);
     }
     _ES=EXPR_POOL_SEG;
-    if((ES_W(_SI,EXPR_KIND)==3 || ES_W(_SI,EXPR_KIND)==5) &&
-       *((unsigned int far *)MK_FP(EXPR_POOL_SEG,_SI))==2 &&
-       ES_L(_SI,EXPR_LEFT)>=0L && *((long far *)MK_FP(EXPR_POOL_SEG,_SI+EXPR_LEFT))<=255L) type=1;
+    if((ES_W(_SI,EXPR_KIND)==TK_SHORT || ES_W(_SI,EXPR_KIND)==TK_INT) &&
+       *((unsigned int far *)MK_FP(EXPR_POOL_SEG,_SI))==EOP_CONST &&
+       ES_L(_SI,EXPR_LEFT)>=0L && *((long far *)MK_FP(EXPR_POOL_SEG,_SI+EXPR_LEFT))<=255L) type=TK_CHAR;
     else { _ES=EXPR_POOL_SEG;type=ES_B(_SI,EXPR_KIND); }
     _ES=EXPR_POOL_SEG;
     switch(ES_W(_SI,EXPR_OP)) {
-    case 50:
+    case EOP_ADDR:
         _ES=EXPR_POOL_SEG;
         _DI=ES_W(_SI,EXPR_LEFT);
-        if(ES_W(_DI,EXPR_OP)==5 || ES_W(_DI,EXPR_OP)==6) {
+        if(ES_W(_DI,EXPR_OP)==EOP_AUTO || ES_W(_DI,EXPR_OP)==EOP_PARAM) {
             /* 1.01: no FIND_OR_ADD_VARIABLE and no early frame layout: the node's own
                offset word is emitted through a code op, a byte when it fits in a signed
                byte, else a word (TCC.EXE: cmp word [es:di+0Ch],0FF80h / 7Fh, then
                NEW_CODE_NODE(78h or 79h,0,0,[es:si+0Ch])) */
             _ES=EXPR_POOL_SEG;
-            if((int)ES_W(_DI,EXPR_RIGHT)<-128 || (int)ES_W(_DI,EXPR_RIGHT)>127) kind=0x78;
-            else kind=0x79;
+            if((int)ES_W(_DI,EXPR_RIGHT)<-128 || (int)ES_W(_DI,EXPR_RIGHT)>127) kind=OPC_DW;
+            else kind=OPC_DB;
             NEW_CODE_NODE(kind,0,0,(_ES=EXPR_POOL_SEG,ES_W(_SI,EXPR_RIGHT)));
             goto done;
         }
         switch(type) {
-        case 13:
-            NEW_VARIABLE_NODE(0x7B,(_ES=EXPR_POOL_SEG,ES_W(_DI,EXPR_LEFT)),ES_W(_DI,EXPR_RIGHT),ES_B(_DI,EXPR_QUAL_FLAGS));
+        case TK_NEAR_PTR:
+            NEW_VARIABLE_NODE(OPC_DW_OFF,(_ES=EXPR_POOL_SEG,ES_W(_DI,EXPR_LEFT)),ES_W(_DI,EXPR_RIGHT),ES_B(_DI,EXPR_QUAL_FLAGS));
             break;
-        case 14:
-            NEW_VARIABLE_NODE(0x7A,(_ES=EXPR_POOL_SEG,ES_W(_DI,EXPR_LEFT)),0,ES_B(_DI,EXPR_QUAL_FLAGS));
+        case TK_SEG_PTR:
+            NEW_VARIABLE_NODE(OPC_DW_SEG,(_ES=EXPR_POOL_SEG,ES_W(_DI,EXPR_LEFT)),0,ES_B(_DI,EXPR_QUAL_FLAGS));
             break;
-        case 15: case 16:
-            NEW_VARIABLE_NODE(0x7B,(_ES=EXPR_POOL_SEG,ES_W(_DI,EXPR_LEFT)),ES_W(_DI,EXPR_RIGHT),ES_B(_DI,EXPR_QUAL_FLAGS));
-            NEW_VARIABLE_NODE(0x7A,(_ES=EXPR_POOL_SEG,ES_W(_DI,EXPR_LEFT)),0,ES_B(_DI,EXPR_QUAL_FLAGS));
+        case TK_FAR_PTR: case TK_HUGE_PTR:
+            NEW_VARIABLE_NODE(OPC_DW_OFF,(_ES=EXPR_POOL_SEG,ES_W(_DI,EXPR_LEFT)),ES_W(_DI,EXPR_RIGHT),ES_B(_DI,EXPR_QUAL_FLAGS));
+            NEW_VARIABLE_NODE(OPC_DW_SEG,(_ES=EXPR_POOL_SEG,ES_W(_DI,EXPR_LEFT)),0,ES_B(_DI,EXPR_QUAL_FLAGS));
             break;
         default:
             REPORT_FATAL(MSG_BAD_CALL_INTRINSIC);
@@ -244,19 +247,19 @@ static void near pascal EMIT_INLINE_ARGUMENTS(unsigned int value)
                the outer default's; 2.0's no-op _SI=_SI is not needed. */
         }
         break;
-    case 2:
+    case EOP_CONST:
         switch(type) {
-        case 1: case 2:
-            NEW_CONSTANT_NODE(0x79,(long)((_ES=EXPR_POOL_SEG,ES_W(_SI,EXPR_LEFT))&0xFF));
+        case TK_CHAR: case TK_UCHAR:
+            NEW_CONSTANT_NODE(OPC_DB,(long)((_ES=EXPR_POOL_SEG,ES_W(_SI,EXPR_LEFT))&0xFF));
             goto done;
         default:
-            NEW_CONSTANT_NODE(0x78,(long)((_ES=EXPR_POOL_SEG,ES_W(_SI,EXPR_LEFT))&0xFFFF));
+            NEW_CONSTANT_NODE(OPC_DW,(long)((_ES=EXPR_POOL_SEG,ES_W(_SI,EXPR_LEFT))&0xFFFF));
             goto done;
         /* As written, this 'break' leaves only the inner switch, so a long or far constant falls
            into the outer default and also reports MSG_BAD_CALL_INTRINSIC after its two words. */
-        case 7: case 8: case 15: case 16:
-            NEW_CONSTANT_NODE(0x78,(long)((_ES=EXPR_POOL_SEG,ES_W(_SI,EXPR_LEFT))&0xFFFF));
-            NEW_CONSTANT_NODE(0x78,(long)(int)( _ES=EXPR_POOL_SEG,ES_W(_SI,EXPR_RIGHT)));
+        case TK_LONG: case TK_ULONG: case TK_FAR_PTR: case TK_HUGE_PTR:
+            NEW_CONSTANT_NODE(OPC_DW,(long)((_ES=EXPR_POOL_SEG,ES_W(_SI,EXPR_LEFT))&0xFFFF));
+            NEW_CONSTANT_NODE(OPC_DW,(long)(int)( _ES=EXPR_POOL_SEG,ES_W(_SI,EXPR_RIGHT)));
             break;
         }
     default:
@@ -289,17 +292,17 @@ extern unsigned int EXPR_POOL_SEG;
    the error until the error limit (-j) stops the compile; with no limit it would not end. */
 static void near pascal CHECK_EMIT_ARGUMENT_LIST(register unsigned int value)
 {
-    if (*((unsigned int far *)MK_FP(EXPR_POOL_SEG, value)) == 0x2B) {
+    if (*((unsigned int far *)MK_FP(EXPR_POOL_SEG, value)) == EOP_LIST) {
         CHECK_EMIT_ARGUMENT_LIST(*((unsigned int far *)MK_FP(EXPR_POOL_SEG, value + EXPR_LEFT)));
         value = *((unsigned int far *)MK_FP(EXPR_POOL_SEG, value + EXPR_RIGHT));
     }
     for (;;) {
         switch (*((int far *)MK_FP(EXPR_POOL_SEG, value))) {
-        case 0x32:
-        case 2:
-        case 3:
+        case EOP_ADDR:
+        case EOP_CONST:
+        case EOP_REAL:
             return;
-        case 0x35:
+        case EOP_CAST:
             value = *((unsigned int far *)MK_FP(EXPR_POOL_SEG, value + EXPR_LEFT));
             break;
         default:

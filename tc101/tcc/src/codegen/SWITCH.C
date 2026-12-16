@@ -33,6 +33,8 @@
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
+#include "BACKEND.H"
+#include "CODEOP.H"
 
 
 
@@ -73,12 +75,12 @@ void far pascal LOWER_SWITCH(register unsigned int node)
     register unsigned int last;
     first_case=CNODE_W(node,CNODE_CASE_LIST);
     if (first_case==0) {
-        CNODE_W(node,CNODE_KIND)=0;
+        CNODE_W(node,CNODE_KIND)=CNK_CODE;
         return;
     }
     for (count=1,last=first_case; SWCASE_W(last,SWCASE_NEXT);
          ++count,last=SWCASE_W(last,SWCASE_NEXT)) ;
-    if (CNODE_W(node,CNODE_FLAGS)&4) goto simple;
+    if (CNODE_W(node,CNODE_FLAGS)&CNF_LONG_SWITCH) goto simple;
     /* 1.01: the span is a long, compared unsigned with count*3 as a long (LXMUL call,
        sub/sbb, ja/jb/jae); 2.0 compares the low words */
     if ((unsigned long)(SWCASE_L(last,SWCASE_VALUE)-SWCASE_L(first_case,SWCASE_VALUE))>(long)count*3
@@ -88,17 +90,17 @@ void far pascal LOWER_SWITCH(register unsigned int node)
     _DX=CNODE_W(node,CNODE_SWITCH_LOW_OP);
     low_expr=_DX;    /* 1.01: low stored first */
     high_expr=_AX;
-    low_expr=NEW_CODE_NODE(0x98 /* 1.01: 2.0's 0x99 */,0,low_expr,0);
-    if (high_expr) high_expr=NEW_CODE_NODE(0x98 /* 1.01: 2.0's 0x99 */,0,high_expr,0);
+    low_expr=NEW_CODE_NODE(OPC_COPY_ANY_W /* 1.01: 2.0's 0x99 */,0,low_expr,0);
+    if (high_expr) high_expr=NEW_CODE_NODE(OPC_COPY_ANY_W /* 1.01: 2.0's 0x99 */,0,high_expr,0);
     CNODE_W(compare_block,CNODE_OP_COUNT)=CODE_OP_NEXT_INDEX-CNODE_W(compare_block,CNODE_FIRST_OP);
     _AX=high_expr;
     _DX=low_expr;
     CNODE_W(node,CNODE_SWITCH_LOW_OP)=_DX;    /* 1.01: low op stored first */
     CNODE_W(node,CNODE_SWITCH_HIGH_OP)=_AX;
-    SWITCH_BIT_200_FLAG=CNODE_W(node,CNODE_FLAGS)&0x200;
+    SWITCH_BIT_200_FLAG=CNODE_W(node,CNODE_FLAGS)&CNF_UNSIGNED_SWITCH;
     LOWER_SWITCH_COMPARES(node,count,first_case,compare_block);
-    CNODE_W(node,CNODE_KIND)=0;
-    CNODE_W(node,CNODE_JUMP_KIND)=0;
+    CNODE_W(node,CNODE_KIND)=CNK_CODE;
+    CNODE_W(node,CNODE_JUMP_KIND)=JMP_NONE;
     CNODE_W(node,CNODE_TARGET)=0;
     SPLICE_BLOCK_CHAIN(node,compare_block,CNODE_W(node,CNODE_LOOP_WEIGHT));
     return;
@@ -138,69 +140,69 @@ static void near pascal LOWER_SWITCH_TABLE_SCAN(register unsigned int node, int 
     int table_node;
     register unsigned int cur;
     table_node = NEW_BLOCK();
-    CNODE_W(table_node,CNODE_KIND) = 1;
+    CNODE_W(table_node,CNODE_KIND) = CNK_SCOPE_ENTRY;
     CNODE_W(table_node,CNODE_CASE_LIST) = value;
     CNODE_W(table_node,CNODE_FLAGS) = CNODE_W(node,CNODE_FLAGS);
     CNODE_W(table_node,CNODE_CASE_COUNT) = amount;
     LINK_NODE(table_node);
     bounds = *((unsigned long far *)MK_FP(FLOW_BLOCK_POOL_SEG,node+CNODE_SWITCH_LOW_OP));
-    index_var = FIND_OR_ADD_VARIABLE(0,(CNODE_W(node,CNODE_FLAGS)&4) ? 8 : 6,0);
+    index_var = FIND_OR_ADD_VARIABLE(0,(CNODE_W(node,CNODE_FLAGS)&CNF_LONG_SWITCH) ? TK_ULONG : TK_UINT,0);
     setup_block = NEW_BLOCK();
-    temp_expr = NEW_PLAIN_CODE_NODE(0x10,index_var,0);
-    NEW_CODE_NODE(0x9B /* 1.01: 2.0's 0x9C */,2,temp_expr,LOW(bounds));
-    if (CNODE_W(node,CNODE_FLAGS)&4) {
-        temp_expr = NEW_PLAIN_CODE_NODE(0x10,index_var,2);
-        NEW_CODE_NODE(0x9B /* 1.01: 2.0's 0x9C */,2,temp_expr,HIGH(bounds));
+    temp_expr = NEW_PLAIN_CODE_NODE(OPC_VAR_W,index_var,0);
+    NEW_CODE_NODE(OPC_MOV_W /* 1.01: 2.0's 0x9C */,COPF_IN_PLACE,temp_expr,LOW(bounds));
+    if (CNODE_W(node,CNODE_FLAGS)&CNF_LONG_SWITCH) {
+        temp_expr = NEW_PLAIN_CODE_NODE(OPC_VAR_W,index_var,2);
+        NEW_CODE_NODE(OPC_MOV_W /* 1.01: 2.0's 0x9C */,COPF_IN_PLACE,temp_expr,HIGH(bounds));
     }
-    NEW_CODE_NODE(0xB5 /* 1.01: 2.0's 0xB6 */,0,0,NEW_CONSTANT_NODE(10,(long)amount));
-    NEW_CONSTANT_NODE(0xAF /* 1.01: 2.0's 0xB0 */,(long)table_node);
+    NEW_CODE_NODE(OPC_TO_BX_CX /* 1.01: 2.0's 0xB6 */,0,0,NEW_CONSTANT_NODE(OPC_CONST_W,(long)amount));
+    NEW_CONSTANT_NODE(OPC_SWITCH_TABLE /* 1.01: 2.0's 0xB0 */,(long)table_node);
     CNODE_W(setup_block,CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(setup_block,CNODE_FIRST_OP);
-    CNODE_W(setup_block,CNODE_KIND) = 0;
-    CNODE_W(setup_block,CNODE_JUMP_KIND) = 1;
+    CNODE_W(setup_block,CNODE_KIND) = CNK_CODE;
+    CNODE_W(setup_block,CNODE_JUMP_KIND) = JMP_ALWAYS;
     CNODE_W(setup_block,CNODE_TARGET) = 0;
-    CNODE_W(node,CNODE_JUMP_KIND) = 0;
+    CNODE_W(node,CNODE_JUMP_KIND) = JMP_NONE;
     default_label = CNODE_W(node,CNODE_TARGET);
     CNODE_W(node,CNODE_TARGET) = 0;
-    CNODE_W(node,CNODE_KIND) = 0;
+    CNODE_W(node,CNODE_KIND) = CNK_CODE;
     cur = NEW_BLOCK();
     table_block = NEW_BLOCK();
-    temp_expr = NEW_CODE_NODE(0x16,0,NEW_CODE_NODE(8,0,4,0),NEW_CODE_NODE(8,0,14,0));
-    NEW_CODE_NODE(0x80 /* 1.01: 2.0's 0x81 */,0,temp_expr,NEW_PLAIN_CODE_NODE(0x10,index_var,0));
+    temp_expr = NEW_CODE_NODE(OPC_IND_W,0,NEW_CODE_NODE(OPC_REG_W,0,REG_BX,0),NEW_CODE_NODE(OPC_REG_W,0,REG_CS,0));
+    NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,temp_expr,NEW_PLAIN_CODE_NODE(OPC_VAR_W,index_var,0));
     CNODE_W(cur,CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(cur,CNODE_FIRST_OP);
-    if ((CNODE_W(node,CNODE_FLAGS)&4)==0) {
-        CNODE_W(cur,CNODE_JUMP_KIND) = 10;
+    if ((CNODE_W(node,CNODE_FLAGS)&CNF_LONG_SWITCH)==0) {
+        CNODE_W(cur,CNODE_JUMP_KIND) = JMP_E;
         CNODE_W(cur,CNODE_TARGET) = table_block;
         step_block = NEW_BLOCK();
     } else {
-        CNODE_W(cur,CNODE_JUMP_KIND) = 11;
+        CNODE_W(cur,CNODE_JUMP_KIND) = JMP_NE;
         jump_block = NEW_BLOCK();
-        high_offset = NEW_CODE_NODE(0x1F,0,NEW_CODE_NODE(8,0,4,0),NEW_CONSTANT_NODE(10,(long)(amount*2)));
-        temp_expr = NEW_CODE_NODE(0x16,0,high_offset,NEW_CODE_NODE(8,0,14,0));
-        NEW_CODE_NODE(0x80 /* 1.01: 2.0's 0x81 */,0,temp_expr,NEW_PLAIN_CODE_NODE(0x10,index_var,2));
-        CNODE_W(jump_block,CNODE_JUMP_KIND) = 10;
+        high_offset = NEW_CODE_NODE(OPC_ADD_W,0,NEW_CODE_NODE(OPC_REG_W,0,REG_BX,0),NEW_CONSTANT_NODE(OPC_CONST_W,(long)(amount*2)));
+        temp_expr = NEW_CODE_NODE(OPC_IND_W,0,high_offset,NEW_CODE_NODE(OPC_REG_W,0,REG_CS,0));
+        NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,temp_expr,NEW_PLAIN_CODE_NODE(OPC_VAR_W,index_var,2));
+        CNODE_W(jump_block,CNODE_JUMP_KIND) = JMP_E;
         CNODE_W(jump_block,CNODE_TARGET) = table_block;
         CNODE_W(jump_block,CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(jump_block,CNODE_FIRST_OP);
         JOIN_BLOCK_CHAINS(cur,jump_block);
         step_block = NEW_BLOCK();
         CNODE_W(cur,CNODE_TARGET) = step_block;
     }
-    temp_expr = NEW_CODE_NODE(8,0,4,0);
-    NEW_CODE_NODE(0x1F,2,temp_expr,NEW_CONSTANT_NODE(10,2L));
-    CNODE_W(step_block,CNODE_JUMP_KIND) = 0x17;
+    temp_expr = NEW_CODE_NODE(OPC_REG_W,0,REG_BX,0);
+    NEW_CODE_NODE(OPC_ADD_W,COPF_IN_PLACE,temp_expr,NEW_CONSTANT_NODE(OPC_CONST_W,2L));
+    CNODE_W(step_block,CNODE_JUMP_KIND) = JMP_LOOP;
     CNODE_W(step_block,CNODE_TARGET) = cur;
     CNODE_W(step_block,CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(step_block,CNODE_FIRST_OP);
     JOIN_BLOCK_CHAINS(cur,step_block);
     jump_block = NEW_JUMP_BLOCK(default_label,0,0,0,0);
-    CNODE_W(jump_block,CNODE_KIND) = 4;
+    CNODE_W(jump_block,CNODE_KIND) = CNK_SWITCH;
     CNODE_W(jump_block,CNODE_CASE_LIST) = value;
     JOIN_BLOCK_CHAINS(cur,jump_block);
     CNODE_W(table_block,CNODE_FIRST_OP) = CODE_OP_NEXT_INDEX;
-    NEW_CONSTANT_NODE(0xAE /* 1.01: 2.0's 0xAF */,(long)((CNODE_W(node,CNODE_FLAGS)&4) ? amount*4 : amount*2));
+    NEW_CONSTANT_NODE(OPC_SWITCH_JUMP /* 1.01: 2.0's 0xAF */,(long)((CNODE_W(node,CNODE_FLAGS)&CNF_LONG_SWITCH) ? amount*4 : amount*2));
     CNODE_W(table_block,CNODE_OP_COUNT) = 1;
     JOIN_BLOCK_CHAINS(cur,table_block);
     JOIN_BLOCK_CHAINS(setup_block,cur);
     SPLICE_BLOCK_CHAIN(node,setup_block,CNODE_W(node,CNODE_LOOP_WEIGHT));
-    CNODE_W(setup_block,CNODE_JUMP_KIND) = 0;
+    CNODE_W(setup_block,CNODE_JUMP_KIND) = JMP_NONE;
 }
 #undef LOW
 #undef HIGH
@@ -242,18 +244,18 @@ static void near pascal LOWER_SWITCH_COMPARES(unsigned int node, int count, unsi
                 if (high_expr) {
                     skip_block = NEW_BLOCK();
                     _SI = NEW_BLOCK();
-                    NEW_CODE_NODE(0x80 /* 1.01: 2.0's 0x81 */,0,high_expr,NEW_CONSTANT_NODE(10,(long)(int)*((unsigned int far *)MK_FP(CASE_ENTRY_POOL_SEG,_DI+SWCASE_VALUE_HIGH))));
+                    NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,high_expr,NEW_CONSTANT_NODE(OPC_CONST_W,(long)(int)*((unsigned int far *)MK_FP(CASE_ENTRY_POOL_SEG,_DI+SWCASE_VALUE_HIGH))));
                     _ES = FLOW_BLOCK_POOL_SEG;
                     ES_W(_SI,CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX-ES_W(_SI,CNODE_FIRST_OP);
-                    ES_W(_SI,CNODE_JUMP_KIND) = 11;
+                    ES_W(_SI,CNODE_JUMP_KIND) = JMP_NE;
                     ES_W(_SI,CNODE_TARGET) = skip_block;
                     JOIN_BLOCK_CHAINS(out,_SI);
                 }
                 _SI = NEW_BLOCK();
-                NEW_CODE_NODE(0x80 /* 1.01: 2.0's 0x81 */,0,low_expr,NEW_CONSTANT_NODE(10,*((long far *)MK_FP(CASE_ENTRY_POOL_SEG,_DI+SWCASE_VALUE))));
+                NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,low_expr,NEW_CONSTANT_NODE(OPC_CONST_W,*((long far *)MK_FP(CASE_ENTRY_POOL_SEG,_DI+SWCASE_VALUE))));
                 _ES = FLOW_BLOCK_POOL_SEG;
                 ES_W(_SI,CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX-ES_W(_SI,CNODE_FIRST_OP);
-                ES_W(_SI,CNODE_JUMP_KIND) = 10;
+                ES_W(_SI,CNODE_JUMP_KIND) = JMP_E;
                 _ES = CASE_ENTRY_POOL_SEG;
                 _AX = ES_W(_DI,SWCASE_TARGET);
                 _ES = FLOW_BLOCK_POOL_SEG;
@@ -284,8 +286,8 @@ static void near pascal LOWER_SWITCH_COMPARES(unsigned int node, int count, unsi
         span = ES_W(_BX,SWCASE_VALUE)-ES_W(_DI,SWCASE_VALUE);
         if ((unsigned int)(count*3) >= span) {
             _SI = NEW_BLOCK();
-            low_copy = NEW_CODE_NODE(0x98 /* 1.01: 2.0's 0x99 */,0,low_expr,0);
-            if (high_expr) high_copy = NEW_CODE_NODE(0x98 /* 1.01: 2.0's 0x99 */,0,high_expr,0);
+            low_copy = NEW_CODE_NODE(OPC_COPY_ANY_W /* 1.01: 2.0's 0x99 */,0,low_expr,0);
+            if (high_expr) high_copy = NEW_CODE_NODE(OPC_COPY_ANY_W /* 1.01: 2.0's 0x99 */,0,high_expr,0);
             else high_copy = 0;
             _BX = node;
             _ES = FLOW_BLOCK_POOL_SEG;
@@ -306,9 +308,9 @@ static void near pascal LOWER_SWITCH_COMPARES(unsigned int node, int count, unsi
             break;
         }
         _SI = NEW_BLOCK();
-        NEW_CODE_NODE(0x80 /* 1.01: 2.0's 0x81 */,0,low_expr,NEW_CONSTANT_NODE(10,*((long far *)MK_FP(CASE_ENTRY_POOL_SEG,mid_case+SWCASE_VALUE))));
+        NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,low_expr,NEW_CONSTANT_NODE(OPC_CONST_W,*((long far *)MK_FP(CASE_ENTRY_POOL_SEG,mid_case+SWCASE_VALUE))));
         _ES = FLOW_BLOCK_POOL_SEG;
-        ES_W(_SI,CNODE_JUMP_KIND) = 10;
+        ES_W(_SI,CNODE_JUMP_KIND) = JMP_E;
         _BX = mid_case;
         _ES = CASE_ENTRY_POOL_SEG;
         _AX = ES_W(_BX,SWCASE_TARGET);
@@ -320,11 +322,11 @@ static void near pascal LOWER_SWITCH_COMPARES(unsigned int node, int count, unsi
         if (SWITCH_BIT_200_FLAG) {
             _BX = branch_block;
             _ES = FLOW_BLOCK_POOL_SEG;
-            ES_W(_BX,CNODE_JUMP_KIND) = 5;
+            ES_W(_BX,CNODE_JUMP_KIND) = JMP_A;
         } else {
             _BX = branch_block;
             _ES = FLOW_BLOCK_POOL_SEG;
-            ES_W(_BX,CNODE_JUMP_KIND) = 3;
+            ES_W(_BX,CNODE_JUMP_KIND) = JMP_G;
         }
         _BX = branch_block;
         _ES = FLOW_BLOCK_POOL_SEG;
@@ -368,45 +370,45 @@ static unsigned int near pascal LOWER_SWITCH_JUMP_TABLE(unsigned int node, unsig
     register unsigned int cur;
     head_block = NEW_BLOCK();
     bounds = *((unsigned long far *)MK_FP(FLOW_BLOCK_POOL_SEG,node+CNODE_SWITCH_LOW_OP));
-    if (CNODE_W(node,CNODE_FLAGS)&4) {
+    if (CNODE_W(node,CNODE_FLAGS)&CNF_LONG_SWITCH) {
         if (SWCASE_L(start,SWCASE_VALUE)) {
-            operand_node = NEW_CONSTANT_NODE(10,(long)(int)SWCASE_W(start,SWCASE_VALUE_HIGH));
-            low_constant = NEW_CONSTANT_NODE(10,SWCASE_L(start,SWCASE_VALUE));
-            HIGH(bounds) = NEW_CODE_NODE(0x28,0,HIGH(bounds),operand_node);
-            LOW(bounds) = NEW_CODE_NODE(0x30,0,LOW(bounds),low_constant);
+            operand_node = NEW_CONSTANT_NODE(OPC_CONST_W,(long)(int)SWCASE_W(start,SWCASE_VALUE_HIGH));
+            low_constant = NEW_CONSTANT_NODE(OPC_CONST_W,SWCASE_L(start,SWCASE_VALUE));
+            HIGH(bounds) = NEW_CODE_NODE(OPC_SUB_W,0,HIGH(bounds),operand_node);
+            LOW(bounds) = NEW_CODE_NODE(OPC_SBB_W,0,LOW(bounds),low_constant);
         }
         operand_node = HIGH(bounds);
-        NEW_CODE_NODE(0x4D,0,operand_node,operand_node);
+        NEW_CODE_NODE(OPC_OR_W,0,operand_node,operand_node);
         CNODE_W(head_block,CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(head_block,CNODE_FIRST_OP);
-        CNODE_W(head_block,CNODE_JUMP_KIND) = 0x0B;
+        CNODE_W(head_block,CNODE_JUMP_KIND) = JMP_NE;
         CNODE_W(head_block,CNODE_TARGET) = CNODE_W(node,CNODE_TARGET);
         cur = NEW_BLOCK();
     } else {
         if (SWCASE_L(start,SWCASE_VALUE)) {
-            operand_node = NEW_CONSTANT_NODE(10,SWCASE_L(start,SWCASE_VALUE));
-            LOW(bounds) = NEW_CODE_NODE(0x28,0,LOW(bounds),operand_node);
+            operand_node = NEW_CONSTANT_NODE(OPC_CONST_W,SWCASE_L(start,SWCASE_VALUE));
+            LOW(bounds) = NEW_CODE_NODE(OPC_SUB_W,0,LOW(bounds),operand_node);
         }
         cur = head_block;
     }
-    NEW_CODE_NODE(0xB5 /* 1.01: 2.0's 0xB6 */,0,LOW(bounds),0);
-    LOW(bounds) = NEW_CODE_NODE(8,0,4,0);
-    operand_node = NEW_CONSTANT_NODE(10,SWCASE_L(end,SWCASE_VALUE)-SWCASE_L(start,SWCASE_VALUE));
-    NEW_CODE_NODE(0x80 /* 1.01: 2.0's 0x81 */,0,LOW(bounds),operand_node);
-    CNODE_W(cur,CNODE_JUMP_KIND) = 5;
+    NEW_CODE_NODE(OPC_TO_BX_CX /* 1.01: 2.0's 0xB6 */,0,LOW(bounds),0);
+    LOW(bounds) = NEW_CODE_NODE(OPC_REG_W,0,REG_BX,0);
+    operand_node = NEW_CONSTANT_NODE(OPC_CONST_W,SWCASE_L(end,SWCASE_VALUE)-SWCASE_L(start,SWCASE_VALUE));
+    NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,LOW(bounds),operand_node);
+    CNODE_W(cur,CNODE_JUMP_KIND) = JMP_A;
     CNODE_W(cur,CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(cur,CNODE_FIRST_OP);
     CNODE_W(cur,CNODE_TARGET) = CNODE_W(node,CNODE_TARGET);
     if (cur != head_block) JOIN_BLOCK_CHAINS(head_block,cur);
     cur = NEW_BLOCK();
-    CNODE_W(cur,CNODE_KIND) = 4;
+    CNODE_W(cur,CNODE_KIND) = CNK_SWITCH;
     CNODE_W(cur,CNODE_CASE_LIST) = start;
     SWCASE_W(end,SWCASE_NEXT) = 0;
     CNODE_W(cur,CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(cur,CNODE_FIRST_OP);
     CNODE_W(cur,CNODE_FLAGS) = 2;
-    CNODE_W(cur,CNODE_JUMP_KIND) = 1;
+    CNODE_W(cur,CNODE_JUMP_KIND) = JMP_ALWAYS;
     CNODE_W(cur,CNODE_TARGET) = CNODE_W(node,CNODE_TARGET);
     JOIN_BLOCK_CHAINS(head_block,cur);
     table_node = NEW_BLOCK();
-    CNODE_W(table_node,CNODE_KIND) = 2;
+    CNODE_W(table_node,CNODE_KIND) = CNK_SCOPE_EXIT;
     CNODE_W(table_node,CNODE_CASE_LIST) = start;
     CNODE_W(table_node,CNODE_CASE_COUNT) = value;
     CNODE_W(table_node,CNODE_TARGET) = CNODE_W(node,CNODE_TARGET);
@@ -454,7 +456,7 @@ static void near pascal EMIT_SWITCH_VALUE_TABLE(unsigned int node)
         index++;
         item = SWCASE_W(item, SWCASE_NEXT);
     }
-    if (CNODE_W(node, CNODE_FLAGS) & 4) {
+    if (CNODE_W(node, CNODE_FLAGS) & CNF_LONG_SWITCH) {
         index = 0;
         item = head;
         while (index < count) {

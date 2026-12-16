@@ -31,6 +31,8 @@
 #include <dos.h>
 #include "MANGLE.H"
 #include "POOL.H"
+#include "SYMKIND.H"
+#include "TOKEN.H"
 #define NAME_REF(n) (*(char far * far *)MK_FP(NAME_POOL_SEG,(n)+2))
 
 /* C14CHAR / C14TEXT: append a character or a zero-ended string to out, dropping what
@@ -130,19 +132,19 @@ static void near pascal C14TYPE(register unsigned int type,
         C14CHAR('?',out);
         return;
     }
-    if(TYPE_B(type,TYPE_ATTRS)&1)
+    if(TYPE_B(type,TYPE_ATTRS)&TA_CONST)
         C14CHAR('x',out);
-    if(TYPE_B(type,TYPE_ATTRS)&2)
+    if(TYPE_B(type,TYPE_ATTRS)&TA_VOLATILE)
         C14CHAR('w',out);
     switch(TYPE_W(type,TYPE_KIND)) {
     case TK_ENUM:
         C14LENGTH(TYPE_W(type,TAG_SYMBOL),out);   /* 1.01: read from the type record */
         return;
     case TK_NEAR_PTR:
-        C14CHAR((TYPE_B(type,TYPE_ATTRS)&0x20)?'r':'p',out);
+        C14CHAR((TYPE_B(type,TYPE_ATTRS)&TA_REFERENCE)?'r':'p',out);
         goto recurse_type;
     case TK_FAR_PTR:
-        C14CHAR((TYPE_B(type,TYPE_ATTRS)&0x20)?'m':'n',out);
+        C14CHAR((TYPE_B(type,TYPE_ATTRS)&TA_REFERENCE)?'m':'n',out);
         goto recurse_type;
     case TK_SEG_PTR:
     case TK_HUGE_PTR:
@@ -150,7 +152,7 @@ static void near pascal C14TYPE(register unsigned int type,
         goto recurse_type;
     case TK_ARRAY:
         C14CHAR('a',out);
-        if(!((unsigned int)TYPE_B(type,TYPE_ATTRS)&0x20))
+        if(!((unsigned int)TYPE_B(type,TYPE_ATTRS)&TA_DIM_EXPR))
             APPEND_DECIMAL(TYPE_UL(type,TYPE_ARRAY_COUNT),out);
         C14CHAR('$',out);
         goto recurse_type;
@@ -177,7 +179,7 @@ static unsigned char near pascal C14SHORT(register unsigned int type)
 {
     unsigned int qualifier;
 
-    qualifier=(TYPE_B(type,TYPE_ATTRS)&3)!=0;
+    qualifier=(TYPE_B(type,TYPE_ATTRS)&TA_CONST_VOLATILE)!=0;
     return (int)TYPE_W(type,TYPE_KIND)<=TK_VOID &&
         STRING_LENGTH(C14_TYPE_ENCODINGS[TYPE_W(type,TYPE_KIND)])+qualifier<=2;
 }
@@ -199,7 +201,7 @@ static void near pascal C14ARGUMENTS(unsigned int type,unsigned char first,
     register int search;
 
     parameter=TYPE_W(type,TYPE_PARAMS);
-    variadic=(TYPE_B(type,TYPE_FUNC_FLAGS)&4)!=0;
+    variadic=(TYPE_B(type,TYPE_FUNC_FLAGS)&FF_ELLIPSIS)!=0;
     if(first)
         parameter=FORMAL_W(parameter,FORMAL_NEXT);
     if(second)
@@ -247,115 +249,115 @@ static void near pascal C14OPERATOR(unsigned int owner,unsigned int operation,
     C14CHAR('$',out);
     C14CHAR('b',out);
     switch(operation) {
-    case 22:
+    case TOK_PLUS:
         text=(char far *)STR_ADD;
         break;
-    case 23:
+    case TOK_MINUS:
         text=(char far *)STR_SUB;
         break;
-    case 24:
+    case TOK_STAR:
         text=(char far *)STR_MUL;
         break;
-    case 25:
+    case TOK_SLASH:
         text=(char far *)STR_DIV;
         break;
-    case 26:
+    case TOK_PERCENT:
         text=(char far *)STR_MOD;
         break;
-    case 29:
+    case TOK_CARET:
         text=(char far *)STR_X;
         break;
-    case 27:
+    case TOK_AMPERSAND:
         text=(char far *)STR_AND;
         break;
-    case 28:
+    case TOK_BAR:
         text=(char far *)STR_OR;
         break;
-    case 43:
+    case TOK_TILDE:
         text=(char far *)STR_CMP;
         break;
-    case 11:
+    case TOK_ASSIGN:
         text=(char far *)STR_ASG;
         break;
-    case 38:
+    case TOK_LT:
         text=(char far *)STR_LSS;
         break;
-    case 39:
+    case TOK_GT:
         text=(char far *)STR_GTR;
         break;
-    case 12:
+    case TOK_ADD_ASSIGN:
         text=(char far *)STR_RPLU;
         break;
-    case 13:
+    case TOK_SUB_ASSIGN:
         text=(char far *)STR_RMIN;
         break;
-    case 14:
+    case TOK_MUL_ASSIGN:
         text=(char far *)STR_RMUL;
         break;
-    case 15:
+    case TOK_DIV_ASSIGN:
         text=(char far *)STR_RDIV;
         break;
-    case 16:
+    case TOK_MOD_ASSIGN:
         text=(char far *)STR_RMOD;
         break;
-    case 19:
+    case TOK_XOR_ASSIGN:
         text=(char far *)STR_RXOR;
         break;
-    case 17:
+    case TOK_AND_ASSIGN:
         text=(char far *)STR_RAND;
         break;
-    case 18:
+    case TOK_OR_ASSIGN:
         text=(char far *)STR_ROR;
         break;
-    case 30:
+    case TOK_SHL:
         text=(char far *)STR_LSH;
         break;
-    case 31:
+    case TOK_SHR:
         text=(char far *)STR_RSH;
         break;
-    case 20:
+    case TOK_SHL_ASSIGN:
         text=(char far *)STR_RLSH;
         break;
-    case 21:
+    case TOK_SHR_ASSIGN:
         text=(char far *)STR_RRSH;
         break;
-    case 36:
+    case TOK_EQ:
         text=(char far *)STR_EQL;
         break;
-    case 37:
+    case TOK_NE:
         text=(char far *)STR_NEQ;
         break;
-    case 40:
+    case TOK_LE:
         text=(char far *)STR_LEQ;
         break;
-    case 41:
+    case TOK_GE:
         text=(char far *)STR_GEQ;
         break;
-    case 35:
+    case TOK_ANDAND:
         text=(char far *)STR_LAND;
         break;
-    case 34:
+    case TOK_OROR:
         text=(char far *)STR_LOR;
         break;
-    case 1:
+    case TOK_LPAREN:
         text=(char far *)STR_CALL;
         break;
-    case 3:
+    case TOK_LBRACKET:
         text=(char far *)STR_SUBS;
         break;
-    case 108:
+    case TOK_NEW:
         text=(char far *)STR_NEW_2;
         break;
-    case 105:
+    case TOK_DELETE:
         text=(char far *)STR_DELE;
         break;
-    case 48:
+    case TOK_ARROW:
         text=(char far *)STR_AROW;
         break;
-    case 8:
+    case TOK_COMMA:
         text=(char far *)STR_COMA;
         break;
-    case 102:
+    case TOK_ARROW_STAR:
         text=(char far *)STR_ARWM;
         break;
     default:
@@ -379,40 +381,40 @@ static void near pascal C14SPECIAL(unsigned int owner,unsigned int operation,
     C14CHAR('$',out);
     C14CHAR('b',out);
     switch(operation) {
-    case 22:
+    case TOK_PLUS:
         text=(char far *)STR_ADD;
         break;
-    case 23:
+    case TOK_MINUS:
         text=(char far *)STR_SUB;
         break;
-    case 24:
+    case TOK_STAR:
         text=(char far *)STR_IND;
         break;
-    case 27:
+    case TOK_AMPERSAND:
         text=(char far *)STR_ADR;
         break;
-    case 43:
+    case TOK_TILDE:
         text=(char far *)STR_CMP;
         break;
-    case 42:
+    case TOK_NOT:
         text=(char far *)STR_NOT;
         break;
-    case 45:
+    case TOK_INC:
         text=(char far *)STR_INC;
         break;
-    case 46:
+    case TOK_DEC:
         text=(char far *)STR_DEC;
         break;
-    case 5:
+    case TOK_CTOR:
         text=(char far *)STR_CTR;
         break;
-    case 6:
+    case TOK_DTOR:
         text=(char far *)STR_DTR;
         break;
-    case 108:
+    case TOK_NEW:
         text=(char far *)STR_NEW_2;
         break;
-    case 105:
+    case TOK_DELETE:
         text=(char far *)STR_DELE;
         break;
     default:
@@ -447,30 +449,30 @@ void far pascal MANGLE_FUNCTION_PREFIX(register unsigned int owner,
 
     out->length=0;
     switch(SYM_W(symbol,SYM_FUNC_KIND)) {
-    case 0:
+    case FK_ORDINARY:
         MANGLE_PLAIN_NAME(owner,symbol,out);
         break;
-    case 1:
+    case FK_OPERATOR:
         parameter=TYPE_W(SYM_W(symbol,SYM_TYPE),TYPE_PARAMS);
         if(FORMAL_W(parameter,FORMAL_NEXT)==0)
             C14SPECIAL(owner,TOKEN_FROM_NAME(SYM_W(symbol,SYM_NAME)),out);
         else
             C14OPERATOR(owner,TOKEN_FROM_NAME(SYM_W(symbol,SYM_NAME)),out);
         break;
-    case 2:
+    case FK_CONVERSION:
         C14CONVERSION(owner,TYPE_W(SYM_W(symbol,SYM_TYPE),TYPE_TARGET),out);
         break;
-    case 3:
-        C14SPECIAL(owner,5,out);
+    case FK_CTOR:
+        C14SPECIAL(owner,TOK_CTOR,out);
         break;
-    case 4:
-        C14SPECIAL(owner,6,out);
+    case FK_DTOR:
+        C14SPECIAL(owner,TOK_DTOR,out);
         break;
     }
     C14CHAR('$',out);
-    if(TYPE_B(SYM_W(symbol,SYM_TYPE),TYPE_ATTRS)&1)
+    if(TYPE_B(SYM_W(symbol,SYM_TYPE),TYPE_ATTRS)&TA_CONST)
         C14CHAR('x',out);
-    if(TYPE_B(SYM_W(symbol,SYM_TYPE),TYPE_ATTRS)&2)
+    if(TYPE_B(SYM_W(symbol,SYM_TYPE),TYPE_ATTRS)&TA_VOLATILE)
         C14CHAR('w',out);
     C14CHAR('q',out);
 }
@@ -487,19 +489,19 @@ static void near pascal C14NAME(register unsigned int symbol,
     unsigned char second;
     register unsigned int owner;
 
-    owner=(SYM_B(symbol,SYM_FLAGS)&0x10)?SYM_W(SYM_W(symbol,SYM_OWNER_CLASS),SYM_TYPE):0;
+    owner=(SYM_B(symbol,SYM_FLAGS)&SYF_MEMBER)?SYM_W(SYM_W(symbol,SYM_OWNER_CLASS),SYM_TYPE):0;
     /* 1.01: the tag fields are read from the type record itself, and
        SYM_FUNC_FLAGS is a byte */
     owner_symbol=owner==0?0:TYPE_W(owner,TAG_SYMBOL);
     if(TYPE_W(SYM_W(symbol,SYM_TYPE),TYPE_KIND)==TK_FUNCTION) {
-        first=owner && !((unsigned int)SYM_B(symbol,SYM_FUNC_FLAGS)&0x40);
+        first=owner && !((unsigned int)SYM_B(symbol,SYM_FUNC_FLAGS)&SYMF_STATIC_MEMBER);
         second=0;
         MANGLE_FUNCTION_PREFIX(owner_symbol,symbol,out);
         if(owner) {
-            if(SYM_W(symbol,SYM_FUNC_KIND)==4)
+            if(SYM_W(symbol,SYM_FUNC_KIND)==FK_DTOR)
                 second=1;
-            else if(SYM_W(symbol,SYM_FUNC_KIND)==3)
-                second=(TYPE_B(owner,TAG_CLASS_FLAGS)&4)!=0;
+            else if(SYM_W(symbol,SYM_FUNC_KIND)==FK_CTOR)
+                second=(TYPE_B(owner,TAG_CLASS_FLAGS)&TAGF_VIRTUAL_BASES)!=0;
         }
         C14ARGUMENTS(SYM_W(symbol,SYM_TYPE),first,second,out);
     } else

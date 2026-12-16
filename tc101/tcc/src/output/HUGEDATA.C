@@ -37,7 +37,7 @@ static long far pascal C17MEASURE(register unsigned int type,
     long length;
     long padding;
     length=1L;
-    while(T(type,TYPE_KIND)==0x11) {
+    while(T(type,TYPE_KIND)==TK_ARRAY) {
         length*=TL(type,TYPE_PARAMS);
         type=T(type,TYPE_TARGET);
     }

@@ -32,6 +32,7 @@
 #include "MSG.H"
 #include "TOKEN.H"
 #include "POOL.H"
+#include "SYMKIND.H"
 #define T(n,o) AT_W(TYPE_POOL,(unsigned int)(n)+(o))
 #define TB(n,o) AT_B(TYPE_POOL,(unsigned int)(n)+(o))
 #define S(n,o) AT_W(SYMBOL_POOL_SEG,(unsigned int)(n)+(o))
@@ -65,13 +66,13 @@ static void near pascal PARSE_KR_PARAMETERS(unsigned int function)
     unsigned char modifier1;
     unsigned char modifier2;
     register unsigned int parameter;
-    TB(function,0x0D)|=8;
+    TB(function,0x0D)|=FF_NO_PROTOTYPE;
     while(TOKEN_IS_TYPE_START(&CURRENT_TOKEN_RECORD) &&
-          (PEEK_TOKEN(), TOKEN_TYPE.kind)!=0x67) {
+          (PEEK_TOKEN(), TOKEN_TYPE.kind)!=TOK_SCOPE) {
         initial=INT_TYPE;
         PARSE_DECL_SPECIFIERS(0,&kind,&modifier1,&modifier2,&initial,&spec,&named);
         /* 1.01: the "no storage class" token is 0x81 (2.0 0x82) */
-        if(kind!=0x81 && kind!=0x38 && (!NOT_ANSI_FLAG || kind!=0x37))
+        if(kind!=TOK_NONE && kind!=TOK_REGISTER && (!NOT_ANSI_FLAG || kind!=TOK_TYPEDEF))
             REPORT_DIAGNOSTIC(MSG_STORAGE_CLASS_NOT_258,(long)NAME_TEXT_COPY(TOKEN_NAMES[kind]),0L);
         while(TYPE_FLAGS[CURRENT_TOKEN]&0x10) {
             declaration=spec;
@@ -80,15 +81,15 @@ static void near pascal PARSE_KR_PARAMETERS(unsigned int function)
                 REPORT_NAME_DIAGNOSTIC(MSG_TYPE_QUALIFIER_MUST,name);
             if(!name || scope)
                 REPORT_CURRENT_TOKEN(MSG_NEED_IDENTIFIER);
-            else if(kind==0x37)
+            else if(kind==TOK_TYPEDEF)
                 DECLARE_TYPEDEF(type,declaration,name);
             else {
-                if((EXPR_FLAGS[T(type,2)]&2) && (int)T(type,2)<10)
+                if((EXPR_FLAGS[T(type,2)]&KF_FLOATING) && (int)T(type,2)<TK_DOUBLE)
                     type=DOUBLE_TYPE;
-                else if(T(type,2)==0x12)
+                else if(T(type,2)==TK_FUNCTION)
                     type=MAKE_POINTER_TYPE(type,0,0);
-                else if(T(type,2)==0x11)
-                    type=MAKE_POINTER_TYPE(T(type,8),(TB(type,4)&0x40)?0x10:0,0);
+                else if(T(type,2)==TK_ARRAY)
+                    type=MAKE_POINTER_TYPE(T(type,8),(TB(type,4)&TA_FAR_ARRAY)?TK_HUGE_PTR:0,0);
                 /* The record at offset 0 of the pool serves as the list end
                    with the name planted in it, so the search below always
                    stops; reaching it (parameter 0) means "not a parameter". */
@@ -103,7 +104,7 @@ static void near pascal PARSE_KR_PARAMETERS(unsigned int function)
                         P(parameter,2)=type;
                     else
                         REPORT_NAME_DIAGNOSTIC(MSG_MULTIPLE_DECLARATION,name);
-                    PB(parameter,6)=kind==0x38;
+                    PB(parameter,6)=kind==TOK_REGISTER;
                 }
             }
             if(CURRENT_TOKEN==TOK_COMMA) {
@@ -117,7 +118,7 @@ static void near pascal PARSE_KR_PARAMETERS(unsigned int function)
             } else if(CURRENT_TOKEN!=TOK_SEMICOLON)
                 REPORT_CURRENT_TOKEN(MSG_EXPECTED_202);
         }
-        REQUIRE_TOKEN_ELSE_ERROR(7,0x1E); /* 1.01: message 0x1E (2.0 0x1F) */
+        REQUIRE_TOKEN_ELSE_ERROR(TOK_SEMICOLON,MSG_DECLARATION_MISSING); /* 1.01: 2.0's 0x1F */
     }
     for(parameter=T(function,0x0A);parameter;parameter=P(parameter,0))
         if(!P(parameter,2))
@@ -147,7 +148,7 @@ void far pascal COMPILE_FUNCTION_DEFINITION(register unsigned int type,unsigned 
     unsigned int saved_pool;
     unsigned int prepared;
     saved_pool=PARAM_SCOPE_MARK;
-    if(TB(type,4)&0x40) {
+    if(TB(type,4)&TA_OLD_STYLE) {
         PARSE_KR_PARAMETERS(type);
         if(CURRENT_TOKEN!=TOK_LBRACE) {
             REPORT_CURRENT_TOKEN(MSG_DECLARATION_WAS);
@@ -165,14 +166,14 @@ void far pascal COMPILE_FUNCTION_DEFINITION(register unsigned int type,unsigned 
     if(!CURRENT_CLASS_TYPE)
         symbol=0;
     else {
-        if(code==0x35 && !INLINE_FUNCTION_STACK)
+        if(code==TOK_STATIC && !INLINE_FUNCTION_STACK)
             ((void (far pascal *)(int,char far *,long))REPORT_DIAGNOSTIC)
-                (0x101,C27_STATIC_TEXT,0L); /* 1.01: message 0x101 (2.0 0x102) */
+                (MSG_STORAGE_CLASS_NOT_258,C27_STATIC_TEXT,0L); /* 1.01: 2.0's 0x102 */
         symbol=TYPE_BUILD(CURRENT_CLASS_TYPE,type,name,category);
     }
     if(!symbol)
         DECLARE_FUNCTION(type,name,category,code,&symbol,&valid);
-    if(SB(symbol,6)&2)
+    if(SB(symbol,6)&SYF_ASSIGNED)
         REPORT_CURRENT_TOKEN(MSG_BODY_HAS_ALREADY_BEEN);
     DIAG_NAME_BUFFER=0;
     FUNCTION_NAME_TEXT=NAME_TEXT_COPY(S(symbol,2));
@@ -181,10 +182,10 @@ void far pascal COMPILE_FUNCTION_DEFINITION(register unsigned int type,unsigned 
         PRAGMA_SAVEREGS_PENDING=0;
     }
     SB(symbol,6)|=3;
-    if((SB(symbol,7)>>3)==2)
+    if((SB(symbol,7)>>3)==SC_EXTERN)
         SB(symbol,7)=(SB(symbol,7)&7)|8;
-    if(code==0x6B) {
-        if(SB(symbol,6)&4)
+    if(code==TOK_INLINE) {
+        if(SB(symbol,6)&SYF_USED)
             REPORT_CURRENT_TOKEN(MSG_FUNCTION_DEFINED);
         RECORD_INLINE_BODY(symbol);
         COMPILE_INLINE_BODY(symbol,0);
@@ -197,16 +198,16 @@ void far pascal COMPILE_FUNCTION_DEFINITION(register unsigned int type,unsigned 
         BEGIN_FUNCTION_BODY(symbol,type);
         CW(CURRENT_SCOPE,2)=BLOCK_NEST_LEVEL+1;
         if(!CURRENT_CLASS_TYPE) {
-            if(category==3 && CURRENT_TOKEN==TOK_COLON)
-                while(CURRENT_TOKEN!=TOK_LBRACE && CURRENT_TOKEN!=0)
+            if(category==FK_CTOR && CURRENT_TOKEN==TOK_COLON)
+                while(CURRENT_TOKEN!=TOK_LBRACE && CURRENT_TOKEN!=TOK_EOF)
                     ADVANCE_TOKEN();
             PARSE_FUNCTION_BODY();
         } else {
             switch(category) {
-            case 3:
+            case FK_CTOR:
                 COMPILE_CONSTRUCTOR();
                 break;
-            case 4:
+            case FK_DTOR:
                 COMPILE_DESTRUCTOR();
                 break;
             default:
@@ -221,7 +222,7 @@ void far pascal COMPILE_FUNCTION_DEFINITION(register unsigned int type,unsigned 
             REPORT_CURRENT_TOKEN(MSG_COMPOUND_STATEMENT);
             IN_ERROR_RECOVERY=1;
             while(!(TYPE_FLAGS[CURRENT_TOKEN]&8) &&
-                  !(TYPE_FLAGS[CURRENT_TOKEN]&0x10) && CURRENT_TOKEN!=0)
+                  !(TYPE_FLAGS[CURRENT_TOKEN]&0x10) && CURRENT_TOKEN!=TOK_EOF)
                 ADVANCE_TOKEN();
         }
     }
@@ -251,27 +252,27 @@ void far pascal DECLARE_PARAMETERS(unsigned int parameter,unsigned char existing
         if(!CPP_MODE && !P(parameter,4))
             REPORT_DIAGNOSTIC(MSG_PARAMETER_D_MISSING,(long)position,0L);
         symbol=BCC_TYPE_CREATE(P(parameter,4),5);
-        SB(symbol,6)|=2;
+        SB(symbol,6)|=SYF_ASSIGNED;
         if(PRAGMA_ARGSUSED_PENDING || (CPP_MODE && PB(parameter,7)))
-            SB(symbol,6)|=4;
-        if(CPP_MODE && (EXPR_FLAGS[T(P(parameter,2),2)]&0x40) &&
-           (TB(P(parameter,2),4)&4)) {
+            SB(symbol,6)|=SYF_USED;
+        if(CPP_MODE && (EXPR_FLAGS[T(P(parameter,2),2)]&KF_STRUCT) &&
+           (TB(P(parameter,2),4)&TA_CTOR)) {
             S(symbol,4)=MAKE_POINTER_TYPE(P(parameter,2),0,1);
-            SB(symbol,6)|=0x20;
+            SB(symbol,6)|=SYF_COMPILER_MADE;
         } else
             S(symbol,4)=P(parameter,2);
         SB(symbol,7)=(SB(symbol,7)&7)|0x30;
         S(symbol,8)=0;
         if(PB(parameter,6))
-            SB(symbol,6)|=8;
+            SB(symbol,6)|=SYF_REGISTER;
         if(!existing)
             REGISTER_SYMBOL_VARIABLE(symbol);
         type=P(parameter,2);
-        while(EXPR_FLAGS[T(type,2)]&0x14)
+        while(EXPR_FLAGS[T(type,2)]&KF_PTR_OR_SEG)
             type=T(type,8);
         /* 1.01: the member list is in the union's own type record (TCC.EXE:
            mov si,[es:bx+8] on the type record, no tag body) */
-        if(T(type,2)==0x15 && (TB(type,4)&0x20))
+        if(T(type,2)==TK_ENUM && (TB(type,4)&TA_PARAM_ENUM))
             for(symbol=TYPE_W(type,TAG_MEMBERS);symbol;symbol=S(symbol,10)) {
                 S(symbol,0)=CW(CURRENT_SCOPE,4);
                 CW(CURRENT_SCOPE,4)=symbol;
@@ -288,16 +289,16 @@ void far pascal DECLARE_PARAMETERS(unsigned int parameter,unsigned char existing
 void far pascal DECLARE_HIDDEN_RETURN_PARAM(register unsigned int type,unsigned char existing)
 {
     register unsigned int size;
-    if(T(type,2)==0x0D && TB(type,0x0E)==0x0B)
+    if(T(type,2)==TK_NEAR_PTR && TB(type,0x0E)==PTM_MEMBER)
         type=MEMBER_PTR_CLASS_TYPE;
     size=(unsigned int)TYPE_SIZE(T(type,8));
     if(size==1 || size==2 || size==4) {
-        if(!(TB(T(type,8),4)&4))
+        if(!(TB(T(type,8),4)&TA_CTOR))
             return;
     }
-    P(HIDDEN_RETURN_PARAM_RECORD,2)=MAKE_POINTER_TYPE(T(type,8),0x0F,0);
+    P(HIDDEN_RETURN_PARAM_RECORD,2)=MAKE_POINTER_TYPE(T(type,8),TK_FAR_PTR,0);
     DECLARE_PARAMETERS(HIDDEN_RETURN_PARAM_RECORD,existing);
-    SB(CW(CURRENT_SCOPE,4),6)|=4;
+    SB(CW(CURRENT_SCOPE,4),6)|=SYF_USED;
 }
 
 /* 074F: initialize the genuine80-byte context, retaining four overlapping WORDs. */
@@ -344,17 +345,17 @@ void far pascal BEGIN_FUNCTION_BODY(unsigned int owner,unsigned int function)
     BCC_TREE_LINK=CURRENT_SCOPE;
     APPEND_SCOPE_ENTER_BLOCK();
     type=T(function,8);
-    if((EXPR_FLAGS[T(type,2)]&0x40) ||
-       ((EXPR_FLAGS[T(type,2)]&0x14) && T(T(type,8),2)==0x12 &&
-        T(type,2)==0x0D && TB(type,0x0E)==0x0B))
+    if((EXPR_FLAGS[T(type,2)]&KF_STRUCT) ||
+       ((EXPR_FLAGS[T(type,2)]&KF_PTR_OR_SEG) && T(T(type,8),2)==TK_FUNCTION &&
+        T(type,2)==TK_NEAR_PTR && TB(type,0x0E)==PTM_MEMBER))
         DECLARE_HIDDEN_RETURN_PARAM(function,0);
     DECLARE_PARAMETERS(T(function,0x0A),0);
     /* 1.01: no test of symbol flag 0x10 and no Windows mode (TCC.EXE tests only
        the name and the parameter list) */
     if(S(owner,2)==MAIN_SYMBOL && T(function,0x0A)) {
-        SB(SETARGV_SYMBOL,6)|=4;
+        SB(SETARGV_SYMBOL,6)|=SYF_USED;
         if(P(P(T(function,0x0A),0),0))
-            SB(SETENVP_SYMBOL,6)|=4;
+            SB(SETENVP_SYMBOL,6)|=SYF_USED;
     }
     PRAGMA_ARGSUSED_PENDING=0;
 }

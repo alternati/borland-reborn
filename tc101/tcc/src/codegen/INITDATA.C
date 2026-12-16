@@ -45,32 +45,32 @@ void far pascal EMIT_INITIALIZER_VALUE_FAR(unsigned int node,unsigned int direct
     unsigned char single[4],wide[8],extended[10];
     if(direct!=0) emit=EMIT_VALUE;
     else emit=BYTE_HOOK;
-    if(EXPR_W(node,EXPR_OP)==2) {
+    if(EXPR_W(node,EXPR_OP)==EOP_CONST) {
         switch(EXPR_W(node,EXPR_KIND)) {
-        case 1: case 2:
+        case TK_CHAR: case TK_UCHAR:
             emit(EXPR_B(node,EXPR_VALUE));break;
-        case 3: case 4: case 5: case 6: case 13: case 14: case 21:
+        case TK_SHORT: case TK_USHORT: case TK_INT: case TK_UINT: case TK_NEAR_PTR: case TK_SEG_PTR: case TK_ENUM:
             emit(EXPR_B(node,EXPR_VALUE));
             emit(EXPR_L(node,EXPR_LEFT)>>8);break;
-        case 7: case 8: case 15: case 16:
+        case TK_LONG: case TK_ULONG: case TK_FAR_PTR: case TK_HUGE_PTR:
             emit(EXPR_B(node,EXPR_VALUE));
             emit(EXPR_L(node,EXPR_LEFT)>>8);
             emit(EXPR_L(node,EXPR_LEFT)>>16);
             emit(EXPR_L(node,EXPR_LEFT)>>24);break;
         }
-    } else if(EXPR_W(node,EXPR_OP)==3) {
+    } else if(EXPR_W(node,EXPR_OP)==EOP_REAL) {
         switch(EXPR_W(node,EXPR_KIND)) {
-        case 9:
+        case TK_FLOAT:
             RTL_MEMMOVE(extended,MK_FP(EXPR_POOL_SEG,node+EXPR_LEFT),10);
             RTL_LDOUBLE_TO_FLOAT(extended,single);
             for(index=0;(int)index<4;index++) emit(single[index]);
             break;
-        case 10:
+        case TK_DOUBLE:
             RTL_MEMMOVE(extended,MK_FP(EXPR_POOL_SEG,node+EXPR_LEFT),10);
             RTL_LDOUBLE_TO_DOUBLE(extended,wide);
             for(index=0;(int)index<8;index++) emit(wide[index]);
             break;
-        case 11:
+        case TK_LDOUBLE:
             for(index=0;(int)index<10;index++) {
                 emit(((unsigned char far *)MK_FP(EXPR_POOL_SEG,node+EXPR_LEFT))[index]);
             }
@@ -78,20 +78,20 @@ void far pascal EMIT_INITIALIZER_VALUE_FAR(unsigned int node,unsigned int direct
         }
     } else {
         value=node;
-        while(EXPR_W(value,EXPR_OP)==0x35) value=EXPR_W(value,EXPR_LEFT);
-        if(EXPR_W(value,EXPR_OP)!=0x32 ||
-           EXPR_W(EXPR_W(value,EXPR_LEFT),EXPR_OP)!=1)
+        while(EXPR_W(value,EXPR_OP)==EOP_CAST) value=EXPR_W(value,EXPR_LEFT);
+        if(EXPR_W(value,EXPR_OP)!=EOP_ADDR ||
+           EXPR_W(EXPR_W(value,EXPR_LEFT),EXPR_OP)!=EOP_SYMBOL)
             REPORT_ERROR(MSG_ILLEGAL_INITIALIZATION);
         else {
             value=EXPR_W(value,EXPR_LEFT);
             switch(EXPR_W(node,EXPR_KIND)) {
             /* A _seg pointer cannot be initialised with an address: fatal error (if REPORT_FATAL ever
                returned, the case would fall into the near-address hook). */
-            case 14:
+            case TK_SEG_PTR:
                 REPORT_FATAL(MSG_ILLEGAL_INITIALIZATION);
-            case 3: case 4: case 5: case 6: case 13: case 21:
+            case TK_SHORT: case TK_USHORT: case TK_INT: case TK_UINT: case TK_NEAR_PTR: case TK_ENUM:
                 WORD_HOOK(EXPR_W(value,EXPR_LEFT),EXPR_W(value,EXPR_RIGHT));break;
-            case 7: case 8: case 15: case 16:
+            case TK_LONG: case TK_ULONG: case TK_FAR_PTR: case TK_HUGE_PTR:
                 ALT_HOOK(EXPR_W(value,EXPR_LEFT),EXPR_W(value,EXPR_RIGHT));break;
             default:
                 REPORT_ERROR(MSG_ILLEGAL_INITIALIZATION);

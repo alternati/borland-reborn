@@ -21,6 +21,8 @@
 #include <dos.h>
 #include "STORAGE.H"
 #include "POOL.H"
+#include "SYMKIND.H"
+#include "TOKEN.H"
 
 /* 1.01: the C++ type record's kind is at +2 and its attribute byte at +4 (TYPE_CLASS_BYTE,
    PARAMETER_COUNT), an enum keeps its underlying type in the type record (+0Ah,
@@ -55,9 +57,9 @@ unsigned int far pascal SYMBOL_CATEGORY(unsigned int storage)
    pointer) to a function when CPP_MODE is set. */
 unsigned char far pascal TYPE_CLASS_BYTE(register unsigned int type)
 {
-    if(CPP_MODE && TYPE_W(type,TYPE_KIND)==TK_NEAR_PTR && TYPE_B(type,TYPE_PTR_MODE)==0x0B &&
-       (EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&0x14) && TYPE_W(TYPE_W(type,TYPE_TARGET),TYPE_KIND)==TK_FUNCTION)
-        return 0x13;
+    if(CPP_MODE && TYPE_W(type,TYPE_KIND)==TK_NEAR_PTR && TYPE_B(type,TYPE_PTR_MODE)==PTM_MEMBER &&
+       (EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_PTR_OR_SEG) && TYPE_W(TYPE_W(type,TYPE_TARGET),TYPE_KIND)==TK_FUNCTION)
+        return TK_STRUCT;
     /* 1.01: the enum's base type is read from the type record itself (TCC.EXE:
        [es:si+0Ah]), not through TYPE_TAG_BODY. */
     if(TYPE_W(type,TYPE_KIND)==TK_ENUM) return TYPE_B(TYPE_W(type,TAG_ENUM_BASE),TYPE_KIND);
@@ -72,9 +74,9 @@ unsigned char far pascal STORAGE_TYPE_CLASS(unsigned int storage)
     register unsigned int type;
     type=TYPE_HOOK(storage);
     while(TYPE_W(type,TYPE_KIND)==TK_ARRAY) type=TYPE_W(type,TYPE_TARGET);
-    if(CPP_MODE && TYPE_W(type,TYPE_KIND)==TK_NEAR_PTR && TYPE_B(type,TYPE_PTR_MODE)==0x0B &&
-       (EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&0x14) && TYPE_W(TYPE_W(type,TYPE_TARGET),TYPE_KIND)==TK_FUNCTION)
-        return 0x13;
+    if(CPP_MODE && TYPE_W(type,TYPE_KIND)==TK_NEAR_PTR && TYPE_B(type,TYPE_PTR_MODE)==PTM_MEMBER &&
+       (EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_PTR_OR_SEG) && TYPE_W(TYPE_W(type,TYPE_TARGET),TYPE_KIND)==TK_FUNCTION)
+        return TK_STRUCT;
     if(TYPE_W(type,TYPE_KIND)==TK_ENUM) return TYPE_B(TYPE_W(type,TAG_ENUM_BASE),TYPE_KIND);
     return TYPE_B(type,TYPE_KIND);
 }
@@ -195,11 +197,11 @@ unsigned int far pascal DECLARE_RUNTIME_SYMBOL(char near *text,unsigned int mark
     register unsigned int symbol;
 
     symbol=FIND_NAME_IN_LIST(BCC_SYMBOL_CREATE((char far *)text,0),GLOBAL_SCOPE_NAMES);
-    if(symbol) SYM_B(symbol,SYM_FLAGS)|=4;
+    if(symbol) SYM_B(symbol,SYM_FLAGS)|=SYF_USED;
     else {
         symbol=DECLARE_GLOBAL_SYMBOL((char far *)text,RUNTIME_HELPER_FUNC_TYPE,0,0);
-        SYM_B(symbol,SYM_FLAGS)|=4;
-        if(mark) SYM_B(symbol,SYM_FLAGS)|=0x40;
+        SYM_B(symbol,SYM_FLAGS)|=SYF_USED;
+        if(mark) SYM_B(symbol,SYM_FLAGS)|=SYF_PASCAL;
         else SYM_B(symbol,SYM_FLAGS)&=0xBF;
         if(CPP_MODE) SYM_W(symbol,SYM_LINKAGE)=2;
         C0MARK((unsigned char)0);
@@ -235,8 +237,8 @@ unsigned int far pascal PARAMETER_COUNT(register unsigned int type)
     register unsigned int result_type;
     unsigned int size;
 
-    if(EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&0x14) type=TYPE_W(type,TYPE_TARGET);
-    if(TYPE_B(type,TYPE_FUNC_FLAGS)&8) return 0x7FFF;
+    if(EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_PTR_OR_SEG) type=TYPE_W(type,TYPE_TARGET);
+    if(TYPE_B(type,TYPE_FUNC_FLAGS)&FF_NO_PROTOTYPE) return 0x7FFF;
     count=0;
     parameter=TYPE_W(type,TYPE_PARAMS);
     while(parameter) {
@@ -245,8 +247,8 @@ unsigned int far pascal PARAMETER_COUNT(register unsigned int type)
     }
     result_type=TYPE_W(type,TYPE_TARGET);
     size=(unsigned int)TYPE_SIZE(result_type);
-    if((EXPR_FLAGS[TYPE_W(result_type,TYPE_KIND)]&0x40) &&
-       (size>4 || size==3 || (TYPE_B(result_type,TYPE_ATTRS)&4)))
+    if((EXPR_FLAGS[TYPE_W(result_type,TYPE_KIND)]&KF_STRUCT) &&
+       (size>4 || size==3 || (TYPE_B(result_type,TYPE_ATTRS)&TA_CTOR)))
         ++count;
     return count;
 }
@@ -264,15 +266,15 @@ unsigned int far pascal MAKE_ADDRESS_OF_TYPED(unsigned int type,register unsigne
     register unsigned int node;
 
     mode=0;
-    node=MAKE_UNARY_NODE(0x1B,expression);
+    node=MAKE_UNARY_NODE(TOK_AMPERSAND,expression);
     EXPR_B(node,EXPR_NODE_FLAGS)=0;
     EXPR_B(node,EXPR_NODE_FLAGS2)=0;
-    if(EXPR_W(expression,EXPR_OP)==1 && (GET_PREPARED_FLAGS(EXPR_W(expression,EXPR_LEFT))&0x10))
-        mode=0x0F;
-    EXPR_W(node,EXPR_TYPE)=MAKE_POINTER_TYPE(type,force?0x10:mode,(unsigned char)0);
-    if((EXPR_W(expression,EXPR_OP)==5 || EXPR_W(expression,EXPR_OP)==4 || EXPR_W(expression,EXPR_OP)==7) &&
+    if(EXPR_W(expression,EXPR_OP)==EOP_SYMBOL && (GET_PREPARED_FLAGS(EXPR_W(expression,EXPR_LEFT))&0x10))
+        mode=TK_FAR_PTR;
+    EXPR_W(node,EXPR_TYPE)=MAKE_POINTER_TYPE(type,force?TK_HUGE_PTR:mode,(unsigned char)0);
+    if((EXPR_W(expression,EXPR_OP)==EOP_AUTO || EXPR_W(expression,EXPR_OP)==EOP_REGISTER || EXPR_W(expression,EXPR_OP)==EOP_ELLIPSIS) &&
        MODEL_FAR_DATA==0 && OPTION_DS_NOT_SS)
-        TYPE_B(EXPR_W(node,EXPR_TYPE),TYPE_PTR_MODE)=3;
+        TYPE_B(EXPR_W(node,EXPR_TYPE),TYPE_PTR_MODE)=PTM_SS;
     EXPR_W(node,EXPR_KIND)=(unsigned int)GET_TYPE_KIND_HOOK(EXPR_W(node,EXPR_TYPE));
     return node;
 }

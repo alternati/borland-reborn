@@ -99,4 +99,61 @@
 #define TOK_AUTO 0x39           /* auto */
 #define TOK_CHAR_CONST 0x65     /* character constant */
 #define TOK_NONE 0x81           /* no token */
+/* Codes 2.0's sources write as numbers; the texts are from TCC.EXE's keyword tables. */
+#define TOK_EOF 0x00            /* end of input (LEX_NEXT_TOKEN) */
+#define TOK_EOL 0x0A            /* end of a line, only while MACRO_MODE is on
+                                   (LEX_NEXT_TOKEN) */
+#define TOK_ADD_ASSIGN 0x0C     /* '+=' */
+#define TOK_SUB_ASSIGN 0x0D     /* '-=' */
+#define TOK_MUL_ASSIGN 0x0E     /* '*=' */
+#define TOK_DIV_ASSIGN 0x0F     /* '/=' */
+#define TOK_MOD_ASSIGN 0x10     /* '%=' */
+#define TOK_AND_ASSIGN 0x11     /* '&=' */
+#define TOK_OR_ASSIGN 0x12      /* '|=' */
+#define TOK_XOR_ASSIGN 0x13     /* '^=' */
+#define TOK_SHL_ASSIGN 0x14     /* '<<=' */
+#define TOK_SHR_ASSIGN 0x15     /* '>>=' */
+#define TOK_SLASH 0x19          /* '/' */
+#define TOK_PERCENT 0x1A        /* '%' */
+#define TOK_BAR 0x1C            /* '|' */
+#define TOK_CARET 0x1D          /* '^' */
+#define TOK_SHL 0x1E            /* '<<' */
+#define TOK_SHR 0x1F            /* '>>' */
+#define TOK_OROR 0x22           /* '||' */
+#define TOK_ANDAND 0x23         /* '&&' */
+#define TOK_EQ 0x24             /* '==' */
+#define TOK_NE 0x25             /* '!=' */
+#define TOK_LT 0x26             /* '<' */
+#define TOK_GT 0x27             /* '>' */
+#define TOK_LE 0x28             /* '<=' */
+#define TOK_GE 0x29             /* '>=' */
+#define TOK_ARROW 0x30          /* '->' */
+#define TOK_DOT_STAR 0x64       /* '.*' */
+#define TOK_ARROW_STAR 0x66     /* '->*' */
+#define TOK_ASM_MNEMONIC 0x74   /* asm mnemonics not in a class below: mov, aaa, aad, aam
+                                   (+148) */
+#define TOK_ASM_REP 0x75        /* asm repeat prefixes: rep, repe, repne, repnz (+1) */
+#define TOK_ASM_STRING_OP 0x76  /* asm string instructions: movsb, cmps, cmpsb, cmpsw
+                                   (+17) */
+#define TOK_ASM_JUMP 0x77       /* asm jumps and loops: jmp, ja, jae, jb (+33) */
+#define TOK_ASM_SIZE 0x78       /* asm operand sizes: word, dword */
+#define TOK_ASM_REGISTER 0x79   /* asm registers and '$': ax, $, ah, al (+17) */
+#define TOK_ASM_OTHER 0x7A      /* any other character (SCAN_ASM_TOKEN) */
+#define TOK_ASM_EOL 0x7B        /* end of line or of input (SCAN_ASM_TOKEN) */
+#define TOK_ASM_LOCK 0x7C       /* asm lock */
+#define TOK_ASM_FAR 0x7D        /* asm far */
+#define TOK_ASM_NEAR 0x7E       /* asm near */
+#define TOK_ASM_SHORT 0x7F      /* asm short */
+#define TOK_ASM_PTR 0x80        /* asm ptr */
+/* C++ special members: TOKEN_NAMES[code] is the name the compiler gives them (CTOR_NAME,
+   DTOR_NAME), in the slots of three tokens that are no operator. */
+#define TOK_CTOR 0x05           /* constructor */
+#define TOK_DTOR 0x06           /* destructor */
+#define TOK_CONVERSION 0x37     /* conversion function */
+/* MAKE_UNARY_NODE, MAKE_BINARY_NODE and MAKE_CONDITIONAL_NODE take the token of the
+   operator; for nodes of its own the front end uses tokens that are no such operator in C
+   (TOKEN_TO_OPERATOR, EXPRPOOL.C, turns them into the operator shown, EXPROP.H). */
+#define TOK_OP_INIT 0x05        /* EOP_INIT */
+#define TOK_OP_ADDRESS 0x1D     /* EOP_ADDRESS_OF */
+#define TOK_OP_SELECT 0x6B      /* EOP_SELECT */
 #endif

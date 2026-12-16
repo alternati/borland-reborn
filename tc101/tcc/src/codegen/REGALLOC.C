@@ -42,6 +42,8 @@
 #include "MSG.H"
 #include "POOL.H"
 #include "CODEGEN.H"
+#include "BACKEND.H"
+#include "CODEOP.H"
 
 static void near pascal COLLECT_REGISTER_HINTS(unsigned int node);
 static void near pascal ALLOCATE_BLOCK_REGISTERS(unsigned int node);
@@ -68,7 +70,7 @@ void far pascal ALLOCATE_REGISTERS(unsigned int unused)
     node = CODE_BLOCK_LIST_TAIL;
     while (node) {
         switch (CNODE_W(node, CNODE_KIND)) {
-        case 0: case 4:
+        case CNK_CODE: case CNK_SWITCH:
             COLLECT_REGISTER_HINTS(node);
         }
         node = CNODE_W(node, CNODE_PREV);
@@ -80,15 +82,15 @@ void far pascal ALLOCATE_REGISTERS(unsigned int unused)
     while (node) {
         CNODE_W(node, CNODE_HISTORY) = HISTORY_END_OFFSET;
         switch (CNODE_W(node, CNODE_KIND)) {
-        case 1:
+        case CNK_SCOPE_ENTRY:
             REGALLOC_SCOPE_NODE = node;
             BLOCK_FREE_REGISTER_MASK = ALLOCATABLE_REGISTER_MASK = BLOCK_FREE_REGISTERS(REGALLOC_SCOPE_NODE);
             break;
-        case 2:
+        case CNK_SCOPE_EXIT:
             REGALLOC_SCOPE_NODE = CNODE_W(REGALLOC_SCOPE_NODE, CNODE_SCOPE_PARENT);
             BLOCK_FREE_REGISTER_MASK = ALLOCATABLE_REGISTER_MASK = BLOCK_FREE_REGISTERS(REGALLOC_SCOPE_NODE);
             break;
-        case 0: case 4:
+        case CNK_CODE: case CNK_SWITCH:
             ALLOCATE_BLOCK_REGISTERS(node);
             break;
         }
@@ -114,8 +116,8 @@ static int near pascal TREE_USES_REGISTER_MASK(unsigned int mask,unsigned int no
     if (node==0) return 0;
     offset=node*4;
     entry=CODE_OP_INFO_TABLE-4+COP_B(offset,COP_OPCODE)*20; /* 1.01: 20-byte entries, flags at +4 */
-    if (FLAGS&1L) {
-        if (VAR_B(OPND_W(offset,OPND_LEFT),VAR_FLAGS)&2)
+    if (FLAGS&OPDF_LEAF) {
+        if (VAR_B(OPND_W(offset,OPND_LEFT),VAR_FLAGS)&VARF_IN_REGISTER)
             return (1<<VAR_B(OPND_W(offset,OPND_LEFT),VAR_REGISTER))==mask;
         else return 0;
     }
@@ -150,12 +152,12 @@ static void near pascal COLLECT_REGISTER_HINTS(unsigned int node)
     _SI=(ES_W(_BX,CNODE_FIRST_OP)+count-1)*4;
     for (;count;--count,_SI-=4) {
         _ES=CODE_OP_POOL_SEG;
-        if (ES_B(_SI,COP_FLAGS)&0x40) continue;
+        if (ES_B(_SI,COP_FLAGS)&COPF_DEAD) continue;
         _ES=CODE_OP_POOL_SEG;
         description=CODE_OP_INFO_TABLE-4+ES_B(_SI,COP_OPCODE)*20; /* 1.01: 20-byte entries, flags at +4 */
         if (FLAGS(description)&0x29L) continue;
         _ES=CODE_OP_POOL_SEG;
-        if (ES_B(_SI,COP_OPCODE)==3) {
+        if (ES_B(_SI,COP_OPCODE)==OPC_JOINED_VALUE) {
             available=OP3_REGISTER_HINT(count,ES_B(_SI,COP_REG_CLASS));
             _ES=CODE_OPERAND_POOL_SEG;
             _DI=ES_W(_SI,OPND_RIGHT)*4;
@@ -165,18 +167,18 @@ static void near pascal COLLECT_REGISTER_HINTS(unsigned int node)
             NARROW_REGISTER_HINT(_DI,available);
         } else {
             _ES=CODE_OP_POOL_SEG;
-            if (ES_B(_SI,COP_OPCODE)==2) {
+            if (ES_B(_SI,COP_OPCODE)==OPC_ARM_VALUE) {
                 _ES=CODE_OPERAND_POOL_SEG;
                 _DI=ES_W(_SI,OPND_LEFT)*4;
                 NARROW_REGISTER_HINT(_DI,(*((unsigned char far *)MK_FP(CODE_OP_POOL_SEG,_SI+COP_REG_CLASS))));
             } else {
                 _ES=CODE_OP_POOL_SEG;
-                if (ES_B(_SI,COP_FLAGS)&1) {
+                if (ES_B(_SI,COP_FLAGS)&COPF_IN_OPERAND) {
                     _ES=CODE_OPERAND_POOL_SEG;
                     if (ES_W(_SI,OPND_LEFT)) {
                         _DI=ES_W(_SI,OPND_LEFT)*4;
                         _ES=CODE_OP_POOL_SEG;
-                        if ((ES_B(_DI,COP_FLAGS)&1)==0)
+                        if ((ES_B(_DI,COP_FLAGS)&COPF_IN_OPERAND)==0)
                             NARROW_REGISTER_HINT(_DI,REFINE_KIND_10_OPERAND_STUB(description[10],
                                 *((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG,_SI+OPND_RIGHT))));
                     }
@@ -184,7 +186,7 @@ static void near pascal COLLECT_REGISTER_HINTS(unsigned int node)
                     if (ES_W(_SI,OPND_RIGHT)==0) continue;
                     _DI=ES_W(_SI,OPND_RIGHT)*4;
                     _ES=CODE_OP_POOL_SEG;
-                    if (ES_B(_DI,COP_FLAGS)&1) continue;
+                    if (ES_B(_DI,COP_FLAGS)&COPF_IN_OPERAND) continue;
                     NARROW_REGISTER_HINT(_DI,REFINE_KIND_10_OPERAND_STUB(description[11],
                                 *((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG,_SI))));
                     /* Keep the call result register live at the branch join. */
@@ -194,24 +196,24 @@ static void near pascal COLLECT_REGISTER_HINTS(unsigned int node)
                     if (ES_W(_SI,OPND_RIGHT)) {
                         _DI=ES_W(_SI,OPND_RIGHT)*4;
                         _ES=CODE_OP_POOL_SEG;
-                        if ((ES_B(_DI,COP_FLAGS)&1)==0) NARROW_REGISTER_HINT(_DI,description[11]);
+                        if ((ES_B(_DI,COP_FLAGS)&COPF_IN_OPERAND)==0) NARROW_REGISTER_HINT(_DI,description[11]);
                     }
                     _ES=CODE_OPERAND_POOL_SEG;
                     if (ES_W(_SI,OPND_LEFT)==0) continue;
                     _DI=ES_W(_SI,OPND_LEFT)*4;
                     _ES=CODE_OP_POOL_SEG;
-                    if (ES_B(_DI,COP_FLAGS)&1) continue;
+                    if (ES_B(_DI,COP_FLAGS)&COPF_IN_OPERAND) continue;
                     NARROW_REGISTER_HINT(_DI,description[10]);
-                    if ((FLAGS(description)&0x100L)==0) continue;
+                    if ((FLAGS(description)&OPDF_IN_LEFT_REG)==0) continue;
                     _ES=CODE_OP_POOL_SEG;
                     old=REG_CLASS_MASK_TABLE[ES_B(_DI,COP_REG_CLASS)];
                     mask=REG_CLASS_MASK_TABLE[ES_B(_SI,COP_REG_CLASS)];
                     if ((mask&REG_MASK_HIGH_BYTES) &&
-                        (*((unsigned long near *)(CODE_OP_INFO_TABLE+ES_B(_DI,COP_OPCODE)*20))&1L)) {
+                        (*((unsigned long near *)(CODE_OP_INFO_TABLE+ES_B(_DI,COP_OPCODE)*20))&OPDF_LEAF)) {
                         _ES=CODE_OPERAND_POOL_SEG;
                         _BX=ES_W(_DI,OPND_LEFT);
                         _ES=VARIABLE_TABLE_SEG;
-                        if (ES_B(_BX,VAR_FLAGS)&2) {
+                        if (ES_B(_BX,VAR_FLAGS)&VARF_IN_REGISTER) {
                             _ES=CODE_OPERAND_POOL_SEG;
                             _BX=ES_W(_DI,OPND_LEFT);
                             _ES=VARIABLE_TABLE_SEG;
@@ -309,11 +311,11 @@ static void near pascal ALLOCATE_BLOCK_REGISTERS(unsigned int node)
             COUNT_REGISTER_USES(ES_W(cursor,OPND_RIGHT));
         }
         _ES=CODE_OP_POOL_SEG;
-        if(ES_B(cursor,COP_FLAGS)&0x41) goto next;
+        if(ES_B(cursor,COP_FLAGS)&COPF_NO_CODE) goto next;
         PENDING_RESULT_REGISTER=-1;
         if((FLAGS&0x29L)==0L) {
             _ES=CODE_OP_POOL_SEG;
-            if(ES_B(cursor,COP_OPCODE)==2) {
+            if(ES_B(cursor,COP_OPCODE)==OPC_ARM_VALUE) {
                 _ES=CODE_OPERAND_POOL_SEG;
                 if(ES_W(cursor,OPND_RIGHT)) goto after_prepare;
             }
@@ -322,10 +324,10 @@ static void near pascal ALLOCATE_BLOCK_REGISTERS(unsigned int node)
             else RESOLVE_PENDING_REGISTERS(CURRENT_INSN_INDEX,1);
         }
 after_prepare:
-        if(FLAGS&2L) {
+        if(FLAGS&OPDF_FPU) {
             _ES=CODE_OP_POOL_SEG;
-            ES_B(cursor,COP_REGISTER)=0xFF;
-            if((FLAGS&1L)==0L) POP_EVAL_STACK_OPERANDS(cursor,CURRENT_INSN_INDEX);
+            ES_B(cursor,COP_REGISTER)=REG_NONE;
+            if((FLAGS&OPDF_LEAF)==0L) POP_EVAL_STACK_OPERANDS(cursor,CURRENT_INSN_INDEX);
             _ES=CODE_OP_POOL_SEG;
             if((ES_B(cursor,COP_FLAGS)&9)==8) PUSH_EVAL_STACK(CURRENT_INSN_INDEX);
             goto next;
@@ -333,7 +335,7 @@ after_prepare:
         if(FIELD(0x0D)) ENSURE_REGISTERS_FREE(REGISTER_MASK_TABLE[FIELD(0x0D)]);
         else {
             _ES=CODE_OP_POOL_SEG;
-            if(ES_B(cursor,COP_OPCODE)==5) {
+            if(ES_B(cursor,COP_OPCODE)==OPC_CALL_REGS) {
                 _ES=CODE_OPERAND_POOL_SEG;
                 ENSURE_REGISTERS_FREE(ES_W(cursor,OPND_LEFT));
             } else if((FLAGS&0x401L)==0x401L) {
@@ -342,10 +344,10 @@ after_prepare:
             }
         }
         _ES=CODE_OP_POOL_SEG;
-        if((ES_B(cursor,COP_FLAGS)&8)==0) {
+        if((ES_B(cursor,COP_FLAGS)&COPF_USED)==0) {
             /* Op 6 with an unused result: spill until every register in its mask (OPND_LEFT) is free,
                and spill the 8087 stack. */
-            if(ES_B(cursor,COP_OPCODE)==6) {
+            if(ES_B(cursor,COP_OPCODE)==OPC_LOST_REGS) {
                 goto check;
 flush:
                 SPILL_REGISTER();
@@ -358,11 +360,11 @@ check:
                 goto next;
             }
             _ES=CODE_OP_POOL_SEG;
-            if(ES_B(cursor,COP_OPCODE)==3) {
+            if(ES_B(cursor,COP_OPCODE)==OPC_JOINED_VALUE) {
                 POP_EVAL_STACK_OPERANDS(cursor,CURRENT_INSN_INDEX);
                 goto next;
             }
-            if(FLAGS&0x100L) {
+            if(FLAGS&OPDF_IN_LEFT_REG) {
                 temp=1<<PENDING_RESULT_REGISTER;
                 CLAIM_REGISTERS(temp);
                 ALLOCATABLE_REGISTER_MASK|=temp&BLOCK_FREE_REGISTER_MASK;
@@ -373,7 +375,7 @@ check:
         /* Op 2 (a value carried to a ?: join): its register is the one of the value; in the
            second arm (right operand set) it must be the register the first arm's op 2 got, so a
            move is recorded when they differ. */
-        if(ES_B(cursor,COP_OPCODE)==2) {
+        if(ES_B(cursor,COP_OPCODE)==OPC_ARM_VALUE) {
             _ES=CODE_OPERAND_POOL_SEG;
             if(ES_W(cursor,OPND_RIGHT)) {
                 _BX=ES_W(cursor,OPND_RIGHT);
@@ -402,20 +404,20 @@ check:
             _AL=PICK_FREE_REGISTER(mask,mask);
             _ES=CODE_OP_POOL_SEG;
             ES_B(cursor,COP_REGISTER)=_AL;
-            RECORD_REGISTER_MOVE(3,REG_CLASS_IS_WORD[FIELD(0x0C)],ES_B(cursor,COP_REGISTER),
+            RECORD_REGISTER_MOVE(RHA_MOVE,REG_CLASS_IS_WORD[FIELD(0x0C)],ES_B(cursor,COP_REGISTER),
                          *((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG,cursor)),0);
             goto next;
         }
         _ES=CODE_OP_POOL_SEG;
         /* Op 3 (the joined value): takes the register of the first arm's op 2, unless the value
            is an 8087 value. */
-        if(ES_B(cursor,COP_OPCODE)==3) {
+        if(ES_B(cursor,COP_OPCODE)==OPC_JOINED_VALUE) {
             /* 1.01: one step only, no loop over nested op 3s (TCC.EXE has no compare with 3). */
             _ES=CODE_OPERAND_POOL_SEG;
             right=ES_W(cursor,OPND_LEFT)*4;
             right=ES_W(right,OPND_LEFT)*4;
             _ES=CODE_OP_POOL_SEG;
-            if((*((unsigned long near *)(CODE_OP_INFO_TABLE+ES_B(right,COP_OPCODE)*20))&2L)!=0L) goto next;
+            if((*((unsigned long near *)(CODE_OP_INFO_TABLE+ES_B(right,COP_OPCODE)*20))&OPDF_FPU)!=0L) goto next;
             _ES=CODE_OPERAND_POOL_SEG;
             _BX=ES_W(cursor,OPND_LEFT);
             _BX<<=2;
@@ -426,7 +428,7 @@ check:
         _ES=CODE_OP_POOL_SEG;
         /* High word of an indirect long read with class 0x15 (probably 'ES') while ES is taken:
            use any register of the op's result class instead. */
-        if(ES_B(cursor,COP_OPCODE)==0x1B && (ES_B(cursor,COP_REG_CLASS)&0x3F)==0x15) {
+        if(ES_B(cursor,COP_OPCODE)==OPC_IND_W_NEXT && (ES_B(cursor,COP_REG_CLASS)&0x3F)==0x15) {
             _ES=CODE_OPERAND_POOL_SEG;
             if(ES_W(cursor,OPND_RIGHT)) {
                 _AX=0x1000;
@@ -450,7 +452,7 @@ check:
             *((signed char far *)MK_FP(_ES,cursor+COP_REGISTER))=(*((signed char far *)MK_FP(_ES,cursor+COP_REG_CLASS))&0x3F)-1;
             goto next;
         }
-        if(FLAGS&0x100L) {
+        if(FLAGS&OPDF_IN_LEFT_REG) {
             if(allowed&(1<<PENDING_RESULT_REGISTER)) {
                 _ES=CODE_OP_POOL_SEG;
                 ES_B(cursor,COP_REGISTER)=PENDING_RESULT_REGISTER;
@@ -476,7 +478,7 @@ next:
     }
     _BX=node;
     _ES=FLOW_BLOCK_POOL_SEG;
-    if(ES_W(_BX,CNODE_FLAGS)&8) RESOLVE_PENDING_NEXT_BLOCK(node);
+    if(ES_W(_BX,CNODE_FLAGS)&CNF_PENDING) RESOLVE_PENDING_NEXT_BLOCK(node);
 }
 #undef FIELD
 #undef FLAGS
@@ -503,10 +505,10 @@ unsigned char far pascal GET_ASSIGNED_REGISTER(unsigned int value)
 {
     register unsigned int index;
     if (value == 0)
-        return 0xFF;
+        return REG_NONE;
     index = value << 2;
-    if (((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, index))[1] & 1)
-        return 0xFF;
+    if (((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, index))[1] & COPF_IN_OPERAND)
+        return REG_NONE;
     return ((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, index))[2];
 }
 
@@ -576,7 +578,7 @@ static void near pascal RESOLVE_PENDING_REGISTERS(unsigned int node,unsigned int
             if ((1<<p->reg)&p->mask) continue;
             for (q=PENDING_REQUESTS,j=0;((1<<p->reg)&q->mask)==0 && j<PENDING_REQUEST_COUNT;q++,j++) ;
             if (j<PENDING_REQUEST_COUNT) {
-                RECORD_REGISTER_MOVE(6,0,q->reg,p->node,q->node);
+                RECORD_REGISTER_MOVE(RHA_EXCHANGE,0,q->reg,p->node,q->node);
                 i=q->reg;
                 q->reg=p->reg;
                 p->reg=(signed char)i;
@@ -624,10 +626,10 @@ static void near pascal ADD_NODE_REGISTER_REQUESTS(unsigned int index, unsigned 
     _SI = index * 4;
     _ES = CODE_OP_POOL_SEG;
     _DI = (unsigned int)(CODE_OP_INFO_TABLE - 4 + ES_B(_SI, COP_OPCODE) * 20); /* 1.01: 20-byte entries */
-    if (FLAGS & 0x20L)
+    if (FLAGS & OPDF_NO_OPERANDS)
         return;
     if (FLAGS & 9L) {
-        if (FLAGS & 2L)
+        if (FLAGS & OPDF_FPU)
             return;
         _ES = CODE_OP_POOL_SEG;
         if ((ES_B(_SI, COP_REG_CLASS) & 0x80) && mode == 0) {
@@ -636,12 +638,12 @@ static void near pascal ADD_NODE_REGISTER_REQUESTS(unsigned int index, unsigned 
             return;
         }
         _ES = CODE_OP_POOL_SEG;
-        if (ES_B(_SI, COP_FLAGS) & 1)
+        if (ES_B(_SI, COP_FLAGS) & COPF_IN_OPERAND)
             return;
         ADD_REGISTER_REQUEST(index, 0);
     } else {
         _ES = CODE_OP_POOL_SEG;
-        if (ES_B(_SI, COP_FLAGS) & 1) {
+        if (ES_B(_SI, COP_FLAGS) & COPF_IN_OPERAND) {
             first = REFINE_KIND_10_OPERAND_STUB(FIELD(10), ES_W((_ES = CODE_OPERAND_POOL_SEG, _SI), OPND_RIGHT));
             _AX = REFINE_KIND_10_OPERAND_STUB(FIELD(11), ES_W((_ES = CODE_OPERAND_POOL_SEG, _SI), OPND_LEFT));
         } else {
@@ -672,12 +674,12 @@ static void near pascal ADD_OPERAND_REQUEST(register unsigned int first,
     if (!first)
         return;
     entry = first << 2;
-    if (*((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, entry + COP_FLAGS)) & 1) {
+    if (*((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, entry + COP_FLAGS)) & COPF_IN_OPERAND) {
         ADD_NODE_REGISTER_REQUESTS(first, second);
         return;
     }
     if ((*((unsigned long near *)(CODE_OP_INFO_TABLE +
-        *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, entry)) * 20)) & 2L) == 0L) /* 1.01: 20-byte entries */
+        *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, entry)) * 20)) & OPDF_FPU) == 0L) /* 1.01: 20-byte entries */
         ADD_REGISTER_REQUEST(first, third);
 }
 
@@ -703,7 +705,7 @@ static unsigned char near pascal PICK_FREE_REGISTER(unsigned int first,
     for (;;) {
         /* 1.01: the mask is taken before the position is cleared (TCC.EXE's order). */
         bits = ALLOCATABLE_REGISTER_MASK & second;
-        position = 0;
+        position = REG_AX;
         if (bits) {
             mask = 1;
             while (mask) {
@@ -735,19 +737,19 @@ static void near pascal SPILL_REGISTER(void)
          *((unsigned int far *)MK_FP(LIVE_VALUE_POOL_SEG,slot))==0;slot+=4) ;
     if (slot>=LIVE_VALUE_END) REPORT_FATAL(MSG_REGISTER_ALLOCATION);
     offset=CURRENT_INSN_INDEX*4;
-    if (COP_B(offset,COP_OPCODE)==0x93 || COP_B(offset,COP_OPCODE)==0x92) /* 1.01: ops one lower */ {
+    if (COP_B(offset,COP_OPCODE)==OPC_PUSH_W || COP_B(offset,COP_OPCODE)==OPC_PUSH_B) /* 1.01: ops one lower */ {
         if (ALLOCATABLE_REGISTER_MASK&BLOCK_FREE_REGISTER_MASK) {
             selected=PICK_FREE_REGISTER(ALLOCATABLE_REGISTER_MASK,ALLOCATABLE_REGISTER_MASK);
             offset=LVAL_W(slot,LVAL_OP)*4;
             type=COP_B(offset,COP_REG_CLASS)&0x3F;
             ALLOCATABLE_REGISTER_MASK|=(1<<FIND_VALUE_REGISTER(*((unsigned int far *)MK_FP(LIVE_VALUE_POOL_SEG,slot))))&BLOCK_FREE_REGISTER_MASK;
-            RECORD_REGISTER_MOVE(3,REG_CLASS_IS_WORD[type],selected,
+            RECORD_REGISTER_MOVE(RHA_MOVE,REG_CLASS_IS_WORD[type],selected,
                           *((unsigned int far *)MK_FP(LIVE_VALUE_POOL_SEG,slot)),0);
             ALLOCATABLE_REGISTER_MASK&=~(1<<selected);
         } else REPORT_FATAL(MSG_REGISTER_ALLOCATION);
     } else {
         ALLOCATABLE_REGISTER_MASK|=(1<<FIND_VALUE_REGISTER(*((unsigned int far *)MK_FP(LIVE_VALUE_POOL_SEG,slot))))&BLOCK_FREE_REGISTER_MASK;
-        RECORD_REGISTER_MOVE(1,0,0xFF,*((unsigned int far *)MK_FP(LIVE_VALUE_POOL_SEG,slot)),0);
+        RECORD_REGISTER_MOVE(RHA_PUSH,0,REG_NONE,*((unsigned int far *)MK_FP(LIVE_VALUE_POOL_SEG,slot)),0);
         LIVE_VALUE_SPILL_END=slot+4;
     }
 }
@@ -864,7 +866,7 @@ static unsigned char near pascal ACQUIRE_VALUE_REGISTER(unsigned int node,unsign
                 wanted=REG_CLASS_MASK_TABLE[COP_B(SLOT(LIVE_VALUE_SPILL_END)*4,COP_REG_CLASS)&0x3F];
                 if (ALLOCATABLE_REGISTER_MASK&wanted) selected=PICK_FREE_REGISTER(wanted,wanted);
                 else selected=FREE_REGISTER_FROM(wanted);
-                RECORD_REGISTER_MOVE(2,0,selected,SLOT(LIVE_VALUE_SPILL_END),0);
+                RECORD_REGISTER_MOVE(RHA_POP,0,selected,SLOT(LIVE_VALUE_SPILL_END),0);
                 CLAIM_REGISTERS(1<<selected);
             } while (offset<LIVE_VALUE_SPILL_END);
         } else selected=FIND_VALUE_REGISTER(node);
@@ -883,7 +885,7 @@ static unsigned char near pascal ACQUIRE_VALUE_REGISTER(unsigned int node,unsign
     if (((1<<selected)&mask)==0 &&
         ((mask&ALLOCATABLE_REGISTER_MASK)!=0 || ((1<<selected)&REG_CLASS_MASK_TABLE[hint])==0)) {
         replacement=PICK_FREE_REGISTER(mask,REG_CLASS_MASK_TABLE[hint]);
-        RECORD_REGISTER_MOVE(3,REG_CLASS_IS_WORD[type],replacement,node,0);
+        RECORD_REGISTER_MOVE(RHA_MOVE,REG_CLASS_IS_WORD[type],replacement,node,0);
         ALLOCATABLE_REGISTER_MASK|=(1<<selected)&BLOCK_FREE_REGISTER_MASK;
         PENDING_REGISTER_MASK&=~(1<<selected);
         PENDING_REGISTER_MASK|=1<<replacement;
@@ -919,7 +921,7 @@ static unsigned char near pascal FREE_REGISTER_FROM(unsigned int available)
         mask=REG_CLASS_MASK_TABLE[type];
         if (((1<<selected)&available) && (mask&ALLOCATABLE_REGISTER_MASK)) {
             replacement=PICK_FREE_REGISTER(mask,mask);
-            RECORD_REGISTER_MOVE(3,REG_CLASS_IS_WORD[type],replacement,node,0);
+            RECORD_REGISTER_MOVE(RHA_MOVE,REG_CLASS_IS_WORD[type],replacement,node,0);
             CLAIM_REGISTERS(1<<replacement);
             ALLOCATABLE_REGISTER_MASK|=(1<<selected)&BLOCK_FREE_REGISTER_MASK;
             return selected;
@@ -932,7 +934,7 @@ static unsigned char near pascal FREE_REGISTER_FROM(unsigned int available)
         selected=FIND_VALUE_REGISTER(node);
         if ((1<<selected)&available) {
             replacement=PICK_FREE_REGISTER(ALLOCATABLE_REGISTER_MASK,ALLOCATABLE_REGISTER_MASK);
-            RECORD_REGISTER_MOVE(3,1,replacement,node,0);
+            RECORD_REGISTER_MOVE(RHA_MOVE,1,replacement,node,0);
             CLAIM_REGISTERS(1<<replacement);
             ALLOCATABLE_REGISTER_MASK|=(1<<selected)&BLOCK_FREE_REGISTER_MASK;
             return selected;
@@ -943,7 +945,7 @@ static unsigned char near pascal FREE_REGISTER_FROM(unsigned int available)
         if (((1<<NB(2))&available) && (NW(6)&ALLOCATABLE_REGISTER_MASK)) {
             selected=NB(2);
             replacement=PICK_FREE_REGISTER(NW(6),NW(6));
-            RECORD_REGISTER_MOVE(3,REG_CLASS_IS_WORD[NB(4)],replacement,NW(0),0);
+            RECORD_REGISTER_MOVE(RHA_MOVE,REG_CLASS_IS_WORD[NB(4)],replacement,NW(0),0);
             CLAIM_REGISTERS(1<<replacement);
             NB(2)=replacement;
             ALLOCATABLE_REGISTER_MASK|=(1<<selected)&BLOCK_FREE_REGISTER_MASK;
@@ -955,7 +957,7 @@ static unsigned char near pascal FREE_REGISTER_FROM(unsigned int available)
         if ((1<<NB(2))&available) {
             selected=NB(2);
             replacement=PICK_FREE_REGISTER(ALLOCATABLE_REGISTER_MASK,ALLOCATABLE_REGISTER_MASK);
-            RECORD_REGISTER_MOVE(3,REG_CLASS_IS_WORD[NB(4)],replacement,NW(0),0);
+            RECORD_REGISTER_MOVE(RHA_MOVE,REG_CLASS_IS_WORD[NB(4)],replacement,NW(0),0);
             CLAIM_REGISTERS(1<<replacement);
             NB(2)=replacement;
             ALLOCATABLE_REGISTER_MASK|=(1<<selected)&BLOCK_FREE_REGISTER_MASK;
@@ -984,13 +986,13 @@ static unsigned char near pascal FIND_VALUE_REGISTER(unsigned int value)
         if (RHIST_W(entry, RHIST_INSN_INDEX) < value)
             break;
         if (RHIST_W(entry, RHIST_VALUE_OP) == value) {
-            if (RHIST_B(entry, RHIST_ACTION) == 6) {
+            if (RHIST_B(entry, RHIST_ACTION) == RHA_EXCHANGE) {
                 value = RHIST_W(entry, RHIST_PARTNER);
                 continue;
             }
             return RHIST_B(entry, RHIST_REGISTER);
         } else {
-            if (RHIST_B(entry, RHIST_ACTION) == 6 && RHIST_W(entry, RHIST_PARTNER) == value)
+            if (RHIST_B(entry, RHIST_ACTION) == RHA_EXCHANGE && RHIST_W(entry, RHIST_PARTNER) == value)
                 value = RHIST_W(entry, RHIST_VALUE_OP);
         }
     }
@@ -1090,7 +1092,7 @@ static void near pascal COUNT_REGISTER_USES(unsigned int node)
     register unsigned int cursor,record;
     if(node) {
         record=node*4;
-        if(COP_B(record,COP_REGISTER)!=0xFF) {
+        if(COP_B(record,COP_REGISTER)!=REG_NONE) {
             for(cursor=0;cursor<LIVE_VALUE_END;cursor+=4) {
                 if(LVAL_W(cursor,LVAL_OP)==node) {
                     ++LVAL_W(cursor,LVAL_USE_COUNT);

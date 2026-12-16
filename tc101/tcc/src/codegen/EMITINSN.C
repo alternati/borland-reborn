@@ -30,6 +30,9 @@
 #include "POOL.H"
 #include "STRUCTS.H"
 #include "CODEGEN.H"
+#include "BACKEND.H"
+#include "CODEOP.H"
+#include "SYMKIND.H"
 /* 1.01: the code ops above 0x73 are numbered one lower than 2.0's (2.0 inserted op 0x74,
    popf; tools/codes101.py), and CODE_OP_INFO_TABLE's entries are 20 bytes, not 19. The
    literals below are 1.01's; the comments keep 2.0's numbers. */
@@ -42,8 +45,8 @@ static void near pascal EMIT_INSN_OPTIMIZED(register int kind);
 /* EMIT_INSN_NO_OPERANDS: emits instruction 'value' with no operands. */
 void far pascal EMIT_INSN_NO_OPERANDS(unsigned int value)
 {
-    FIRST_ASM_OPERAND.kind = 0;
-    SECOND_ASM_OPERAND.kind = 0;
+    FIRST_ASM_OPERAND.kind = OPK_NONE;
+    SECOND_ASM_OPERAND.kind = OPK_NONE;
     EMIT_INSN_OPTIMIZED(value);
 }
 
@@ -55,10 +58,10 @@ void far pascal EMIT_INSN_STACK_REG(unsigned int value1, unsigned int value2, un
     RTL_MEMSET(&FIRST_ASM_OPERAND, 0, 10); /* 1.01: 10-byte record */
     FIRST_OPERAND_INDEX_REG = 0xFF;
     FIRST_OPERAND_SEG_REG = 0xFF;
-    FIRST_ASM_OPERAND.kind = 5;
-    FIRST_OPERAND_REG = 10;
+    FIRST_ASM_OPERAND.kind = OPK_MEMORY;
+    FIRST_OPERAND_REG = REG_BP;
     FIRST_OPERAND_VALUE = value2;
-    SECOND_ASM_OPERAND.kind = 1;
+    SECOND_ASM_OPERAND.kind = OPK_REGISTER;
     SECOND_OPERAND_REG = value3;
     EMIT_INSN_OPTIMIZED(value1);
 }
@@ -74,22 +77,22 @@ extern unsigned int VARIABLE_TABLE_SEG;
    'mode' as second, or no second operand when 'mode' is 0xFF. */
 void far pascal EMIT_INSN_VAR_REG(unsigned int value, register unsigned int variable, unsigned char mode)
 {
-    if (VAR_B(variable,VAR_FLAGS)&2) {
-        FIRST_ASM_OPERAND.kind = 1;
+    if (VAR_B(variable,VAR_FLAGS)&VARF_IN_REGISTER) {
+        FIRST_ASM_OPERAND.kind = OPK_REGISTER;
         FIRST_OPERAND_REG = VAR_B(variable,VAR_REGISTER);
     } else {
         RTL_MEMSET(&FIRST_ASM_OPERAND, 0, 10);
-        FIRST_ASM_OPERAND.kind = 5;
-        FIRST_OPERAND_REG = 10;
+        FIRST_ASM_OPERAND.kind = OPK_MEMORY;
+        FIRST_OPERAND_REG = REG_BP;
         FIRST_OPERAND_INDEX_REG = 0xFF;
         FIRST_OPERAND_SEG_REG = 0xFF;
         FIRST_OPERAND_VALUE = VAR_W(variable,VAR_FRAME_OFFSET);
     }
     if (mode != 0xFF) {
-        SECOND_ASM_OPERAND.kind = 1;
+        SECOND_ASM_OPERAND.kind = OPK_REGISTER;
         SECOND_OPERAND_REG = mode;
     } else
-        SECOND_ASM_OPERAND.kind = 0;
+        SECOND_ASM_OPERAND.kind = OPK_NONE;
     EMIT_INSN_OPTIMIZED(value);
 }
 
@@ -99,9 +102,9 @@ void far pascal EMIT_INSN_REG(unsigned int value, unsigned char mode);
 /* EMIT_INSN_REG: emits instruction 'value' with the single register operand 'mode'. */
 void far pascal EMIT_INSN_REG(unsigned int value, unsigned char mode)
 {
-    FIRST_ASM_OPERAND.kind = 1;
+    FIRST_ASM_OPERAND.kind = OPK_REGISTER;
     FIRST_OPERAND_REG = mode;
-    SECOND_ASM_OPERAND.kind = 0;
+    SECOND_ASM_OPERAND.kind = OPK_NONE;
     EMIT_INSN_OPTIMIZED(value);
 }
 
@@ -113,7 +116,7 @@ static void near pascal OPERAND_FROM_NODE(char near *output,unsigned int node);
 void far pascal EMIT_INSN_NODE(unsigned int first, unsigned int second)
 {
     OPERAND_FROM_NODE((char near *)&FIRST_ASM_OPERAND, second);
-    SECOND_ASM_OPERAND.kind = 0;
+    SECOND_ASM_OPERAND.kind = OPK_NONE;
     EMIT_INSN_OPTIMIZED(first);
 }
 
@@ -127,14 +130,14 @@ void far pascal EMIT_INSN_REG_REG(unsigned int value, signed char second, signed
 {
     /* 1.01: no test that the two registers differ (2.0 added it: TCC.EXE pushes and pops
        at once) */
-    if (second >= 12 && third >= 12) {
-        EMIT_INSN_REG(0x93,(unsigned char)third);  /* 1.01: 2.0's 0x94 */
-        EMIT_INSN_REG(0x7E,(unsigned char)second); /* 1.01: 2.0's 0x7F */
+    if (second >= REG_ES && third >= REG_ES) {
+        EMIT_INSN_REG(OPC_PUSH_W,(unsigned char)third);  /* 1.01: 2.0's 0x94 */
+        EMIT_INSN_REG(OPC_POP,(unsigned char)second); /* 1.01: 2.0's 0x7F */
         return;
     }
-    FIRST_ASM_OPERAND.kind = 1;
+    FIRST_ASM_OPERAND.kind = OPK_REGISTER;
     FIRST_OPERAND_REG = second;
-    SECOND_ASM_OPERAND.kind = 1;
+    SECOND_ASM_OPERAND.kind = OPK_REGISTER;
     SECOND_OPERAND_REG = third;
     EMIT_INSN_OPTIMIZED(value);
 }
@@ -146,7 +149,7 @@ void far pascal EMIT_INSN_REG_REG(unsigned int value, signed char second, signed
    copy of 'value'). */
 void far pascal EMIT_INSN_REG_NODE(unsigned int value,unsigned char mode,unsigned int flags)
 {
-    FIRST_ASM_OPERAND.kind=1;
+    FIRST_ASM_OPERAND.kind=OPK_REGISTER;
     FIRST_OPERAND_REG=mode;
     OPERAND_FROM_NODE((char near *)&SECOND_ASM_OPERAND,flags);
     EMIT_INSN_OPTIMIZED(value);
@@ -158,9 +161,9 @@ void far pascal EMIT_INSN_REG_IMM(unsigned int value, unsigned char mode, unsign
 /* EMIT_INSN_REG_IMM: emits 'value' with register 'mode' and immediate 'detail'. */
 void far pascal EMIT_INSN_REG_IMM(unsigned int value, unsigned char mode, unsigned int detail)
 {
-    FIRST_ASM_OPERAND.kind = 1;
+    FIRST_ASM_OPERAND.kind = OPK_REGISTER;
     FIRST_OPERAND_REG = mode;
-    SECOND_ASM_OPERAND.kind = 4;
+    SECOND_ASM_OPERAND.kind = OPK_IMMEDIATE;
     SECOND_OPERAND_VALUE = detail;
     EMIT_INSN_OPTIMIZED(value);
 }
@@ -170,7 +173,7 @@ void far pascal EMIT_INSN_REG_IMM(unsigned int value, unsigned char mode, unsign
 void far pascal EMIT_INSN_NODE_REG(unsigned int value, unsigned int index, unsigned char mode)
 {
     OPERAND_FROM_NODE((char near *)&FIRST_ASM_OPERAND, index);
-    SECOND_ASM_OPERAND.kind = 1;
+    SECOND_ASM_OPERAND.kind = OPK_REGISTER;
     SECOND_OPERAND_REG = mode;
     EMIT_INSN_OPTIMIZED(value);
 }
@@ -190,7 +193,7 @@ void far pascal EMIT_INSN_NODE_NODE(unsigned int third, unsigned int second, uns
 void far pascal EMIT_INSN_NODE_IMM(unsigned int value, unsigned int index, unsigned int detail)
 {
     OPERAND_FROM_NODE((char near *)&FIRST_ASM_OPERAND, index);
-    SECOND_ASM_OPERAND.kind = 4;
+    SECOND_ASM_OPERAND.kind = OPK_IMMEDIATE;
     SECOND_OPERAND_VALUE = detail;
     EMIT_INSN_OPTIMIZED(value);
 }
@@ -202,12 +205,12 @@ void far pascal EMIT_INSN_NODE_IMM(unsigned int value, unsigned int index, unsig
 void far pascal EMIT_INSN_LOCAL(unsigned int value1, unsigned int value2)
 {
     RTL_MEMSET(&FIRST_ASM_OPERAND, 0, 10);
-    FIRST_ASM_OPERAND.kind = 5;
-    FIRST_OPERAND_REG = 10;
+    FIRST_ASM_OPERAND.kind = OPK_MEMORY;
+    FIRST_OPERAND_REG = REG_BP;
     FIRST_OPERAND_INDEX_REG = 0xFF;
     FIRST_OPERAND_SEG_REG = 0xFF;
     FIRST_OPERAND_VALUE = *((unsigned int far *)MK_FP(VARIABLE_TABLE_SEG, value2 + VAR_FRAME_OFFSET));
-    SECOND_ASM_OPERAND.kind = 0;
+    SECOND_ASM_OPERAND.kind = OPK_NONE;
     EMIT_INSN_OPTIMIZED(value1);
 }
 
@@ -232,92 +235,92 @@ static void near pascal EMIT_INSN_OPTIMIZED(register int kind)
 {
     unsigned char saved[30]; /* 1.01: three 10-byte records (sub sp,1Eh; moves of 1Eh) */
     if(INSN_9C_DEFERRED) {
-        if(kind==0x9B && INSN_9C_DEFERRED_OPERAND.reg==SECOND_ASM_OPERAND.reg &&
+        if(kind==OPC_MOV_W && INSN_9C_DEFERRED_OPERAND.reg==SECOND_ASM_OPERAND.reg &&
            INSN_9C_DEFERRED_OPERAND.index_reg==SECOND_ASM_OPERAND.index_reg && INSN_9C_DEFERRED_OPERAND.seg_reg==SECOND_ASM_OPERAND.seg_reg &&
            INSN_9C_DEFERRED_OPERAND.symbol==SECOND_ASM_OPERAND.symbol && SECOND_ASM_OPERAND.value+2==INSN_9C_DEFERRED_OPERAND.value)
-            kind=0x95; /* 1.01: 2.0's 0x9C, 0x96 */
+            kind=OPC_LES; /* 1.01: 2.0's 0x9C, 0x96 */
         else {
             RTL_MEMMOVE(saved,&FIRST_ASM_OPERAND,30);
-            FIRST_ASM_OPERAND.kind=1;
-            FIRST_OPERAND_REG=12;
+            FIRST_ASM_OPERAND.kind=OPK_REGISTER;
+            FIRST_OPERAND_REG=REG_ES;
             SECOND_ASM_OPERAND=INSN_9C_DEFERRED_OPERAND;
-            EMIT_INSTRUCTION_HOOK(0x9B); /* 1.01: 2.0's 0x9C */
+            EMIT_INSTRUCTION_HOOK(OPC_MOV_W); /* 1.01: 2.0's 0x9C */
             RTL_MEMMOVE(&FIRST_ASM_OPERAND,saved,30);
         }
         INSN_9C_DEFERRED=0;
     }
     switch(kind) {
-    case 0x57:
+    case OPC_FWAIT:
         INSN_57_PENDING=1;
         return;
-    case 0x7F: case 0x80: /* 1.01: 2.0's 0x80, 0x81; the result 0x4C/0x4D is the same */
-        if(FIRST_ASM_OPERAND.kind==1 && SECOND_ASM_OPERAND.kind==4 && SECOND_ASM_OPERAND.value==0) {
+    case OPC_CMP_B: case OPC_CMP_W: /* 1.01: 2.0's 0x80, 0x81; the result 0x4C/0x4D is the same */
+        if(FIRST_ASM_OPERAND.kind==OPK_REGISTER && SECOND_ASM_OPERAND.kind==OPK_IMMEDIATE && SECOND_ASM_OPERAND.value==0) {
             kind+=-0x33;
-            SECOND_ASM_OPERAND.kind=1;
+            SECOND_ASM_OPERAND.kind=OPK_REGISTER;
             SECOND_ASM_OPERAND.reg=FIRST_OPERAND_REG;
         }
         break;
-    case 0x92:       /* 1.01: 2.0's 0x93 */
-        kind=0x93;   /* 1.01: 2.0's 0x94 */
+    case OPC_PUSH_B:       /* 1.01: 2.0's 0x93 */
+        kind=OPC_PUSH_W;   /* 1.01: 2.0's 0x94 */
         break;
-    case 0x97: case 0x98: case 0x9B: /* 1.01: 2.0's 0x98, 0x99, 0x9C */
-        if(FIRST_ASM_OPERAND.kind==1 && FIRST_OPERAND_REG==12 && SECOND_ASM_OPERAND.kind==5) {
+    case OPC_COPY_W: case OPC_COPY_ANY_W: case OPC_MOV_W: /* 1.01: 2.0's 0x98, 0x99, 0x9C */
+        if(FIRST_ASM_OPERAND.kind==OPK_REGISTER && FIRST_OPERAND_REG==REG_ES && SECOND_ASM_OPERAND.kind==OPK_MEMORY) {
             INSN_9C_DEFERRED_OPERAND=SECOND_ASM_OPERAND;
             INSN_9C_DEFERRED=1;
             return;
         }
-        if(FIRST_ASM_OPERAND.kind==1 && SECOND_ASM_OPERAND.kind==4 && SECOND_ASM_OPERAND.value==0) {
-            kind=0x4F;
-            SECOND_ASM_OPERAND.kind=1;
+        if(FIRST_ASM_OPERAND.kind==OPK_REGISTER && SECOND_ASM_OPERAND.kind==OPK_IMMEDIATE && SECOND_ASM_OPERAND.value==0) {
+            kind=OPC_XOR_W;
+            SECOND_ASM_OPERAND.kind=OPK_REGISTER;
             SECOND_ASM_OPERAND.reg=FIRST_OPERAND_REG;
             break;
         }
-    case 0x96: case 0x9A: /* 1.01: 2.0's 0x97, 0x9B */
+    case OPC_COPY_B: case OPC_MOV_B: /* 1.01: 2.0's 0x97, 0x9B */
         /* MOV between registers: drop a move to the same register; a byte move whose source is
            register 8 or above (no byte form) is made a word MOV (0x9C). The self-assignment of
            FIRST_OPERAND_REG is a shape kept for byte matching. */
-        if(FIRST_ASM_OPERAND.kind==1 && SECOND_ASM_OPERAND.kind==1) {
+        if(FIRST_ASM_OPERAND.kind==OPK_REGISTER && SECOND_ASM_OPERAND.kind==OPK_REGISTER) {
             if((signed char)FIRST_OPERAND_REG==SECOND_ASM_OPERAND.reg) return;
-            if(kind!=0x9B && kind!=0x97 && SECOND_ASM_OPERAND.reg>7) { /* 1.01: 2.0's 0x9C, 0x98 */
-                kind=0x9B;
+            if(kind!=OPC_MOV_W && kind!=OPC_COPY_W && SECOND_ASM_OPERAND.reg>REG_CH) { /* 1.01: 2.0's 0x9C, 0x98 */
+                kind=OPC_MOV_W;
                 FIRST_OPERAND_REG=FIRST_OPERAND_REG;
             }
         }
         break;
     /* ADD byte/word (0x1E/0x1F) by 1 -> INC (0x58/0x59); word register by 2 -> two INCs (one
        emitted by the recursive call, one by the normal path); by -1 -> DEC (0x5A/0x5B). */
-    case 0x1E: case 0x1F:
-        if(SECOND_ASM_OPERAND.kind==4) {
+    case OPC_ADD_B: case OPC_ADD_W:
+        if(SECOND_ASM_OPERAND.kind==OPK_IMMEDIATE) {
             if(SECOND_ASM_OPERAND.value==1) {
-                SECOND_ASM_OPERAND.kind=0;
+                SECOND_ASM_OPERAND.kind=OPK_NONE;
                 kind+=0x3A;
-            } else if(SECOND_ASM_OPERAND.value==2 && FIRST_ASM_OPERAND.kind==1 && kind==0x1F) {
-                SECOND_ASM_OPERAND.kind=0;
+            } else if(SECOND_ASM_OPERAND.value==2 && FIRST_ASM_OPERAND.kind==OPK_REGISTER && kind==OPC_ADD_W) {
+                SECOND_ASM_OPERAND.kind=OPK_NONE;
                 kind+=0x3A;
                 EMIT_INSN_OPTIMIZED(kind);
             } else if(SECOND_ASM_OPERAND.value==-1) {
-                SECOND_ASM_OPERAND.kind=0;
+                SECOND_ASM_OPERAND.kind=OPK_NONE;
                 kind+=0x3C;
             }
         }
         break;
     /* SUB byte/word (0x27/0x28): the same with INC and DEC exchanged. */
-    case 0x27: case 0x28:
-        if(SECOND_ASM_OPERAND.kind==4) {
+    case OPC_SUB_B: case OPC_SUB_W:
+        if(SECOND_ASM_OPERAND.kind==OPK_IMMEDIATE) {
             if(SECOND_ASM_OPERAND.value==1) {
-                SECOND_ASM_OPERAND.kind=0;
+                SECOND_ASM_OPERAND.kind=OPK_NONE;
                 kind+=0x33;
-            } else if(SECOND_ASM_OPERAND.value==2 && FIRST_ASM_OPERAND.kind==1 && kind==0x28) {
-                SECOND_ASM_OPERAND.kind=0;
+            } else if(SECOND_ASM_OPERAND.value==2 && FIRST_ASM_OPERAND.kind==OPK_REGISTER && kind==OPC_SUB_W) {
+                SECOND_ASM_OPERAND.kind=OPK_NONE;
                 kind+=0x33;
                 EMIT_INSN_OPTIMIZED(kind);
             } else if(SECOND_ASM_OPERAND.value==-1) {
-                SECOND_ASM_OPERAND.kind=0;
+                SECOND_ASM_OPERAND.kind=OPK_NONE;
                 kind+=0x31;
             }
         }
         break;
-    case 0xAD: case 0xB0: /* 1.01: 2.0's 0xAE, 0xB1 */
+    case OPC_CALLEE_POPPED: case 0xB0: /* 1.01: 2.0's 0xAE, 0xB1 */
         return;
     }
     FLUSH_PENDING_MARKER(kind);
@@ -340,15 +343,15 @@ static void near pascal FLUSH_PENDING_MARKER(register unsigned int kind)
     register unsigned char near *description=CODE_OP_INFO_TABLE-4+kind*20;
     /* 1.01: 2.0's 0x7E, 0x7F, 0xA3, 0xA2, 0xA1 */
     if(!INSN_57_PENDING) return;
-    if(FIRST_ASM_OPERAND.kind==5 || SECOND_ASM_OPERAND.kind==5 || kind==0x7D || kind==0x7E ||
-       kind==0xA2 || kind==0xA1 || kind==0xA0 ||
-       (FIRST_ASM_OPERAND.kind==1 && FIRST_OPERAND_REG==11)) {
-        if((*((unsigned long near *)(description+4))&2L)==0L) {
+    if(FIRST_ASM_OPERAND.kind==OPK_MEMORY || SECOND_ASM_OPERAND.kind==OPK_MEMORY || kind==OPC_LEAVE || kind==OPC_POP ||
+       kind==OPC_IRET || kind==OPC_RET || kind==OPC_RETF ||
+       (FIRST_ASM_OPERAND.kind==OPK_REGISTER && FIRST_OPERAND_REG==REG_SP)) {
+        if((*((unsigned long near *)(description+4))&OPDF_FPU)==0L) {
             first=FIRST_ASM_OPERAND.kind;
             second=SECOND_ASM_OPERAND.kind;
-            FIRST_ASM_OPERAND.kind=0;
-            SECOND_ASM_OPERAND.kind=0;
-            EMIT_INSTRUCTION_HOOK(0x57);
+            FIRST_ASM_OPERAND.kind=OPK_NONE;
+            SECOND_ASM_OPERAND.kind=OPK_NONE;
+            EMIT_INSTRUCTION_HOOK(OPC_FWAIT);
             FIRST_ASM_OPERAND.kind=first;
             SECOND_ASM_OPERAND.kind=second;
         }
@@ -386,61 +389,61 @@ static void near pascal OPERAND_FROM_NODE(char near *output,unsigned int node)
     OB(4)=-1;
     OB(3)=-1;
     cell=node*4;
-    if (COP_B(cell,COP_REGISTER)!=0xFF) {
-        OW(0)=1;
+    if (COP_B(cell,COP_REGISTER)!=REG_NONE) {
+        OW(0)=OPK_REGISTER;
         OB(4)=COP_B(cell,COP_REGISTER);
         return;
     }
     switch (COP_B(cell,COP_OPCODE)) {
-    case 7: case 8:
-        OW(0)=1;
+    case OPC_REG_B: case OPC_REG_W:
+        OW(0)=OPK_REGISTER;
         OB(4)=OPND_B(cell,OPND_LEFT);
         return;
-    case 0xB1: /* 1.01: 2.0's 0xB2 */
+    case OPC_ARG_SLOT: /* 1.01: 2.0's 0xB2 */
         OW(6)=OPND_W(cell,OPND_LEFT)-FRAME_LOCALS_SIZE-FRAME_PUSHED_REG_BYTES;
-        OB(4)=10;
+        OB(4)=REG_BP;
         break;
-    case 13: case 0x7B: /* 1.01: 2.0's 0x7C */
-        OW(0)=2;
+    case OPC_ADDR_OFF: case OPC_DW_OFF: /* 1.01: 2.0's 0x7C */
+        OW(0)=OPK_OFFSET;
         OW(6)=OPND_W(cell,OPND_RIGHT);
-        if (VAR_B(OPND_W(cell,OPND_LEFT),VAR_SYMBOL_KIND)==5 ||
-            VAR_B(OPND_W(cell,OPND_LEFT),VAR_SYMBOL_KIND)==6) {
-            OB(4)=10;
+        if (VAR_B(OPND_W(cell,OPND_LEFT),VAR_SYMBOL_KIND)==SC_AUTO ||
+            VAR_B(OPND_W(cell,OPND_LEFT),VAR_SYMBOL_KIND)==SC_PARAM) {
+            OB(4)=REG_BP;
             OW(6)=OW(6)+VAR_W(OPND_W(cell,OPND_LEFT),VAR_FRAME_OFFSET);
             break;
         }
         OW(8)=VAR_W(OPND_W(cell,OPND_LEFT),VAR_SYMBOL);
         return;
-    case 12: case 0x7A: /* 1.01: 2.0's 0x7B */
-        OW(0)=3;
+    case OPC_ADDR_SEG: case OPC_DW_SEG: /* 1.01: 2.0's 0x7B */
+        OW(0)=OPK_SEGMENT;
         OW(8)=VAR_W(OPND_W(cell,OPND_LEFT),VAR_SYMBOL);
         return;
-    case 15: case 16: case 17: case 18: case 19: case 20: case 0x76: case 0x77: /* 1.01: 2.0's 0x77, 0x78 */
+    case OPC_VAR_B: case OPC_VAR_W: case OPC_VAR_HIGH_W: case OPC_VAR_FLT: case OPC_VAR_DBL: case OPC_VAR_LDBL: case OPC_CALL_NEAR: case OPC_CALL_FAR: /* 1.01: 2.0's 0x77, 0x78 */
         symbol=OPND_W(cell,OPND_LEFT);
-        if (VAR_B(symbol,VAR_SYMBOL_KIND)==5 || VAR_B(symbol,VAR_SYMBOL_KIND)==6) {
-            if (VAR_B(symbol,VAR_FLAGS)&2) {
+        if (VAR_B(symbol,VAR_SYMBOL_KIND)==SC_AUTO || VAR_B(symbol,VAR_SYMBOL_KIND)==SC_PARAM) {
+            if (VAR_B(symbol,VAR_FLAGS)&VARF_IN_REGISTER) {
                 OB(4)=VAR_B(symbol,VAR_REGISTER);
-                OW(0)=1;
+                OW(0)=OPK_REGISTER;
                 /* 1.01: 20-byte entries; no test of OB(4)>=16 and no 0x3F mask of the
                    class (2.0 added both: TCC.EXE adds the class byte as it is) */
-                if (*((unsigned long near *)(CODE_OP_INFO_TABLE+COP_B(cell,COP_OPCODE)*20))&2L)
+                if (*((unsigned long near *)(CODE_OP_INFO_TABLE+COP_B(cell,COP_OPCODE)*20))&OPDF_FPU)
                     OB(4)=COP_B(cell,COP_REG_CLASS)+OB(4)+0xF0;
                 return;
             }
             OW(6)=OPND_W(cell,OPND_RIGHT)+VAR_W(symbol,VAR_FRAME_OFFSET);
-            OB(4)=10;
+            OB(4)=REG_BP;
             break;
         }
         OW(8)=VAR_W(OPND_W(cell,OPND_LEFT),VAR_SYMBOL);
         OW(6)=OPND_W(cell,OPND_RIGHT);
         break;
-    case 14:
+    case OPC_PARAMS_ADDR:
         OW(6)=CODEGEN_PARAMS_SIZE+PARAM_FRAME_BASE;
-        OB(4)=10;
+        OB(4)=REG_BP;
         break;
-    case 21: case 22: case 23: case 24: case 25: case 26: case 27:
+    case OPC_IND_B: case OPC_IND_W: case OPC_IND_HIGH_W: case OPC_IND_FLT: case OPC_IND_DBL: case OPC_IND_LDBL: case OPC_IND_W_NEXT:
         ADD_NODE_TO_OPERAND((struct Operand near *)output,OPND_W(cell,OPND_LEFT));
-        if (COP_B(cell,COP_OPCODE)==27) OW(6)+=2;
+        if (COP_B(cell,COP_OPCODE)==OPC_IND_W_NEXT) OW(6)+=2;
         if (OPND_W(cell,OPND_RIGHT)) {
             child=OPND_W(cell,OPND_RIGHT)*4;
             ASSIGN_NODE_REGISTER(child);
@@ -448,16 +451,16 @@ static void near pascal OPERAND_FROM_NODE(char near *output,unsigned int node)
         }
         /* Drop a segment override that equals the default: DS (13) unless the base is BP, SS
            (15) when the base is BP. */
-        if (OB(2)==13) {
-            if (OB(4)!=10) OB(2)=-1;
-        } else if (OB(2)==15 && OB(4)==10) OB(2)=-1;
+        if (OB(2)==REG_DS) {
+            if (OB(4)!=REG_BP) OB(2)=-1;
+        } else if (OB(2)==REG_SS && OB(4)==REG_BP) OB(2)=-1;
         break;
-    case 9: case 10: case 11:
-        OW(0)=4;
+    case OPC_CONST_B: case OPC_CONST_W: case OPC_CONST_DW:
+        OW(0)=OPK_IMMEDIATE;
         OW(6)=OPND_W(cell,OPND_LEFT);
         return;
     }
-    OW(0)=5;
+    OW(0)=OPK_MEMORY;
 }
 #undef OW
 #undef OB
@@ -475,12 +478,12 @@ static void near pascal ASSIGN_NODE_REGISTER(unsigned int value)
     _ES = CODE_OP_POOL_SEG;
     if (*((unsigned char far *)MK_FP(_ES, _SI + COP_REGISTER)) != 0xFF)
         return;
-    if (*((unsigned char far *)MK_FP(_ES, _SI)) == 8) {
+    if (*((unsigned char far *)MK_FP(_ES, _SI)) == OPC_REG_W) {
         _AL = *((unsigned char far *)MK_FP(CODE_OPERAND_POOL_SEG, _SI));
     } else {
         _ES = CODE_OP_POOL_SEG;
-        if (*((unsigned char far *)MK_FP(_ES, _SI)) != 0x10 &&
-            *((unsigned char far *)MK_FP(_ES, _SI)) != 0x11)
+        if (*((unsigned char far *)MK_FP(_ES, _SI)) != OPC_VAR_W &&
+            *((unsigned char far *)MK_FP(_ES, _SI)) != OPC_VAR_HIGH_W)
             return;
         if ((*((unsigned char far *)MK_FP(VARIABLE_TABLE_SEG,
                 *((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG, _SI)) + 0x0F)) & 2) == 0) /* 1.01: VAR_FLAGS at 0Fh */
@@ -504,26 +507,26 @@ static void near pascal ADD_NODE_TO_OPERAND(register struct Operand near *output
     register unsigned int cursor;
     cursor=node*4;
     ASSIGN_NODE_REGISTER(cursor);
-    if(COP_B(cursor,COP_REGISTER)!=0xFF) {
-        if(COP_B(cursor,COP_REGISTER)==10) output->reg=COP_B(cursor,COP_REGISTER);
-        else if(COP_B(cursor,COP_REGISTER)==4) output->reg=COP_B(cursor,COP_REGISTER);
-        else if(COP_B(cursor,COP_REGISTER)==8) output->index_reg=COP_B(cursor,COP_REGISTER);
-        else if(COP_B(cursor,COP_REGISTER)==9) output->index_reg=COP_B(cursor,COP_REGISTER);
+    if(COP_B(cursor,COP_REGISTER)!=REG_NONE) {
+        if(COP_B(cursor,COP_REGISTER)==REG_BP) output->reg=COP_B(cursor,COP_REGISTER);
+        else if(COP_B(cursor,COP_REGISTER)==REG_BX) output->reg=COP_B(cursor,COP_REGISTER);
+        else if(COP_B(cursor,COP_REGISTER)==REG_SI) output->index_reg=COP_B(cursor,COP_REGISTER);
+        else if(COP_B(cursor,COP_REGISTER)==REG_DI) output->index_reg=COP_B(cursor,COP_REGISTER);
         return;
     }
     switch((int)COP_B(cursor,COP_OPCODE)) {
-    case 9: case 10: case 11:
+    case OPC_CONST_B: case OPC_CONST_W: case OPC_CONST_DW:
         output->value+=OPND_W(cursor,OPND_LEFT);
         break;
-    case 13:
+    case OPC_ADDR_OFF:
         output->value+=OPND_W(cursor,OPND_RIGHT);
-        if(VAR_B(OPND_W(cursor,OPND_LEFT),VAR_SYMBOL_KIND)==5 || VAR_B(OPND_W(cursor,OPND_LEFT),VAR_SYMBOL_KIND)==6) {
-            output->reg=10;
+        if(VAR_B(OPND_W(cursor,OPND_LEFT),VAR_SYMBOL_KIND)==SC_AUTO || VAR_B(OPND_W(cursor,OPND_LEFT),VAR_SYMBOL_KIND)==SC_PARAM) {
+            output->reg=REG_BP;
             output->value+=VAR_W(OPND_W(cursor,OPND_LEFT),VAR_FRAME_OFFSET);
         } else
             output->symbol=VAR_W(OPND_W(cursor,OPND_LEFT),VAR_SYMBOL);
         break;
-    case 31:
+    case OPC_ADD_W:
         ADD_NODE_TO_OPERAND(output,*((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG,cursor)));
         ADD_NODE_TO_OPERAND(output,*((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG,cursor+OPND_RIGHT)));
         break;
@@ -554,6 +557,6 @@ unsigned int far pascal INVERT_JUMP_KIND(unsigned int index)
    false for the byte registers 1, 3, 5, 7. */
 static int near pascal IS_WORD_REGISTER(signed char reg)
 {
-    if (reg > 7) return 1;
-    return reg == 0 || reg == 4 || reg == 6 || reg == 2;
+    if (reg > REG_CH) return 1;
+    return reg == 0 || reg == REG_BX || reg == REG_CX || reg == REG_DX;
 }

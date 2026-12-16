@@ -125,7 +125,7 @@ again:
     asm push es;
     asm push bx;
     asm mov node,cx;     /* 1.01: asm, so the test reloads bx from node (mov bx,[bp-2]) */
-    if(node->flags&0x400) {
+    if(node->flags&HNF_OVERLAY) {
         RH_TRY_FLAG40(node);
         if(--count==0) {     /* 1.01: dec word [bp+4]; mov ax,[bp+4] */
             asm add sp,4;     /* drop the saved es and bx */
@@ -194,5 +194,5 @@ unsigned int near pascal RH_PREPARE_DESCRIPTORS(void)
         }
     }
     asm pop ds;
-    return 0x1001;
+    return HEAP_NO_DESCRIPTORS;
 }

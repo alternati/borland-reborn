@@ -18,10 +18,10 @@ extern unsigned int near pascal RH_UPDATE_NODE_ADDRESS(HeapNode near *node,
     unsigned char mode);
 void near pascal UNTAG_NODE(HeapNode near *node)   /* Takes node off probation when tagged: clears 800h, restores its handle form and tagged_size. */
 {
-    if(node->flags&0x800) {
+    if(node->flags&HNF_TAGGED) {
         node->flags&=0xF7FF;
         RH_UPDATE_NODE_ADDRESS(node,4);
-        if(node->flags&0x400)
+        if(node->flags&HNF_OVERLAY)
             RH_DISPATCH_NODE(node,7,
                 MK_FP((unsigned int)node->next_free,
                       (unsigned int)node->previous_free),0);

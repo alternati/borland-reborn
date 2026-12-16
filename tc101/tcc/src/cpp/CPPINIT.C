@@ -32,6 +32,7 @@
 #include "MSG.H"
 #include "TOKEN.H"
 #include "POOL.H"
+#include "SYMKIND.H"
 /* 1.01: PARSE_OBJECT_INIT looks up "= Type(" (see there). */
 extern unsigned int CURRENT_TOKEN_VALUE;
 extern unsigned int far pascal TYPE_LOOKUP_FAR(unsigned int);
@@ -93,45 +94,45 @@ void far pascal INIT_REFERENCE(unsigned int symbol,unsigned int type)
     register unsigned int expression;
     saved_parse=NO_ERRORS_YET;
     ADVANCE_TOKEN();
-    tree=PARSE_ASSIGNMENT_EXPR(8);
+    tree=PARSE_ASSIGNMENT_EXPR(TOK_COMMA);
     NO_ERRORS_YET=0;
     expression=SIMPLIFY_EXPRESSION(ANALYZE_EXPRESSION(COPY_EXPR_TREE(tree),type,0),0);
     if(!C7_TYPE_COMPAT(type,E(expression,EXPR_TYPE),0)) {
         if(IS_BIT_FIELD_NODE(expression)==0 && IS_LVALUE(expression) &&
            TYPES_COMPATIBLE(T(type,TYPE_TARGET),E(expression,EXPR_TYPE),1))
             goto finish_tree;
-        if(IS_LVALUE(expression) && !(TB(T(type,TYPE_TARGET),TYPE_ATTRS)&1))
+        if(IS_LVALUE(expression) && !(TB(T(type,TYPE_TARGET),TYPE_ATTRS)&TA_CONST))
             REPORT_DIAGNOSTIC(MSG_TEMPORARY_USED,SYMBOL_NAME_TEXT(symbol),0L);
         object=CREATE_TEMP_SYMBOL(T(type,TYPE_TARGET),1);
         S(object,0)=AT_W(NAME_POOL_SEG,S(object,2));
         AT_W(NAME_POOL_SEG,S(object,2))=object;
         /* 1.01: class flags read straight from the type record (byte at +20h). */
-        if((EXPR_FLAGS[T(T(type,TYPE_TARGET),TYPE_KIND)]&0x40) &&
-           (TB(T(type,TYPE_TARGET),TAG_CLASS_FLAGS)&0x80))
+        if((EXPR_FLAGS[T(T(type,TYPE_TARGET),TYPE_KIND)]&KF_STRUCT) &&
+           (TB(T(type,TYPE_TARGET),TAG_CLASS_FLAGS)&TAGF_ABSTRACT))
             REPORT_DIAGNOSTIC(MSG_CANNOT_CREATE_VARIABLE,(char far *)CLASS_NAME_OF_TYPE(T(type,TYPE_TARGET)),0L);
-        expression=MAKE_BINARY_NODE(5,MAKE_SYMBOL_NODE(object),expression);
+        expression=MAKE_BINARY_NODE(TOK_OP_INIT,MAKE_SYMBOL_NODE(object),expression);
         expression=SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(expression,0),0);
         NO_ERRORS_YET=saved_parse && !ERROR_COUNT;
         saved_scope=SELECT_SYMBOL_STREAM(object);
-        if(E(expression,0)==0x12 && IS_CONSTANT_INITIALIZER(E(expression,12)))
+        if(E(expression,0)==EOP_ASSIGN && IS_CONSTANT_INITIALIZER(E(expression,12)))
             EMIT_CONST_INIT_VALUE(E(expression,12));
         else {
             EMIT_ZERO_BYTES((unsigned int)TYPE_SIZE(E(expression,8)));
-            tree=MAKE_BINARY_NODE(5,MAKE_SYMBOL_NODE(object),tree);
+            tree=MAKE_BINARY_NODE(TOK_OP_INIT,MAKE_SYMBOL_NODE(object),tree);
             QUEUE_INIT_EXPR(tree);
             FREE_EXPR_TREE(expression);
         }
         SET_STREAM(saved_scope);
         tree=MAKE_SYMBOL_NODE(object);
 finish_tree:
-        tree=MAKE_UNARY_NODE(0x1D,tree);
+        tree=MAKE_UNARY_NODE(TOK_OP_ADDRESS,tree);
         NO_ERRORS_YET=0;
         expression=SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(COPY_EXPR_TREE(tree),0),0);
     }
     NO_ERRORS_YET=saved_parse && !ERROR_COUNT;
     saved_scope=SELECT_SYMBOL_STREAM(symbol);
     if(!IS_CONSTANT_INITIALIZER(expression)) {
-        tree=MAKE_BINARY_NODE(5,MAKE_SYMBOL_NODE(symbol),tree);
+        tree=MAKE_BINARY_NODE(TOK_OP_INIT,MAKE_SYMBOL_NODE(symbol),tree);
         EMIT_ZERO_BYTES((unsigned int)TYPE_SIZE(type));
         QUEUE_INIT_EXPR(tree);
         FREE_EXPR_TREE(expression);
@@ -168,10 +169,10 @@ arguments:
             ADVANCE_TOKEN();
             goto arguments;
         } else
-            initial=MAKE_LIST_NODE(PARSE_ASSIGNMENT_EXPR(8),0);
+            initial=MAKE_LIST_NODE(PARSE_ASSIGNMENT_EXPR(TOK_COMMA),0);
     } else
         initial=0;
-    if(T(type,TYPE_KIND)==0x11) {
+    if(T(type,TYPE_KIND)==TK_ARRAY) {
         if(initial)
             expression=REPORT_EXPR_ERROR_PLAIN(MSG_VECTORS_CLASSES_MUST,0);
         else
@@ -194,7 +195,7 @@ void far pascal INIT_CLASS_OBJECT(register unsigned int symbol,unsigned int type
     unsigned char saved_parse;
     register unsigned int expression;
     saved_parse=NO_ERRORS_YET;
-    if(CURRENT_TOKEN==TOK_ASSIGN && (PEEK_TOKEN(),TOKEN_TYPE.kind)==5) {
+    if(CURRENT_TOKEN==TOK_ASSIGN && (PEEK_TOKEN(),TOKEN_TYPE.kind)==TOK_LBRACE) {
         ADVANCE_TOKEN();
         INIT_DECLARATOR(symbol,type);
     } else {
@@ -203,7 +204,7 @@ void far pascal INIT_CLASS_OBJECT(register unsigned int symbol,unsigned int type
         ANALYZE_AND_DECAY(COPY_EXPR_TREE(expression),VOID_TYPE);
         NO_ERRORS_YET=saved_parse && !ERROR_COUNT;
         QUEUE_INIT_EXPR(expression);
-        if((SB(symbol,7)>>3)!=5) {
+        if((SB(symbol,7)>>3)!=SC_AUTO) {
             saved_scope=SELECT_SYMBOL_STREAM(symbol);
             cursor=0L;
             PAD_TO_POSITION(TYPE_SIZE(type),&cursor);
@@ -250,7 +251,7 @@ void far pascal DEFINE_SCALAR_INITIALIZER(register unsigned int symbol,unsigned 
 void far pascal PARSE_CONST_INITIALIZER(register unsigned int symbol,unsigned int type)
 {
     register unsigned int expression;
-    expression=ANALYZE_AND_DECAY(PARSE_ASSIGNMENT_EXPR(8),type);
+    expression=ANALYZE_AND_DECAY(PARSE_ASSIGNMENT_EXPR(TOK_COMMA),type);
     if(!IS_LINK_TIME_CONSTANT(expression))
         DEFINE_SCALAR_INITIALIZER(symbol,type,expression);
     else {
@@ -259,11 +260,11 @@ void far pascal PARSE_CONST_INITIALIZER(register unsigned int symbol,unsigned in
             expression=SIMPLIFY_EXPRESSION(CONVERT_EXPR_TO_TYPE(type,expression,0),0);
         else
             expression=REPORT_EXPR_ERROR(MSG_CANNOT_INITIALIZE,(char far *)FORMAT_TYPE(E(expression,8)),FORMAT_TYPE(type),expression);
-        if(E(expression,0)==2) {
+        if(E(expression,0)==EOP_CONST) {
             SL(symbol,8)=EL(expression,10);
 store_type:
             S(symbol,4)=type;
-        } else if(E(expression,0)==3) {
+        } else if(E(expression,0)==EOP_REAL) {
             RTL_MEMMOVE(MK_FP(SYMBOL_POOL_SEG,symbol+SYM_STORAGE),MK_FP(EXPR_POOL_SEG,expression+EXPR_LEFT),10);
             goto store_type;
         } else {
@@ -293,27 +294,27 @@ void far pascal CONSTRUCT_ARRAY_ELEMENTS(long count,unsigned int symbol,register
         REPORT_CURRENT_TOKEN(MSG_ARRAY_SIZE_TOO_LARGE);
         return;
     }
-    while(T(type,TYPE_KIND)==0x11) {
+    while(T(type,TYPE_KIND)==TK_ARRAY) {
         count*=TL(type,TYPE_ARRAY_COUNT);
         type=T(type,TYPE_TARGET);
     }
     constructor=FIND_DEFAULT_CTOR(type,1);
     if(!constructor) {
-        REPORT_DIAGNOSTIC(MSG_CANNOT_FIND_INITIALIZE_225,(char far *)FORMAT_SPECIAL_MEMBER(5,0,type),0L);
+        REPORT_DIAGNOSTIC(MSG_CANNOT_FIND_INITIALIZE_225,(char far *)FORMAT_SPECIAL_MEMBER(TOK_CTOR,0,type),0L);
         return;
     }
     target=MAKE_SYMBOL_NODE(symbol);
     E(target,12)+=(unsigned int)*cursor;
     /* 1.01: class flags read straight from the type record (byte at +20h). */
-    owner_type=(TB(type,TAG_CLASS_FLAGS)&4)?VECTOR_VNEW_SYMBOL:VECTOR_NEW_SYMBOL;
+    owner_type=(TB(type,TAG_CLASS_FLAGS)&TAGF_VIRTUAL_BASES)?VECTOR_VNEW_SYMBOL:VECTOR_NEW_SYMBOL;
     expression=MAKE_CALL_NODE(
         MAKE_SYMBOL_NODE(owner_type),
-        MAKE_CAST_NODE(FAR_VOID_PTR_TYPE,MAKE_UNARY_NODE(0x1D,target)),
+        MAKE_CAST_NODE(FAR_VOID_PTR_TYPE,MAKE_UNARY_NODE(TOK_OP_ADDRESS,target)),
         MAKE_INT_CONSTANT(SIZE_T_TYPE,TYPE_SIZE(type)),
         MAKE_INT_CONSTANT(INT_TYPE,count),
         MAKE_INT_CONSTANT(INT_TYPE,(long)(int)DESTRUCTOR_CALL_FLAGS(type,constructor)),
-        MAKE_UNARY_NODE(0x1D,MAKE_SYMBOL_NODE(constructor)));
+        MAKE_UNARY_NODE(TOK_OP_ADDRESS,MAKE_SYMBOL_NODE(constructor)));
     QUEUE_INIT_EXPR(expression);
-    if((SB(symbol,7)>>3)!=5)
+    if((SB(symbol,7)>>3)!=SC_AUTO)
         PAD_TO_POSITION(*cursor+count*TYPE_SIZE(type),cursor);
 }

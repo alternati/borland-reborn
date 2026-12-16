@@ -17,6 +17,8 @@
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
+#include "BACKEND.H"
+#include "CODEOP.H"
 extern unsigned int FLOW_BLOCK_POOL_SEG; extern unsigned int VARIABLE_TABLE_SEG;
 #define FLAGS(r) (*((unsigned long near *)(CODE_OP_INFO_TABLE + FAR_B(CODE_OP_POOL_SEG,(r),COP_OPCODE)*20))) /* 1.01: 20-byte op info entries (mov dx,14h) */
 
@@ -27,21 +29,21 @@ void far pascal TALLY_WEIGHTED_USES(void)
     unsigned int node,position,count;
     register unsigned int entry,target;
     for (node=CODE_BLOCK_LIST_HEAD; node;) {
-        if (CNODE_W(node,CNODE_KIND)==0 || CNODE_W(node,CNODE_KIND)==4) {
+        if (CNODE_W(node,CNODE_KIND)==CNK_CODE || CNODE_W(node,CNODE_KIND)==CNK_SWITCH) {
             entry=CNODE_W(node,CNODE_FIRST_OP)*4;
             for (count=0; CNODE_W(node,CNODE_OP_COUNT)>count;
                  entry+=4,++count,position+=2) {
-                if (COP_B(entry,COP_FLAGS)&0x40) continue;
+                if (COP_B(entry,COP_FLAGS)&COPF_DEAD) continue;
                 /* A variable leaf: count a use. Op 0x0F is probably the byte-sized leaf (char), which
                    cannot live in SI or DI (no byte halves). */
                 if ((FLAGS(entry)&0x401L)==1L) {
                     VAR_W(OPND_W(entry,OPND_LEFT),VAR_USE_COUNT) += CNODE_W(node,CNODE_LOOP_WEIGHT);
-                    if (COP_B(entry,COP_OPCODE)==0x0F)
+                    if (COP_B(entry,COP_OPCODE)==OPC_VAR_B)
                         VAR_W(OPND_W(entry,OPND_LEFT),VAR_EXCLUDED_REGS) |= REG_MASK_SI_DI;
                 /* Indirect accesses (ops 0x15-0x1A): the right operand is the segment, the left the
                    address; an address 'x + constant' (op 0x1F with a constant right side, table flag 8)
                    counts for x. */
-                } else if (COP_B(entry,COP_OPCODE)>=0x15 && COP_B(entry,COP_OPCODE)<=0x1A) {
+                } else if (COP_B(entry,COP_OPCODE)>=OPC_IND_B && COP_B(entry,COP_OPCODE)<=OPC_IND_LDBL) {
                     if (OPND_W(entry,OPND_RIGHT)) {
                         register unsigned int child;
                         child=OPND_W(entry,OPND_RIGHT)*4;
@@ -49,7 +51,7 @@ void far pascal TALLY_WEIGHTED_USES(void)
                             VAR_W(OPND_W(child,OPND_LEFT),VAR_ES_CLASS_WEIGHT) += CNODE_W(node,CNODE_LOOP_WEIGHT);
                     }
                     target=OPND_W(entry,OPND_LEFT)*4;
-                    if (COP_B(target,COP_OPCODE)==0x1F) {
+                    if (COP_B(target,COP_OPCODE)==OPC_ADD_W) {
                         register unsigned int child;
                         child=OPND_W(target,OPND_RIGHT)*4;
                         if ((FLAGS(child)&0x408L)==8L)
@@ -57,7 +59,7 @@ void far pascal TALLY_WEIGHTED_USES(void)
                     }
                     if ((FLAGS(target)&0x401L)==1L)
                         VAR_W(OPND_W(target,OPND_LEFT),VAR_INDEX_WEIGHT) += CNODE_W(node,CNODE_LOOP_WEIGHT);
-                } else if (COP_B(entry,COP_OPCODE)>=0x44 && COP_B(entry,COP_OPCODE)<=0x49) {
+                } else if (COP_B(entry,COP_OPCODE)>=OPC_SHL_B && COP_B(entry,COP_OPCODE)<=OPC_SAR_W) {
                     register unsigned int child;
                     child=OPND_W(entry,OPND_RIGHT)*4;
                     if ((FLAGS(child)&0x401L)==1L)
@@ -65,9 +67,9 @@ void far pascal TALLY_WEIGHTED_USES(void)
                 /* Any other op working in place on its left operand (COP_FLAGS 2): when that operand is
                    a variable leaf not marked written (COP_FLAGS 4), count the use and keep the
                    variable out of the ES-class registers. */
-                } else if (COP_B(entry,COP_FLAGS)&2) {
+                } else if (COP_B(entry,COP_FLAGS)&COPF_IN_PLACE) {
                     target=OPND_W(entry,OPND_LEFT)*4;
-                    if ((COP_B(target,COP_FLAGS)&4)==0 && (FLAGS(target)&0x401L)==1L) {
+                    if ((COP_B(target,COP_FLAGS)&COPF_WRITTEN)==0 && (FLAGS(target)&0x401L)==1L) {
                         VAR_W(OPND_W(target,OPND_LEFT),VAR_EXCLUDED_REGS) |= REG_MASK_ES;
                         VAR_W(OPND_W(target,OPND_LEFT),VAR_USE_COUNT) += CNODE_W(node,CNODE_LOOP_WEIGHT);
                     }

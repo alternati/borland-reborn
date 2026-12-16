@@ -39,6 +39,7 @@
 #include "MSG.H"
 #include "POOL.H"
 #include "OVL.H"
+#include "SYMKIND.H"
 
 /* KIND_TIMES_10: probably the byte offset of a kind's 10-byte entry in some per-kind
    table; it has no other logic. */
@@ -72,7 +73,7 @@ unsigned int far pascal NEW_ARRAY_TYPE(long extent,unsigned int type,unsigned in
     node=POOL_ALLOC_REUSE(&TYPE_POOL,12);   /* 1.01: 12-byte record */
     RTL_MEMSET(MK_FP(TYPE_POOL,node),0,12);
     _ES=TYPE_POOL;
-    ES_B(node,TYPE_C_KIND)=0x11;
+    ES_B(node,TYPE_C_KIND)=TK_ARRAY;
     ES_W(node,TYPE_TARGET)=type;
     ES_L(node,TYPE_C_SIZE)=extent;
     ES_B(node,TYPE_C_BYTE9)=(unsigned char)flag;
@@ -90,7 +91,7 @@ unsigned int far pascal MAKE_ENUM_TYPE(unsigned int value)   /* new enum type re
     register unsigned int node;
     node=POOL_ALLOC_REUSE(&TYPE_POOL,sizeof(struct Cell10));
     RTL_MEMSET(MK_FP(TYPE_POOL,node),0,sizeof(struct Cell10));
-    ((struct Cell10 far *)MK_FP(TYPE_POOL,node))->kind=0x15;
+    ((struct Cell10 far *)MK_FP(TYPE_POOL,node))->kind=TK_ENUM;
     ((struct Cell10 far *)MK_FP(TYPE_POOL,node))->value=value;
     ((struct Cell10 far *)MK_FP(TYPE_POOL,node))->flags=2;
     return node;
@@ -107,7 +108,7 @@ unsigned int far pascal NEW_FUNCTION_TYPE(unsigned int first,unsigned int second
     register unsigned int node;
     node=POOL_ALLOC_REUSE(&TYPE_POOL,sizeof(struct Cell10_STOVR101));
     RTL_MEMSET(MK_FP(TYPE_POOL,node),0,sizeof(struct Cell10_STOVR101));
-    ((struct Cell10_STOVR101 far *)MK_FP(TYPE_POOL,node))->kind=0x12;
+    ((struct Cell10_STOVR101 far *)MK_FP(TYPE_POOL,node))->kind=TK_FUNCTION;
     ((struct Cell10_STOVR101 far *)MK_FP(TYPE_POOL,node))->first=first;
     ((struct Cell10_STOVR101 far *)MK_FP(TYPE_POOL,node))->second=second;
     ((struct Cell10_STOVR101 far *)MK_FP(TYPE_POOL,node))->fourth=fourth;
@@ -143,7 +144,7 @@ unsigned int far pascal NEW_STRUCT_TYPE(signed char value)
 {
     register unsigned int node=POOL_ALLOC_REUSE((char far *)&TYPE_POOL,12);   /* 1.01: 12 bytes */
     RTL_MEMSET(MK_FP(TYPE_POOL,node),0,12);
-    *(unsigned char far *)MK_FP(TYPE_POOL,node)=0x13;
+    *(unsigned char far *)MK_FP(TYPE_POOL,node)=TK_STRUCT;
     *(unsigned char far *)MK_FP(TYPE_POOL,node+TYPE_C_BYTE9)=value;
     return node;
 }
@@ -165,12 +166,12 @@ long far pascal SIZE_OF_TYPE_CHECKED(unsigned int node)   /* size in bytes; repo
     register unsigned int factor;
     if (!current) return 1L;
     length=1L;
-    while(TYPE_B(current,TYPE_C_KIND)==0x11) {
+    while(TYPE_B(current,TYPE_C_KIND)==TK_ARRAY) {
         length*=TYPE_L(current,TYPE_C_SIZE);
         current=TYPE_W(current,TYPE_TARGET);
     }
     switch((unsigned int)TYPE_B(current,TYPE_C_KIND)) {
-    case 0x13: case 0x14:
+    case TK_STRUCT: case TK_UNION:
         factor=TYPE_W(current,TYPE_C_SIZE);
         if (!factor) {
             DIAG_NAME_BUFFER=0;
@@ -200,11 +201,11 @@ static int near pascal PARAMS_UNCHANGED_BY_PROMOTE(unsigned int node)   /* 1 if 
     _BX=node;
     item=TYPE_W(_BX,TYPE_C_PARAMS);
     while(item) {
-        if(KIND(item)<5) {
-            if(LANGUAGE_MODE==1)
+        if(KIND(item)<TK_INT) {
+            if(LANGUAGE_MODE==LANG_ANSI)
                 return 0;
         } else {
-            if(KIND(item)==9)
+            if(KIND(item)==TK_FLOAT)
                 return 0;
         }
         item=CPARM_W(item,CPARM_NEXT);
@@ -235,25 +236,25 @@ int far pascal TYPE_RECORDS_COMPATIBLE(register unsigned int left,unsigned int r
   if(left==right) return 1;
   if(K(left)!=K(right)) return 0;
   switch(K(left)) {
-  case 17:
+  case TK_ARRAY:
    if(L(left)!=L(right) && L(left) && L(right)) return 0;
    left=TYPE_W(left,TYPE_TARGET);
    right=TYPE_W(right,TYPE_TARGET);
    break;
-  case 19:case 20:case 21:
+  case TK_STRUCT:case TK_UNION:case TK_ENUM:
    return 0;
-  case 18:
+  case TK_FUNCTION:
    if(TYPE_SC(left,TYPE_C_CALL_CONV)!=TYPE_SC(right,TYPE_C_CALL_CONV)) return 0;
    a=TYPE_SC(left,TYPE_C_FUNC_FLAGS); b=TYPE_SC(right,TYPE_C_FUNC_FLAGS);
    /* left has no prototype: other flags must agree, and an unprototyped right side or
       promotion-safe parameters make it compatible (the mirror case follows) */
-   if(a&8) {
-    if((a&~8)!=(b&~8)) return 0;
-    if((b&8) || PARAMS_UNCHANGED_BY_PROMOTE(right)) goto parameters_done;
+   if(a&FF_NO_PROTOTYPE) {
+    if((a&~FF_NO_PROTOTYPE)!=(b&~FF_NO_PROTOTYPE)) return 0;
+    if((b&FF_NO_PROTOTYPE) || PARAMS_UNCHANGED_BY_PROMOTE(right)) goto parameters_done;
     return 0;
-   } else if(b&8) {
-    if((b&~8)!=(a&~8)) return 0;
-    if((a&8) || PARAMS_UNCHANGED_BY_PROMOTE(left)) goto parameters_done;
+   } else if(b&FF_NO_PROTOTYPE) {
+    if((b&~FF_NO_PROTOTYPE)!=(a&~FF_NO_PROTOTYPE)) return 0;
+    if((a&FF_NO_PROTOTYPE) || PARAMS_UNCHANGED_BY_PROMOTE(left)) goto parameters_done;
     return 0;
    } else {
     if(a!=b) return 0;
@@ -268,7 +269,7 @@ parameters_done:
    _AX=_AX;
    goto children;
   /* near pointer: based pointers must have the same base name, then fall through */
-  case 13:
+  case TK_NEAR_PTR:
    if(!TYPE_W(left,TYPE_C_PARAMS)) {
     if(TYPE_W(right,TYPE_C_PARAMS)) return 0;
    } else {
@@ -277,13 +278,13 @@ parameters_done:
     /* 1.01: the base names are in STRING_POOL_SEG (no POOL_HASH bank) */
     if(COMPARE_NAME(MK_FP(STRING_POOL_SEG,ES_W(left,TYPE_C_PARAMS)),MK_FP(STRING_POOL_SEG,ES_W(right,TYPE_C_PARAMS)))) return 0;
    }
-  case 14:case 15:case 16:
+  case TK_SEG_PTR:case TK_FAR_PTR:case TK_HUGE_PTR:
    if(TYPE_SC(left,TYPE_C_FUNC_FLAGS)!=TYPE_SC(right,TYPE_C_FUNC_FLAGS)) return 0;
    if(mode==0 && TYPE_SC(left,TYPE_C_PTR_QUALS)!=TYPE_SC(right,TYPE_C_PTR_QUALS)) return 0;
    if(mode==3) {
     if(TYPE_SC(left,TYPE_C_PTR_QUALS)!=TYPE_SC(right,TYPE_C_PTR_QUALS)) return 0;
-    if((K(TYPE_W(left,TYPE_C_SIZE))==12 && K(TYPE_W(right,TYPE_C_SIZE))<=2) ||
-       (K(TYPE_W(left,TYPE_C_SIZE))<=2 && K(TYPE_W(right,TYPE_C_SIZE))==12)) return 1;
+    if((K(TYPE_W(left,TYPE_C_SIZE))==TK_VOID && K(TYPE_W(right,TYPE_C_SIZE))<=TK_UCHAR) ||
+       (K(TYPE_W(left,TYPE_C_SIZE))<=TK_UCHAR && K(TYPE_W(right,TYPE_C_SIZE))==TK_VOID)) return 1;
    } else if(mode==1) {
     if((TYPE_SC(left,TYPE_C_PTR_QUALS)&1)>(TYPE_SC(right,TYPE_C_PTR_QUALS)&1) || (TYPE_SC(left,TYPE_C_PTR_QUALS)&2)>(TYPE_SC(right,TYPE_C_PTR_QUALS)&2)) return 0;
    }
@@ -501,7 +502,7 @@ int far pascal GET_TYPE_FLAGS(unsigned int node)
 /* ---- STOVR117 (listing ovr_1d22_9b84:C298) ---- */
 int far pascal IS_BASED_POINTER(register unsigned int node)
 {
-    return *(unsigned char far *)MK_FP(TYPE_POOL,node)==0x0D && *(unsigned int far *)MK_FP(TYPE_POOL,node+TYPE_C_PARAMS)!=0;
+    return *(unsigned char far *)MK_FP(TYPE_POOL,node)==TK_NEAR_PTR && *(unsigned int far *)MK_FP(TYPE_POOL,node+TYPE_C_PARAMS)!=0;
 }
 /* GET_TYPE_QUALIFIERS: returns the pointer qualifier byte (+7, const and volatile bits) of node. */
 /* ---- STOVR118 (listing ovr_1d22_9b84:C2BC) ---- */
@@ -535,7 +536,7 @@ int far pascal COUNT_PARAMETERS(unsigned int node)
        variables (DI, SI) and the compiler keeps node in DX (mov dx,[bp+6]; mov bx,dx) */
     register unsigned int item;
     register int count;
-    if(TYPE_B(node,TYPE_C_FUNC_FLAGS)&8) return 0x7FFF;
+    if(TYPE_B(node,TYPE_C_FUNC_FLAGS)&FF_NO_PROTOTYPE) return 0x7FFF;
     count=0;
     item=TYPE_W(node,TYPE_C_PARAMS);
     while(item) {

@@ -61,18 +61,18 @@ unsigned int near pascal RH_TRY_FLAG20(HeapNode near *node)
     int bank;
     int low;
     HeapNode near *copy;
-    if(node->flags&0x2000) {
+    if(node->flags&HNF_HAS_COPY) {
         low=0;
         bank=node->bank_bits>>3;
         copy=(HeapNode near *)((struct HeapReleaseNode near *)node)->bank_handle;
-        RH_DISPATCH_NODE(node,4,NODE_METADATA(node),node->flags&0x400);
+        RH_DISPATCH_NODE(node,4,NODE_METADATA(node),node->flags&HNF_OVERLAY);
     } else {
         low=(node->flags&3)+1;
         for(bank=4;bank>=low;bank--) {
             if((copy=(HeapNode near *)RH_HEAP_DISPATCH(bank,0,node->request_size))!=0) {
                 if(node->callback_index) {
                     RH_UPDATE_NODE_ADDRESS(node,4);
-                    RH_DISPATCH_NODE(node,4,NODE_METADATA(node),node->flags&0x400);
+                    RH_DISPATCH_NODE(node,4,NODE_METADATA(node),node->flags&HNF_OVERLAY);
                     asm mov ds,word ptr cs:HEAP_PROGRAM_DS;
                     _DS=HEAP_DESCRIPTOR_SEGMENTS[0];
                 }
@@ -82,14 +82,14 @@ unsigned int near pascal RH_TRY_FLAG20(HeapNode near *node)
         }
         if(bank<low) goto fail;
     }
-    if(node->flags&0x60) {
+    if(node->flags&HNF_RECLAIMS) {
         --ACTIVE_HEAP.tracked_nodes;
         ACTIVE_HEAP.tracked_size-=node->size;
     }
     if((ACTIVE_HEAP.tracked_size>>2)>ACTIVE_HEAP.tagged_size) RING_ADVANCE_CURSOR();
-    if(node->flags&0x1000) RH_CLEAR_TAG_ENTRY(node);
+    if(node->flags&HNF_IN_RING) RH_CLEAR_TAG_ENTRY(node);
     RH_COPY_DESCRIPTOR(0,bank,node,copy);
-    if(node->flags&0x400) ACTIVE_HEAP.overlay_size-=node->size;
+    if(node->flags&HNF_OVERLAY) ACTIVE_HEAP.overlay_size-=node->size;
     if(node->key>=ACTIVE_HEAP.head->key && node->key<ACTIVE_HEAP.end->key) {
         ADD_FREE_NODE(node);
         RH_COALESCE_FREE(node);
@@ -100,14 +100,14 @@ unsigned int near pascal RH_TRY_FLAG20(HeapNode near *node)
     asm shl bx,1;
     asm mov ds,word ptr DGROUP:HEAP_DESCRIPTOR_SEGMENTS[bx];
     copy->bank_bits=ACTIVE_HEAP.bank_number;
-    copy->flags&=~0x2000;
-    copy->flags|=0x80;
+    copy->flags&=~HNF_HAS_COPY;
+    copy->flags|=HNF_COPY;
     RH_UPDATE_NODE_ADDRESS(copy,2);
     asm mov ds,word ptr cs:HEAP_PROGRAM_DS;
     _DS=HEAP_DESCRIPTOR_SEGMENTS[0];
     return 0;
 fail:
-    return 0x1000;
+    return HEAP_NO_ROOM;
 }
 
 /* Discard a bank-0 node.  Any copy in another bank is released and the
@@ -123,10 +123,10 @@ unsigned int near pascal RH_TRY_FLAG40(HeapNode near *node)
     unsigned int result;
     result=0;
     RH_UPDATE_NODE_ADDRESS(node,4);
-    if(node->flags&0x2000) {
+    if(node->flags&HNF_HAS_COPY) {
         RH_HEAP_DISPATCH(node->bank_bits>>3,1,
             ((struct HeapReleaseNode near *)node)->bank_handle);
-        node->flags&=~0x2000;
+        node->flags&=~HNF_HAS_COPY;
     }
     if((ACTIVE_HEAP.tracked_size>>2)>ACTIVE_HEAP.tagged_size) RING_ADVANCE_CURSOR();
     if(node->callback_index) result=RH_DISPATCH_NODE(node,1,NODE_METADATA(node),0);
@@ -134,18 +134,18 @@ unsigned int near pascal RH_TRY_FLAG40(HeapNode near *node)
     _DS=HEAP_DESCRIPTOR_SEGMENTS[0];
     if(result==0) {
         if((copy=(HeapNode near *)RH_HEAP_DISPATCH(5,0,node->request_size))!=0) {
-            if(node->flags&0x1000) RH_CLEAR_TAG_ENTRY(node);
+            if(node->flags&HNF_IN_RING) RH_CLEAR_TAG_ENTRY(node);
             RH_COPY_DESCRIPTOR(0,5,node,copy);
-            if(node->flags&0x400) ACTIVE_HEAP.overlay_size-=node->size;
+            if(node->flags&HNF_OVERLAY) ACTIVE_HEAP.overlay_size-=node->size;
             asm mov ds,word ptr cs:HEAP_PROGRAM_DS;
             _DS=HEAP_DESCRIPTOR_SEGMENTS[5];
-            copy->flags|=0x100;
+            copy->flags|=HNF_DISCARDED;
             copy->bank_bits=ACTIVE_HEAP.bank_number;
-            if(copy->flags&0x400) copy->request_size=OVR_IMAGE_SIZE(NODE_METADATA(copy));
+            if(copy->flags&HNF_OVERLAY) copy->request_size=OVR_IMAGE_SIZE(NODE_METADATA(copy));
             RH_UPDATE_NODE_ADDRESS(copy,2);
             asm mov ds,word ptr cs:HEAP_PROGRAM_DS;
             _DS=HEAP_DESCRIPTOR_SEGMENTS[0];
-            if(node->flags&0x60) {
+            if(node->flags&HNF_RECLAIMS) {
                 --ACTIVE_HEAP.tracked_nodes;
                 ACTIVE_HEAP.tracked_size-=node->size;
             }
@@ -159,7 +159,7 @@ unsigned int near pascal RH_TRY_FLAG40(HeapNode near *node)
         return 0x1000;      /* early-return style: these returns leave the
                                original's two dead jumps at 0BD4/0BD6 */
     }
-    if(node->flags&0x4000) HEAP_FREE_ITEM((struct HeapItem far *)NODE_METADATA(node));
+    if(node->flags&HNF_ITEM) HEAP_FREE_ITEM((struct HeapItem far *)NODE_METADATA(node));
     else *(unsigned int far *)NODE_METADATA(node)=0;
     RH_RELEASE_DESCRIPTOR(node);
     return 0;
@@ -176,6 +176,6 @@ void near pascal RH_CLEAR_TAG_ENTRY(HeapNode near *node)
     asm xor bh,bh;
     asm shl bx,1;
     asm mov word ptr es:[bx+offset DGROUP:HANDLE_RING_NODES],0;
-    if(node->flags&0x800) ACTIVE_HEAP.tagged_size-=node->size;
+    if(node->flags&HNF_TAGGED) ACTIVE_HEAP.tagged_size-=node->size;
     node->flags&=0xe7ff;
 }

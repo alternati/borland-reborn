@@ -13,7 +13,7 @@ extern unsigned int near pascal UNFIX_LOW_NODE(HeapNode near *node);
 extern unsigned int near pascal UNFIX_HIGH_NODE(HeapNode near *node);
 static unsigned int near pascal RH_RELEASE_SPECIAL(HeapNode near *node)   /* Releases a fixed node's fix at the low or high end; returns 1 when it joined the movable area, else 0. */
 {
-    if(node->flags&8)
+    if(node->flags&HNF_FIXED_LOW)
         return UNFIX_LOW_NODE(node);
     else
         return UNFIX_HIGH_NODE(node);

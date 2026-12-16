@@ -26,16 +26,16 @@ static unsigned int near pascal RH_RELEASE_DESCRIPTOR(HeapNode near *node)   /* 
     /* 1.01: result stays at [bp-2] in TCC.EXE (no DI); Turbo C 2.01 puts it in DI unless
        it is volatile */
     volatile unsigned int result=1;
-    if((ACTIVE_HEAP.bank_flags&4) && (node->flags&0x60)) {
+    if((ACTIVE_HEAP.bank_flags&4) && (node->flags&HNF_RECLAIMS)) {
         --ACTIVE_HEAP.tracked_nodes;
         ACTIVE_HEAP.tracked_size-=node->size;
     }
-    if(node->flags&0x2000)
+    if(node->flags&HNF_HAS_COPY)
         RH_HEAP_DISPATCH(node->bank_bits>>3,1,
                          ((struct HeapReleaseNode near *)node)->bank_handle);
-    if(node->flags&0x1000)
+    if(node->flags&HNF_IN_RING)
         RH_CLEAR_TAG_ENTRY(node);
-    if(node->flags&0x18)
+    if(node->flags&HNF_FIXED)
         result=RH_RELEASE_SPECIAL(node);
     if(result && node->key>=ACTIVE_HEAP.head->key && node->key<ACTIVE_HEAP.end->key) {
         ADD_FREE_NODE(node);

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Pair Turbo C++ 1.01's code ops and token codes with Borland C++ 2.0's; write 1.01's TOKEN.H.
+"""Pair Turbo C++ 1.01's code ops and token codes with Borland C++ 2.0's; write TOKEN.H and CODEOP.H.
 
-    python3 tc101/tcc/tools/codes101.py [--write] [--tcc EXE] [--bcc EXE]
+    python3 tc101/tcc/tools/codes101.py [--write | --check] [--tcc EXE] [--bcc EXE]
 
 Both numberings are indexes into tables in DGROUP (the data segment: TCC.EXE file 0xA990,
 its MZ header's SS; BCC.EXE file 0xEEF0, found by the text "scopy@" at DS:3F8A), so the two compilers' tables are paired entry by
@@ -33,12 +33,23 @@ Tokens (CURRENT_TOKEN, TOKEN.H's TOK_ names). Three tables give them:
   codes, so the "no token" code is the last index (TOK_NONE), and a check of the pairing
   (every paired code must have the same three precedences in both).
 
-The report prints each table's pairing and the runs with their shift. --write regenerates
-src/include/TOKEN.H from bc20/bcc's (names, order, comments): every name takes 1.01's
-number; a name whose code 1.01 lacks would be left undefined and listed at the end. Code
-ops have no names in the headers (bc20/bcc's sources write them as numbers), so there is
-nothing to write for them: a carried source that uses a code op above 0x73 writes 1.01's
-number (one lower than 2.0's from 0x75 up) as a literal.
+The report prints each table's pairing and the runs with their shift. --write regenerates two
+headers; --check compares them with the files and fails when one differs.
+
+src/include/TOKEN.H comes from bc20/bcc's (names, order, comments): every name takes 1.01's
+number; a name whose code 1.01 lacks would be left undefined and listed at the end. After them
+come the codes bc20/bcc leaves without a name (EXTRA_TOKENS): the operator tokens, found by
+the text TCC.EXE's keyword table gives each, and the asm classes, found by a keyword of each.
+
+src/include/CODEOP.H names the code ops, which bc20/bcc writes as numbers. One name (OPC_) per
+entry of TCC.EXE's OPCODE_DESCRIPTOR_TABLE: the entry's mnemonic, and when several entries
+share it, a suffix from the entry's own size bytes (+8 the result's, +9 the operands': 1 B
+byte, 2 W word, 3 DW dword, 4 FLT, 5 DBL, 6 LDBL the 8087 types; result then operand when they
+differ). Where the sizes do not tell two entries apart, and for the entries with no mnemonic,
+the name is in OP_NAMES with what shows it: another byte of the entry, or the code that uses
+the op. The ops of the fixed registers (OPC_TO_, OPC_FROM_) are named from the entry's register
+class bytes (+10, +11, +12) and REG_CLASS_MASK_TABLE. An entry nothing explains has no name; the
+header lists it.
 """
 import argparse, difflib, os, re, struct, sys
 
@@ -47,6 +58,7 @@ TCC_ROOT = os.path.dirname(HERE)
 REPO = os.path.dirname(os.path.dirname(TCC_ROOT))
 BC20_TOKEN_H = os.path.join(REPO, 'bc20', 'bcc', 'src', 'include', 'TOKEN.H')
 OUT_TOKEN_H = os.path.join(TCC_ROOT, 'src', 'include', 'TOKEN.H')
+OUT_CODEOP_H = os.path.join(TCC_ROOT, 'src', 'include', 'CODEOP.H')
 
 # 2.0's addresses (bc20/bcc src/data/DGROUP.ASM)
 B_ANCHOR = (0x3F8A, b'scopy@\0ftol@\0')
@@ -63,6 +75,133 @@ OP_EVIDENCE = {0x84: 0x83, 0x8F: 0x8E, 0xB7: 0xB6, 0xA9: 0xA8, 0xAD: 0xAC, 0xAE:
                0x73: 0x73}
 # Token codes the merged OPPREC.C found: no token 0x81 (2.0 0x82).
 TOKEN_EVIDENCE = {0x82: 0x81}
+
+# Token names bc20/bcc's TOKEN.H does not have: (name, how the code is found, key, comment).
+# 'text' is the spelling TCC.EXE's keyword table has for the code, 'asm' a keyword of the asm
+# class, 'code' a number the scanners write as a literal.
+EXTRA_TOKENS = (
+    ('TOK_EOF', 'code', 0x00, 'end of input (LEX_NEXT_TOKEN)'),
+    ('TOK_EOL', 'code', 0x0A, 'end of a line, only while MACRO_MODE is on (LEX_NEXT_TOKEN)'),
+    ('TOK_ADD_ASSIGN', 'text', '+=', None), ('TOK_SUB_ASSIGN', 'text', '-=', None),
+    ('TOK_MUL_ASSIGN', 'text', '*=', None), ('TOK_DIV_ASSIGN', 'text', '/=', None),
+    ('TOK_MOD_ASSIGN', 'text', '%=', None), ('TOK_AND_ASSIGN', 'text', '&=', None),
+    ('TOK_OR_ASSIGN', 'text', '|=', None), ('TOK_XOR_ASSIGN', 'text', '^=', None),
+    ('TOK_SHL_ASSIGN', 'text', '<<=', None), ('TOK_SHR_ASSIGN', 'text', '>>=', None),
+    ('TOK_SLASH', 'text', '/', None), ('TOK_PERCENT', 'text', '%', None),
+    ('TOK_BAR', 'text', '|', None), ('TOK_CARET', 'text', '^', None),
+    ('TOK_SHL', 'text', '<<', None), ('TOK_SHR', 'text', '>>', None),
+    ('TOK_OROR', 'text', '||', None), ('TOK_ANDAND', 'text', '&&', None),
+    ('TOK_EQ', 'text', '==', None), ('TOK_NE', 'text', '!=', None),
+    ('TOK_LT', 'text', '<', None), ('TOK_GT', 'text', '>', None),
+    ('TOK_LE', 'text', '<=', None), ('TOK_GE', 'text', '>=', None),
+    ('TOK_ARROW', 'text', '->', None), ('TOK_DOT_STAR', 'text', '.*', None),
+    ('TOK_ARROW_STAR', 'text', '->*', None),
+    ('TOK_ASM_MNEMONIC', 'asm', 'mov', 'mnemonics not in a class below'),
+    ('TOK_ASM_REP', 'asm', 'rep', 'repeat prefixes'),
+    ('TOK_ASM_STRING_OP', 'asm', 'movsb', 'string instructions'),
+    ('TOK_ASM_JUMP', 'asm', 'jmp', 'jumps and loops'),
+    ('TOK_ASM_SIZE', 'asm', 'word', 'operand sizes'),
+    ('TOK_ASM_REGISTER', 'asm', 'ax', "registers and '$'"),
+    ('TOK_ASM_OTHER', 'code', 0x7A, 'any other character (SCAN_ASM_TOKEN)'),
+    ('TOK_ASM_EOL', 'code', 0x7B, 'end of line or of input (SCAN_ASM_TOKEN)'),
+    ('TOK_ASM_LOCK', 'asm', 'lock', None), ('TOK_ASM_FAR', 'asm', 'far', None),
+    ('TOK_ASM_NEAR', 'asm', 'near', None), ('TOK_ASM_SHORT', 'asm', 'short', None),
+    ('TOK_ASM_PTR', 'asm', 'ptr', None),
+)
+# Second names, for codes that also stand for something else.
+TOKEN_ALIASES = (
+    ('C++ special members: TOKEN_NAMES[code] is the name the compiler gives them (CTOR_NAME, '
+     'DTOR_NAME), in the slots of three tokens that are no operator.',
+     (('TOK_CTOR', 0x05, 'constructor'), ('TOK_DTOR', 0x06, 'destructor'),
+      ('TOK_CONVERSION', 0x37, 'conversion function'))),
+    ('MAKE_UNARY_NODE, MAKE_BINARY_NODE and MAKE_CONDITIONAL_NODE take the token of the '
+     'operator; for nodes of its own the front end uses tokens that are no such operator in C '
+     '(TOKEN_TO_OPERATOR, EXPRPOOL.C, turns them into the operator shown, EXPROP.H).',
+     (('TOK_OP_INIT', 0x05, 'EOP_INIT'), ('TOK_OP_ADDRESS', 0x1D, 'EOP_ADDRESS_OF'),
+      ('TOK_OP_SELECT', 0x6B, 'EOP_SELECT'))),
+)
+
+SIZES = {1: 'B', 2: 'W', 3: 'DW', 4: 'FLT', 5: 'DBL', 6: 'LDBL'}
+SIZE_TEXT = {1: 'byte', 2: 'word', 3: 'dword', 4: 'float', 5: 'double', 6: 'long double'}
+REG_CLASSES = {1: 'AL', 3: 'DL', 5: 'BL', 7: 'CL', 9: 'AX', 0x0B: 'DX', 0x0D: 'BX', 0x0F: 'CX',
+               0x11: 'SI', 0x12: 'DI', 0x15: 'ES'}
+REG_BITS = {'AL': 1, 'DL': 4, 'BL': 0x10, 'CL': 0x40, 'AX': 1, 'DX': 4, 'BX': 0x10, 'CX': 0x40,
+            'SI': 0x100, 'DI': 0x200, 'ES': 0x1000}
+# op: (name, what shows it): another byte of the entry, or the code that uses the op.
+OP_NAMES = {
+    0x01: ('LINE', 'source line mark (EMIT_BLOCK_INSTRUCTIONS gives it to LINE_NUMBER_HOOK)'),
+    0x02: ('ARM_VALUE', "an arm's value of a ?:, carried to the join (REGALLOC.C)"),
+    0x03: ('JOINED_VALUE', 'the value after the join of a ?: (REGALLOC.C)'),
+    0x05: ('CALL_REGS', 'mask of the registers a call uses, before an indirect call; no code '
+                        '(EMIT_CALL_INSTRUCTION; the meaning of the mask is inferred)'),
+    0x06: ('LOST_REGS', 'mask of the registers a call or helper destroys; no code '
+                        '(GENERATE_CALL; inferred)'),
+    0x07: ('REG_B', 'the byte in register OPND_LEFT (EMIT_BLOCK_INSTRUCTIONS)'),
+    0x08: ('REG_W', 'the word in register OPND_LEFT (EMIT_BLOCK_INSTRUCTIONS)'),
+    0x09: ('CONST_B', 'constant (size byte)'),
+    0x0A: ('CONST_W', 'constant (size byte)'),
+    0x0B: ('CONST_DW', 'constant (size byte)'),
+    0x0C: ('ADDR_SEG', "segment of a variable's address (OPERAND_FROM_NODE)"),
+    0x0D: ('ADDR_OFF', "offset of a variable's address (OPERAND_FROM_NODE)"),
+    0x0E: ('PARAMS_ADDR', 'address of the parameter area (OPERAND_FROM_NODE)'),
+    0x0F: ('VAR_B', 'a variable (OPERAND_FROM_NODE; size byte)'),
+    0x10: ('VAR_W', 'a variable (OPERAND_FROM_NODE; size byte)'),
+    0x11: ('VAR_HIGH_W', 'a variable, the high or segment word of a pair (GENERATE_OPERATOR)'),
+    0x12: ('VAR_FLT', 'a variable (OPERAND_FROM_NODE; size byte)'),
+    0x13: ('VAR_DBL', 'a variable (OPERAND_FROM_NODE; size byte)'),
+    0x14: ('VAR_LDBL', 'a variable (OPERAND_FROM_NODE; size byte)'),
+    0x15: ('IND_B', 'what a pointer points to (OPERAND_FROM_NODE; size byte)'),
+    0x16: ('IND_W', 'what a pointer points to (OPERAND_FROM_NODE; size byte)'),
+    0x17: ('IND_HIGH_W', 'the same, the high or segment word of a pair (by place, as 0x11)'),
+    0x18: ('IND_FLT', 'what a pointer points to (OPERAND_FROM_NODE; size byte)'),
+    0x19: ('IND_DBL', 'what a pointer points to (OPERAND_FROM_NODE; size byte)'),
+    0x1A: ('IND_LDBL', 'what a pointer points to (OPERAND_FROM_NODE; size byte)'),
+    0x1B: ('IND_W_NEXT', 'the word 2 bytes after the address (OPERAND_FROM_NODE adds 2)'),
+    0x1C: ('ADD_LOW_B', 'add: the low part of a long sum, kept for the carry '
+                        '(EMIT_INSN_OPTIMIZED makes INC of 0x1E and 0x1F only)'),
+    0x1D: ('ADD_LOW_W', 'add: as 0x1C (GENERATE_OPERATOR pairs it with ADC, 0x24)'),
+    0x25: ('SUB_LOW_B', 'sub: as 0x1C (DEC is made of 0x27 and 0x28 only)'),
+    0x26: ('SUB_LOW_W', 'sub: as 0x1C (GENERATE_OPERATOR pairs it with SBB, 0x30)'),
+    0x40: ('DIV_REM_B', 'div: the remainder (by place, as 0x41)'),
+    0x41: ('DIV_REM_W', "div: the remainder, its result class is DX (0x3F's is AX)"),
+    0x42: ('IDIV_REM_B', 'idiv: the remainder (by place, as 0x43)'),
+    0x43: ('IDIV_REM_W', "idiv: the remainder, its result class is DX (0x37's is AX)"),
+    0x5C: ('FILD_W', 'FILD of a word integer (opcode DF /0)'),
+    0x5D: ('FILD_DW', 'FILD of a dword integer (opcode DB /0)'),
+    0x5E: ('FILD_QW', 'FILD of a qword integer (opcode DF /5)'),
+    0x5F: ('FISTP_W', 'FISTP to a word integer (result size, opcode DF)'),
+    0x60: ('FISTP_DW', 'FISTP to a dword integer (result size, opcode DB)'),
+    0x61: ('FISTP_QW', 'FISTP to a qword integer (opcode DF)'),
+    0x62: ('FIST_W', 'FIST to a word integer (result size, opcode DF)'),
+    0x63: ('FIST_DW', 'FIST to a dword integer (result size, opcode DB)'),
+    0x64: ('FIST_QW', 'FIST to a qword integer (by place, after 0x63)'),
+    0x6E: ('OUT_B', 'out: operand class AL'), 0x6F: ('OUT_W', 'out: operand class AX'),
+    0x70: ('IN_B', 'in: result class AL'), 0x71: ('IN_W', 'in: result class AX'),
+    0x74: ('CALL_IND_NEAR', 'call near through a pointer (EMIT_CALL_INSTRUCTION)'),
+    0x75: ('CALL_IND_FAR', 'call far through a pointer (EMIT_CALL_INSTRUCTION)'),
+    0x76: ('CALL_NEAR', 'call near, direct (EMIT_CALL_INSTRUCTION)'),
+    0x77: ('CALL_FAR', 'call far, direct (EMIT_CALL_INSTRUCTION)'),
+    0x78: ('DW', 'dw: a constant word of __emit__ (INTRINS.C)'),
+    0x7A: ('DW_SEG', "dw: the segment of a variable's address (OPERAND_FROM_NODE)"),
+    0x7B: ('DW_OFF', "dw: the offset of a variable's address (OPERAND_FROM_NODE)"),
+    0x8B: ('FLD_ST', 'FLD of 8087 stack register OPND_LEFT (opcode D9 C0)'),
+    0x8D: ('FDECSTP', "opcode D9 F6 (the table's text is FDECSP)"),
+    0x8F: ('FSTP_ST0', 'FSTP st(0), in the text: the top of the 8087 stack is dropped'),
+    0x96: ('COPY_B', 'mov: a copy in a register (no table flag 4, writes its left operand)'),
+    0x97: ('COPY_W', 'mov: a copy in a register (no table flag 4, writes its left operand)'),
+    0x98: ('COPY_ANY_W', 'mov: as 0x97, its classes hold every word register, segments too'),
+    0xA0: ('RETF', 'ret: opcode CB'), 0xA1: ('RET', 'ret: opcode C3'),
+    0xA3: ('DW_ADDR', "dw: a word with a symbol's address (its case calls EMIT_WORD_RELOC)"),
+    0xAC: ('ADD_SP', 'SP adjustment after a call (EMIT_BLOCK_INSTRUCTIONS)'),
+    0xAD: ('CALLEE_POPPED', 'bytes the called function removes from the stack; no code '
+                            '(GENERATE_CALL)'),
+    0xAE: ('SWITCH_JUMP', 'jump through the switch table (LOWER_SWITCH_TABLE_SCAN)'),
+    0xAF: ('SWITCH_TABLE', "a switch table's address into BX (LOWER_SWITCH_TABLE_SCAN)"),
+    0xB1: ('ARG_SLOT', 'stack slot of a floating argument (PUSH_FLOAT_ARGUMENT)'),
+    0xB2: ('FPU_RESULT', "a call's result on the 8087 stack (GENERATE_CALL)"),
+    0xB3: ('FPU_ARG', 'a value left on the 8087 stack for the helper called next; no code '
+                      '(CGEXPR.C, CGOPER.C; inferred)'),
+}
 
 
 class Image:
@@ -321,7 +460,125 @@ def tokens(bcc, tcc):
 DEFINE = re.compile(r'^(#define (TOK_\w+) )0x([0-9A-F]{2})(\s+/\*.*)$')
 
 
-def write_token_h(full, notes):
+def compute_op_names(ops, tcc):
+    """{op: (name, comment)}; None for an entry nothing explains."""
+    names, t = {}, ops['t']
+    masks = struct.unpack('<32H', tcc.ds(ops['tstart'] + 20 * ops['tops'], 64))
+    for c, r in REG_CLASSES.items():
+        if masks[c] != REG_BITS[r]:
+            fail(f'register class {c:#x} is not {r}')
+    words = []
+    for e in t:
+        p = struct.unpack_from('<H', e)[0]
+        words.append((tcc.text(p) or '').split() if p else [])
+    count = {}
+    for w in words:
+        if w:
+            count[w[0].lower()] = count.get(w[0].lower(), 0) + 1
+    for i, (e, w) in enumerate(zip(t, words)):
+        res, opr = e[8], e[9]
+        if i in OP_NAMES:
+            name, text = OP_NAMES[i]
+        elif w:
+            name = w[0].upper()
+            text = ' '.join(w)
+            sizes = [SIZE_TEXT[n] for n in dict.fromkeys((res, opr)) if n in SIZES]
+            if count[w[0].lower()] > 1:
+                if not sizes:
+                    fail(f'op {i:#x} {w[0]}: nothing tells it apart')
+                text += ', ' + ' from '.join(sizes)
+                name += '_' + SIZES[res or opr]
+                if res and opr and res != opr:
+                    name += '_' + SIZES[opr]
+        elif struct.unpack_from('<L', e, 4)[0] == 0x42000 and any(e[10:13]):
+            regs = [REG_CLASSES[c] for c in e[10:12] if c]
+            if regs:
+                name = 'TO_' + '_'.join(regs)
+                text = 'puts its operand' + ('s' if len(regs) > 1 else '') + ' in ' + \
+                    ' and '.join(regs) + '; no code of its own'
+            else:
+                name = 'FROM_' + REG_CLASSES[e[12]]
+                text = f'the value an earlier op left in {REG_CLASSES[e[12]]}; no code of its own'
+        else:
+            names[i] = None
+            continue
+        names[i] = ('OPC_' + name, text)
+    used = [n[0] for n in names.values() if n]
+    twice = sorted({n for n in used if used.count(n) > 1})
+    if twice:
+        fail('two ops with one name: ' + ', '.join(twice))
+    return names
+
+
+def wrap(text, first='/*', rest=3, width=92):
+    """text as comment lines after `first`, the next ones indented by `rest`."""
+    out, line = [], first
+    words = text.replace(' */', '\0*/').split()
+    for w in (w.replace('\0', ' ') for w in words):
+        if len(line) + 1 + len(w) > width:
+            out.append(line)
+            line = ' ' * (rest - 1)
+        line += ' ' + w
+    out.append(line)
+    return out
+
+
+def codeop_text(names):
+    unnamed = [i for i, n in names.items() if n is None]
+    out = wrap('CODEOP.H: code ops (COP_OPCODE of a code op record) and instruction numbers '
+               '(the first argument of the EMIT_INSN_ functions): one numbering, the index into '
+               "TCC.EXE's OPCODE_DESCRIPTOR_TABLE.  Written by tools/codes101.py --write from "
+               'that table; do not edit it by hand.')
+    out += wrap("A name is the entry's mnemonic; when several entries share one, a suffix from "
+                "the entry's size bytes follows: _B byte, _W word, _DW dword, _FLT, _DBL, _LDBL "
+                'the 8087 types (result then operands when they differ: OPC_MOV_W_B is the MOV '
+                'that widens a byte with a zero).  Where the sizes do not tell entries apart, '
+                'and where the entry has no mnemonic (an op that is no instruction), the comment '
+                'says what shows the meaning: another byte of the entry, or the function that '
+                'uses the op.  OPC_TO_ and OPC_FROM_ ops tie values to fixed registers, named '
+                "from the entry's register classes.", '  ')
+    out += wrap('No name, because nothing shows what they do: ' +
+                ', '.join(f'0x{i:02X}' for i in unnamed) + '.  Jump kinds (CNODE_JUMP_KIND) are '
+                'another numbering (BACKEND.H). */', '  ')
+    out += ['#ifndef CODEOP_H', '#define CODEOP_H']
+    for i, n in sorted(names.items()):
+        if n:
+            out += wrap(f'{n[1]} */', f'{f"#define {n[0]} 0x{i:02X}":<31} /*', 35)
+    return '\n'.join(out + ['#endif', ''])
+
+
+def extra_tokens(tk):
+    """[(code, name, comment)] of EXTRA_TOKENS, in code order."""
+    rows = []
+    for name, how, key, text in EXTRA_TOKENS:
+        code = key
+        if how != 'code':
+            table = tk['tkw'] if how == 'text' else tk['tclass']
+            found = [c for c, words in table.items() if key in words]
+            if len(found) != 1:
+                fail(f'{name}: {key!r} has codes {found}')
+            code = found[0]
+            words = sorted(table[code], key=lambda w: (w != key, w))
+            text = f"'{key}'" if how == 'text' else 'asm ' + (text + ': ' if text else '') + \
+                ', '.join(words[:4]) + (f' (+{len(words) - 4})' if len(words) > 4 else '')
+        rows.append((code, name, text))
+    return sorted(rows)
+
+
+def put(path, text, check):
+    """Write the header, or with check compare it: returns 1 when it differs."""
+    old = open(path, newline='').read() if os.path.exists(path) else None
+    if check:
+        print(f'# {os.path.basename(path)}: ' + ('the same' if old == text else 'DIFFERS'))
+        return int(old != text)
+    if old != text:
+        with open(path, 'w', newline='') as f:
+            f.write(text)
+    print(f'wrote {path}' + (' (no change)' if old == text else ''), file=sys.stderr)
+    return 0
+
+
+def write_token_h(full, notes, tk, check):
     src = open(BC20_TOKEN_H, newline='').read()
     lines = src.split('\n')
     out, dropped, changed = [], [], []
@@ -365,18 +622,33 @@ def write_token_h(full, notes):
         end = out.index('#endif')
         out[end:end] = ['/* Not defined: 2.0 has these codes and 1.01 does not:'] + \
             [f'   {n} {v:#04x} {c}' for n, v, c in dropped] + ['*/']
-    with open(OUT_TOKEN_H, 'w', newline='') as f:
-        f.write('\n'.join(out))
-    print(f'wrote {OUT_TOKEN_H}: {len(changed)} numbers changed '
+    more = ["/* Codes 2.0's sources write as numbers; the texts are from TCC.EXE's keyword "
+            'tables. */']
+    taken = {m.group(2) for m in map(DEFINE.match, out) if m}
+    for code, name, comment in extra_tokens(tk):
+        if name in taken:
+            fail(f'{name} is already in TOKEN.H')
+        more += wrap(f'{comment} */', f'{f"#define {name} 0x{code:02X}":<31} /*', 35)
+    for text, names in TOKEN_ALIASES:
+        more += wrap(text + ' */')
+        more += [f'{f"#define {n} 0x{c:02X}":<31} /* {t} */' for n, c, t in names]
+    end = out.index('#endif')
+    out[end:end] = more
+    bad = put(OUT_TOKEN_H, '\n'.join(out), check)
+    print(f'TOKEN.H: {len(changed)} numbers changed '
           f'({", ".join(f"{n} {a:#04x}->{b:#04x}" for n, a, b in changed)}), '
           f'{len(dropped)} left undefined', file=sys.stderr)
+    return bad
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--tcc', default=os.path.join(TCC_ROOT, 'toolchain', 'TC101', 'BIN', 'TCC.EXE'))
     ap.add_argument('--bcc', default=os.path.join(TCC_ROOT, 'toolchain', 'BC20', 'BIN', 'BCC.EXE'))
-    ap.add_argument('--write', action='store_true', help='regenerate src/include/TOKEN.H')
+    ap.add_argument('--write', action='store_true',
+                    help='regenerate src/include/TOKEN.H and CODEOP.H')
+    ap.add_argument('--check', action='store_true',
+                    help='fail when TOKEN.H or CODEOP.H is not what --write would write')
     a = ap.parse_args()
     tcc, bcc = Image(a.tcc), Image(a.bcc)
     # BCC.EXE's SS is not DGROUP: anchor on STR_SCOPY_2 ("scopy@", "ftol@"), DS:3F8A
@@ -482,12 +754,18 @@ def main():
           f'agrees: {"yes" if not bad else "NO"}')
     if bad:
         sys.exit(1)
-    if a.write:
-        write_token_h(tm, [f'{b:#04x}, the class of the asm keyword'
+    names = compute_op_names(ops, tcc)
+    print(f'# {sum(n is not None for n in names.values())} code ops named, '
+          f'{sum(n is None for n in names.values())} without a name')
+    if a.write or a.check:
+        differ = put(OUT_CODEOP_H, codeop_text(names), a.check)
+        differ += write_token_h(tm, [f'{b:#04x}, the class of the asm keyword'
                            f'{"s" if len(tk["bclass"][b]) > 1 else ""} '
                            f'{", ".join(sorted(tk["bclass"][b]))}, which 1.01 puts in its class '
                            f'{t:#04x}'
-                           for b, t in sorted(tk['merged'].items())])
+                           for b, t in sorted(tk['merged'].items())], tk, a.check)
+        if differ:
+            fail('a header is not what --write would write')
 
 
 if __name__ == '__main__':

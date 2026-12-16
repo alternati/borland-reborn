@@ -16,6 +16,7 @@
    (bc20: 643Ah - 333, its WARNING_ENABLED_TABLE at 62EDh; 1.01's warnings are 23
    lower): the switch states indexed by message number, as signed chars (cbw). */
 #include "DATA.H"
+#include "MSG.H"
 extern int DIAGNOSTIC_COUNT,ERROR_COUNT;
 extern unsigned char ERROR_JUMP_BUFFER[];
 extern void near pascal BCC_FORMAT_DIAGNOSTIC(char far *,void far *,unsigned int);
@@ -29,7 +30,7 @@ void far cdecl REPORT_WARNING(unsigned int error,...)   /* prints and counts an 
     BCC_FORMAT_DIAGNOSTIC(STR_WARNING,arguments,code);
     ++DIAGNOSTIC_COUNT;
     if(OPTION_WARNING_LIMIT && (int)OPTION_WARNING_LIMIT<=DIAGNOSTIC_COUNT-ERROR_COUNT) {
-        BCC_FORMAT_DIAGNOSTIC(STR_ERROR,arguments,60);   /* 1.01: message 60 */
+        BCC_FORMAT_DIAGNOSTIC(STR_ERROR,arguments,MSG_TOO_MANY_MESSAGES);
         ++ERROR_COUNT;
         C45_LONGJUMP(ERROR_JUMP_BUFFER,2);
     }

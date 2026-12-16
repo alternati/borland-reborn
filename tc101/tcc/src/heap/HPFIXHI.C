@@ -35,7 +35,7 @@ HeapNode near * near pascal ALLOC_FIXED_HIGH(unsigned int request)
     HeapNode near *split;
     while(node!=ACTIVE_HEAP.end) {
         node=node->previous;
-        if((node->flags&4) && node->size>=needed) {
+        if((node->flags&HNF_FREE) && node->size>=needed) {
             RHSLICE(node,needed,0x18);
             goto allocated;
         }

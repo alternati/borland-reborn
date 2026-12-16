@@ -12,6 +12,9 @@
 #include "STRUCTS.H"
 #include "CODEGEN.H"
 #include "OUTPUT.H"
+#include "BACKEND.H"
+#include "CODEOP.H"
+#include "SYMKIND.H"
 extern char near STR_FIARQQ[],near STR_FJARQQ[],near STR_FIERQQ[],near STR_FISRQQ[],near STR_FJSRQQ[],
     near STR_FICRQQ[],near STR_FJCRQQ[],near STR_FIDRQQ[],near STR_FIWRQQ[];
 
@@ -108,22 +111,22 @@ void far pascal ADD_ASM_JUMP(unsigned int kind,unsigned int node,unsigned int fl
 /* Records an offset fixup (kind 1) to symbol node. */
 static void near pascal ADD_OFFSET_FIXUP(unsigned int node)
 {
-    ADD_FIXUP_KIND(1,node);
+    ADD_FIXUP_KIND(FIX_OFFSET,node);
 }
 /* Records a far call fixup (kind 7) to symbol node. */
 static void near pascal ADD_FAR_CALL_FIXUP(unsigned int node)
 {
-    ADD_FIXUP_KIND(7,node);
+    ADD_FIXUP_KIND(FIX_FAR_PTR,node);
 }
 /* Records a self-relative near call fixup (kind 6) to symbol node. */
 static void near pascal ADD_NEAR_CALL_FIXUP(unsigned int node)
 {
-    ADD_FIXUP_KIND(6,node);
+    ADD_FIXUP_KIND(FIX_NEAR_CALL,node);
 }
 /* Records a segment fixup (kind 3) to symbol node. */
 static void near pascal ADD_FIXUP_KIND_3(unsigned int node)
 {
-    ADD_FIXUP_KIND(3,node);
+    ADD_FIXUP_KIND(FIX_SEGMENT,node);
 }
 /* Records a fixup of kind to symbol node at the current position. */
 static void near pascal ADD_FIXUP_KIND(signed char kind,unsigned int node)
@@ -161,7 +164,7 @@ void far pascal EMIT_THIS_ADJUST_THUNK(unsigned int target,int addend,int far_ju
         EMIT_DWORD_RELOC(target,0);
     } else {
         EMIT_DATA_BYTE(0xE9);
-        ADD_RELOCATION(6,target);
+        ADD_RELOCATION(FIX_NEAR_CALL,target);
         EMIT_DATA_BYTE(0);
         EMIT_DATA_BYTE(0);
     }
@@ -188,7 +191,7 @@ void far pascal EMIT_SWITCH_JUMP(unsigned int node)
     EMIT_CODE_BYTE(0x2E);
     EMIT_CODE_BYTE(0xFF);
     EMIT_CODE_BYTE(0xA7);
-    ADD_FIXUP_KIND(5,node);
+    ADD_FIXUP_KIND(FIX_CODE_OFFSET,node);
     EMIT_CODE_WORD(0);
 }
 
@@ -196,7 +199,7 @@ void far pascal EMIT_SWITCH_JUMP(unsigned int node)
 void far pascal EMIT_SWITCH_TABLE_LOAD(unsigned int node)
 {
     EMIT_CODE_BYTE(0xBB);
-    ADD_FIXUP_KIND(5,node);
+    ADD_FIXUP_KIND(FIX_CODE_OFFSET,node);
     EMIT_CODE_WORD(0);
 }
 
@@ -205,14 +208,14 @@ void far pascal EMIT_SWITCH_TABLE_LOAD(unsigned int node)
    to the data group (mov reg,seg DGROUP, fixup kind 10). */
 void far pascal EMIT_LOAD_DATA_SEGMENT(unsigned char kind)
 {
-    if(OPTION_MEMORY_MODEL==0) {
+    if(OPTION_MEMORY_MODEL==MM_TINY) {
         EMIT_CODE_BYTE(0x2e);
         EMIT_CODE_BYTE(0x8b);
         EMIT_CODE_BYTE((kind==10 ? 0x28 : 0)+6);
         ADD_OFFSET_FIXUP(DECLARE_NAMED_GLOBAL_HOOK((char near *)(STR_DGROUP_2),1));
     } else {
         EMIT_CODE_BYTE(kind==10 ? 0xbd : 0xb8);
-        ADD_FIXUP_KIND(10,0);
+        ADD_FIXUP_KIND(FIX_DATA_SEGMENT,0);
     }
     EMIT_CODE_WORD(0);
 }
@@ -224,12 +227,12 @@ void far pascal EMIT_PUSH_RETURN_ADDRESS(void)
 {
     if(OPTION_TARGET_CPU==0) {
         EMIT_CODE_BYTE(0xB9);
-        ADD_FIXUP_KIND(16,0);
+        ADD_FIXUP_KIND(FIX_OWN_OFFSET,0);
         EMIT_CODE_WORD(6);
-        EMIT_INSN_REG(0x93,6); /* 1.01: push is op 0x93 */
+        EMIT_INSN_REG(OPC_PUSH_W,REG_CX); /* 1.01: push is op 0x93 */
     } else {
         EMIT_CODE_BYTE(0x68);
-        ADD_FIXUP_KIND(16,0);
+        ADD_FIXUP_KIND(FIX_OWN_OFFSET,0);
         EMIT_CODE_WORD(5);
     }
 }
@@ -253,7 +256,7 @@ void far pascal EMIT_CS_JMP_BX_DISP(int value)
    1.01: static near (inc bp ... ret 2, called near from ENCODE_ASM_INSTRUCTION). */
 static void near pascal ADD_NAMED_FIXUP(char near *name)
 {
-    ADD_FIXUP_KIND(11,DECLARE_NAMED_GLOBAL_HOOK(name,1));
+    ADD_FIXUP_KIND(FIX_HELPER,DECLARE_NAMED_GLOBAL_HOOK(name,1));
 }
 
 #define LEFT FIRST_ASM_OPERAND
@@ -281,7 +284,7 @@ void far pascal ENCODE_ASM_INSTRUCTION(int instruction) /* 1.01: on the stack */
     description=&OPCODE_DESCRIPTOR_TABLE[instruction];
     segment=OPERAND_SEGMENT_OVERRIDE(&LEFT);
     if(segment==-1) segment=OPERAND_SEGMENT_OVERRIDE(&RIGHT);
-    if(!(description->flags&2L)) {
+    if(!(description->flags&OPDF_FPU)) {
         if(segment!=-1) OUT(SEGMENT_PREFIX_OFFSET(segment)+0x26);
         if(description->prefix) OUT(description->prefix);
     }
@@ -291,123 +294,123 @@ void far pascal ENCODE_ASM_INSTRUCTION(int instruction) /* 1.01: on the stack */
     case 0x0:
         OUT(0x90);
         break;
-    case 0x7a:case 0x7b:
+    case OPC_DW_SEG:case OPC_DW_OFF:
         EMIT_IMMEDIATE_OPERAND(1);
         break;
-    case 0xa3:
+    case OPC_DW_ADDR:
         EMIT_WORD_RELOC(LEFT.symbol,LEFT.value);
         break;
-    case 0xa4:
+    case OPC_DD:
         EMIT_DWORD_RELOC(LEFT.symbol,LEFT.value);
         break;
-    case 0x79:
+    case OPC_DB:
         OUT(LEFT.value);
         break;
-    case 0x72:
+    case OPC_INT:
         if(LEFT.value==3) OUT(0xcc);
         else { OUT(0xcd);OUT(LEFT.value); }
         break;
-    case 0x70:case 0x71:
-        if(RIGHT.kind==4) {
+    case OPC_IN_B:case OPC_IN_W:
+        if(RIGHT.kind==OPK_IMMEDIATE) {
             OUT(0xe4);   /* 1.01: the byte form only, for in and out alike (no instruction test) */
             OUT(RIGHT.value);
         } else OUT(0xec);
         break;
-    case 0x6e:case 0x6f:
-        if(LEFT.kind!=1) {
+    case OPC_OUT_B:case OPC_OUT_W:
+        if(LEFT.kind!=OPK_REGISTER) {
             OUT(0xe6);
             OUT(LEFT.value);
         } else OUT(0xee);
         break;
-    case 0x20:case 0x21:case 0x22:case 0x29:case 0x2a:case 0x2b:case 0x2c:case 0x2d:case 0x2e:case 0x33:case 0x34:case 0x35:case 0x38:case 0x39:case 0x3a:case 0x3b:case 0x3c:case 0x3d:case 0x52:case 0x5c:case 0x5d:case 0x5e:case 0x5f:case 0x60:case 0x61:case 0x62:case 0x63:case 0x64:case 0x65:case 0x66:case 0x67:case 0x68:case 0x69:case 0x6a:case 0x6b:case 0x6c:case 0x81:case 0x82:case 0x83:case 0x86:case 0x87:case 0x88:case 0x89:case 0x8a:case 0x8b:case 0x8c:case 0x8d:case 0x8e:case 0x8f:case 0x90:case 0xd4:
+    case OPC_FADD_FLT:case OPC_FADD_DBL:case OPC_FADD_LDBL:case OPC_FSUB_FLT:case OPC_FSUB_DBL:case OPC_FSUB_LDBL:case OPC_FSUBR_FLT:case OPC_FSUBR_DBL:case OPC_FSUBR_LDBL:case OPC_FMUL_FLT:case OPC_FMUL_DBL:case OPC_FMUL_LDBL:case OPC_FDIV_FLT:case OPC_FDIV_DBL:case OPC_FDIV_LDBL:case OPC_FDIVR_FLT:case OPC_FDIVR_DBL:case OPC_FDIVR_LDBL:case OPC_FCHS:case OPC_FILD_W:case OPC_FILD_DW:case OPC_FILD_QW:case OPC_FISTP_W:case OPC_FISTP_DW:case OPC_FISTP_QW:case OPC_FIST_W:case OPC_FIST_DW:case OPC_FIST_QW:case OPC_FLD_FLT:case OPC_FLD_DBL:case OPC_FLD_LDBL:case OPC_FST_FLT:case OPC_FST_DBL:case OPC_FSTP_FLT:case OPC_FSTP_DBL:case OPC_FSTP_LDBL:case OPC_FCOMP_FLT:case OPC_FCOMP_DBL:case OPC_FCOMP_LDBL:case OPC_FTST_FLT:case OPC_FTST_DBL:case OPC_FTST_LDBL:case OPC_FLDZ:case OPC_FLD1:case OPC_FLD_ST:case OPC_FFREE:case OPC_FDECSTP:case OPC_FSTSW:case OPC_FSTP_ST0:case OPC_FXCH:case OPC_FABS:
         /* The COMMENT names are the emulator fixup names FIARQQ..FIWRQQ.  2.0's source has them
            as numbers, since with names BC 2.0 no longer merges these arms' common tails;
            1.01's compiler gives the same code for both.
            1.01: every op number from 75h up is one lower (2.0 inserted op 74h). -y keeps the
            arms' EMIT_CODE_WORD tails apart, as in TCC.EXE. */
         switch(segment) {
-        case 13:
+        case REG_DS:
             COMMENT(STR_FIARQQ);OUT(0x9b);COMMENT(STR_FJARQQ);OUT(0x3e);break;
-        case 12:
+        case REG_ES:
             COMMENT(STR_FIERQQ);OUT(0x9b);OUT(0x26);break;
-        case 15:
+        case REG_SS:
             COMMENT(STR_FISRQQ);OUT(0x9b);COMMENT(STR_FJSRQQ);OUT(0x36);break;
-        case 14:
+        case REG_CS:
             COMMENT(STR_FICRQQ);OUT(0x9b);COMMENT(STR_FJCRQQ);OUT(0x2e);break;
         default:COMMENT(STR_FIDRQQ);OUT(0x9b);break;
         }
         if(LEFT.kind==0) WORD(description->prefix);
-        else if(LEFT.kind==1) {
-            if(RIGHT.kind==1) WORD(description->prefix-0x100+(LEFT.reg<<8));
+        else if(LEFT.kind==OPK_REGISTER) {
+            if(RIGHT.kind==OPK_REGISTER) WORD(description->prefix-0x100+(LEFT.reg<<8));
             else WORD(description->opcode+(LEFT.reg<<8));
         } else {
             OUT(description->mode);
             FORMAT(&LEFT,description->mode>>8);
         }
         break;
-    case 0x57:
+    case OPC_FWAIT:
         COMMENT(STR_FIWRQQ);WORD(0x9b90);
         break;
-    case 0x91:
+    case OPC_ENTER:
         WORD(RIGHT.value);OUT(0);
         break;
-    case 0x5a:
+    case OPC_DEC_B:
         OUT(0xfe);FORMAT(&LEFT,8);
         break;
-    case 0x5b:
-        if(LEFT.kind==1) OUT(REGISTER_ENCODING(LEFT.reg)+0x48);
+    case OPC_DEC_W:
+        if(LEFT.kind==OPK_REGISTER) OUT(REGISTER_ENCODING(LEFT.reg)+0x48);
         else { OUT(0xff);FORMAT(&LEFT,8); }
         break;
-    case 0x58:
+    case OPC_INC_B:
         OUT(0xfe);FORMAT(&LEFT,0);
         break;
-    case 0x59:
-        if(LEFT.kind==1) OUT(REGISTER_ENCODING(LEFT.reg)+0x40);
+    case OPC_INC_W:
+        if(LEFT.kind==OPK_REGISTER) OUT(REGISTER_ENCODING(LEFT.reg)+0x40);
         else { OUT(0xff);FORMAT(&LEFT,0); }
         break;
-    case 0x7e:
-        if(LEFT.kind==1) {
-            if(LEFT.reg>=12 && LEFT.reg<=15) OUT(SEGMENT_PREFIX_OFFSET(LEFT.reg)+7);
+    case OPC_POP:
+        if(LEFT.kind==OPK_REGISTER) {
+            if(LEFT.reg>=REG_ES && LEFT.reg<=REG_SS) OUT(SEGMENT_PREFIX_OFFSET(LEFT.reg)+7);
             else OUT(REGISTER_ENCODING(LEFT.reg)+0x58);
         } else { OUT(0x8f);FORMAT(&LEFT,0); }
         break;
-    case 0x93:
-        if(LEFT.kind==1) {
-            if(LEFT.reg>=12 && LEFT.reg<=15) OUT(SEGMENT_PREFIX_OFFSET(LEFT.reg)+6);
+    case OPC_PUSH_W:
+        if(LEFT.kind==OPK_REGISTER) {
+            if(LEFT.reg>=REG_ES && LEFT.reg<=REG_SS) OUT(SEGMENT_PREFIX_OFFSET(LEFT.reg)+6);
             else OUT(REGISTER_ENCODING(LEFT.reg)+0x50);
-        } else if(LEFT.kind==4) {
+        } else if(LEFT.kind==OPK_IMMEDIATE) {
             value=LEFT.value;
             if(value<=127 && value>=-128) { OUT(0x6a);OUT(value&0xff); }
             else { OUT(0x68);WORD(value); }
-        } else if(LEFT.kind==2 || LEFT.kind==3) {
+        } else if(LEFT.kind==OPK_OFFSET || LEFT.kind==OPK_SEGMENT) {
             OUT(0x68);RIGHT=LEFT;EMIT_IMMEDIATE_OPERAND(0);
         } else { OUT(0xff);FORMAT(&LEFT,0x30); }
         break;
-    case 0x50:case 0x51:case 0x53:case 0x54:
+    case OPC_NEG_B:case OPC_NEG_W:case OPC_NOT_B:case OPC_NOT_W:
         FORMAT(&LEFT,description->opcode);
         break;
-    case 0x31:case 0x36:case 0x37:case 0x3e:case 0x3f:case 0x40:case 0x41:case 0x42:case 0x43:
+    case OPC_IMUL_B:case OPC_IDIV_B:case OPC_IDIV_W:case OPC_DIV_B:case OPC_DIV_W:case OPC_DIV_REM_B:case OPC_DIV_REM_W:case OPC_IDIV_REM_B:case OPC_IDIV_REM_W:
         FORMAT(&RIGHT,description->opcode);
         break;
-    case 0x32:
-        if(LEFT.kind==4) {
+    case OPC_IMUL_W:
+        if(LEFT.kind==OPK_IMMEDIATE) {
             value=LEFT.value;
             if(value<=127 && value>=-128) { OUT(0x6b);OUT(0xc0);OUT(value&0xff); }
             else { OUT(0x69);OUT(0xc0);WORD(value); }
         } else { OUT(0xf7);FORMAT(&RIGHT,description->opcode); }
         break;
-    case 0x9a:
-        if(RIGHT.kind==4) {
-            if(LEFT.kind==1) OUT(REGISTER_ENCODING(LEFT.reg)+0xb0);
+    case OPC_MOV_B:
+        if(RIGHT.kind==OPK_IMMEDIATE) {
+            if(LEFT.kind==OPK_REGISTER) OUT(REGISTER_ENCODING(LEFT.reg)+0xb0);
             else { OUT(0xc6);FORMAT(&LEFT,0); }
             EMIT_IMMEDIATE_OPERAND(0);
         } else {
             value=0x88;
-            if(LEFT.kind==1) {
-                if(RIGHT.kind==1 && RIGHT.reg>=12 && RIGHT.reg<=15) {
+            if(LEFT.kind==OPK_REGISTER) {
+                if(RIGHT.kind==OPK_REGISTER && RIGHT.reg>=REG_ES && RIGHT.reg<=REG_SS) {
                     OUT(0x8c);FORMAT(&LEFT,SEGMENT_PREFIX_OFFSET(RIGHT.reg));break;
                 }
-                if(LEFT.reg==0 && RIGHT.kind!=1 && RIGHT.reg==-1 && RIGHT.index_reg==-1) {
+                if(LEFT.reg==0 && RIGHT.kind!=OPK_REGISTER && RIGHT.reg==-1 && RIGHT.index_reg==-1) {
                     FORMAT(&RIGHT,0x9a);break;
                 }
                 value+=2;
@@ -422,27 +425,27 @@ void far pascal ENCODE_ASM_INSTRUCTION(int instruction) /* 1.01: on the stack */
             OUT(value);FORMAT(&RIGHT,bits);
         }
         break;
-    case 0x9b:
-        if(RIGHT.kind==4 || RIGHT.kind==2 || RIGHT.kind==3) {
-            if(LEFT.kind==1) { value=REGISTER_ENCODING(LEFT.reg)+0xb8;OUT(value); }
+    case OPC_MOV_W:
+        if(RIGHT.kind==OPK_IMMEDIATE || RIGHT.kind==OPK_OFFSET || RIGHT.kind==OPK_SEGMENT) {
+            if(LEFT.kind==OPK_REGISTER) { value=REGISTER_ENCODING(LEFT.reg)+0xb8;OUT(value); }
             else { OUT(0xc7);FORMAT(&LEFT,0); }
             EMIT_IMMEDIATE_OPERAND(1);
         } else {
             value=0x89;
-            if(LEFT.kind==1) {
-                if(LEFT.reg>=12 && LEFT.reg<=15) {
+            if(LEFT.kind==OPK_REGISTER) {
+                if(LEFT.reg>=REG_ES && LEFT.reg<=REG_SS) {
                     OUT(0x8e);FORMAT(&RIGHT,SEGMENT_PREFIX_OFFSET(LEFT.reg));break;
                 }
-                if(RIGHT.kind==1 && RIGHT.reg>=12 && RIGHT.reg<=15) {
+                if(RIGHT.kind==OPK_REGISTER && RIGHT.reg>=REG_ES && RIGHT.reg<=REG_SS) {
                     OUT(0x8c);FORMAT(&LEFT,SEGMENT_PREFIX_OFFSET(RIGHT.reg));break;
                 }
-                if(LEFT.reg==0 && RIGHT.kind!=1 && RIGHT.reg==-1 && RIGHT.index_reg==-1) {
+                if(LEFT.reg==0 && RIGHT.kind!=OPK_REGISTER && RIGHT.reg==-1 && RIGHT.index_reg==-1) {
                     FORMAT(&RIGHT,0x9b);break;
                 }
                 value+=2;
                 bits=REGISTER_ENCODING(LEFT.reg)<<3;
             } else {
-                if(RIGHT.reg>=12 && RIGHT.reg<=15) {
+                if(RIGHT.reg>=REG_ES && RIGHT.reg<=REG_SS) {
                     OUT(0x8c);FORMAT(&LEFT,SEGMENT_PREFIX_OFFSET(RIGHT.reg));break;
                 }
                 if(RIGHT.reg==0 && LEFT.reg==-1 && LEFT.index_reg==-1) {
@@ -454,48 +457,48 @@ void far pascal ENCODE_ASM_INSTRUCTION(int instruction) /* 1.01: on the stack */
             OUT(value);FORMAT(&RIGHT,bits);
         }
         break;
-    case 0x84:case 0x85:
+    case OPC_TEST_B:case OPC_TEST_W:
         if(ENCODE_IMMEDIATE_FORM(instruction,description)) break;
         OUT(description->opcode);
-        if(LEFT.kind==1) FORMAT(&RIGHT,REGISTER_ENCODING(LEFT.reg)<<3);
+        if(LEFT.kind==OPK_REGISTER) FORMAT(&RIGHT,REGISTER_ENCODING(LEFT.reg)<<3);
         else FORMAT(&LEFT,REGISTER_ENCODING(RIGHT.reg)<<3);
         break;
-    case 0x1c:case 0x1d:case 0x1e:case 0x1f:case 0x23:case 0x24:case 0x25:case 0x26:case 0x27:case 0x28:case 0x2f:case 0x30:case 0x4a:case 0x4b:case 0x4c:case 0x4d:case 0x4e:case 0x4f:case 0x7f:case 0x80:case 0x99:
+    case OPC_ADD_LOW_B:case OPC_ADD_LOW_W:case OPC_ADD_B:case OPC_ADD_W:case OPC_ADC_B:case OPC_ADC_W:case OPC_SUB_LOW_B:case OPC_SUB_LOW_W:case OPC_SUB_B:case OPC_SUB_W:case OPC_SBB_B:case OPC_SBB_W:case OPC_AND_B:case OPC_AND_W:case OPC_OR_B:case OPC_OR_W:case OPC_XOR_B:case OPC_XOR_W:case OPC_CMP_B:case OPC_CMP_W:case OPC_XCHG:
         if(ENCODE_IMMEDIATE_FORM(instruction,description)) break;
         value=description->opcode;
-        if(LEFT.kind==1) {
+        if(LEFT.kind==OPK_REGISTER) {
             OUT(value+2);FORMAT(&RIGHT,REGISTER_ENCODING(LEFT.reg)<<3);
         } else {
             OUT(value);FORMAT(&LEFT,REGISTER_ENCODING(RIGHT.reg)<<3);
         }
         break;
-    case 0x94:case 0x95:
+    case OPC_LEA:case OPC_LES:
         FORMAT(&RIGHT,REGISTER_ENCODING(LEFT.reg)<<3);
         break;
-    case 0x44:case 0x45:case 0x46:case 0x47:case 0x48:case 0x49:case 0x55:case 0x56:case 0xd2:case 0xd3:
-        if(RIGHT.kind==4 && RIGHT.value!=1) value=0xc0;
+    case OPC_SHL_B:case OPC_SHL_W:case OPC_SHR_B:case OPC_SHR_W:case OPC_SAR_B:case OPC_SAR_W:case OPC_RCR:case OPC_RCL:case OPC_ROL:case OPC_ROR:
+        if(RIGHT.kind==OPK_IMMEDIATE && RIGHT.value!=1) value=0xc0;
         else {
             value=0xd0;
-            if(RIGHT.kind!=4) value+=2;
+            if(RIGHT.kind!=OPK_IMMEDIATE) value+=2;
         }
         OUT(value+description->opcode);
         FORMAT(&LEFT,description->mode);
-        if(RIGHT.kind==4 && RIGHT.value!=1) OUT(RIGHT.value&0xff);
+        if(RIGHT.kind==OPK_IMMEDIATE && RIGHT.value!=1) OUT(RIGHT.value&0xff);
         break;
-    case 0xa0:case 0xa1:
+    case OPC_RETF:case OPC_RET:
         if(RIGHT.kind!=0) { OUT(description->opcode);WORD(RIGHT.value); }
         else OUT(description->mode);
         break;
-    case 0x74:case 0x75:
-        if(LEFT.kind==1) OUT(REGISTER_ENCODING(LEFT.reg)+0xd0);
+    case OPC_CALL_IND_NEAR:case OPC_CALL_IND_FAR:
+        if(LEFT.kind==OPK_REGISTER) OUT(REGISTER_ENCODING(LEFT.reg)+0xd0);
         else FORMAT(&LEFT,description->opcode);
         break;
-    case 0x76:
+    case OPC_CALL_NEAR:
         symbol=LEFT.symbol;OUT(0xe8);ADD_NEAR_CALL_FIXUP(symbol);WORD(0);
         break;
-    case 0x77:
+    case OPC_CALL_FAR:
         symbol=LEFT.symbol;
-        if(OPTION_MEMORY_MODEL && (!symbol || GET_SYMBOL_KIND_HOOK(symbol)==2 || GET_SYMBOL_SEGMENT_HOOK(symbol)!=FUNCTION_CODE_SEGMENT)) {
+        if(OPTION_MEMORY_MODEL && (!symbol || GET_SYMBOL_KIND_HOOK(symbol)==SC_EXTERN || GET_SYMBOL_SEGMENT_HOOK(symbol)!=FUNCTION_CODE_SEGMENT)) {
             OUT(0x9a);ADD_FAR_CALL_FIXUP(symbol);WORD(0);WORD(0);
         } else {
             OUT(0x0e);OUT(0xe8);ADD_NEAR_CALL_FIXUP(symbol);WORD(0);
@@ -507,7 +510,7 @@ void far pascal ENCODE_ASM_INSTRUCTION(int instruction) /* 1.01: on the stack */
 /* The segment-override register of a memory operand, or -1. */
 static signed char near pascal OPERAND_SEGMENT_OVERRIDE(register struct Operand near *operand)
 {
-    if(operand->kind==5) return operand->seg_reg;
+    if(operand->kind==OPK_MEMORY) return operand->seg_reg;
     return -1;
 }
 
@@ -535,18 +538,18 @@ static int near pascal ENCODE_IMMEDIATE_FORM(int opcode,struct Descriptor far *d
 {
     int mode;
     switch(SECOND_ASM_OPERAND.kind) {
-    case 2: case 3: case 4:
+    case OPK_OFFSET: case OPK_SEGMENT: case OPK_IMMEDIATE:
         /* The original tests reg==0 twice (cmp/je then cmp/jne at 0ECC/0ED3). */
-        if(FIRST_ASM_OPERAND.kind==1 && (FIRST_ASM_OPERAND.reg==0 || FIRST_ASM_OPERAND.reg==0)) {
+        if(FIRST_ASM_OPERAND.kind==OPK_REGISTER && (FIRST_ASM_OPERAND.reg==REG_AX || FIRST_ASM_OPERAND.reg==REG_AX)) {
             EMIT_CODE_BYTE(desc->mode);
             mode=desc->opcode&1;
         } else {
             mode=SECOND_ASM_OPERAND.value&0xFF80;
-            if(SECOND_ASM_OPERAND.kind==4 && (desc->flags&0x8000L)!=0L && (mode==0 || mode==-128))
+            if(SECOND_ASM_OPERAND.kind==OPK_IMMEDIATE && (desc->flags&OPDF_SHORT_IMM)!=0L && (mode==0 || mode==-128))
                 mode=2;
             else mode=0;
             mode=mode+(desc->opcode&1);
-            if(opcode>=0x84) {   /* 1.01: test is op 0x84 */
+            if(opcode>=OPC_TEST_B) {   /* 1.01: test is op 0x84 */
                 EMIT_CODE_BYTE((unsigned char)mode+0xF6);
                 EMIT_MODRM(&FIRST_ASM_OPERAND,0);
             } else {
@@ -565,15 +568,15 @@ static int near pascal ENCODE_IMMEDIATE_FORM(int opcode,struct Descriptor far *d
 static void near pascal EMIT_IMMEDIATE_OPERAND(int mode)
 {
     switch(SECOND_ASM_OPERAND.kind) {
-    case 4:
+    case OPK_IMMEDIATE:
         EMIT_CODE_BYTE(SECOND_ASM_OPERAND.value&0xFF);
         if(mode==1) EMIT_CODE_BYTE((int)SECOND_ASM_OPERAND.value>>8);
         break;
-    case 2:
+    case OPK_OFFSET:
         ADD_OFFSET_FIXUP(SECOND_ASM_OPERAND.symbol);
         EMIT_CODE_WORD(SECOND_ASM_OPERAND.value);
         break;
-    case 5:
+    case OPK_MEMORY:
         if(SECOND_ASM_OPERAND.symbol) ADD_OFFSET_FIXUP(SECOND_ASM_OPERAND.symbol);
         EMIT_CODE_WORD(SECOND_ASM_OPERAND.value);
         break;
@@ -594,7 +597,7 @@ static void near pascal EMIT_MODRM(struct Operand near *operand,unsigned int for
 {
     register struct Operand near *current=operand;
     register unsigned int mode;
-    if(current->kind==1) {
+    if(current->kind==OPK_REGISTER) {
         EMIT_CODE_BYTE(REGISTER_ENCODING(current->reg)+format+0xC0);
     } else {
         if(current->reg==-1 && current->index_reg==-1) {
@@ -604,14 +607,14 @@ static void near pascal EMIT_MODRM(struct Operand near *operand,unsigned int for
             if(current->symbol || (int)current->value>127 || (int)current->value<-128)
                 mode=0x80;
             else if(current->value) mode=0x40;
-            else if(current->reg==10 && current->index_reg==-1) mode=0x40;
+            else if(current->reg==REG_BP && current->index_reg==-1) mode=0x40;
             else mode=0;
             format|=mode;
-            if(current->index_reg==9) format|=1;
-            if(current->reg==10) format|=2;
+            if(current->index_reg==REG_DI) format|=1;
+            if(current->reg==REG_BP) format|=2;
             if(current->index_reg==-1 || current->reg==-1) {
                 format|=4;
-                if(current->reg==4) format|=3;
+                if(current->reg==REG_BX) format|=3;
             }
         }
         EMIT_CODE_BYTE(format);

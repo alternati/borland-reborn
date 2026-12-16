@@ -7,6 +7,8 @@
 #include <dos.h>
 #include "TYPESPEL.H"
 #include "FIELDS.H"
+#include "SYMKIND.H"
+#include "TOKEN.H"
 /* Overview: turns types and symbols into readable text for message arguments, such as
    "int far *", "X::f(int,char *) const" or "operator =". Used by the parser and the C++
    code when a message names a type or a function.
@@ -98,19 +100,19 @@ static void near pascal APPEND_PARAM_LIST(unsigned int type,unsigned char skip,
         if(skip)
             parameter=PARAM(parameter,0);
     }
-    if(!(TB(type,0x0D)&8)) {
-        if(!parameter && !(TB(type,0x0D)&4)) {
+    if(!(TB(type,0x0D)&FF_NO_PROTOTYPE)) {
+        if(!parameter && !(TB(type,0x0D)&FF_ELLIPSIS)) {
             if(!CPP_MODE)
                 APPEND_TEXT(STR_VOID,out);
         } else
             while(parameter) {
                 APPEND_TYPE_SPELLING(PARAM(parameter,2),out);
                 parameter=PARAM(parameter,0);
-                if(parameter || (TB(type,0x0D)&4))
+                if(parameter || (TB(type,0x0D)&FF_ELLIPSIS))
                     APPEND_CHAR(',',out);
             }
     }
-    if(TB(type,0x0D)&4)
+    if(TB(type,0x0D)&FF_ELLIPSIS)
         APPEND_TEXT(STR_DOT_DOT_DOT,out);
     APPEND_CHAR(')',out);
 }
@@ -129,34 +131,34 @@ static void near pascal APPEND_TYPE_SPELLING(register unsigned int type,struct C
     }
     /* Leading const/volatile, except for kinds with EXPR_FLAGS bit 0x14 (probably the
        pointer kinds, whose qualifiers are written after the '*' below). */
-    if(!(EXPR_FLAGS[T(type,2)]&0x14)) {
-        if(TB(type,4)&1)
+    if(!(EXPR_FLAGS[T(type,2)]&KF_PTR_OR_SEG)) {
+        if(TB(type,4)&TA_CONST)
             APPEND_TEXT(STR_CONST,out);
-        if(TB(type,4)&2)
+        if(TB(type,4)&TA_VOLATILE)
             APPEND_TEXT(STR_VOLATILE,out);
     }
     switch(T(type,2)) {
-    case 21:
+    case TK_ENUM:
         if(!CPP_MODE)
             APPEND_TEXT(STR_ENUM,out);
-        if((SYB(T(type,0x0E),7)>>3)==11)
+        if((SYB(T(type,0x0E),7)>>3)==SC_TAG)
             APPEND_SYMBOL_NAME(T(type,0x0E),out);
         else if(CPP_MODE)
             APPEND_TEXT(STR_ENUM_2,out);
         break;
-    case 13:
-    case 14:
-    case 15:
-    case 16:
+    case TK_NEAR_PTR:
+    case TK_SEG_PTR:
+    case TK_FAR_PTR:
+    case TK_HUGE_PTR:
             /* Pointer to function: result type, "(", then "far X::" for a member
                pointer or the pointer word, then "*)" and the parameter list. */
-        if(T(T(type,8),2)==18) {
+        if(T(T(type,8),2)==TK_FUNCTION) {
             function=T(type,8);
-            member_pointer=CPP_MODE && TS(type,0x0E)==11;
+            member_pointer=CPP_MODE && TS(type,0x0E)==PTM_MEMBER;
             APPEND_TYPE_SPELLING(T(function,8),out);
             APPEND_CHAR('(',out);
             if(member_pointer) {
-                APPEND_TEXT((TB(function,0x0D)&1)?STR_FAR:STR_NEAR,out);
+                APPEND_TEXT((TB(function,0x0D)&FF_FAR)?STR_FAR:STR_NEAR,out);
                 APPEND_TYPE_SPELLING(T(function,6),out);
                 APPEND_TEXT(STR_COLON_COLON,out);
             } else
@@ -175,34 +177,34 @@ static void near pascal APPEND_TYPE_SPELLING(register unsigned int type,struct C
                 APPEND_TEXT(C33_TYPE_NAMES[T(type,2)],out);
                 /* A near pointer with mode 1..3 gets its qualifier word from
                    C33_POINTER_QUALIFIERS. */
-            if(T(type,2)==13 && TS(type,0x0E)!=0 && TS(type,0x0E)<4)
+            if(T(type,2)==TK_NEAR_PTR && TS(type,0x0E)!=0 && TS(type,0x0E)<PTM_DS)
                 APPEND_TEXT(C33_POINTER_QUALIFIERS[TS(type,0x0E)],out);
-            APPEND_CHAR((TB(type,4)&0x20)?'&':'*',out);
+            APPEND_CHAR((TB(type,4)&TA_REFERENCE)?'&':'*',out);
         }
-        if(TB(type,4)&1)
+        if(TB(type,4)&TA_CONST)
             APPEND_TEXT(STR_CONST_2,out);
-        if(TB(type,4)&2)
+        if(TB(type,4)&TA_VOLATILE)
             APPEND_TEXT(STR_VOLATILE_2,out);
         break;
-    case 17:
+    case TK_ARRAY:
         APPEND_TYPE_SPELLING(T(type,8),out);
         APPEND_CHAR('[',out);
             /* An array with attribute 0x20 is printed as "[]", probably one of unknown size. */
-        if(!(TB(type,4)&0x20))
+        if(!(TB(type,4)&TA_DIM_EXPR))
             APPEND_DECIMAL((unsigned long)TL(type,0x0A),out);
         APPEND_CHAR(']',out);
         break;
-    case 19:
-    case 20:
+    case TK_STRUCT:
+    case TK_UNION:
         type=T(type,0x0C); /* 1.01: through TYPE_TAG_BODY (mov si,[es:si+0Ch]) */
         if(!CPP_MODE)
             APPEND_TEXT(C33_TYPE_NAMES[T(type,2)],out);
-        if((SYB(T(type,0x0E),7)>>3)==11)
+        if((SYB(T(type,0x0E),7)>>3)==SC_TAG)
             APPEND_SYMBOL_NAME(T(type,0x0E),out);
         else if(CPP_MODE)
-            APPEND_TEXT(T(type,2)==19?STR_STRUCT:STR_UNION,out);
+            APPEND_TEXT(T(type,2)==TK_STRUCT?STR_STRUCT:STR_UNION,out);
         break;
-    case 18:
+    case TK_FUNCTION:
         APPEND_TYPE_SPELLING(T(type,8),out);
         APPEND_PARAM_LIST(type,0,out);
         break;
@@ -225,13 +227,13 @@ static void near pascal APPEND_FUNCTION_NAME(register unsigned int symbol,regist
 {
     *skip=0;
     if(CPP_MODE) {
-        if(!owner && (SYB(symbol,6)&0x10))
+        if(!owner && (SYB(symbol,6)&SYF_MEMBER))
             owner=S(S(symbol,0),4);
         if(owner) {
             APPEND_SYMBOL_NAME(T(owner,0x0E),out);
             APPEND_TEXT(STR_COLON_COLON,out);
         }
-        if((SYB(symbol,7)>>3)==9 || T(S(symbol,4),2)!=18) {
+        if((SYB(symbol,7)>>3)==SC_CONSTANT || T(S(symbol,4),2)!=TK_FUNCTION) {
             APPEND_SYMBOL_NAME(symbol,out);
             return;
         }
@@ -239,18 +241,18 @@ static void near pascal APPEND_FUNCTION_NAME(register unsigned int symbol,regist
         case 0:
             APPEND_SYMBOL_NAME(symbol,out);
             return;
-        case 1:
+        case FK_OPERATOR:
             APPEND_TEXT(STR_OPERATOR_3,out);
             break;
-        case 2:
+        case FK_CONVERSION:
             APPEND_TEXT(STR_OPERATOR_3,out);
             APPEND_TYPE_SPELLING(T(S(symbol,4),8),out);
             return;
-        case 3:
-            *skip=(TB(owner,0x20)&4)!=0;
+        case FK_CTOR:
+            *skip=(TB(owner,0x20)&TAGF_VIRTUAL_BASES)!=0;
             APPEND_SYMBOL_NAME(T(owner,0x0E),out);
             return;
-        case 4:
+        case FK_DTOR:
             APPEND_CHAR('~',out);
             APPEND_SYMBOL_NAME(T(owner,0x0E),out);
             return;
@@ -277,7 +279,7 @@ char far * far pascal FORMAT_CALL_SIGNATURE(unsigned int expression,unsigned int
     /* 1.01: no EXPR_SCOPE_CLASS override of owner (2.0's first test). */
     APPEND_FUNCTION_NAME(E(E(expression,10),10),owner,&skip,&DIAG_NAME_BUFFER);
     APPEND_CHAR('(',&DIAG_NAME_BUFFER);
-    if(!CPP_MODE || S(E(E(expression,10),10),0x0E)!=4) {
+    if(!CPP_MODE || S(E(E(expression,10),10),0x0E)!=FK_DTOR) {
         argument=E(expression,12);
         if(CPP_MODE && owner) {
             if(argument)
@@ -304,16 +306,16 @@ char far * far pascal FORMAT_SYMBOL(register unsigned int symbol)
     unsigned char skip;
     unsigned int owner;
     start=BCC_DEBUG_NAME+DIAG_NAME_BUFFER.count;
-    owner=(SYB(symbol,6)&0x10)?S(S(symbol,0),4):0;
+    owner=(SYB(symbol,6)&SYF_MEMBER)?S(S(symbol,0),4):0;
     APPEND_FUNCTION_NAME(symbol,owner,&skip,&DIAG_NAME_BUFFER);
-    if(CPP_MODE && T(S(symbol,4),2)==18) {
-        if(S(symbol,0x0E)==4)
+    if(CPP_MODE && T(S(symbol,4),2)==TK_FUNCTION) {
+        if(S(symbol,0x0E)==FK_DTOR)
             APPEND_TEXT(STR_LPAREN_RPAREN,&DIAG_NAME_BUFFER);
         else
             APPEND_PARAM_LIST(S(symbol,4),skip,&DIAG_NAME_BUFFER);
-        if(TB(S(symbol,4),4)&1)
+        if(TB(S(symbol,4),4)&TA_CONST)
             APPEND_TEXT(STR_CONST_3,&DIAG_NAME_BUFFER);
-        if(TB(S(symbol,4),4)&2)
+        if(TB(S(symbol,4),4)&TA_VOLATILE)
             APPEND_TEXT(STR_VOLATILE_3,&DIAG_NAME_BUFFER);
     }
     APPEND_CHAR(0,&DIAG_NAME_BUFFER);
@@ -330,14 +332,14 @@ long far pascal FORMAT_MEMBER(register unsigned int member)
     unsigned char value;
     register unsigned int type;
     start=BCC_DEBUG_NAME+DIAG_NAME_BUFFER.count;
-    switch(MB(member,4)&3) {
-    case 2:
-    case 3:
+    switch(MB(member,4)&MBF_KIND) {
+    case MBK_STATIC:
+    case MBK_FUNCTION:
         return (long)FORMAT_SYMBOL(M(member,6));
-    case 0:
+    case MBK_FIELD:
         type=M(member,10);
         break;
-    case 1:
+    case MBK_ENUMERATOR:
         type=M(member,10);
         break;
     }
@@ -380,10 +382,10 @@ long far pascal FORMAT_SPECIAL_MEMBER(unsigned int kind,unsigned int reference,u
     symbol=T(type,0x0E);
     APPEND_SYMBOL_NAME(symbol,&DIAG_NAME_BUFFER);
     APPEND_TEXT(STR_COLON_COLON,&DIAG_NAME_BUFFER);
-    if(kind==11)
+    if(kind==TOK_ASSIGN)
         APPEND_TEXT(STR_OPERATOR_4,&DIAG_NAME_BUFFER);
     else {
-        if(kind==6)
+        if(kind==TOK_DTOR)
             APPEND_CHAR('~',&DIAG_NAME_BUFFER);
         APPEND_SYMBOL_NAME(symbol,&DIAG_NAME_BUFFER);
     }
@@ -444,26 +446,26 @@ char far * far pascal FORMAT_MEMBER_NAME(register unsigned int name,unsigned int
 append_name:
         APPEND_TEXT(MK_FP(*NAME(name).segment,NAME(name).offset),&DIAG_NAME_BUFFER);
         break;
-    case 1:
+    case FK_OPERATOR:
         APPEND_TEXT(STR_OPERATOR_3,&DIAG_NAME_BUFFER);
         goto append_name;
-    case 2:
+    case FK_CONVERSION:
         if(!type)
             return STR_TYPE_CONVERSION;
         APPEND_TEXT(STR_OPERATOR_3,&DIAG_NAME_BUFFER);
         APPEND_TYPE_SPELLING(T(type,8),&DIAG_NAME_BUFFER);
         break;
-    case 3:
-    case 4:
-        if(kind==4)
+    case FK_CTOR:
+    case FK_DTOR:
+        if(kind==FK_DTOR)
             APPEND_CHAR('~',&DIAG_NAME_BUFFER);
         APPEND_SYMBOL_NAME(T(member_type,0x0E),&DIAG_NAME_BUFFER);
         break;
     default:
         return 0;
     }
-    if(type && T(type,2)==18)
-        APPEND_PARAM_LIST(type,kind==3 && (TB(member_type,0x20)&4),&DIAG_NAME_BUFFER);
+    if(type && T(type,2)==TK_FUNCTION)
+        APPEND_PARAM_LIST(type,kind==FK_CTOR && (TB(member_type,0x20)&TAGF_VIRTUAL_BASES),&DIAG_NAME_BUFFER);
     APPEND_CHAR(0,&DIAG_NAME_BUFFER);
     return start;
 }

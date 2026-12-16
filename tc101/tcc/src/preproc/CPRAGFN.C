@@ -50,7 +50,7 @@ unsigned int far pascal FIND_NAMED_FUNCTION(unsigned int required)
         REPORT_PRAGMA_ERROR(MSG_UNDEFINED_SYMBOL,NAME_BUFFER);
         return 0xFFFF;
     }
-    if(TYPE_B(CSYM_W(node,CSYM_TYPE),TYPE_C_KIND)==18) { /* 1.01: C layout's kind byte at 0 */
+    if(TYPE_B(CSYM_W(node,CSYM_TYPE),TYPE_C_KIND)==TK_FUNCTION) { /* 1.01: C layout's kind byte at 0 */
         if(required!=0 || TYPE_W(CSYM_W(node,CSYM_TYPE),TYPE_C_PARAMS)!=0) return node;
     } else _AX=0;
     /* The original guard-only path retains the full node result in AX. */

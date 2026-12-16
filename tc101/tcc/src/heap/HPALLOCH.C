@@ -54,13 +54,13 @@ retry:
     if((node=HEAP_ALLOC_NODE(request))) {
         ((struct HeapOutputNodeView near *)node)->output=(unsigned int far *)item;
         RH_UPDATE_NODE_ADDRESS(node,1);
-        node->flags|=0x4000;
+        node->flags|=HNF_ITEM;
         _DX=FP_SEG(item);
         _AX=FP_OFF(item);
         goto done;
     }
     asm mov ds,word ptr cs:HEAP_PROGRAM_DS;
-    HEAP_HOOK_CALLSITE(1,0x100);
+    HEAP_HOOK_CALLSITE(1,HEAP_SHORT);
     if(HEAP_STATUS==0) {
         _DS=HEAP_DESCRIPTOR_SEGMENTS[0];
         goto retry;
@@ -68,8 +68,8 @@ retry:
 failed:
     asm mov ax,DGROUP
     asm mov ds,ax
-    HEAP_STATUS=0x1000;
-    HEAP_HOOK_CALLSITE(1,0x1000);
+    HEAP_STATUS=HEAP_NO_ROOM;
+    HEAP_HOOK_CALLSITE(1,HEAP_NO_ROOM);
     _DX=0;
     _AX=_DX;
 done:

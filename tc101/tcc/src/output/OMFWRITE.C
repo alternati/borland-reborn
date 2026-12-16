@@ -33,6 +33,8 @@
 #include "CODEGEN.H"
 #include "OUTPUT.H"
 #include "OVL.H"
+#include "BACKEND.H"
+#include "SYMKIND.H"
 
 /* ---- OUTRESET (listing ovr_1d43_9eb4:EB40) ---- */
 /* Starts a new record body at the start of the buffer. */
@@ -475,26 +477,26 @@ static void near pascal OBJ_WRITE_FIXUP(register unsigned int current,unsigned i
     symbol=RELOC_W(link,RELOC_SYMBOL);
     offset=RELOC_W(link,RELOC_OFFSET);
     kind=RELOC_W(link,RELOC_KIND);
-    if(kind==6) {
-        if(GET_SYMBOL_KIND_HOOK(symbol)!=2) {
+    if(kind==FIX_NEAR_CALL) {
+        if(GET_SYMBOL_KIND_HOOK(symbol)!=SC_EXTERN) {
             value=SYMBOL_INDEX_HOOK(symbol);
             if(GET_SYMBOL_SEGMENT_HOOK(symbol)==SEGDEF_W(current,SEGDEF_INDEX))
                 value-=SEGBLK_W(block,SEGBLK_START)+offset+2;
             OBJ_PATCH_FIXUP_WORD(current,block,offset,value);
             if(GET_SYMBOL_SEGMENT_HOOK(symbol)==SEGDEF_W(current,SEGDEF_INDEX)) return;
         }
-    } else if(kind==1 || kind==7) {
-        if(GET_SYMBOL_KIND_HOOK(symbol)!=2)
+    } else if(kind==FIX_OFFSET || kind==FIX_FAR_PTR) {
+        if(GET_SYMBOL_KIND_HOOK(symbol)!=SC_EXTERN)
             OBJ_PATCH_FIXUP_WORD(current,block,offset,SYMBOL_INDEX_HOOK(symbol));
-    } else if(kind==16) {
+    } else if(kind==FIX_OWN_OFFSET) {
         OBJ_PATCH_FIXUP_WORD(current,block,offset,SEGBLK_W(block,SEGBLK_START)+offset);
-    } else if(kind==5 && symbol) {
+    } else if(kind==FIX_CODE_OFFSET && symbol) {
         OBJ_PATCH_FIXUP_WORD(current,block,offset,symbol);
         symbol=0;
     }
     code=FIXUP_CODE_TABLE[kind];
     /* 1.01: no Windows mode, only overlay code (cmp byte [OPTION_OVERLAY_CODE],0; je) */
-    if(OPTION_OVERLAY_CODE && kind==1 && SYMBOL_ELEMENT_KIND_HOOK(symbol)==0x12 && (FLAG_HOOK(TYPE_HOOK(symbol))&1))
+    if(OPTION_OVERLAY_CODE && kind==FIX_OFFSET && SYMBOL_ELEMENT_KIND_HOOK(symbol)==TK_FUNCTION && (FLAG_HOOK(TYPE_HOOK(symbol))&1))
         code=0xD4;
     EMIT((unsigned char)code|(offset>>8));
     EMIT(offset&0xFF);
@@ -505,25 +507,25 @@ static void near pascal OBJ_WRITE_FIXUP(register unsigned int current,unsigned i
             OBJ_PUT_INDEX(SEGDEF_W(SEGDEF_W(current,SEGDEF_GROUP),SEGDEF_GROUP));
         } else { EMIT(0x54); }
         EMIT(SEGDEF_W(current,SEGDEF_INDEX));
-    } else if(kind==5 || kind==16) {
+    } else if(kind==FIX_CODE_OFFSET || kind==FIX_OWN_OFFSET) {
         if(SEGDEF_W(current,SEGDEF_GROUP)) {
             EMIT(0x14);
             OBJ_PUT_INDEX(SEGDEF_W(SEGDEF_W(current,SEGDEF_GROUP),SEGDEF_GROUP));
         } else { EMIT(0x54); }
         OBJ_PUT_INDEX(SEGDEF_W(current,SEGDEF_INDEX));
-    } else if(RELOC_W(link,RELOC_KIND)==10) {
+    } else if(RELOC_W(link,RELOC_KIND)==FIX_DATA_SEGMENT) {
         other=FIND_SEGMENT(DATA_SEGMENT_ID);
         if(SEGDEF_W(other,SEGDEF_GROUP)) {
             EMIT(0x14);
             OBJ_PUT_INDEX(SEGDEF_W(SEGDEF_W(other,SEGDEF_GROUP),SEGDEF_GROUP));
         } else { EMIT(0x54); }
         OBJ_PUT_INDEX(SEGDEF_W(other,SEGDEF_INDEX));
-    } else if(RELOC_W(link,RELOC_KIND)==11) {
+    } else if(RELOC_W(link,RELOC_KIND)==FIX_HELPER) {
         EMIT(0x46);
         OBJ_PUT_INDEX(SYMBOL_INDEX_HOOK(symbol));
     } else {
         switch(GET_SYMBOL_KIND_HOOK(symbol)) {
-        case 2:
+        case SC_EXTERN:
             other=FIND_SEGMENT(GET_SYMBOL_SEGMENT_HOOK(symbol));
             if(GET_SYMBOL_SEGMENT_HOOK(symbol)==0xFFFF || !SEGDEF_W(other,SEGDEF_GROUP)) {
                 EMIT(0x56);
@@ -533,7 +535,7 @@ static void near pascal OBJ_WRITE_FIXUP(register unsigned int current,unsigned i
             }
             OBJ_PUT_INDEX(SYMBOL_INDEX_HOOK(symbol));
             break;
-        case 1: case 3: case 4:
+        case SC_GLOBAL: case SC_STATIC: case SC_LOCAL_STATIC:
             other=FIND_SEGMENT(GET_SYMBOL_SEGMENT_HOOK(symbol));
             if(SEGDEF_W(other,SEGDEF_GROUP)) {
                 EMIT(0x14);

@@ -20,6 +20,7 @@
 #include "CPPIFEXP.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "TOKEN.H"
 #define E(n,o) AT_W(EXPR_POOL_SEG,(unsigned int)(n)+(o))
 #define EL(n,o) AT_L(EXPR_POOL_SEG,(unsigned int)(n)+(o))
 #define S(n,o) AT_W(SYMBOL_POOL_SEG,(unsigned int)(n)+(o))
@@ -43,13 +44,13 @@ int far pascal EVAL_CONSTANT_CONDITION(void)
     CURRENT_TOKEN_RECORD=TOKEN_TYPE;
     RECORDING_TOKENS=0;
     CURRENT_TOKEN=CURRENT_TOKEN_RECORD.kind;
-    TOKEN_TYPE.kind=0x81; /* 1.01: no token is 81h (2.0 82h) */
-    expression=SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(PARSE_ASSIGNMENT_EXPR(10),LONG_TYPE),0);
+    TOKEN_TYPE.kind=TOK_NONE; /* 1.01: no token is 81h (2.0 82h) */
+    expression=SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(PARSE_ASSIGNMENT_EXPR(TOK_EOL),LONG_TYPE),0);
     MACRO_MODE=0;
     CURRENT_TOKEN_RECORD=saved;
     CURRENT_TOKEN=CURRENT_TOKEN_RECORD.kind;
     RECORDING_TOKENS=saved_mode;
-    if(E(expression,0)==2) {
+    if(E(expression,0)==EOP_CONST) {
         TOKEN_CONST_VALUE=EL(expression,10);
         FREE_EXPR_TREE(expression);
         return 1;
@@ -72,7 +73,7 @@ unsigned int far pascal FIND_NAMED_FUNCTION_PREPARED(unsigned int allow_paramete
         return 0xFFFF;
     }
     /* 1.01: kind word at TYPE_KIND (2), parameters at TYPE_PARAMS (0Ah); 2.0 0 and 9. */
-    if(T(S(symbol,4),TYPE_KIND)==0x12 &&
+    if(T(S(symbol,4),TYPE_KIND)==TK_FUNCTION &&
        (allow_parameters || !T(S(symbol,4),TYPE_PARAMS)))
         return PREPARE_SYMBOL(symbol);
     return 0;

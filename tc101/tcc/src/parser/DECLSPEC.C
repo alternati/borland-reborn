@@ -37,6 +37,7 @@
 #include "MSG.H"
 #include "TOKEN.H"
 #include "POOL.H"
+#include "SYMKIND.H"
 #define T(n,o) AT_W(TYPE_POOL,(unsigned int)(n)+(o))
 #define TB(n,o) AT_B(TYPE_POOL,(unsigned int)(n)+(o))
 #define S(n,o) AT_W(SYMBOL_POOL_SEG,(unsigned int)(n)+(o))
@@ -110,7 +111,7 @@ static unsigned int near pascal PARSE_OLD_STYLE_PARAMS(void)
 static unsigned char near pascal IS_VOID_PARAM_LIST(void)
 {
     return CURRENT_TOKEN==TOK_VOID ||
-        (CURRENT_TOKEN==TOK_IDENT && T(TYPE_LOOKUP_FAR(CURRENT_TOKEN_VALUE),TYPE_KIND)==0x0C);
+        (CURRENT_TOKEN==TOK_IDENT && T(TYPE_LOOKUP_FAR(CURRENT_TOKEN_VALUE),TYPE_KIND)==TK_VOID);
 }
 /* 0131 */
 /* Parses a prototype parameter list up to and including ')'.  *head
@@ -150,24 +151,24 @@ static void near pascal PARSE_PARAM_LIST(unsigned int far *head,unsigned char fa
     defaults=0;
     if(IS_VOID_PARAM_LIST()) {
         PEEK_TOKEN();
-        if(TOKEN_TYPE==2) {
+        if(TOKEN_TYPE==TOK_RPAREN) {
             ADVANCE_TOKEN();
             goto parameters_done;
         }
     }
-    while(TOKEN_IS_TYPE_START(&TOKEN) && (PEEK_TOKEN(),TOKEN_TYPE)!=0x67) {
+    while(TOKEN_IS_TYPE_START(&TOKEN) && (PEEK_TOKEN(),TOKEN_TYPE)!=TOK_SCOPE) {
         parameter=ALLOC_FORMAL_RECORD();
         type=INT_TYPE;
         PARSE_DECL_SPECIFIERS(0,&kind,&modifier1,&modifier2,&type,&spec,&named);
-        if((kind!=TOK_NONE && kind!=0x38) || modifier1 || modifier2)
+        if((kind!=TOK_NONE && kind!=TOK_REGISTER) || modifier1 || modifier2)
             REPORT_CURRENT_TOKEN(MSG_REGISTER_ONLY_STORAGE);
         PARSE_DECLARATOR(type,1,&type,&name,&member,&scope,&spec);
-        if(T(type,TYPE_KIND)==0x12)
+        if(T(type,TYPE_KIND)==TK_FUNCTION)
             type=MAKE_POINTER_TYPE(type,0,0);
-        else if(T(type,TYPE_KIND)==0x11)
-            type=MAKE_POINTER_TYPE(T(type,TYPE_TARGET),(TB(type,TYPE_ATTRS)&0x40)?0x10:0,0);
-        if(CPP_MODE && (EXPR_FLAGS[T(type,TYPE_KIND)]&0x40) &&
-            (TB(type,TAG_CLASS_FLAGS)&0x80))
+        else if(T(type,TYPE_KIND)==TK_ARRAY)
+            type=MAKE_POINTER_TYPE(T(type,TYPE_TARGET),(TB(type,TYPE_ATTRS)&TA_FAR_ARRAY)?TK_HUGE_PTR:0,0);
+        if(CPP_MODE && (EXPR_FLAGS[T(type,TYPE_KIND)]&KF_STRUCT) &&
+            (TB(type,TAG_CLASS_FLAGS)&TAGF_ABSTRACT))
             REPORT_DIAGNOSTIC(MSG_CANNOT_CREATE_VARIABLE,(char far *)CLASS_NAME_OF_TYPE(type),0L);
         A(parameter,2)=type;
         A(parameter,4)=name;
@@ -183,7 +184,7 @@ static void near pascal PARSE_PARAM_LIST(unsigned int far *head,unsigned char fa
             ADVANCE_TOKEN();
             if(!defaults)
                 defaults++;
-            result=ANALYZE_AND_DECAY(PARSE_ASSIGNMENT_EXPR(2),type);
+            result=ANALYZE_AND_DECAY(PARSE_ASSIGNMENT_EXPR(TOK_RPAREN),type);
             result=NULL_CONSTANT_TO_POINTER(type,result);
             if(CANNOT_CONVERT_TYPES(type,E(result,8)))
                 result=REPORT_EXPR_ERROR(MSG_CANNOT_INITIALIZE,FORMAT_TYPE(type),FORMAT_TYPE(E(result,8)),result);
@@ -193,7 +194,7 @@ static void near pascal PARSE_PARAM_LIST(unsigned int far *head,unsigned char fa
             REPORT_CURRENT_TOKEN(MSG_DEFAULT_VALUE_MISSING);
             defaults++;
         }
-        AB(parameter,6)=kind==0x38;
+        AB(parameter,6)=kind==TOK_REGISTER;
         A(parameter,0)=0;
         if(!tail)
             *head=parameter;
@@ -256,61 +257,61 @@ unsigned int far pascal PARSE_POINTER_DECLARATOR(register unsigned int type,stru
     unsigned char special;
     register unsigned int result;
     special=0;
-    model=T(type,TYPE_KIND)==0x12?2:4;
+    model=T(type,TYPE_KIND)==TK_FUNCTION?PTM_CS:PTM_DS;
     switch(spec.second) {
-    case 1:case 2:case 3:case 4:case 5:case 6:case 11:
+    case MOD_ES:case MOD_CS:case MOD_SS:case MOD_DS:case 5:case 6:case 11:
         model=spec.second;
-        kind=0x0D;
+        kind=TK_NEAR_PTR;
         break;
-    case 9:
+    case MOD_FAR:
         special=1;
         model=0;
-        kind=0x0F;
+        kind=TK_FAR_PTR;
         break;
-    case 7:
+    case MOD_SEG:
         model=0;
-        kind=0x0E;
+        kind=TK_SEG_PTR;
         break;
-    case 10:
+    case MOD_HUGE:
         special=1;
         model=0;
-        kind=0x10;
+        kind=TK_HUGE_PTR;
         break;
-    case 8:
+    case MOD_NEAR:
         special=1;
-        kind=0x0D;
+        kind=TK_NEAR_PTR;
         break;
     case 0:
-        if(T(type,TYPE_KIND)==0x12) {
+        if(T(type,TYPE_KIND)==TK_FUNCTION) {
             /* 1.01: a block register variable, which TCC.EXE keeps in DX */
             register unsigned int flags;
             flags=TB(type,TYPE_FUNC_FLAGS);
-            kind=(MODEL_FAR_CODE || (flags&1))?0x0F:0x0D;
+            kind=(MODEL_FAR_CODE || (flags&FF_FAR))?TK_FAR_PTR:TK_NEAR_PTR;
         } else
-            kind=MODEL_FAR_DATA?0x0F:0x0D;
+            kind=MODEL_FAR_DATA?TK_FAR_PTR:TK_NEAR_PTR;
         break;
     }
     result=CREATE_TYPE(kind);
-    if((EXPR_FLAGS[T(type,TYPE_KIND)]&0x14) && (TB(type,TYPE_ATTRS)&0x20))
+    if((EXPR_FLAGS[T(type,TYPE_KIND)]&KF_PTR_OR_SEG) && (TB(type,TYPE_ATTRS)&TA_REFERENCE))
         REPORT_CURRENT_TOKEN(MSG_CANNOT_DEFINE_POINTER);
     if(CURRENT_TOKEN==TOK_AMPERSAND) {
         if(!CPP_MODE)
             REPORT_CURRENT_TOKEN(MSG_ONLY_ALLOWED_C);
         else {
-            TB(result,TYPE_ATTRS)|=0x20;
-            if(T(type,TYPE_KIND)==0x0C)
+            TB(result,TYPE_ATTRS)|=TA_REFERENCE;
+            if(T(type,TYPE_KIND)==TK_VOID)
                 REPORT_WARNING(MSG_VOID_NOT_VALID_TYPE);
         }
     }
     if(special)
-        TB(result,TYPE_ATTRS)|=0x80;
+        TB(result,TYPE_ATTRS)|=TA_DISTANCE_GIVEN;
     T(result,TYPE_TARGET)=type;
     T(result,TYPE_PARAMS)=0;
     TB(result,TYPE_PTR_MODE)=(unsigned char)model;
     T(result,TYPE_CALL_CONV)=0;
     ADVANCE_TOKEN();
-    if(CURRENT_TOKEN==0x34) {
-        if(kind==0x0D) {
+    if(CURRENT_TOKEN==TOK_STRING) {
+        if(kind==TK_NEAR_PTR) {
             T(result,TYPE_PARAMS)=FLUSH_PENDING_POOL();
             STRING_TOKEN_PENDING=0;
         }
@@ -319,13 +320,13 @@ unsigned int far pascal PARSE_POINTER_DECLARATOR(register unsigned int type,stru
     if(CURRENT_TOKEN==TOK_CONST || CURRENT_TOKEN==TOK_VOLATILE) {
         while(CURRENT_TOKEN==TOK_CONST || CURRENT_TOKEN==TOK_VOLATILE) {
             if(CURRENT_TOKEN==TOK_CONST) {
-                if(TB(result,TYPE_ATTRS)&1)
+                if(TB(result,TYPE_ATTRS)&TA_CONST)
                     REPORT_CURRENT_TOKEN(MSG_HAS_ALREADY_BEEN);
-                TB(result,TYPE_ATTRS)|=1;
+                TB(result,TYPE_ATTRS)|=TA_CONST;
             } else {
-                if(TB(result,TYPE_ATTRS)&2)
+                if(TB(result,TYPE_ATTRS)&TA_VOLATILE)
                     REPORT_CURRENT_TOKEN(MSG_HAS_ALREADY_BEEN);
-                TB(result,TYPE_ATTRS)|=2;
+                TB(result,TYPE_ATTRS)|=TA_VOLATILE;
             }
             ADVANCE_TOKEN();
         }
@@ -346,14 +347,14 @@ static unsigned int near pascal PARSE_ARRAY_DECLARATOR(unsigned char runtime,
     unsigned char expression_bound;
     unsigned int expression;
     register unsigned int result;   /* 1.01: register (SI; TYPE in DI) */
-    if((EXPR_FLAGS[T(type,TYPE_KIND)]&0x14) && (TB(type,TYPE_ATTRS)&0x20))
+    if((EXPR_FLAGS[T(type,TYPE_KIND)]&KF_PTR_OR_SEG) && (TB(type,TYPE_ATTRS)&TA_REFERENCE))
         REPORT_CURRENT_TOKEN(MSG_ARRAY_REFERENCES_NOT);
     ADVANCE_TOKEN();
     expression_bound=0;
     if(CURRENT_TOKEN==TOK_RBRACKET)
         count=0L;
     else if(runtime) {
-        expression=PARSE_ASSIGNMENT_EXPR(4);
+        expression=PARSE_ASSIGNMENT_EXPR(TOK_RBRACKET);
         expression_bound=1;
     } else {
         PARSE_CONSTANT_EXPR_VALUE(4,&count);
@@ -370,21 +371,21 @@ static unsigned int near pascal PARSE_ARRAY_DECLARATOR(unsigned char runtime,
         type=PARSE_ARRAY_DECLARATOR(0,type,spec);
     else if(CURRENT_TOKEN==TOK_LPAREN && !runtime)
         type=PARSE_FUNCTION_DECLARATOR(type,spec);
-    result=CREATE_TYPE(0x11);
+    result=CREATE_TYPE(TK_ARRAY);
     T(result,TYPE_TARGET)=type;
     if(expression_bound) {
-        TB(result,TYPE_ATTRS)|=0x20;
+        TB(result,TYPE_ATTRS)|=TA_DIM_EXPR;
         T(result,TYPE_DIM_EXPR)=expression;
         T(result,TYPE_PARAMS)=0;        /* 1.01: the two words in this order */
         T(result,TYPE_CALL_CONV)=0;
     } else
         *(long far *)MK_FP(TYPE_POOL,result+TYPE_PARAMS)=count;
-    if(spec.second==10)
-        TB(result,TYPE_ATTRS)|=0x40;
-    if(TB(type,TYPE_ATTRS)&4)
-        TB(result,TYPE_ATTRS)|=4;
-    if(TB(type,TYPE_ATTRS)&8)
-        TB(result,TYPE_ATTRS)|=8;
+    if(spec.second==MOD_HUGE)
+        TB(result,TYPE_ATTRS)|=TA_FAR_ARRAY;
+    if(TB(type,TYPE_ATTRS)&TA_CTOR)
+        TB(result,TYPE_ATTRS)|=TA_CTOR;
+    if(TB(type,TYPE_ATTRS)&TA_DTOR)
+        TB(result,TYPE_ATTRS)|=TA_DTOR;
     return result;
 }
 /* 0871 */
@@ -410,7 +411,7 @@ unsigned int far pascal PARSE_FUNCTION_DECLARATOR(register unsigned int type,str
     old_style=0;
     if(CPP_MODE && CURRENT_TOKEN==TOK_ELLIPSIS) {
         PEEK_TOKEN();
-        if(TOKEN_TYPE==2) {
+        if(TOKEN_TYPE==TOK_RPAREN) {
             ADVANCE_TOKEN();
             ADVANCE_TOKEN();
             variadic=1;
@@ -432,41 +433,41 @@ parameters_done:
         type=PARSE_ARRAY_DECLARATOR(0,type,spec);
     else if(CURRENT_TOKEN==TOK_LPAREN)
         type=PARSE_FUNCTION_DECLARATOR(type,spec);
-    result=CREATE_TYPE(0x12);
+    result=CREATE_TYPE(TK_FUNCTION);
     T(result,TYPE_TARGET)=type;
     T(result,TYPE_PARAMS)=parameters;
     flags=spec.third;
     switch(spec.second) {
     case 0:
-        if(OPTION_MEMORY_MODEL==5)
-            flags|=3;
+        if(OPTION_MEMORY_MODEL==MM_HUGE)
+            flags|=FF_FAR_LOADS_DS;
         else
             flags|=MODEL_FAR_CODE?1:0x40;
         break;
-    case 8:
-        flags|=0x40;
-        TB(result,TYPE_ATTRS)|=0x80;
+    case MOD_NEAR:
+        flags|=FF_NEAR;
+        TB(result,TYPE_ATTRS)|=TA_DISTANCE_GIVEN;
         break;
-    case 9:
-        flags|=1;
-        TB(result,TYPE_ATTRS)|=0x80;
+    case MOD_FAR:
+        flags|=FF_FAR;
+        TB(result,TYPE_ATTRS)|=TA_DISTANCE_GIVEN;
         break;
-    case 10:
-        flags|=3;
-        TB(result,TYPE_ATTRS)|=0x80;
+    case MOD_HUGE:
+        flags|=FF_FAR_LOADS_DS;
+        TB(result,TYPE_ATTRS)|=TA_DISTANCE_GIVEN;
         break;
     }
     TB(result,TYPE_CALL_CONV)=spec.first?spec.first:DEFAULT_CALL_CONVENTION;
-    if(spec.first==4) {
+    if(spec.first==CC_INTERRUPT) {
         flags&=0xFFBF;
-        flags|=3;
+        flags|=FF_FAR_LOADS_DS;
     }
     if(unspecified)
-        flags|=8;
+        flags|=FF_NO_PROTOTYPE;
     if(old_style)
-        TB(result,TYPE_ATTRS)|=0x40;
+        TB(result,TYPE_ATTRS)|=TA_OLD_STYLE;
     if(variadic)
-        flags|=4;
+        flags|=FF_ELLIPSIS;
     if(CPP_MODE) {
         while(CURRENT_TOKEN==TOK_CONST || CURRENT_TOKEN==TOK_VOLATILE) {
             TB(result,TYPE_ATTRS)|=CURRENT_TOKEN==TOK_CONST?1:2;
@@ -494,13 +495,13 @@ static unsigned int near pascal ATTACH_DECLARATOR_BASE(register unsigned int dec
     result=declarator;
     do {
         switch(T(declarator,TYPE_KIND)) {
-        case 0x0D:case 0x0E:case 0x0F:case 0x10:
+        case TK_NEAR_PTR:case TK_SEG_PTR:case TK_FAR_PTR:case TK_HUGE_PTR:
             next=T(declarator,TYPE_TARGET);
             break;
-        case 0x11:
+        case TK_ARRAY:
             next=ARRAY_ELEMENT(declarator);
             break;
-        case 0x12:
+        case TK_FUNCTION:
             next=FUNCTION_RESULT(declarator);
             break;
         default:
@@ -511,68 +512,68 @@ static unsigned int near pascal ATTACH_DECLARATOR_BASE(register unsigned int dec
             declarator=next;
     } while(next);
     switch(T(declarator,TYPE_KIND)) {
-    case 0x0E:
+    case TK_SEG_PTR:
         T(declarator,TYPE_TARGET)=base;
-        if((CPP_MODE && T(base,TYPE_MEMBER_CLASS)) || T(base,TYPE_KIND)==0x12)
+        if((CPP_MODE && T(base,TYPE_MEMBER_CLASS)) || T(base,TYPE_KIND)==TK_FUNCTION)
             REPORT_CURRENT_TOKEN(MSG_CONFLICTING_TYPE);
         break;
-    case 0x0D:
+    case TK_NEAR_PTR:
         T(declarator,TYPE_TARGET)=base;
-        if((EXPR_FLAGS[T(base,TYPE_KIND)]&0x14) && (TB(base,TYPE_ATTRS)&0x20))
+        if((EXPR_FLAGS[T(base,TYPE_KIND)]&KF_PTR_OR_SEG) && (TB(base,TYPE_ATTRS)&TA_REFERENCE))
             REPORT_CURRENT_TOKEN(MSG_CANNOT_DEFINE_POINTER);
         if(CPP_MODE && T(declarator,TYPE_CALL_CONV)) {
             if(!T(base,TYPE_MEMBER_CLASS)) {
                 base=COPY_TYPE_RECORD(base);
                 T(declarator,TYPE_TARGET)=base;
                 T(base,TYPE_MEMBER_CLASS)=T(declarator,TYPE_CALL_CONV);
-                if(T(base,TYPE_KIND)==0x12)
+                if(T(base,TYPE_KIND)==TK_FUNCTION)
                     ADD_THIS_PARAMETER(T(declarator,TYPE_CALL_CONV),base);
             } else
                 REPORT_CURRENT_TOKEN(MSG_MULTIPLE_SCOPE);
         }
         if(CPP_MODE && T(base,TYPE_MEMBER_CLASS))
-            TB(declarator,TYPE_PTR_MODE)=0x0B;
-        else if(T(base,TYPE_KIND)==0x12) {
-            TB(declarator,TYPE_PTR_MODE)=2;
-            if(TB(declarator,TYPE_ATTRS)&0x80) {
-                if(!((unsigned int)TB(base,TYPE_ATTRS)&0x80)) {
+            TB(declarator,TYPE_PTR_MODE)=PTM_MEMBER;
+        else if(T(base,TYPE_KIND)==TK_FUNCTION) {
+            TB(declarator,TYPE_PTR_MODE)=PTM_CS;
+            if(TB(declarator,TYPE_ATTRS)&TA_DISTANCE_GIVEN) {
+                if(!((unsigned int)TB(base,TYPE_ATTRS)&TA_DISTANCE_GIVEN)) {
                     TB(base,TYPE_FUNC_FLAGS)&=0xFE;
-                    TB(base,TYPE_FUNC_FLAGS)|=0x40;
+                    TB(base,TYPE_FUNC_FLAGS)|=FF_NEAR;
                 }
-            } else if(TB(base,TYPE_FUNC_FLAGS)&1)
-                T(declarator,TYPE_KIND)=0x0F;
+            } else if(TB(base,TYPE_FUNC_FLAGS)&FF_FAR)
+                T(declarator,TYPE_KIND)=TK_FAR_PTR;
         }
         break;
-    case 0x0F:case 0x10:
+    case TK_FAR_PTR:case TK_HUGE_PTR:
         T(declarator,TYPE_TARGET)=base;
-        if((EXPR_FLAGS[T(base,TYPE_KIND)]&0x14) && (TB(base,TYPE_ATTRS)&0x20))
+        if((EXPR_FLAGS[T(base,TYPE_KIND)]&KF_PTR_OR_SEG) && (TB(base,TYPE_ATTRS)&TA_REFERENCE))
             REPORT_CURRENT_TOKEN(MSG_CANNOT_DEFINE_POINTER);
         if(CPP_MODE && T(base,TYPE_MEMBER_CLASS)) {
-            if(TB(declarator,TYPE_ATTRS)&0x80)
+            if(TB(declarator,TYPE_ATTRS)&TA_DISTANCE_GIVEN)
                 REPORT_CURRENT_TOKEN(MSG_CONFLICTING_TYPE);
-            TB(declarator,TYPE_PTR_MODE)=0x0B;
-            T(declarator,TYPE_KIND)=0x0D;
-        } else if(T(base,TYPE_KIND)==0x12) {
-            if(TB(declarator,TYPE_ATTRS)&0x80) {
-                if(!((unsigned int)TB(base,TYPE_ATTRS)&0x80)) {
+            TB(declarator,TYPE_PTR_MODE)=PTM_MEMBER;
+            T(declarator,TYPE_KIND)=TK_NEAR_PTR;
+        } else if(T(base,TYPE_KIND)==TK_FUNCTION) {
+            if(TB(declarator,TYPE_ATTRS)&TA_DISTANCE_GIVEN) {
+                if(!((unsigned int)TB(base,TYPE_ATTRS)&TA_DISTANCE_GIVEN)) {
                     TB(base,TYPE_FUNC_FLAGS)&=0xBF;
-                    TB(base,TYPE_FUNC_FLAGS)|=1;
+                    TB(base,TYPE_FUNC_FLAGS)|=FF_FAR;
                 }
-            } else if(TB(base,TYPE_FUNC_FLAGS)&0x40) {
-                T(declarator,TYPE_KIND)=0x0D;
-                TB(declarator,TYPE_PTR_MODE)=2;
+            } else if(TB(base,TYPE_FUNC_FLAGS)&FF_NEAR) {
+                T(declarator,TYPE_KIND)=TK_NEAR_PTR;
+                TB(declarator,TYPE_PTR_MODE)=PTM_CS;
             }
         }
         break;
-    case 0x11:
+    case TK_ARRAY:
         T(declarator,TYPE_TARGET)=base;
-        if((EXPR_FLAGS[T(base,TYPE_KIND)]&0x14) && (TB(base,TYPE_ATTRS)&0x20))
+        if((EXPR_FLAGS[T(base,TYPE_KIND)]&KF_PTR_OR_SEG) && (TB(base,TYPE_ATTRS)&TA_REFERENCE))
             REPORT_CURRENT_TOKEN(MSG_ARRAY_REFERENCES_NOT);
         TB(declarator,TYPE_ATTRS)|=TB(base,TYPE_ATTRS)&0x0C;
         if(TYPE_SIZE(declarator)>0xFFFFL)
-            TB(declarator,TYPE_ATTRS)|=0x40;
+            TB(declarator,TYPE_ATTRS)|=TA_FAR_ARRAY;
         break;
-    case 0x12:
+    case TK_FUNCTION:
         T(declarator,TYPE_TARGET)=base;
         break;
     }
@@ -594,22 +595,22 @@ struct C16Spec far pascal PARSE_TYPE_MODIFIERS(struct C16Spec value)
     for(;;) {
         flags=storage=model=0;
         switch(CURRENT_TOKEN) {
-        case TOK_CDECL:storage=1;break;
-        case TOK_PASCAL:storage=2;break;
-        case TOK_INTERRUPT:storage=4;break;
-        case TOK_LOADDS:flags=2;break;
-        case TOK_EXPORT:flags=0x80;break;
-        case TOK_SAVEREGS:flags=0x10;break;
-        case TOK_CS:model=2;break;
-        case TOK_DS:model=4;break;
-        case TOK_ES:model=1;break;
-        case TOK_SS:model=3;break;
-        case TOK_SEG:model=7;break;
-        case TOK_NEAR:model=8;break;
-        case TOK_FAR:model=9;break;
-        case TOK_HUGE:model=10;break;
+        case TOK_CDECL:storage=CC_CDECL;break;
+        case TOK_PASCAL:storage=CC_PASCAL;break;
+        case TOK_INTERRUPT:storage=CC_INTERRUPT;break;
+        case TOK_LOADDS:flags=FF_LOADS_DS;break;
+        case TOK_EXPORT:flags=FF_EXPORT;break;
+        case TOK_SAVEREGS:flags=FF_SAVES_REGS;break;
+        case TOK_CS:model=MOD_CS;break;
+        case TOK_DS:model=MOD_DS;break;
+        case TOK_ES:model=MOD_ES;break;
+        case TOK_SS:model=MOD_SS;break;
+        case TOK_SEG:model=MOD_SEG;break;
+        case TOK_NEAR:model=MOD_NEAR;break;
+        case TOK_FAR:model=MOD_FAR;break;
+        case TOK_HUGE:model=MOD_HUGE;break;
         default:
-            if(result.first && result.second<=3 && result.second>=2)
+            if(result.first && result.second<=MOD_SS && result.second>=MOD_CS)
                 REPORT_CURRENT_TOKEN(MSG_CONFLICTING_TYPE);
             return result;
         }
@@ -619,7 +620,7 @@ struct C16Spec far pascal PARSE_TYPE_MODIFIERS(struct C16Spec value)
         if(storage) {
             if(result.first)
                 REPORT_CURRENT_TOKEN(MSG_CONFLICTING_TYPE);
-            if(storage==4 && result.second==8)
+            if(storage==CC_INTERRUPT && result.second==MOD_NEAR)
                 REPORT_CURRENT_TOKEN(MSG_CONFLICTING_TYPE);
             result.first=storage;
         }
@@ -720,13 +721,13 @@ void far pascal PARSE_DECLARATOR(unsigned int initial,register unsigned int mode
     }
     if(CURRENT_TOKEN==TOK_LBRACKET) {
         built=PARSE_ARRAY_DECLARATOR(mode==4 || mode==5,base,current);
-        if(current.second==10)
+        if(current.second==MOD_HUGE)
             nested.second=0;
     } else if(CURRENT_TOKEN==TOK_LPAREN) {
         retain=0;
         if(CPP_MODE) {
             retain=mode==4;
-            if(!mode && (EXPR_FLAGS[T(initial,TYPE_KIND)]&0x40))
+            if(!mode && (EXPR_FLAGS[T(initial,TYPE_KIND)]&KF_STRUCT))
                 retain=*name!=0 && *scope==0 && !PARSE_STATE_CHECK();
             built=retain?base:PARSE_FUNCTION_DECLARATOR(base,current);
         } else
@@ -735,8 +736,8 @@ void far pascal PARSE_DECLARATOR(unsigned int initial,register unsigned int mode
         built=base;
     *type=ATTACH_DECLARATOR_BASE(declarator,built);
     *spec=nested;   /* 1.01: the nested set, its distance cleared for a huge array */
-    if(T(*type,TYPE_KIND)==0x11 && *type!=initial) {
-        if(TB(*type,TYPE_ATTRS)&0x40) {
+    if(T(*type,TYPE_KIND)==TK_ARRAY && *type!=initial) {
+        if(TB(*type,TYPE_ATTRS)&TA_FAR_ARRAY) {
             if(TYPE_SIZE(*type)>0xFFFFFFL)
                 REPORT_CURRENT_TOKEN(MSG_ARRAY_SIZE_TOO_LARGE);
         } else if(TYPE_SIZE(*type)>0x10000L)
@@ -751,15 +752,15 @@ void far pascal PARSE_DECLARATOR(unsigned int initial,register unsigned int mode
 unsigned int far pascal NEW_RECORD_TYPE(unsigned int token,unsigned int access)
 {
     register unsigned int type;
-    type=CREATE_TYPE(token==0x43?0x14:0x13);
+    type=CREATE_TYPE(token==TOK_UNION?TK_UNION:TK_STRUCT);
     T(type,TYPE_TAG_BODY)=type;
     if(CPP_MODE) {
-        if(token==0x68)
+        if(token==TOK_CLASS)
             TB(type,TAG_CLASS_FLAGS)|=0x20;
-        if(access==0x4F)
-            TB(type,TAG_CLASS_FLAGS)|=0x10;
-        else if(access==0x50)
-            TB(type,TAG_CLASS_FLAGS)|=8;
+        if(access==TOK_NEAR)
+            TB(type,TAG_CLASS_FLAGS)|=TAGF_NEAR_CLASS;
+        else if(access==TOK_FAR)
+            TB(type,TAG_CLASS_FLAGS)|=TAGF_FAR_CLASS;
     }
     if(PARAM_LIST_DEPTH)
         REPORT_DIAGNOSTIC(MSG_DECLARE_PRIOR_USE,(char far *)FORMAT_TYPE(type),0L);
@@ -817,7 +818,7 @@ static unsigned int near pascal LOOKUP_OR_DECLARE_TAG(unsigned int token,unsigne
     }
     if(symbol) {
         type=S(symbol,4);
-        if(!((unsigned int)EXPR_FLAGS[T(type,TYPE_KIND)]&0x40)) {
+        if(!((unsigned int)EXPR_FLAGS[T(type,TYPE_KIND)]&KF_STRUCT)) {
             REPORT_NAME_DIAGNOSTIC(MSG_MUST_PREVIOUSLY_240,name);
             return DECLARE_TAG_SYMBOL(NEW_RECORD_TYPE(token,access),name);
         }
@@ -827,10 +828,10 @@ static unsigned int near pascal LOOKUP_OR_DECLARE_TAG(unsigned int token,unsigne
             return DECLARE_TAG_SYMBOL(NEW_RECORD_TYPE(token,access),name);
         }
         if(CPP_MODE) {
-            if(token==0x68)
+            if(token==TOK_CLASS)
                 TB(type,TAG_CLASS_FLAGS)|=0x20;
-            if((access==0x4F && (TB(type,TAG_CLASS_FLAGS)&8)) ||
-               (access==0x50 && (TB(type,TAG_CLASS_FLAGS)&0x10)))
+            if((access==TOK_NEAR && (TB(type,TAG_CLASS_FLAGS)&TAGF_FAR_CLASS)) ||
+               (access==TOK_FAR && (TB(type,TAG_CLASS_FLAGS)&TAGF_NEAR_CLASS)))
                 REPORT_CURRENT_TOKEN(MSG_CONFLICTING_TYPE);
         }
         return symbol;
@@ -845,7 +846,7 @@ static unsigned int near pascal LOOKUP_OR_DECLARE_TAG(unsigned int token,unsigne
         symbol=DECLARE_TAG_SYMBOL(type,0);
     if(CPP_MODE && name) {
         previous=FIND_NAME_IN_LIST(name,NW(CURRENT_SCOPE,4));
-        if(previous && (SB(previous,7)>>3)==8 && S(previous,4)!=type)
+        if(previous && (SB(previous,7)>>3)==SC_TYPEDEF && S(previous,4)!=type)
             REPORT_NAME_DIAGNOSTIC(MSG_BOTH_STRUCTURE_TAG,S(previous,2));
     }
     return symbol;
@@ -879,8 +880,8 @@ static unsigned int near pascal PARSE_RECORD_SPECIFIER(unsigned int token,unsign
         ADVANCE_TOKEN();
     }
     following=CURRENT_TOKEN==TOK_IDENT?(PEEK_TOKEN(),TOKEN_TYPE):CURRENT_TOKEN;
-    definition=following==5 || (CPP_MODE && following==0x21);
-    symbol=LOOKUP_OR_DECLARE_TAG(token,access,definition || (following==7 && allow_forward),&valid);
+    definition=following==TOK_LBRACE || (CPP_MODE && following==TOK_COLON);
+    symbol=LOOKUP_OR_DECLARE_TAG(token,access,definition || (following==TOK_SEMICOLON && allow_forward),&valid);
     if(!definition)
         return S(symbol,4);
     saved_special=BCC_TREE_SPECIAL;
@@ -947,7 +948,7 @@ static unsigned int near pascal PARSE_ENUM_SPECIFIER(void)
         if(!symbol) {
             REPORT_TOKEN_DIAGNOSTIC(&token,MSG_UNDEFINED_SYMBOL);
             return 0;
-        } else if(T(S(symbol,4),TYPE_KIND)==0x15)
+        } else if(T(S(symbol,4),TYPE_KIND)==TK_ENUM)
             return S(symbol,4);
         else {
             REPORT_TOKEN_DIAGNOSTIC(&token,MSG_MUST_PREVIOUSLY_206);
@@ -968,16 +969,16 @@ unsigned int far pascal ADD_CV_QUALIFIERS(register unsigned int type,unsigned ch
     int row;
     int column;
     register unsigned int result;
-    second=second || (TB(type,TYPE_ATTRS)&2);
-    first=first || (TB(type,TYPE_ATTRS)&1);
-    if(((TB(type,TYPE_ATTRS)&2)!=0)==second && ((TB(type,TYPE_ATTRS)&1)!=0)==first)
+    second=second || (TB(type,TYPE_ATTRS)&TA_VOLATILE);
+    first=first || (TB(type,TYPE_ATTRS)&TA_CONST);
+    if(((TB(type,TYPE_ATTRS)&TA_VOLATILE)!=0)==second && ((TB(type,TYPE_ATTRS)&TA_CONST)!=0)==first)
         return type;
-    if((int)T(type,TYPE_KIND)>11) {
+    if((int)T(type,TYPE_KIND)>TK_LDOUBLE) {
         result=COPY_TYPE_RECORD(type);
         if(second)
-            TB(result,TYPE_ATTRS)|=2;
+            TB(result,TYPE_ATTRS)|=TA_VOLATILE;
         if(first)
-            TB(result,TYPE_ATTRS)|=1;
+            TB(result,TYPE_ATTRS)|=TA_CONST;
         return result;
     }
     row=second?0:1;
@@ -1007,56 +1008,56 @@ static unsigned char near pascal ACCEPT_TYPE_WORD(unsigned int context,
     case TOK_VOID:
         if(words->primary!=TOK_NONE || words->sign!=TOK_NONE || words->size!=TOK_NONE)
             return 1;
-        words->primary=0x45;
+        words->primary=TOK_VOID;
         ADVANCE_TOKEN();
         break;
     case TOK_CHAR:
         if(words->primary!=TOK_NONE || words->size!=TOK_NONE)
             return 1;
-        words->primary=0x3A;
+        words->primary=TOK_CHAR;
         ADVANCE_TOKEN();
         break;
     case TOK_INT:
         if(words->primary!=TOK_NONE)
             return 1;
-        words->primary=0x3C;
+        words->primary=TOK_INT;
         ADVANCE_TOKEN();
         break;
     case TOK_FLOAT:case TOK_DOUBLE:
-        if(words->primary!=TOK_NONE || words->sign!=TOK_NONE || words->size==0x3B ||
-           (CURRENT_TOKEN==TOK_FLOAT && words->size==0x3F))
+        if(words->primary!=TOK_NONE || words->sign!=TOK_NONE || words->size==TOK_SHORT ||
+           (CURRENT_TOKEN==TOK_FLOAT && words->size==TOK_LONG))
             return 1;
         words->primary=CURRENT_TOKEN;
         ADVANCE_TOKEN();
         break;
     case TOK_SHORT:
-        if((words->primary!=TOK_NONE && words->primary!=0x3C) || words->size!=TOK_NONE)
+        if((words->primary!=TOK_NONE && words->primary!=TOK_INT) || words->size!=TOK_NONE)
             return 1;
-        words->size=0x3B;
+        words->size=TOK_SHORT;
         ADVANCE_TOKEN();
         break;
     case TOK_LONG:
-        if((words->primary!=TOK_NONE && words->primary!=0x3C && words->primary!=0x41) ||
+        if((words->primary!=TOK_NONE && words->primary!=TOK_INT && words->primary!=TOK_DOUBLE) ||
             words->size!=TOK_NONE)
             return 1;
-        words->size=0x3F;
+        words->size=TOK_LONG;
         ADVANCE_TOKEN();
         break;
     case TOK_UNSIGNED:case TOK_SIGNED:
-        if((words->primary!=TOK_NONE && words->primary!=0x3A && words->primary!=0x3C) ||
+        if((words->primary!=TOK_NONE && words->primary!=TOK_CHAR && words->primary!=TOK_INT) ||
             words->sign!=TOK_NONE)
             return 1;
         words->sign=CURRENT_TOKEN;
         ADVANCE_TOKEN();
         break;
     case TOK_CONST:
-        if(words->constant || (TB(*type,TYPE_ATTRS)&1))   /* 1.01: no test of *type */
+        if(words->constant || (TB(*type,TYPE_ATTRS)&TA_CONST))   /* 1.01: no test of *type */
             REPORT_CURRENT_TOKEN(MSG_HAS_ALREADY_BEEN);
         words->constant=1;
         ADVANCE_TOKEN();
         break;
     case TOK_VOLATILE:
-        if(words->changing || (TB(*type,TYPE_ATTRS)&2))
+        if(words->changing || (TB(*type,TYPE_ATTRS)&TA_VOLATILE))
             REPORT_CURRENT_TOKEN(MSG_HAS_ALREADY_BEEN);
         words->changing=1;
         ADVANCE_TOKEN();
@@ -1066,7 +1067,7 @@ static unsigned char near pascal ACCEPT_TYPE_WORD(unsigned int context,
             return 1;
         words->primary=CURRENT_TOKEN;
         ADVANCE_TOKEN();
-        if(words->primary==0x44)
+        if(words->primary==TOK_ENUM)
             *type=PARSE_ENUM_SPECIFIER();
         else
             *type=PARSE_RECORD_SPECIFIER(words->primary,context==0);
@@ -1088,8 +1089,8 @@ static unsigned int near pascal BUILD_BASIC_TYPE(struct C16TypeWords words,
     register unsigned int result;
     index=0;
     if(!named &&
-       (words.primary==0x45 || words.primary==0x3A || words.primary==0x3C ||
-        words.primary==0x40 || words.primary==0x41 ||
+       (words.primary==TOK_VOID || words.primary==TOK_CHAR || words.primary==TOK_INT ||
+        words.primary==TOK_FLOAT || words.primary==TOK_DOUBLE ||
         ((words.constant || words.changing) && words.primary==TOK_NONE) ||
         words.sign!=TOK_NONE || words.size!=TOK_NONE))
         result=0;
@@ -1099,31 +1100,31 @@ static unsigned int near pascal BUILD_BASIC_TYPE(struct C16TypeWords words,
         result=type;
     }
     if(!result) {
-        if(words.primary==0x40 || words.primary==0x41) {
-            if(words.size==0x3F)
+        if(words.primary==TOK_FLOAT || words.primary==TOK_DOUBLE) {
+            if(words.size==TOK_LONG)
                 index=11;
-            else if(words.primary==0x41)
+            else if(words.primary==TOK_DOUBLE)
                 index=10;
             else
                 index=9;
-        } else if(words.primary==0x3A) {
-            if(words.sign==0x3E)
+        } else if(words.primary==TOK_CHAR) {
+            if(words.sign==TOK_SIGNED)
                 index=1;
-            else if(words.sign==0x3D)
+            else if(words.sign==TOK_UNSIGNED)
                 index=2;
             else
                 index=PLAIN_CHAR_KIND;
         } else if(words.primary!=TOK_NONE || words.sign!=TOK_NONE ||
                   words.constant || words.changing || words.size!=TOK_NONE) {
-            if(words.primary==0x45)
+            if(words.primary==TOK_VOID)
                 index=12;
-            else if(words.size==0x3B)
+            else if(words.size==TOK_SHORT)
                 index=3;
-            else if(words.size==0x3F)
+            else if(words.size==TOK_LONG)
                 index=7;
             else
                 index=5;
-            if(words.sign==0x3D)
+            if(words.sign==TOK_UNSIGNED)
                 ++index;
         }
         result=BCC_TYPE_PTR[index];
@@ -1139,9 +1140,9 @@ static unsigned char near pascal MORE_TYPE_WORDS(register unsigned int primary)
     return TOKEN_IS_TYPE_START(&TOKEN) && CURRENT_TOKEN!=TOK_TILDE &&
         (CURRENT_TOKEN!=TOK_IDENT || primary==TOK_NONE) &&
         (!CPP_MODE || CURRENT_TOKEN!=TOK_IDENT ||
-         ((PEEK_TOKEN(),TOKEN_TYPE)!=0x67 &&
-          (primary==TOK_NONE || primary==0x45 || primary==0x3A || primary==0x3C ||
-           primary==0x40 || primary==0x41)));
+         ((PEEK_TOKEN(),TOKEN_TYPE)!=TOK_SCOPE &&
+          (primary==TOK_NONE || primary==TOK_VOID || primary==TOK_CHAR || primary==TOK_INT ||
+           primary==TOK_FLOAT || primary==TOK_DOUBLE)));
 }
 /* 1BF4 */
 /* Parses declaration specifiers.  Outputs: *kind the storage-class or
@@ -1185,10 +1186,10 @@ void far pascal PARSE_DECL_SPECIFIERS(unsigned int context,unsigned int far *kin
                 if(*modifier2)
                     REPORT_CURRENT_TOKEN(MSG_HAS_ALREADY_BEEN);
                 *modifier2=1;
-            } else if(CURRENT_TOKEN==TOK_INLINE && *kind==0x35) {
+            } else if(CURRENT_TOKEN==TOK_INLINE && *kind==TOK_STATIC) {
                 *kind=CURRENT_TOKEN;
-            } else if(!(CURRENT_TOKEN==TOK_STATIC && *kind==0x6B)) {
-                if(*kind!=TOK_NONE && *kind!=0x6E)
+            } else if(!(CURRENT_TOKEN==TOK_STATIC && *kind==TOK_INLINE)) {
+                if(*kind!=TOK_NONE && *kind!=TOK_OVERLOAD)
                     REPORT_CURRENT_TOKEN(MSG_TOO_MANY_STORAGE);
                 else
                     *kind=CURRENT_TOKEN;
@@ -1200,11 +1201,11 @@ void far pascal PARSE_DECL_SPECIFIERS(unsigned int context,unsigned int far *kin
         } else if(CURRENT_TOKEN==TOK_IDENT) {
             result=TYPE_LOOKUP_FAR(CURRENT_TOKEN_VALUE);
             if(words.primary==TOK_NONE && words.sign==TOK_NONE && words.size==TOK_NONE) {
-                words.primary=0x31;
+                words.primary=TOK_IDENT;
                 *named=1;
                 *spec=*(struct C16Spec far *)MK_FP(SYMBOL_POOL_SEG,LOOKUP_NAME(CURRENT_TOKEN_VALUE)+SYM_STORAGE);
-                if(result && ((words.constant && (TB(result,TYPE_ATTRS)&1)) ||
-                               (words.changing && (TB(result,TYPE_ATTRS)&2))))
+                if(result && ((words.constant && (TB(result,TYPE_ATTRS)&TA_CONST)) ||
+                               (words.changing && (TB(result,TYPE_ATTRS)&TA_VOLATILE))))
                     REPORT_CURRENT_TOKEN(MSG_HAS_ALREADY_BEEN);
                 ADVANCE_TOKEN();
             } else {

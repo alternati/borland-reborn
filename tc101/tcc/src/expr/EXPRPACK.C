@@ -39,35 +39,35 @@ unsigned int far pascal PACK_EXPR_TREE(unsigned int expression)
         record=POOL_ALLOC(&PACKED_EXPR_POOL_SEG,14);
         RL(record,10)=AT_L(EXPR_POOL_SEG,expression+10);
         break;
-    case 3:
+    case EOP_REAL:
         record=POOL_ALLOC(&PACKED_EXPR_POOL_SEG,20);
         RTL_MEMMOVE(MK_FP(PACKED_EXPR_POOL_SEG,record+PEXPR_OPERANDS),MK_FP(EXPR_POOL_SEG,expression+EXPR_LEFT),10);
         break;
-    case 0x48:
+    case EOP_MEMBER_PTR:
         record=POOL_ALLOC(&PACKED_EXPR_POOL_SEG,16);
         R(record,10)=EXPR_W(expression,EXPR_LEFT);
         R(record,12)=EXPR_W(expression,EXPR_RIGHT);
         R(record,14)=EXPR_W(expression,EXPR_SCOPE_CLASS);
         break;
-    case 1:case 7:
+    case EOP_SYMBOL:case EOP_ELLIPSIS:
         record=POOL_ALLOC(&PACKED_EXPR_POOL_SEG,16);
         R(record,10)=EXPR_W(expression,EXPR_LEFT);
         R(record,12)=EXPR_W(expression,EXPR_RIGHT);
         R(record,14)=EXPR_W(expression,EXPR_SCOPE_CLASS);
         break;
-    case 0x38:
+    case EOP_MEMBER_NAME:
         record=POOL_ALLOC(&PACKED_EXPR_POOL_SEG,18);
         R(record,10)=EXPR_W(expression,EXPR_LEFT);
         R(record,12)=EXPR_W(expression,EXPR_RIGHT);
         R(record,14)=EXPR_W(expression,EXPR_SCOPE_CLASS);
         R(record,16)=EXPR_W(expression,EXPR_NAME_KIND);
         break;
-    case 0x4A:
+    case EOP_FIELD_REF:
         record=POOL_ALLOC(&PACKED_EXPR_POOL_SEG,14);
         R(record,10)=EXPR_W(expression,EXPR_LEFT);
         R(record,12)=EXPR_W(expression,EXPR_RIGHT);
         break;
-    case 0x39:
+    case EOP_MEMBER:
         record=POOL_ALLOC(&PACKED_EXPR_POOL_SEG,14);
         R(record,10)=EXPR_W(expression,EXPR_LEFT);
         RB(record,12)=EXPR_B(expression,EXPR_BIT_WIDTH);
@@ -97,33 +97,33 @@ unsigned int far pascal UNPACK_EXPR_TREE(register unsigned int record)
     EXPR_W(expression,EXPR_TYPE)=R(record,2);
     LOCATION(EXPR_POOL_SEG,expression+20)=RECORD(record).location;
     switch(RB(record,0)) {
-    case 2:
+    case EOP_CONST:
         AT_L(EXPR_POOL_SEG,expression+10)=RL(record,10);
         break;
-    case 3:
+    case EOP_REAL:
         RTL_MEMMOVE(MK_FP(EXPR_POOL_SEG,expression+EXPR_LEFT),MK_FP(PACKED_EXPR_POOL_SEG,record+PEXPR_OPERANDS),10);
         break;
-    case 0x48:
+    case EOP_MEMBER_PTR:
         EXPR_W(expression,EXPR_LEFT)=R(record,10);
         EXPR_W(expression,EXPR_RIGHT)=R(record,12);
         EXPR_W(expression,EXPR_SCOPE_CLASS)=R(record,14);
         break;
-    case 1:case 7:
+    case EOP_SYMBOL:case EOP_ELLIPSIS:
         EXPR_W(expression,EXPR_LEFT)=R(record,10);
         EXPR_W(expression,EXPR_RIGHT)=R(record,12);
         EXPR_W(expression,EXPR_SCOPE_CLASS)=R(record,14);
         break;
-    case 0x38:
+    case EOP_MEMBER_NAME:
         EXPR_W(expression,EXPR_LEFT)=R(record,10);
         EXPR_W(expression,EXPR_RIGHT)=R(record,12);
         EXPR_W(expression,EXPR_SCOPE_CLASS)=R(record,14);
         EXPR_W(expression,EXPR_NAME_KIND)=R(record,16);
         break;
-    case 0x4A:
+    case EOP_FIELD_REF:
         EXPR_W(expression,EXPR_LEFT)=R(record,10);
         EXPR_W(expression,EXPR_RIGHT)=R(record,12);
         break;
-    case 0x39:
+    case EOP_MEMBER:
         EXPR_W(expression,EXPR_LEFT)=R(record,10);
         EXPR_B(expression,EXPR_BIT_WIDTH)=RB(record,12);
         EXPR_B(expression,EXPR_BIT_SHIFT)=RB(record,13);

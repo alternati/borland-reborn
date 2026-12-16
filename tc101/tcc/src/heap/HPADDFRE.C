@@ -16,7 +16,7 @@ static void near pascal ADD_FREE_NODE(HeapNode near *node)   /* Marks node free 
     node->previous_free=after;
     after->next_free=node;
     node->next_free->previous_free=node;
-    node->flags=4;
+    node->flags=HNF_FREE;
     ++ACTIVE_HEAP.free_nodes;
     ACTIVE_HEAP.free_size+=node->size;
 }

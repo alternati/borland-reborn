@@ -47,6 +47,8 @@
 #include "POOL.H"
 #include "CODEGEN.H"
 #include "FRONTEND.H"
+#include "SYMKIND.H"
+#include "TOKEN.H"
 
 /* CO031: the preprocessor lexer (token scanner, number, character and
    string scanning, macro-argument reading and the pool replay helpers).
@@ -110,9 +112,9 @@ void far pascal INIT_LEXER_STATE(void)
     FREE_MACRO_CONTEXT_LIST = 0;
     LINE_RECORD = 0;
     PENDING_STRING_TEXT = 0;
-    TOKEN_TYPE = 0x81;             /* 1.01: 2.0 0x82 (mov word [7D7Ch],81h at 00ED) */
-    CURRENT_TOKEN_RECORD = 0x81;   /* 1.01: 2.0 0x82 */
-    CURRENT_TOKEN = 0x81;          /* 1.01: 2.0 0x82 */
+    TOKEN_TYPE = TOK_NONE;             /* 1.01: 2.0 0x82 (mov word [7D7Ch],81h at 00ED) */
+    CURRENT_TOKEN_RECORD = TOK_NONE;   /* 1.01: 2.0 0x82 */
+    CURRENT_TOKEN = TOK_NONE;          /* 1.01: 2.0 0x82 */
 }
 
 static int near pascal SCAN_NUMBER_TEXT(char c);
@@ -190,14 +192,14 @@ reclass:
             MACRO_MARK_FE_SEEN = 0;
             LEX_WHITESPACE(c);
             if (CLASS_TABLE(0x101))
-                return TOKEN_TYPE = 0x31;
+                return TOKEN_TYPE = TOK_IDENT;
             /* c >= 0: the name was a macro or predefined name and c is the
                next character to scan; otherwise look up its keyword. */
             c = CLASSIFY_IDENTIFIER_BODY();
             if (c >= 0)
                 goto reclass;
             if (CLASS_TABLE(0x201))
-                return TOKEN_TYPE = 0x31;
+                return TOKEN_TYPE = TOK_IDENT;
             /* an identifier token carries its symbol in the low word */
             *(unsigned int *)&TOKEN_CONST_VALUE = CURRENT_SYMBOL;
             /* HLINK_TOKEN is the keyword token of the name (0 if it is not
@@ -205,9 +207,9 @@ reclass:
                while reading text for the preprocessor. */
             c = *(int far *)MK_FP(HASH_CHAIN_LINK_SEG, CURRENT_SYMBOL + HLINK_TOKEN);
             if (c == 0)
-                return TOKEN_TYPE = 0x31;
-            if (MACRO_MODE && LANGUAGE_MODE == 1)
-                return TOKEN_TYPE = 0x31;
+                return TOKEN_TYPE = TOK_IDENT;
+            if (MACRO_MODE && LANGUAGE_MODE == LANG_ANSI)
+                return TOKEN_TYPE = TOK_IDENT;
             return TOKEN_TYPE = c;
         default:
             MARK_TOKEN();
@@ -223,7 +225,7 @@ reclass:
             }
             if (c2 == '?') {
                 MARK_TOKEN();
-                return TOKEN_TYPE = 0x20;
+                return TOKEN_TYPE = TOK_QUESTION;
             }
             INPUT_INDEX--;
         case -18:
@@ -234,13 +236,13 @@ reclass:
         case -25:
             if (POP_INPUT_CONTEXT(0))
                 break;
-            return TOKEN_TYPE = 0;
+            return TOKEN_TYPE = TOK_EOF;
         /* A line end.  LEX_HASH counts it and starts a directive if the
            next line begins with '#'.  In a text mode it ends the read
            instead (token 10). */
         case -20:
             if (MACRO_MODE)
-                return TOKEN_TYPE = 10;
+                return TOKEN_TYPE = TOK_EOL;
             LEX_HASH(c);
             break;
         case -11:
@@ -262,7 +264,7 @@ reclass:
                 COMMENT_BLOCK();
                 break;
             }
-            if (LANGUAGE_MODE != 1 && c2 == '/') {
+            if (LANGUAGE_MODE != LANG_ANSI && c2 == '/') {
                 COMMENT_LINE();
                 break;
             }
@@ -287,7 +289,7 @@ reclass:
            characters are read later through NEXT_POOL_CHARACTER. */
         case -12:
             MARK_TOKEN();
-            return TOKEN_TYPE = 0x34;
+            return TOKEN_TYPE = TOK_STRING;
         case -14:
             MARK_TOKEN();
             return TOKEN_TYPE = LEX_CHARACTER();
@@ -295,25 +297,25 @@ reclass:
             MARK_TOKEN();
             c = GETBYTE;
             if (c == ':')
-                return TOKEN_TYPE = 0x67;
+                return TOKEN_TYPE = TOK_SCOPE;
             INPUT_INDEX--;
-            return TOKEN_TYPE = 0x21;
+            return TOKEN_TYPE = TOK_COLON;
         case -15:
             MARK_TOKEN();
             c = GETBYTE;
             if (c == '-')
-                return TOKEN_TYPE = 0x2E;
+                return TOKEN_TYPE = TOK_DEC;
             if (c == '=')
-                return TOKEN_TYPE = 0x0D;
+                return TOKEN_TYPE = TOK_SUB_ASSIGN;
             if (c == '>') {
                 c = GETBYTE;
                 if (c == '*')
-                    return TOKEN_TYPE = 0x66;
+                    return TOKEN_TYPE = TOK_ARROW_STAR;
                 INPUT_INDEX--;
-                return TOKEN_TYPE = 0x30;
+                return TOKEN_TYPE = TOK_ARROW;
             }
             INPUT_INDEX--;
-            return TOKEN_TYPE = 0x17;
+            return TOKEN_TYPE = TOK_MINUS;
         case -16:
             MARK_TOKEN();
             c = GETBYTE;
@@ -327,42 +329,42 @@ reclass:
                 if (c != '.') {
                     REPORT_ERROR(MSG_TWO_CONSECUTIVE_DOTS);
                     INPUT_INDEX--;
-                    return TOKEN_TYPE = 0x2F;
+                    return TOKEN_TYPE = TOK_DOT;
                 }
-                return TOKEN_TYPE = 9;
+                return TOKEN_TYPE = TOK_ELLIPSIS;
             }
             if (c == '*')
-                return TOKEN_TYPE = 0x64;
+                return TOKEN_TYPE = TOK_DOT_STAR;
             INPUT_INDEX--;
-            return TOKEN_TYPE = 0x2F;
+            return TOKEN_TYPE = TOK_DOT;
         case -17:
             MARK_TOKEN();
             c = GETBYTE;
             if (c == '=')
-                return TOKEN_TYPE = 0x28;
+                return TOKEN_TYPE = TOK_LE;
             if (c == '<') {
                 c = GETBYTE;
                 if (c == '=')
-                    return TOKEN_TYPE = 0x14;
+                    return TOKEN_TYPE = TOK_SHL_ASSIGN;
                 INPUT_INDEX--;
-                return TOKEN_TYPE = 0x1E;
+                return TOKEN_TYPE = TOK_SHL;
             }
             INPUT_INDEX--;
-            return TOKEN_TYPE = 0x26;
+            return TOKEN_TYPE = TOK_LT;
         case -19:
             MARK_TOKEN();
             c = GETBYTE;
             if (c == '=')
-                return TOKEN_TYPE = 0x29;
+                return TOKEN_TYPE = TOK_GE;
             if (c == '>') {
                 c = GETBYTE;
                 if (c == '=')
-                    return TOKEN_TYPE = 0x15;
+                    return TOKEN_TYPE = TOK_SHR_ASSIGN;
                 INPUT_INDEX--;
-                return TOKEN_TYPE = 0x1F;
+                return TOKEN_TYPE = TOK_SHR;
             }
             INPUT_INDEX--;
-            return TOKEN_TYPE = 0x27;
+            return TOKEN_TYPE = TOK_GT;
         /* The cases from here on occur only in the text-mode tables:
            backslash, line ends, comments and blanks are copied (a run of
            blanks or a comment becomes one blank), quoted text is copied
@@ -388,7 +390,7 @@ reclass:
                 COMMENT_BLOCK();
                 if (TOKEN_PTR <= TOKEN_TEXT_BUFFER || TOKEN_PTR[-1] != ' ')
                     SCAN_EMIT_FAR(' ');
-            } else if (LANGUAGE_MODE != 1 && c == '/') {
+            } else if (LANGUAGE_MODE != LANG_ANSI && c == '/') {
                 COMMENT_LINE();
                 if (TOKEN_PTR <= TOKEN_TEXT_BUFFER || TOKEN_PTR[-1] != ' ')
                     SCAN_EMIT_FAR(' ');
@@ -407,11 +409,11 @@ reclass:
         case -27:
             if (COPY_STRING_LITERAL(c, LITERAL_CHAR_EMIT_PTR, 1))
                 break;
-            return TOKEN_TYPE = 10;
+            return TOKEN_TYPE = TOK_EOL;
         case -31:
             if (COPY_STRING_LITERAL(c, LITERAL_CHAR_EMIT_PTR, 0))
                 break;
-            return TOKEN_TYPE = 10;
+            return TOKEN_TYPE = TOK_EOL;
         case -29:
             c = GETBYTE;
             if (c == '#') {
@@ -482,9 +484,9 @@ void far pascal LEX_READ(int context, int mode)
         switch (LEX_NEXT_TOKEN()) {
         case 0:
             goto finish;
-        case 10:
+        case TOK_EOL:
             goto line_end;
-        case 49:
+        case TOK_IDENT:
             break;
         default:
             continue;
@@ -816,9 +818,9 @@ done:
     *TOKEN_PTR = 0;
     for (;;) {
         switch (LEX_NEXT_TOKEN()) {
-        case 8:
+        case TOK_COMMA:
             goto finish;
-        case 49:
+        case TOK_IDENT:
             break;
         default:
             continue;
@@ -1316,11 +1318,11 @@ static int near pascal CONVERT_NUMBER_TOKEN(int base)
             RTL_LDOUBLE_ROUND_TO_FLOAT((void far *)&TOKEN_CONST_VALUE);
         else if (TOKEN_AUX == 10)
             RTL_LDOUBLE_ROUND_TO_DOUBLE((void far *)&TOKEN_CONST_VALUE);
-        if (LANGUAGE_MODE == 1 && LEX_COMPARE((char far *)&TOKEN_CONST_VALUE)) {
+        if (LANGUAGE_MODE == LANG_ANSI && LEX_COMPARE((char far *)&TOKEN_CONST_VALUE)) {
             REPORT_ERROR(MSG_NUMERIC_CONSTANT_TOO);
             RTL_MEMSET((void far *)&TOKEN_CONST_VALUE, 0, 10);
         }
-        return 51;
+        return TOK_FLOAT_CONST;
     }
     TOKEN_CONST_VALUE = 0;
     if (base == 16)
@@ -1364,7 +1366,7 @@ static int near pascal CONVERT_NUMBER_TOKEN(int base)
     }
     if (TOKEN_AUX >= 7 && c < 7)
         REPORT_WARNING(MSG_CONSTANT_LONG);
-    return 50;
+    return TOK_INT_CONST;
 }
 
 /* ---- LEX_CHARACTER (1C5E) ---- */
@@ -1395,7 +1397,7 @@ static int near pascal LEX_CHARACTER(void)
         REPORT_ERROR(MSG_CHARACTER_CONSTANT_TOO);
     }
     if (count == 1) {
-        TOKEN_TYPE = 101;
+        TOKEN_TYPE = TOK_CHAR_CONST;
         if (UNSIGNED_CHAR != 0)
             value = (unsigned char)value;
         else
@@ -1407,9 +1409,9 @@ static int near pascal LEX_CHARACTER(void)
        per kind (TK_INT * 4); 2.0 always passes (int)value */
     if (KIND_SIZE_TABLE[20] != 4)
         value = (int)value;
-    TOKEN_CONST_VALUE = TOKEN_CONVERT(value, 5);
+    TOKEN_CONST_VALUE = TOKEN_CONVERT(value, TK_INT);
     TOKEN_AUX = 5;
-    return count == 1 ? 101 : 50;
+    return count == 1 ? TOK_CHAR_CONST : TOK_INT_CONST;
 }
 
 /* ---- DECODE_ESCAPE_CHAR: escape decoding (1CF0) ---- */

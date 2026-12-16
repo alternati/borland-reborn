@@ -25,6 +25,7 @@
    characters have not all been read; ADVANCE_TOKEN must drain them (or
    patch the recording) before it can move on. */
 #include "TOKADV.H"
+#include "TOKEN.H"
 /* Returns the next character of the current string literal, or -1 at its
    end (which also clears STRING_TOKEN_PENDING).  Reads from the playback
    stream when tokens are being replayed, otherwise from the lexer's
@@ -49,15 +50,15 @@ int far pascal NEXT_LITERAL_CHAR(unsigned int mode)
    A newly read token is also recorded if recording is on. */
 void far pascal PEEK_TOKEN(void)
 {
-    if(TOKEN_TYPE.kind==0x81 /* 1.01: no token is 81h (2.0 82h) */) {
+    if(TOKEN_TYPE.kind==TOK_NONE /* 1.01: no token is 81h (2.0 82h) */) {
         if(SCOPE_STACK_DEPTH>0) {
             for(STREAM_GET_TOKEN(C26_SCOPE_STACK[SCOPE_STACK_DEPTH-1],&TOKEN_TYPE);
-                TOKEN_TYPE.kind==0x81;
+                TOKEN_TYPE.kind==TOK_NONE;
                 STREAM_GET_TOKEN(C26_SCOPE_STACK[SCOPE_STACK_DEPTH-1],&TOKEN_TYPE)) {
                 if(!--SCOPE_STACK_DEPTH)
                     break;
             }
-            if(TOKEN_TYPE.kind==0x81)
+            if(TOKEN_TYPE.kind==TOK_NONE)
                 LEX_NEXT_TOKEN();
         } else {
             if(END_OF_INPUT_SEEN)
@@ -90,7 +91,7 @@ void far pascal ADVANCE_TOKEN(void)
         END_OF_INPUT_SEEN=1;
     PEEK_TOKEN();
     CURRENT_TOKEN_RECORD=TOKEN_TYPE;
-    TOKEN_TYPE.kind=0x81 /* 1.01: 2.0 0x82 */;
+    TOKEN_TYPE.kind=TOK_NONE /* 1.01: 2.0 0x82 */;
     CURRENT_TOKEN=CURRENT_TOKEN_RECORD.kind;
-    STRING_TOKEN_PENDING=CURRENT_TOKEN==0x34;
+    STRING_TOKEN_PENDING=CURRENT_TOKEN==TOK_STRING;
 }

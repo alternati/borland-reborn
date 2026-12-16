@@ -33,6 +33,8 @@
 #include "DATA.H"
 #include "POOL.H"
 #include "CODEGEN.H"
+#include "BACKEND.H"
+#include "CODEOP.H"
 /* 1.01: the register history entry is 0Ah bytes (SPILL_EVAL_STACK_TO_TEMPS: push 0Ah to
    POOL_ALLOC), 2.0's 9 laid out under -a; FIELDS.H has its 1.01 offsets (+4, +6, +8). */
 /* 1.01: the code ops above 0x73 are numbered one lower than 2.0's (TCC.EXE pushes 83h for
@@ -63,11 +65,11 @@ static int near pascal OPERAND_KIND_OPCODE_DELTA(unsigned int value)
    FDIV/FDIVR); other ops are returned unchanged. */
 int far pascal SWAP_OPERAND_OPCODE(register int value)
 {
-    if ((value >= 0x29 && value <= 0x2B) ||
-        (value >= 0x38 && value <= 0x3A))
+    if ((value >= OPC_FSUB_FLT && value <= OPC_FSUB_LDBL) ||
+        (value >= OPC_FDIV_FLT && value <= OPC_FDIV_LDBL))
         return value + 3;
-    if ((value >= 0x2C && value <= 0x2E) ||
-        (value >= 0x3B && value <= 0x3D))
+    if ((value >= OPC_FSUBR_FLT && value <= OPC_FSUBR_LDBL) ||
+        (value >= OPC_FDIVR_FLT && value <= OPC_FDIVR_LDBL))
         return value - 3;
     return value;
 }
@@ -87,7 +89,7 @@ unsigned int far pascal GEN_FPU_BINARY_OP(unsigned int type,unsigned int first,u
 {
     register unsigned int offset;
     unsigned int swap;
-    *((unsigned int far *)MK_FP(EXPR_POOL_SEG,type+EXPR_KIND))=0x0B;
+    *((unsigned int far *)MK_FP(EXPR_POOL_SEG,type+EXPR_KIND))=TK_LDOUBLE;
     offset=CODE_OP_FOR_NODE(type);
     if(last<first) {
         offset=SWAP_OPERAND_OPCODE(offset);
@@ -110,15 +112,15 @@ void far pascal GEN_FPU_COMPARE(unsigned int other,unsigned int value)
 {
     NEW_CODE_NODE(OPERAND_KIND_OPCODE_DELTA(value)+0x83,0,other,value);
     if(OPTION_FLOAT_MODE==3) {
-        NEW_CODE_NODE(0x8E,2,NEW_CODE_NODE(8,0,0,0),0);
-        NEW_CONSTANT_NODE(0x57,0L);
-        NEW_CODE_NODE(0xB6,0,NEW_CODE_NODE(8,0,0,0),0);
+        NEW_CODE_NODE(OPC_FSTSW,COPF_IN_PLACE,NEW_CODE_NODE(OPC_REG_W,0,REG_AX,0),0);
+        NEW_CONSTANT_NODE(OPC_FWAIT,0L);
+        NEW_CODE_NODE(OPC_TO_AX,0,NEW_CODE_NODE(OPC_REG_W,0,REG_AX,0),0);
     } else {
-        NEW_CODE_NODE(0x8E,2,FLOAT_TEMP_NODE(3,0),0);
-        NEW_CONSTANT_NODE(0x57,0L);
-        NEW_CODE_NODE(0xB6,0,FLOAT_TEMP_NODE(3,0),0);
+        NEW_CODE_NODE(OPC_FSTSW,COPF_IN_PLACE,FLOAT_TEMP_NODE(TK_SHORT,0),0);
+        NEW_CONSTANT_NODE(OPC_FWAIT,0L);
+        NEW_CODE_NODE(OPC_TO_AX,0,FLOAT_TEMP_NODE(TK_SHORT,0),0);
     }
-    NEW_CONSTANT_NODE(0xA8,0L);
+    NEW_CONSTANT_NODE(OPC_SAHF,0L);
 }
 
 /* ---- STAOV0BE (listing ovr_1d87_a854:86D9) ---- */
@@ -129,8 +131,8 @@ unsigned int far pascal FPU_STORE_NODE_6C(unsigned int value, unsigned int mode)
     unsigned int result;
 
     /* 1.01: no register copy of 'value' (push word [bp+8] twice; 'result' takes SI). */
-    result = NEW_CODE_NODE(OPERAND_KIND_OPCODE_DELTA(value) + 0x6C, 2, value, mode);
-    NEW_CONSTANT_NODE(0x57, 0L);
+    result = NEW_CODE_NODE(OPERAND_KIND_OPCODE_DELTA(value) + 0x6C, COPF_IN_PLACE, value, mode);
+    NEW_CONSTANT_NODE(OPC_FWAIT, 0L);
     return result;
 }
 
@@ -153,11 +155,11 @@ unsigned int far pascal PUSH_FLOAT_ARGUMENT(register unsigned int node)
     kind=EXPR_W(node,EXPR_KIND)+0x61;
     value=GENERATE_EXPRESSION(node,1);
     size=SIZE_OF_TYPE_CHECKED_HOOK(EXPR_W(node,EXPR_TYPE));
-    NEW_CONSTANT_NODE(0xAC,(unsigned long)(unsigned int)(-size));
-    result=NEW_CONSTANT_NODE(0xB1,0L);
+    NEW_CONSTANT_NODE(OPC_ADD_SP,(unsigned long)(unsigned int)(-size));
+    result=NEW_CONSTANT_NODE(OPC_ARG_SLOT,0L);
     STACK_BALANCE_NEEDED=1;
-    result=NEW_CODE_NODE(kind,2,result,(unsigned int)value);
-    NEW_CONSTANT_NODE(0x57,0L);
+    result=NEW_CODE_NODE(kind,COPF_IN_PLACE,result,(unsigned int)value);
+    NEW_CONSTANT_NODE(OPC_FWAIT,0L);
     return result;
 }
 
@@ -180,11 +182,11 @@ unsigned int far pascal GEN_FLOAT_POSTINC_DEC(register unsigned int node,unsigne
     node=EXPAND_COMPOUND_ASSIGN_HOOK(node);
     result=GENERATE_EXPRESSION(EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_LEFT),1);
     result=NEW_CODE_NODE(OPERAND_KIND_OPCODE_DELTA(result)+0x67,0,0,result);
-    first=NEW_CONSTANT_NODE(0x8B,0L);
-    second=NEW_CONSTANT_NODE(0x8A,0L);
+    first=NEW_CONSTANT_NODE(OPC_FLD_ST,0L);
+    second=NEW_CONSTANT_NODE(OPC_FLD1,0L);
     first=NEW_CODE_NODE(kind,0,first,second);
     value=GENERATE_EXPRESSION(EXPR_W(node,EXPR_LEFT),1);
-    NEW_CODE_NODE(OPERAND_KIND_OPCODE_DELTA(value)+0x6C,2,value,first);
+    NEW_CODE_NODE(OPERAND_KIND_OPCODE_DELTA(value)+0x6C,COPF_IN_PLACE,value,first);
     return result;
 }
 
@@ -228,9 +230,9 @@ unsigned int far pascal EMIT_FLOAT_CONSTANT(unsigned int node)
     int size,kind;
     register int i;
     RTL_LONG_TO_LDOUBLE(0L,zero);
-    if (!COMPARE_TEN_BYTES(OPERAND,zero)) return NEW_CONSTANT_NODE(0x89,0L);
+    if (!COMPARE_TEN_BYTES(OPERAND,zero)) return NEW_CONSTANT_NODE(OPC_FLDZ,0L);
     RTL_LONG_TO_LDOUBLE(1L,one);
-    if (!COMPARE_TEN_BYTES(OPERAND,one)) return NEW_CONSTANT_NODE(0x8A,0L);
+    if (!COMPARE_TEN_BYTES(OPERAND,one)) return NEW_CONSTANT_NODE(OPC_FLD1,0L);
     kind=*((unsigned int far *)MK_FP(EXPR_POOL_SEG,node+EXPR_KIND));
     RTL_MEMMOVE(first,OPERAND,10);
     RTL_LDOUBLE_ROUND_TO_FLOAT(first);
@@ -285,25 +287,25 @@ void far pascal RESOLVE_STACK_BALANCE(void)
             while(history<HISTORY_END_OFFSET &&
                   RHIST_W(history,RHIST_INSN_INDEX)==index) {
                 switch((int)RHIST_B(history,RHIST_ACTION)) {
-                case 1: balance-=2; break;
-                case 2: balance+=2; break;
+                case RHA_PUSH: balance-=2; break;
+                case RHA_POP: balance+=2; break;
                 }
                 history+=0x0A;
             }
             switch((int)COP_B(cursor,COP_OPCODE)) {
-            case 0x73:
-                if(COP_B(cursor,COP_REGISTER)!=0xFF) break;
-            case 0x92: case 0x93:
+            case OPC_PUSHF:
+                if(COP_B(cursor,COP_REGISTER)!=REG_NONE) break;
+            case OPC_PUSH_B: case OPC_PUSH_W:
                 balance-=2;
                 break;
-            case 0x7E:
+            case OPC_POP:
                 balance+=2;
                 break;
-            case 0xAC: case 0xAD:
+            case OPC_ADD_SP: case OPC_CALLEE_POPPED:
                 /* 1.01: mov ax,si; add ax,[es:bx]; mov si,ax (2.0: add si,[es:bx]). */
                 balance=balance+(int)OPND_W(cursor,OPND_LEFT);
                 break;
-            case 0xB1:
+            case OPC_ARG_SLOT:
                 *((long far *)MK_FP(CODE_OPERAND_POOL_SEG,cursor))=(long)balance;
                 break;
             }
@@ -314,8 +316,8 @@ void far pascal RESOLVE_STACK_BALANCE(void)
         while(history<HISTORY_END_OFFSET &&
               RHIST_W(history,RHIST_INSN_INDEX)==-index) {
             switch((int)RHIST_B(history,RHIST_ACTION)) {
-            case 1: balance-=2; break;
-            case 2: balance+=2; break;
+            case RHA_PUSH: balance-=2; break;
+            case RHA_POP: balance+=2; break;
             }
             history+=0x0A;
         }
@@ -348,8 +350,8 @@ unsigned int far pascal ACQUIRE_POOLED_NODE(void)
 {
     register unsigned int node;
     if (POOLED_NODE_TOP < 0) {
-        node = FIND_OR_ADD_VARIABLE(0, 11, 0);
-        *((unsigned char far *)MK_FP(VARIABLE_TABLE_SEG, node + VAR_FLAGS)) |= 4;
+        node = FIND_OR_ADD_VARIABLE(0, TK_LDOUBLE, 0);
+        *((unsigned char far *)MK_FP(VARIABLE_TABLE_SEG, node + VAR_FLAGS)) |= VARF_IN_MEMORY;
         *((unsigned int far *)MK_FP(VARIABLE_TABLE_SEG, node + VAR_USE_COUNT)) = 1;
         return node;
     }
@@ -381,8 +383,8 @@ extern unsigned int far pascal NEW_PLAIN_CODE_NODE(unsigned int size,
 unsigned int far pascal FLOAT_TEMP_NODE(int index, unsigned int value)
 {
     if (SCRATCH_TEMP_VARIABLE == 0) {
-        SCRATCH_TEMP_VARIABLE = FIND_OR_ADD_VARIABLE(0, 3, 0);
-        *((unsigned char far *)MK_FP(VARIABLE_TABLE_SEG, SCRATCH_TEMP_VARIABLE + VAR_FLAGS)) |= 4;
+        SCRATCH_TEMP_VARIABLE = FIND_OR_ADD_VARIABLE(0, TK_SHORT, 0);
+        *((unsigned char far *)MK_FP(VARIABLE_TABLE_SEG, SCRATCH_TEMP_VARIABLE + VAR_FLAGS)) |= VARF_IN_MEMORY;
         *((unsigned int far *)MK_FP(VARIABLE_TABLE_SEG, SCRATCH_TEMP_VARIABLE + VAR_USE_COUNT)) = 1;
     }
     if (*((unsigned char far *)MK_FP(VARIABLE_TABLE_SEG, SCRATCH_TEMP_VARIABLE + VAR_TYPE_KIND)) < index)
@@ -401,7 +403,7 @@ void far pascal SPILL_EVAL_STACK_TO_TEMPS(unsigned int value)
     register int level;
     for (level = EVAL_STACK_TOP; level > EVAL_STACK_SPILLED; level--) {
         node = POOL_ALLOC((char far *)&REG_HISTORY_POOL_SEG, 0x0A);
-        *((unsigned char far *)MK_FP(REG_HISTORY_POOL_SEG, node)) = 4;
+        *((unsigned char far *)MK_FP(REG_HISTORY_POOL_SEG, node)) = RHA_SPILL;
         *((unsigned int far *)MK_FP(REG_HISTORY_POOL_SEG, node + RHIST_INSN_INDEX)) = value;
         *((unsigned char far *)MK_FP(REG_HISTORY_POOL_SEG, node + RHIST_IS_WORD)) = 0;
         *((unsigned char far *)MK_FP(REG_HISTORY_POOL_SEG, node + RHIST_REGISTER)) = 0;
@@ -426,15 +428,15 @@ unsigned int far pascal FPU_STACK_OPERAND_OR_ZERO(unsigned int value)
     slot = value << 2;
     /* 1.01: no test of the dead flag 0x40 here (TCC.EXE goes from the zero test straight
        to the loop). */
-    while (*((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, slot)) == 3) {
+    while (*((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, slot)) == OPC_JOINED_VALUE) {
         slot = *((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG, slot + OPND_RIGHT)) << 2;
         value = *((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG, slot));
         slot = value << 2;
     }
-    if (*((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, slot + COP_FLAGS)) & 1)
+    if (*((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, slot + COP_FLAGS)) & COPF_IN_OPERAND)
         return 0;
     if ((*((unsigned long near *)(CODE_OP_INFO_TABLE +
-        *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, slot)) * 20)) & 2L) != 0L)
+        *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, slot)) * 20)) & OPDF_FPU) != 0L)
         return value;
     return 0;
 }
@@ -450,7 +452,7 @@ static void far pascal RELOAD_SPILLED_EVAL_ENTRY(unsigned int first, unsigned in
 {
     register unsigned int node;
     node = POOL_ALLOC((char far *)&REG_HISTORY_POOL_SEG, 0x0A);
-    *((unsigned char far *)MK_FP(REG_HISTORY_POOL_SEG, node)) = 5;
+    *((unsigned char far *)MK_FP(REG_HISTORY_POOL_SEG, node)) = RHA_RELOAD;
     *((unsigned int far *)MK_FP(REG_HISTORY_POOL_SEG, node + RHIST_INSN_INDEX)) = second;
     *((unsigned char far *)MK_FP(REG_HISTORY_POOL_SEG, node + RHIST_IS_WORD)) = 0;
     *((unsigned char far *)MK_FP(REG_HISTORY_POOL_SEG, node + RHIST_REGISTER)) = EVAL_STACK_SPILLED < EVAL_STACK_TOP;
@@ -476,7 +478,7 @@ void far pascal POP_EVAL_STACK_OPERANDS(unsigned int node,unsigned int value)
        OPND_W(node,OPND_RIGHT) does not give: the right operand is the second word of the
        record. */
     second=((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG,node))[1];
-    if (COP_B(node,COP_OPCODE)==3)
+    if (COP_B(node,COP_OPCODE)==OPC_JOINED_VALUE)
         second=OPND_W(second<<2,OPND_LEFT);
     second=FPU_STACK_OPERAND_OR_ZERO(second);
     if (second) {
@@ -485,7 +487,7 @@ void far pascal POP_EVAL_STACK_OPERANDS(unsigned int node,unsigned int value)
     }
     first=FPU_STACK_OPERAND_OR_ZERO(OPND_W(node,OPND_LEFT));
     if (first) {
-        if (COP_B(node,COP_OPCODE)!=3) {
+        if (COP_B(node,COP_OPCODE)!=OPC_JOINED_VALUE) {
             if (EVAL_STACK_SPILLED==level) RELOAD_SPILLED_EVAL_ENTRY(first,value);
             --level;
         }
@@ -518,12 +520,12 @@ void far pascal EMIT_FPU_OP_ON_OPERAND(unsigned int kind,register unsigned int v
     register unsigned int offset;
     offset=value*4;
     item=OPND_W(offset,OPND_LEFT);
-    if(VAR_B(item,VAR_FLAGS)&2) EMIT_INSN_NODE_REG(kind,value,0);
+    if(VAR_B(item,VAR_FLAGS)&VARF_IN_REGISTER) EMIT_INSN_NODE_REG(kind,value,REG_AX);
     else {
-        if(COP_B(offset,COP_OPCODE)==0x14) {
-            EMIT_INSN_NODE(0x67,value);
+        if(COP_B(offset,COP_OPCODE)==OPC_VAR_LDBL) {
+            EMIT_INSN_NODE(OPC_FLD_LDBL,value);
             EMIT_INSN_NO_OPERANDS(SWAP_OPERAND_OPCODE(kind));
-            EMIT_INSN_NODE(0x6C,value);
+            EMIT_INSN_NODE(OPC_FSTP_LDBL,value);
         } else {
             EMIT_INSN_NODE(SWAP_OPERAND_OPCODE(kind),value);
             EMIT_INSN_NODE(OPERAND_KIND_OPCODE_DELTA(value)+0x6C,value);
@@ -552,7 +554,7 @@ void far pascal EMIT_SAVED_REG_PUSHES(void)
 
     while (state != 0) {
         if (state & 1)
-            EMIT_INSN_NO_OPERANDS(0x89);
+            EMIT_INSN_NO_OPERANDS(OPC_FLDZ);
         state >>= 1;
     }
 }
@@ -576,11 +578,11 @@ void far pascal EMIT_SAVED_REG_POPS(unsigned int mode)
         bits >>= 1;
     }
     if (mode != 0 && count > 0) {
-        EMIT_INSN_REG(0x6C, count);
+        EMIT_INSN_REG(OPC_FSTP_LDBL, count);
         count--;
     }
     while (count != 0) {
-        EMIT_INSN_NO_OPERANDS(0x8F);
+        EMIT_INSN_NO_OPERANDS(OPC_FSTP_ST0);
         count--;
     }
 }

@@ -67,7 +67,7 @@ HeapNode near * near pascal RHSLICE(HeapNode near *node,unsigned int size,
         node->size=size;
         rest->key=node->key+size;
         RHLINK(node,rest);
-        rest->flags=4;
+        rest->flags=HNF_FREE;
         if(!mode) {
             ADD_FREE_NODE(rest);
             ACTIVE_HEAP.free_cursor=rest;
@@ -103,7 +103,7 @@ merge:
     UNLINK_HEAP_NODE(next);
 test:
     next=node->next;
-    if(next->flags&4) goto merge;
+    if(next->flags&HNF_FREE) goto merge;
 }
 
 /* Mark node free and merge it with free neighbours, without touching the
@@ -114,7 +114,7 @@ void near pascal RH_MARK_FREE_AND_MERGE(HeapNode near *node)
     /* 1.01: next takes SI and node DI in TCC.EXE, as in RH_COALESCE_FREE; Turbo C 2.01
        swaps them unless next is declared register */
     register HeapNode near *next;
-    node->flags=4;
+    node->flags=HNF_FREE;
     /* 1.01: no else arm (je straight to the test) */
     if(node->previous->flags&4) node=node->previous;
     goto test;              /* shape goto: test at the bottom, see header */
@@ -125,5 +125,5 @@ merge:
     UNLINK_HEAP_NODE(next);
 test:
     next=node->next;
-    if(next->flags&4) goto merge;
+    if(next->flags&HNF_FREE) goto merge;
 }

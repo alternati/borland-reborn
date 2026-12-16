@@ -36,6 +36,9 @@
 #include "DATA.H"
 #include "POOL.H"
 #include "CODEGEN.H"
+#include "BACKEND.H"
+#include "CODEOP.H"
+#include "SYMKIND.H"
 
 static void near pascal ASSIGN_PARAM_OFFSETS(void);
 static void near pascal EMIT_REGISTER_PARAM_MOVES(void);
@@ -75,45 +78,45 @@ void far pascal EMIT_PROLOGUE(void)
     if(FUNCTION_OUTER_SCOPE_BLOCK && OPTION_SOURCE_DEBUG) SCOPE_ENTER_DEBUG_HOOK();
     FRAME_HEADER_SIZE=0;
     CODEGEN_USED_REG_MASK|=FUNCTION_CLAIMED_REG_MASK;
-    if(CODEGEN_CALL_CONV==4) {
-        CODEGEN_FUNCTION_FLAGS|=1;
+    if(CODEGEN_CALL_CONV==CC_INTERRUPT) {
+        CODEGEN_FUNCTION_FLAGS|=FF_FAR;
         FRAME_HEADER_SIZE=18;
         CODEGEN_USED_REG_MASK|=0x300;
         OP(0); OP(4); OP(6); OP(2); OP(12); OP(13); OP(8); OP(9); OP(10);
-        EMIT_LOAD_DGROUP_HOOK(10);
-        EMIT_INSN_REG_REG(0x9B,13,10);
+        EMIT_LOAD_DGROUP_HOOK(REG_BP);
+        EMIT_INSN_REG_REG(OPC_MOV_W,REG_DS,REG_BP);
         if(FRAME_LOCALS_SIZE || CODEGEN_PARAMS_SIZE || STACK_BALANCE_NEEDED || OPTION_STANDARD_FRAME)
-            EMIT_INSN_REG_REG(0x9B,10,11);
+            EMIT_INSN_REG_REG(OPC_MOV_W,REG_BP,REG_SP);
         EMIT_FRAME_ALLOCATE();
-        CODEGEN_FUNCTION_FLAGS|=0x100;
-    } else if(CODEGEN_FUNCTION_FLAGS&0x10) {
-        if(CODEGEN_FUNCTION_FLAGS&1) FRAME_HEADER_SIZE=20;
+        CODEGEN_FUNCTION_FLAGS|=FF_FRAME_MADE;
+    } else if(CODEGEN_FUNCTION_FLAGS&FF_SAVES_REGS) {
+        if(CODEGEN_FUNCTION_FLAGS&FF_FAR) FRAME_HEADER_SIZE=20;
         else FRAME_HEADER_SIZE=18;
         CODEGEN_USED_REG_MASK|=0x300;
         OP(0); OP(6); OP(2); OP(4); OP(11); OP(10); OP(8); OP(9); OP(13); OP(12);
-        if(CODEGEN_FUNCTION_FLAGS&2) {
-            EMIT_LOAD_DGROUP_HOOK(10);
-            EMIT_INSN_REG_REG(0x9B,13,10);
+        if(CODEGEN_FUNCTION_FLAGS&FF_LOADS_DS) {
+            EMIT_LOAD_DGROUP_HOOK(REG_BP);
+            EMIT_INSN_REG_REG(OPC_MOV_W,REG_DS,REG_BP);
         }
-        EMIT_INSN_REG_REG(0x9B,10,11);
+        EMIT_INSN_REG_REG(OPC_MOV_W,REG_BP,REG_SP);
         EMIT_FRAME_ALLOCATE();
-        CODEGEN_FUNCTION_FLAGS|=0x100;
+        CODEGEN_FUNCTION_FLAGS|=FF_FRAME_MADE;
     } else {
         if(FRAME_LOCALS_SIZE || CODEGEN_PARAMS_SIZE || (ASM_OUTPUT_FLAGS&4) || STACK_BALANCE_NEEDED ||
-           (OPTION_OVERLAY_CODE && (CODEGEN_FUNCTION_FLAGS&1)) || OPTION_STANDARD_FRAME) {
+           (OPTION_OVERLAY_CODE && (CODEGEN_FUNCTION_FLAGS&FF_FAR)) || OPTION_STANDARD_FRAME) {
             FRAME_HEADER_SIZE=2;
             if(OPTION_TARGET_CPU && !OPTION_OPTIMIZE_SPEED && !OPTION_OVERLAY_CODE && FRAME_LOCALS_SIZE>0)
-                EMIT_INSN_REG_IMM(0x91,14,FRAME_LOCALS_SIZE);   /* 1.01: ENTER 0x91 (2.0 0x92) */
+                EMIT_INSN_REG_IMM(OPC_ENTER,14,FRAME_LOCALS_SIZE);   /* 1.01: ENTER 0x91 (2.0 0x92) */
             else {
-                if((OPTION_OVERLAY_CODE==1 && (CODEGEN_FUNCTION_FLAGS&0x40)) ||
-                   (OPTION_OVERLAY_CODE==2 && (CODEGEN_FUNCTION_FLAGS&1)))
-                    EMIT_INSN_REG(0x59,10);
+                if((OPTION_OVERLAY_CODE==1 && (CODEGEN_FUNCTION_FLAGS&FF_NEAR)) ||
+                   (OPTION_OVERLAY_CODE==2 && (CODEGEN_FUNCTION_FLAGS&FF_FAR)))
+                    EMIT_INSN_REG(OPC_INC_W,REG_BP);
                 OP(10);
-                EMIT_INSN_REG_REG(0x9B,10,11);
+                EMIT_INSN_REG_REG(OPC_MOV_W,REG_BP,REG_SP);
                 EMIT_FRAME_ALLOCATE();
             }
-            CODEGEN_FUNCTION_FLAGS|=0x100;
-        } else CODEGEN_FUNCTION_FLAGS&=~0x100;
+            CODEGEN_FUNCTION_FLAGS|=FF_FRAME_MADE;
+        } else CODEGEN_FUNCTION_FLAGS&=~FF_FRAME_MADE;
         if(CODEGEN_USED_REG_MASK&0x100) {
             OP(8);
             FRAME_PUSHED_REG_BYTES+=2;
@@ -123,17 +126,17 @@ void far pascal EMIT_PROLOGUE(void)
             FRAME_PUSHED_REG_BYTES+=2;
         }
         /* 1.01: the memory model is tested first */
-        if(OPTION_MEMORY_MODEL==5 || (CODEGEN_FUNCTION_FLAGS&2)) {
+        if(OPTION_MEMORY_MODEL==MM_HUGE || (CODEGEN_FUNCTION_FLAGS&FF_LOADS_DS)) {
             OP(13);
             FRAME_PUSHED_REG_BYTES+=2;
             if(CODEGEN_FUNCTION_FLAGS&0x20) {
                 OP(0);
-                EMIT_LOAD_DGROUP_HOOK(0);
-                EMIT_INSN_REG_REG(0x9B,13,0);
-                EMIT_INSN_REG(0x7E,0);
+                EMIT_LOAD_DGROUP_HOOK(REG_AX);
+                EMIT_INSN_REG_REG(OPC_MOV_W,REG_DS,REG_AX);
+                EMIT_INSN_REG(OPC_POP,REG_AX);
             } else {
-                EMIT_LOAD_DGROUP_HOOK(0);
-                EMIT_INSN_REG_REG(0x9B,13,0);
+                EMIT_LOAD_DGROUP_HOOK(REG_AX);
+                EMIT_INSN_REG_REG(OPC_MOV_W,REG_DS,REG_AX);
             }
         }
     }
@@ -143,7 +146,7 @@ void far pascal EMIT_PROLOGUE(void)
         if(OPTION_SOURCE_DEBUG && COMPILER_MODE) EMIT_LOCALS_DEBUG_HOOK();
         EMIT_REGISTER_PARAM_MOVES();
     }
-    if(CODEGEN_FUNCTION_FLAGS&0x100) FRAME_SYMBOL_MARK_HOOK(CODEGEN_FUNCTION_SYMBOL);
+    if(CODEGEN_FUNCTION_FLAGS&FF_FRAME_MADE) FRAME_SYMBOL_MARK_HOOK(CODEGEN_FUNCTION_SYMBOL);
 }
 #undef OP
 
@@ -152,7 +155,7 @@ void far pascal EMIT_PROLOGUE(void)
    name is not the original's. */
 static void near pascal EMIT_FRAME_ALLOCATE(void)
 {
-    if (FRAME_LOCALS_SIZE) EMIT_INSN_REG_IMM(0x28, 11, FRAME_LOCALS_SIZE);
+    if (FRAME_LOCALS_SIZE) EMIT_INSN_REG_IMM(OPC_SUB_W, REG_SP, FRAME_LOCALS_SIZE);
 }
 
 extern void far pascal EMIT_INSN_REG(unsigned int first, unsigned char second);
@@ -167,17 +170,17 @@ static void near pascal EMIT_FRAME_TEARDOWN(void)
 {
     if (FRAME_LOCALS_SIZE) {
         if (OPTION_TARGET_CPU) {
-            EMIT_INSN_NO_OPERANDS(0x7D);            /* 1.01: LEAVE 0x7D (2.0 0x7E) */
+            EMIT_INSN_NO_OPERANDS(OPC_LEAVE);            /* 1.01: LEAVE 0x7D (2.0 0x7E) */
         } else {
-            EMIT_INSN_REG_REG(0x9B, 0x0B, 0x0A);    /* 1.01: MOV 0x9B (2.0 0x9C) */
-            EMIT_INSN_REG(0x7E, 0x0A);              /* 1.01: POP 0x7E (2.0 0x7F) */
+            EMIT_INSN_REG_REG(OPC_MOV_W, REG_SP, REG_BP);    /* 1.01: MOV 0x9B (2.0 0x9C) */
+            EMIT_INSN_REG(OPC_POP, REG_BP);              /* 1.01: POP 0x7E (2.0 0x7F) */
             _AX = _AX;
         }
-    } else if (CODEGEN_FUNCTION_FLAGS & 0x0100) {
-        EMIT_INSN_REG(0x7E, 0x0A);
+    } else if (CODEGEN_FUNCTION_FLAGS & FF_FRAME_MADE) {
+        EMIT_INSN_REG(OPC_POP, REG_BP);
     } else return;
-    if ((OPTION_OVERLAY_CODE==1 && (CODEGEN_FUNCTION_FLAGS&0x40)) ||
-        (OPTION_OVERLAY_CODE==2 && (CODEGEN_FUNCTION_FLAGS&1))) EMIT_INSN_REG(0x5B,10);
+    if ((OPTION_OVERLAY_CODE==1 && (CODEGEN_FUNCTION_FLAGS&FF_NEAR)) ||
+        (OPTION_OVERLAY_CODE==2 && (CODEGEN_FUNCTION_FLAGS&FF_FAR))) EMIT_INSN_REG(OPC_DEC_W,REG_BP);
 }
 
 extern unsigned char (far pascal *GET_TYPE_KIND_HOOK)(unsigned int);
@@ -201,54 +204,54 @@ void far pascal EMIT_EPILOGUE(unsigned int first,unsigned int second)
     unsigned int size;
     /* 1.01: the closing line is passed whatever the line-number options */
     LINE_NUMBER_HOOK(first,second);
-    if (CODEGEN_CALL_CONV==4) {
-        EMIT_SAVED_REG_POPS(EXPR_FLAGS[GET_TYPE_KIND_HOOK(CODEGEN_RETURN_TYPE)]&2);
+    if (CODEGEN_CALL_CONV==CC_INTERRUPT) {
+        EMIT_SAVED_REG_POPS(EXPR_FLAGS[GET_TYPE_KIND_HOOK(CODEGEN_RETURN_TYPE)]&KF_FLOATING);
         EMIT_FRAME_TEARDOWN();
-        EMIT_INSN_REG(0x7E,9);
-        EMIT_INSN_REG(0x7E,8);
-        EMIT_INSN_REG(0x7E,13);
-        EMIT_INSN_REG(0x7E,12);
-        EMIT_INSN_REG(0x7E,2);
-        EMIT_INSN_REG(0x7E,6);
-        EMIT_INSN_REG(0x7E,4);
-        EMIT_INSN_REG(0x7E,0);
-        EMIT_INSN_NO_OPERANDS(0xA2);    /* 1.01: IRET 0xA2 (2.0 0xA3) */
-    } else if (CODEGEN_FUNCTION_FLAGS&0x10) {
+        EMIT_INSN_REG(OPC_POP,REG_DI);
+        EMIT_INSN_REG(OPC_POP,REG_SI);
+        EMIT_INSN_REG(OPC_POP,REG_DS);
+        EMIT_INSN_REG(OPC_POP,REG_ES);
+        EMIT_INSN_REG(OPC_POP,REG_DX);
+        EMIT_INSN_REG(OPC_POP,REG_CX);
+        EMIT_INSN_REG(OPC_POP,REG_BX);
+        EMIT_INSN_REG(OPC_POP,REG_AX);
+        EMIT_INSN_NO_OPERANDS(OPC_IRET);    /* 1.01: IRET 0xA2 (2.0 0xA3) */
+    } else if (CODEGEN_FUNCTION_FLAGS&FF_SAVES_REGS) {
         _SI=1;
         switch (GET_TYPE_KIND_HOOK(CODEGEN_RETURN_TYPE)) {
-        case 19: case 20:
+        case TK_STRUCT: case TK_UNION:
             /* 1.01: the size is a local of the frame, not DI */
             size=SIZE_OF_TYPE_CHECKED_HOOK(CODEGEN_RETURN_TYPE);
             /* 1.01: a size of 1 or 2 does not fall to the far test */
             if (size<=4) {
                 if (size>2) _SI|=4;
-            } else if (CODEGEN_FUNCTION_FLAGS&1) _SI|=4;
+            } else if (CODEGEN_FUNCTION_FLAGS&FF_FAR) _SI|=4;
             break;
-        case 7: case 8: case 15: case 16:
+        case TK_LONG: case TK_ULONG: case TK_FAR_PTR: case TK_HUGE_PTR:
             _SI|=4;
             break;
-        case 9: case 10: case 11:   /* 1.01: no case 12 (its table entry is the default) */
+        case TK_FLOAT: case TK_DOUBLE: case TK_LDOUBLE:   /* 1.01: no case 12 (its table entry is the default) */
             _SI=0;
             break;
         }
         if (_SI) {
             /* 1.01: AX goes to FRAME_HEADER_SIZE itself (2.0 FRAME_HEADER_SIZE-2) */
-            EMIT_INSN_STACK_REG(0x9B,FRAME_HEADER_SIZE,0);
-            if (_SI&4) EMIT_INSN_STACK_REG(0x9B,FRAME_HEADER_SIZE-4,2);
+            EMIT_INSN_STACK_REG(OPC_MOV_W,FRAME_HEADER_SIZE,REG_AX);
+            if (_SI&4) EMIT_INSN_STACK_REG(OPC_MOV_W,FRAME_HEADER_SIZE-4,REG_DX);
         }
-        if (FRAME_LOCALS_SIZE) EMIT_INSN_REG_REG(0x9B,11,10);
-        EMIT_INSN_REG(0x7E,12);
-        EMIT_INSN_REG(0x7E,13);
-        EMIT_INSN_REG(0x7E,9);
-        EMIT_INSN_REG(0x7E,8);
-        EMIT_INSN_REG(0x7E,10);
-        EMIT_INSN_REG(0x7E,4);
-        EMIT_INSN_REG(0x7E,4);
-        EMIT_INSN_REG(0x7E,2);
-        EMIT_INSN_REG(0x7E,6);
-        EMIT_INSN_REG(0x7E,0);
-        _DI=(CODEGEN_FUNCTION_FLAGS&1) ? 0xA0:0xA1;     /* 1.01: RETF 0xA0, RET 0xA1 */
-        if ((CODEGEN_CALL_CONV==2 || CODEGEN_CALL_CONV==3) && CODEGEN_PARAMS_SIZE)
+        if (FRAME_LOCALS_SIZE) EMIT_INSN_REG_REG(OPC_MOV_W,REG_SP,REG_BP);
+        EMIT_INSN_REG(OPC_POP,REG_ES);
+        EMIT_INSN_REG(OPC_POP,REG_DS);
+        EMIT_INSN_REG(OPC_POP,REG_DI);
+        EMIT_INSN_REG(OPC_POP,REG_SI);
+        EMIT_INSN_REG(OPC_POP,REG_BP);
+        EMIT_INSN_REG(OPC_POP,REG_BX);
+        EMIT_INSN_REG(OPC_POP,REG_BX);
+        EMIT_INSN_REG(OPC_POP,REG_DX);
+        EMIT_INSN_REG(OPC_POP,REG_CX);
+        EMIT_INSN_REG(OPC_POP,REG_AX);
+        _DI=(CODEGEN_FUNCTION_FLAGS&FF_FAR) ? 0xA0:0xA1;     /* 1.01: RETF 0xA0, RET 0xA1 */
+        if ((CODEGEN_CALL_CONV==CC_PASCAL || CODEGEN_CALL_CONV==CC_REGISTER) && CODEGEN_PARAMS_SIZE)
             EMIT_INSN_REG_IMM(_DI,14,CODEGEN_PARAMS_SIZE);
         else {
             EMIT_INSN_NO_OPERANDS(_DI);
@@ -257,14 +260,14 @@ void far pascal EMIT_EPILOGUE(unsigned int first,unsigned int second)
         }
     } else {
         /* 1.01: the memory model is tested first */
-        if (OPTION_MEMORY_MODEL==5 || (CODEGEN_FUNCTION_FLAGS&2)) EMIT_INSN_REG(0x7E,13);
-        if (CODEGEN_USED_REG_MASK&0x200) EMIT_INSN_REG(0x7E,9);
-        if (CODEGEN_USED_REG_MASK&0x100) EMIT_INSN_REG(0x7E,8);
-        EMIT_SAVED_REG_POPS(EXPR_FLAGS[GET_TYPE_KIND_HOOK(CODEGEN_RETURN_TYPE)]&2);
+        if (OPTION_MEMORY_MODEL==MM_HUGE || (CODEGEN_FUNCTION_FLAGS&FF_LOADS_DS)) EMIT_INSN_REG(OPC_POP,REG_DS);
+        if (CODEGEN_USED_REG_MASK&0x200) EMIT_INSN_REG(OPC_POP,REG_DI);
+        if (CODEGEN_USED_REG_MASK&0x100) EMIT_INSN_REG(OPC_POP,REG_SI);
+        EMIT_SAVED_REG_POPS(EXPR_FLAGS[GET_TYPE_KIND_HOOK(CODEGEN_RETURN_TYPE)]&KF_FLOATING);
         EMIT_FRAME_TEARDOWN();
         /* 1.01: DI, not SI */
-        _DI=(CODEGEN_FUNCTION_FLAGS&1) ? 0xA0:0xA1;
-        if ((CODEGEN_CALL_CONV==2 || CODEGEN_CALL_CONV==3) && CODEGEN_PARAMS_SIZE)
+        _DI=(CODEGEN_FUNCTION_FLAGS&FF_FAR) ? 0xA0:0xA1;
+        if ((CODEGEN_CALL_CONV==CC_PASCAL || CODEGEN_CALL_CONV==CC_REGISTER) && CODEGEN_PARAMS_SIZE)
             EMIT_INSN_REG_IMM(_DI,14,CODEGEN_PARAMS_SIZE);
         else EMIT_INSN_NO_OPERANDS(_DI);
     }
@@ -306,18 +309,18 @@ unsigned int far pascal ASSIGN_LOCAL_OFFSETS(unsigned int node,unsigned int amou
         _ES=VARIABLE_TABLE_SEG;
         if(ES_W(cursor,VAR_SCOPE_BLOCK)!=node) continue;
         _ES=VARIABLE_TABLE_SEG;
-        if(ES_B(cursor,VAR_SYMBOL_KIND)!=5) continue;
+        if(ES_B(cursor,VAR_SYMBOL_KIND)!=SC_AUTO) continue;
         _ES=VARIABLE_TABLE_SEG;
         if(ES_W(cursor,VAR_USE_COUNT)==0) continue;
-        if(ES_B(cursor,VAR_FLAGS)&2) continue;
+        if(ES_B(cursor,VAR_FLAGS)&VARF_IN_REGISTER) continue;
         _ES=VARIABLE_TABLE_SEG;
-        if(ES_B(cursor,VAR_TYPE_KIND)==0x11) {
+        if(ES_B(cursor,VAR_TYPE_KIND)==TK_ARRAY) {
             _AX=TYPE_HOOK(ES_W(cursor,VAR_SYMBOL));
             _ES=VARIABLE_TABLE_SEG;
             ES_W(cursor,VAR_TYPE)=_AX;
         }
         _ES=VARIABLE_TABLE_SEG;
-        if(ES_W(cursor,VAR_TYPE) && ES_B(cursor,VAR_TYPE_KIND)>0x10)
+        if(ES_W(cursor,VAR_TYPE) && ES_B(cursor,VAR_TYPE_KIND)>TK_HUGE_PTR)
             needed=SIZE_OF_TYPE_CHECKED_HOOK(ES_W(cursor,VAR_TYPE));
         else {
             _ES=VARIABLE_TABLE_SEG;
@@ -328,7 +331,7 @@ unsigned int far pascal ASSIGN_LOCAL_OFFSETS(unsigned int node,unsigned int amou
         } else if(mode!=0) continue;
         _ES=VARIABLE_TABLE_SEG;
         ES_W(cursor,VAR_FRAME_OFFSET)=amount-needed;
-        if(ES_B(cursor,VAR_TYPE_KIND)>2) ES_W(cursor,VAR_FRAME_OFFSET)&=~1;
+        if(ES_B(cursor,VAR_TYPE_KIND)>TK_UCHAR) ES_W(cursor,VAR_FRAME_OFFSET)&=~1;
         _ES=VARIABLE_TABLE_SEG;
         if(ES_W(cursor,VAR_SYMBOL)) SET_SYMBOL_OFFSET_HOOK(ES_W(cursor,VAR_SYMBOL),ES_W(cursor,VAR_FRAME_OFFSET));
         _ES=VARIABLE_TABLE_SEG;
@@ -364,9 +367,9 @@ void far pascal COMPUTE_PARAMS_SIZE(void)
     _SI = 2;
     while (_SI < VARIABLE_TABLE_END) {
         _ES = VARIABLE_TABLE_SEG;
-        if (*((unsigned char far *)MK_FP(_ES, _SI + VAR_SYMBOL_KIND)) == 6) {
+        if (*((unsigned char far *)MK_FP(_ES, _SI + VAR_SYMBOL_KIND)) == SC_PARAM) {
             _ES = VARIABLE_TABLE_SEG;
-            if (*((unsigned char far *)MK_FP(_ES, _SI + VAR_TYPE_KIND)) == 9 &&
+            if (*((unsigned char far *)MK_FP(_ES, _SI + VAR_TYPE_KIND)) == TK_FLOAT &&
                 CODEGEN_PARAM_LIST == 0) {
                 _DI += 8;
             } else {
@@ -396,24 +399,24 @@ static void near pascal ASSIGN_PARAM_OFFSETS(void)
     unsigned int type,position,base;
     register unsigned int item;
     register unsigned int size;
-    if (CODEGEN_CALL_CONV==4) base=0;
+    if (CODEGEN_CALL_CONV==CC_INTERRUPT) base=0;
     else {
-        if (CODEGEN_FUNCTION_FLAGS&1) base=4;
+        if (CODEGEN_FUNCTION_FLAGS&FF_FAR) base=4;
         else base=2;
         base+=FRAME_HEADER_SIZE;
     }
     PARAM_FRAME_BASE=base;
-    if (CODEGEN_CALL_CONV==2) position=CODEGEN_PARAMS_SIZE;
+    if (CODEGEN_CALL_CONV==CC_PASCAL) position=CODEGEN_PARAMS_SIZE;
     else position=0;
     for (item=2;item<VARIABLE_TABLE_END;item+=0x1E) {
-        if (VAR_B(item,VAR_SYMBOL_KIND)!=6) continue;
+        if (VAR_B(item,VAR_SYMBOL_KIND)!=SC_PARAM) continue;
         type=VAR_W(item,VAR_TYPE);
-        if (VAR_B(item,VAR_TYPE_KIND)==9 && CODEGEN_PARAM_LIST==0) size=8;
+        if (VAR_B(item,VAR_TYPE_KIND)==TK_FLOAT && CODEGEN_PARAM_LIST==0) size=8;
         else {
             size=SIZE_OF_TYPE_CHECKED_HOOK(type);
             if (size&1) ++size;
         }
-        if (CODEGEN_CALL_CONV==2) {
+        if (CODEGEN_CALL_CONV==CC_PASCAL) {
             position-=size;
             VAR_W(item,VAR_FRAME_OFFSET)=position+base;
             if (VAR_W(item,VAR_SYMBOL)) SET_SYMBOL_OFFSET_HOOK(VAR_W(item,VAR_SYMBOL),VAR_W(item,VAR_FRAME_OFFSET));
@@ -442,55 +445,55 @@ static void near pascal EMIT_REGISTER_PARAM_MOVES(void)
     unsigned char selected;
     for (_SI=2;_SI<VARIABLE_TABLE_END;_SI+=0x1E) {
         _ES=VARIABLE_TABLE_SEG;
-        if (ES_B(_SI,VAR_SYMBOL_KIND)!=6) continue;
+        if (ES_B(_SI,VAR_SYMBOL_KIND)!=SC_PARAM) continue;
         _ES=VARIABLE_TABLE_SEG;
-        if (ES_B(_SI,VAR_FLAGS)&2) continue;
+        if (ES_B(_SI,VAR_FLAGS)&VARF_IN_REGISTER) continue;
         _ES=VARIABLE_TABLE_SEG;
-        if (ES_B(_SI,VAR_TYPE_KIND)!=9 || CODEGEN_PARAM_LIST!=0) continue;
-        first=NEW_VARIABLE_NODE(19,ES_W(_SI,VAR_SYMBOL),0,0);
+        if (ES_B(_SI,VAR_TYPE_KIND)!=TK_FLOAT || CODEGEN_PARAM_LIST!=0) continue;
+        first=NEW_VARIABLE_NODE(OPC_VAR_DBL,ES_W(_SI,VAR_SYMBOL),0,0);
         _BX=first;
         _BX<<=2;
         _ES=CODE_OP_POOL_SEG;
-        ES_B(_BX,COP_REGISTER)=0xFF;
-        _DI=NEW_VARIABLE_NODE(18,*((unsigned int far *)MK_FP(VARIABLE_TABLE_SEG,_SI)),0,0);
+        ES_B(_BX,COP_REGISTER)=REG_NONE;
+        _DI=NEW_VARIABLE_NODE(OPC_VAR_FLT,*((unsigned int far *)MK_FP(VARIABLE_TABLE_SEG,_SI)),0,0);
         _BX=_DI;
         _BX<<=2;
         _ES=CODE_OP_POOL_SEG;
-        ES_B(_BX,COP_REGISTER)=0xFF;
-        EMIT_INSN_NODE(0x66,first);
-        EMIT_INSN_NODE(0x6A,_DI);
-        EMIT_INSN_NO_OPERANDS(0x57);
+        ES_B(_BX,COP_REGISTER)=REG_NONE;
+        EMIT_INSN_NODE(OPC_FLD_DBL,first);
+        EMIT_INSN_NODE(OPC_FSTP_FLT,_DI);
+        EMIT_INSN_NO_OPERANDS(OPC_FWAIT);
     }
     for (_SI=2;_SI<VARIABLE_TABLE_END;_SI+=0x1E) {
         _ES=VARIABLE_TABLE_SEG;
-        if (ES_B(_SI,VAR_SYMBOL_KIND)!=6) continue;
+        if (ES_B(_SI,VAR_SYMBOL_KIND)!=SC_PARAM) continue;
         _ES=VARIABLE_TABLE_SEG;
-        if ((ES_B(_SI,VAR_FLAGS)&2)==0) continue;
+        if ((ES_B(_SI,VAR_FLAGS)&VARF_IN_REGISTER)==0) continue;
         _ES=VARIABLE_TABLE_SEG;
         selected=ES_B(_SI,VAR_REGISTER);
-        ES_B(_SI,VAR_FLAGS)&=~2;
-        if (EXPR_FLAGS[ES_B(_SI,VAR_TYPE_KIND)]&2) {
+        ES_B(_SI,VAR_FLAGS)&=~VARF_IN_REGISTER;
+        if (EXPR_FLAGS[ES_B(_SI,VAR_TYPE_KIND)]&KF_FLOATING) {
             EMIT_INSN_LOCAL(ES_B(_SI,VAR_TYPE_KIND)+0x5C,_SI);
-            EMIT_INSN_REG(0x6A,selected+0xF1);
+            EMIT_INSN_REG(OPC_FSTP_FLT,selected+0xF1);
         } else {
             _ES=VARIABLE_TABLE_SEG;
-            if (ES_B(_SI,VAR_TYPE_KIND)>2) {
-                _DI=NEW_VARIABLE_NODE(16,ES_W(_SI,VAR_SYMBOL),0,0);
+            if (ES_B(_SI,VAR_TYPE_KIND)>TK_UCHAR) {
+                _DI=NEW_VARIABLE_NODE(OPC_VAR_W,ES_W(_SI,VAR_SYMBOL),0,0);
                 _BX=_DI;
                 _BX<<=2;
                 _ES=CODE_OP_POOL_SEG;
-                ES_B(_BX,COP_REGISTER)=0xFF;
-                EMIT_INSN_REG_NODE(0x9B,selected,_DI);  /* 1.01: MOV word 0x9B (2.0 0x9C) */
+                ES_B(_BX,COP_REGISTER)=REG_NONE;
+                EMIT_INSN_REG_NODE(OPC_MOV_W,selected,_DI);  /* 1.01: MOV word 0x9B (2.0 0x9C) */
             } else {
-                _DI=NEW_VARIABLE_NODE(15,*((unsigned int far *)MK_FP(VARIABLE_TABLE_SEG,_SI)),0,0);
+                _DI=NEW_VARIABLE_NODE(OPC_VAR_B,*((unsigned int far *)MK_FP(VARIABLE_TABLE_SEG,_SI)),0,0);
                 _BX=_DI;
                 _BX<<=2;
                 _ES=CODE_OP_POOL_SEG;
-                ES_B(_BX,COP_REGISTER)=0xFF;
-                EMIT_INSN_REG_NODE(0x9A,selected,_DI);  /* 1.01: MOV byte 0x9A (2.0 0x9B) */
+                ES_B(_BX,COP_REGISTER)=REG_NONE;
+                EMIT_INSN_REG_NODE(OPC_MOV_B,selected,_DI);  /* 1.01: MOV byte 0x9A (2.0 0x9B) */
             }
         }
         _ES=VARIABLE_TABLE_SEG;
-        ES_B(_SI,VAR_FLAGS)|=2;
+        ES_B(_SI,VAR_FLAGS)|=VARF_IN_REGISTER;
     }
 }

@@ -32,6 +32,8 @@
 #include "POOL.H"
 #include "STRUCTS.H"
 #include "FRONTEND.H"
+#include "SYMKIND.H"
+#include "TOKEN.H"
 
 /* ---- SCALE_BY_ELEMENT_SIZE (listing 2DD0) ---- */
 #include <dos.h>
@@ -54,7 +56,7 @@ static unsigned int near pascal SCALE_BY_ELEMENT_SIZE(unsigned int kind,long val
     T(result,0x14)=T(node,0x14);
     T(EXPR_W(result,EXPR_RIGHT),0x14)=T(result,0x14);
     result=CONVERT_EXPR_TO_TYPE(other,USUAL_ARITHMETIC_CONVERSIONS(other,result),0);
-    EXPR_B(result,EXPR_NODE_FLAGS)|=1;
+    EXPR_B(result,EXPR_NODE_FLAGS)|=ENF_ANALYZED;
     return result;
 }
 #undef T
@@ -78,11 +80,11 @@ static unsigned char near pascal CHECK_OPERAND_KINDS(unsigned int node,unsigned 
     if((EXPR_FLAGS[left]&mask) && (EXPR_FLAGS[right]&mask))
         return 1;
     if(!(EXPR_FLAGS[left]&mask)) {
-        code=(EXPR_FLAGS[left]&0x14)?0x12:(EXPR_FLAGS[left]&2)?0x2E:0x69; /* 1.01: messages 18, 46, 105 */
+        code=(EXPR_FLAGS[left]&KF_PTR_OR_SEG)?MSG_ILLEGAL_USE_POINTER:(EXPR_FLAGS[left]&KF_FLOATING)?MSG_ILLEGAL_USE_FLOATING:MSG_OPERATOR_NOT_APPLICABLE; /* 1.01: messages 18, 46, 105 */
         REPORT_DIAGNOSTIC_AT(code,(char far *)0,(char far *)0,EXPR_W(node,EXPR_SRC_LINE),0);
     }
     if(!(EXPR_FLAGS[right]&mask)) {
-        code=(EXPR_FLAGS[right]&0x14)?0x12:(EXPR_FLAGS[right]&2)?0x2E:0x69;
+        code=(EXPR_FLAGS[right]&KF_PTR_OR_SEG)?MSG_ILLEGAL_USE_POINTER:(EXPR_FLAGS[right]&KF_FLOATING)?MSG_ILLEGAL_USE_FLOATING:MSG_OPERATOR_NOT_APPLICABLE;
         REPORT_DIAGNOSTIC_AT(code,(char far *)0,(char far *)0,EXPR_W(node,EXPR_SRC_LINE),0);
     }
     return 0;
@@ -119,9 +121,9 @@ static unsigned char near pascal PREPARE_BINARY_OPERANDS(unsigned int far *outpu
     if(CPP_MODE) {
         if(TRY_BINARY_OPERATOR_CALL(output,mask))
             return 1;
-        if(EXPR_FLAGS[TYPE_W(EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_TYPE),TYPE_KIND)]&0x40)
+        if(EXPR_FLAGS[TYPE_W(EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_TYPE),TYPE_KIND)]&KF_STRUCT)
             EXPR_W(node,EXPR_LEFT)=APPLY_CONVERSION_FUNCTION(EXPR_W(node,EXPR_LEFT),mask,0);
-        if(EXPR_FLAGS[TYPE_W(EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE),TYPE_KIND)]&0x40)
+        if(EXPR_FLAGS[TYPE_W(EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE),TYPE_KIND)]&KF_STRUCT)
             EXPR_W(node,EXPR_RIGHT)=APPLY_CONVERSION_FUNCTION(EXPR_W(node,EXPR_RIGHT),mask,0);
     }
     if(TYPE_W(EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_TYPE),TYPE_KIND)==TK_VOID || TYPE_W(EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE),TYPE_KIND)==TK_VOID) {
@@ -156,10 +158,10 @@ static unsigned int near pascal SCALE_POINTER_OPERAND(unsigned int node)
     if(size==0)
         return REPORT_EXPR_ERROR_PLAIN(MSG_SIZE_THIS_EXPRESSION,node);
     if(TYPE_W(EXPR_W(node,EXPR_TYPE),TYPE_KIND)==TK_SEG_PTR) {
-        EXPR_W(node,EXPR_OP)=0x2D;
-        EXPR_W(node,EXPR_TYPE)=MAKE_POINTER_TYPE(TYPE_W(EXPR_W(node,EXPR_TYPE),TYPE_TARGET),0x0F,0);
+        EXPR_W(node,EXPR_OP)=EOP_SEG_OFFSET;
+        EXPR_W(node,EXPR_TYPE)=MAKE_POINTER_TYPE(TYPE_W(EXPR_W(node,EXPR_TYPE),TYPE_TARGET),TK_FAR_PTR,0);
     } else /* 1.01: the offset added to a _seg pointer is not scaled (jmp short at 0375) */
-        EXPR_W(node,EXPR_RIGHT)=SCALE_BY_ELEMENT_SIZE(0x18,size,EXPR_W(node,EXPR_RIGHT),
+        EXPR_W(node,EXPR_RIGHT)=SCALE_BY_ELEMENT_SIZE(TOK_STAR,size,EXPR_W(node,EXPR_RIGHT),
             TYPE_W(EXPR_W(node,EXPR_TYPE),TYPE_KIND)==TK_HUGE_PTR?LONG_TYPE:INT_TYPE);
     return node;
 }
@@ -186,14 +188,14 @@ unsigned char far pascal ELIDE_COPY_ASSIGN(unsigned int far *output)
     node=EXPR_W(*output,EXPR_RIGHT);
     wrapped=0;
     if(EXPR_W(node,EXPR_OP)==EOP_DEREF) {
-        for(node=EXPR_W(node,EXPR_LEFT);EXPR_W(node,EXPR_OP)==0x35;node=EXPR_W(node,EXPR_LEFT)) ;
+        for(node=EXPR_W(node,EXPR_LEFT);EXPR_W(node,EXPR_OP)==EOP_CAST;node=EXPR_W(node,EXPR_LEFT)) ;
         wrapped=1;
     }
     chain=0;
     if(node && EXPR_W(node,EXPR_OP)==EOP_COMMA) {
         chain=1;
         node=EXPR_W(node,EXPR_RIGHT);
-        while(EXPR_W(node,EXPR_OP)==0x35)
+        while(EXPR_W(node,EXPR_OP)==EOP_CAST)
             node=EXPR_W(node,EXPR_LEFT);
     }
     if(wrapped && node) {
@@ -250,8 +252,8 @@ unsigned int far pascal CHECK_ASSIGNMENT(unsigned int node)
         return node;
     if(CPP_MODE && TRY_BINARY_OPERATOR_CALL(&node,0))
         return node;
-    EXPR_B(node,EXPR_NODE_FLAGS)|=1;
-    if(EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_OP)==0 || EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_OP)==0)
+    EXPR_B(node,EXPR_NODE_FLAGS)|=ENF_ANALYZED;
+    if(EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_OP)==EOP_ERROR || EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_OP)==EOP_ERROR)
         return REPORT_EXPR_ERROR_PLAIN(0,node);
     if(CPP_MODE)
         EXPR_W(node,EXPR_LEFT)=REWRITE_FOR_REFERENCE_BIND(EXPR_W(node,EXPR_LEFT));
@@ -300,7 +302,7 @@ unsigned int far pascal CHECK_INITIALIZATION(unsigned int node)
     EXPR_W(node,EXPR_RIGHT)=ANALYZE_EXPRESSION(EXPR_W(node,EXPR_RIGHT),type,EXPR_W(node,EXPR_LEFT));
     if(ELIDE_COPY_ASSIGN(&node))
         return node;
-    EXPR_B(node,EXPR_NODE_FLAGS)|=1;
+    EXPR_B(node,EXPR_NODE_FLAGS)|=ENF_ANALYZED;
     if(TYPE_W(type,TYPE_KIND)!=TK_ARRAY) /* 1.01: no reference test (TCC.EXE 074C) */
         EXPR_W(node,EXPR_RIGHT)=DECAY_TO_POINTER(EXPR_W(node,EXPR_RIGHT));
     right_type=EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE);
@@ -375,36 +377,36 @@ unsigned int far pascal CHECK_COMPOUND_ASSIGNMENT(unsigned int node,unsigned int
         return REPORT_EXPR_ERROR_PLAIN(MSG_LVALUE_REQUIRED,node);
     if(!IS_MODIFIABLE_NODE(left))
         return REPORT_EXPR_ERROR_PLAIN(MSG_CANNOT_MODIFY_CONST,node);
-    if(CPP_MODE && (EXPR_FLAGS[TYPE_W(right_type,TYPE_KIND)]&0x40)) {
+    if(CPP_MODE && (EXPR_FLAGS[TYPE_W(right_type,TYPE_KIND)]&KF_STRUCT)) {
         EXPR_W(node,EXPR_RIGHT)=right=APPLY_CONVERSION_FUNCTION(right,hint,0);
         right_type=EXPR_W(right,EXPR_TYPE);
     }
-    if(EXPR_FLAGS[TYPE_W(right_type,TYPE_KIND)]&0x14) {
-        code=0x12; /* 1.01: messages 18, 81, 82 */
-        if(op==0x13)
-            code=0x51;
-        else if(op==0x14)
-            code=0x52;
+    if(EXPR_FLAGS[TYPE_W(right_type,TYPE_KIND)]&KF_PTR_OR_SEG) {
+        code=MSG_ILLEGAL_USE_POINTER; /* 1.01: messages 18, 81, 82 */
+        if(op==EOP_ADD_ASSIGN)
+            code=MSG_INVALID_POINTER;
+        else if(op==EOP_SUB_ASSIGN)
+            code=MSG_ILLEGAL_POINTER;
         return REPORT_EXPR_ERROR_PLAIN(code,node);
     }
-    if((EXPR_FLAGS[TYPE_W(left_type,TYPE_KIND)]&0x14) &&
-       ((op!=0x13 && op!=0x14) || !(EXPR_FLAGS[TYPE_W(right_type,TYPE_KIND)]&1)))
+    if((EXPR_FLAGS[TYPE_W(left_type,TYPE_KIND)]&KF_PTR_OR_SEG) &&
+       ((op!=EOP_ADD_ASSIGN && op!=EOP_SUB_ASSIGN) || !(EXPR_FLAGS[TYPE_W(right_type,TYPE_KIND)]&KF_INTEGRAL)))
         return REPORT_EXPR_ERROR_PLAIN(MSG_ILLEGAL_USE_POINTER,node);
     if(!CHECK_OPERAND_KINDS(node,hint))
         return REPORT_EXPR_ERROR_PLAIN(0,node);
     if(TYPE_W(right_type,TYPE_KIND)==TK_VOID)
         return REPORT_EXPR_ERROR_PLAIN(MSG_VALUE_TYPE_VOID_NOT,node);
-    if(EXPR_FLAGS[TYPE_W(left_type,TYPE_KIND)]&0x14)
+    if(EXPR_FLAGS[TYPE_W(left_type,TYPE_KIND)]&KF_PTR_OR_SEG)
         return SCALE_POINTER_OPERAND(node);
     if(EXPR_W(node,EXPR_OP)==EOP_SHL_ASSIGN || EXPR_W(node,EXPR_OP)==EOP_SHR_ASSIGN)
         EXPR_W(node,EXPR_RIGHT)=CONVERT_EXPR_TO_TYPE(BCC_TYPE_PTR[2],right,0);
     else {
         if(!C7_TYPE_COMPAT(left_type,right_type,NOT_ANSI_FLAG))
             return REPORT_EXPR_ERROR(MSG_CANNOT_ASSIGN,FORMAT_TYPE(right_type),FORMAT_TYPE(left_type),node);
-        if((EXPR_W(node,EXPR_OP)==EOP_MOD_ASSIGN || EXPR_W(node,EXPR_OP)==EOP_DIV_ASSIGN || EXPR_W(node,EXPR_OP)==EOP_MUL_ASSIGN) && TYPE_I(left_type,TYPE_KIND)<=2 /* 1.01: kind word at +2 */)
+        if((EXPR_W(node,EXPR_OP)==EOP_MOD_ASSIGN || EXPR_W(node,EXPR_OP)==EOP_DIV_ASSIGN || EXPR_W(node,EXPR_OP)==EOP_MUL_ASSIGN) && TYPE_I(left_type,TYPE_KIND)<=TK_UCHAR /* 1.01: kind word at +2 */)
             left_type=INT_TYPE;
-        if((EXPR_FLAGS[TYPE_W(left_type,TYPE_KIND)]&1) && (EXPR_FLAGS[TYPE_W(right_type,TYPE_KIND)]&1) &&
-           op!=0x15 && op!=0x16 && op!=0x17) {
+        if((EXPR_FLAGS[TYPE_W(left_type,TYPE_KIND)]&KF_INTEGRAL) && (EXPR_FLAGS[TYPE_W(right_type,TYPE_KIND)]&KF_INTEGRAL) &&
+           op!=EOP_MUL_ASSIGN && op!=EOP_DIV_ASSIGN && op!=EOP_MOD_ASSIGN) {
             EXPR_W(node,EXPR_RIGHT)=CONVERT_EXPR_TO_TYPE(left_type,right,0);
             return node;
         }
@@ -419,7 +421,7 @@ unsigned int far pascal CHECK_COMPOUND_ASSIGNMENT(unsigned int node,unsigned int
             EXPR_W(node,EXPR_OP)=op+(0x08-0x13);
             left=COPY_EXPR_TREE(left);
             EXPR_W(node,EXPR_LEFT)=CONVERT_EXPR_TO_TYPE(left_type,EXPR_W(node,EXPR_LEFT),0);
-            node=MAKE_BINARY_NODE(0x0B,left,node);
+            node=MAKE_BINARY_NODE(TOK_ASSIGN,left,node);
             node=ANALYZE_EXPRESSION(JOIN_COMMA_EXPR(code,node),0,0);
         }
     }
@@ -456,7 +458,7 @@ unsigned int far pascal CHECK_RETURN_VALUE(unsigned int node)
     if(EXPR_W(node,EXPR_LEFT))
         EXPR_W(node,EXPR_LEFT)=ANALYZE_EXPRESSION(EXPR_W(node,EXPR_LEFT),type,0);
     EXPR_W(node,EXPR_RIGHT)=ANALYZE_EXPRESSION(EXPR_W(node,EXPR_RIGHT),type,EXPR_W(node,EXPR_LEFT));
-    if(EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_OP)==0)
+    if(EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_OP)==EOP_ERROR)
         return REPORT_EXPR_ERROR_PLAIN(0,node);
     EXPR_W(node,EXPR_RIGHT)=NULL_CONSTANT_TO_POINTER(type,EXPR_W(node,EXPR_RIGHT));
     right_type=EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE);
@@ -498,10 +500,10 @@ unsigned int far pascal CHECK_MULTIPLICATIVE_OP(unsigned int node,
 {
     if(PREPARE_BINARY_OPERANDS(&node,type,hint))
         return node;
-    if((EXPR_W(node,EXPR_OP)==EOP_MOD || EXPR_W(node,EXPR_OP)==EOP_DIV || EXPR_W(node,EXPR_OP)==EOP_MUL) && TYPE_I(type,TYPE_KIND)<=2 /* 1.01: kind at +2, <= 2 (cmp 2; jg) */)
+    if((EXPR_W(node,EXPR_OP)==EOP_MOD || EXPR_W(node,EXPR_OP)==EOP_DIV || EXPR_W(node,EXPR_OP)==EOP_MUL) && TYPE_I(type,TYPE_KIND)<=TK_UCHAR /* 1.01: kind at +2, <= 2 (cmp 2; jg) */)
         type=INT_TYPE;
-    if(((EXPR_FLAGS[KIND(EXPR_W(node,EXPR_LEFT))]&3) || (EXPR_FLAGS[KIND(EXPR_W(node,EXPR_LEFT))]&0x40)) &&
-       ((EXPR_FLAGS[KIND(EXPR_W(node,EXPR_RIGHT))]&3) || (EXPR_FLAGS[KIND(EXPR_W(node,EXPR_RIGHT))]&0x40))) {
+    if(((EXPR_FLAGS[KIND(EXPR_W(node,EXPR_LEFT))]&KF_ARITHMETIC) || (EXPR_FLAGS[KIND(EXPR_W(node,EXPR_LEFT))]&KF_STRUCT)) &&
+       ((EXPR_FLAGS[KIND(EXPR_W(node,EXPR_RIGHT))]&KF_ARITHMETIC) || (EXPR_FLAGS[KIND(EXPR_W(node,EXPR_RIGHT))]&KF_STRUCT))) {
         node=USUAL_ARITHMETIC_CONVERSIONS(type,node);
         return node;
     }
@@ -526,7 +528,7 @@ unsigned int far pascal CHECK_INTEGRAL_OP(unsigned int node) /* 1.01: no mode */
 
     if(PREPARE_BINARY_OPERANDS(&node,0,1)) return node;
     child=EXPR_W(node,EXPR_LEFT);
-    if(EXPR_W(child,EXPR_OP)!=0) {
+    if(EXPR_W(child,EXPR_OP)!=EOP_ERROR) {
         type=EXPR_W(child,EXPR_TYPE)=ENUM_UNDERLYING_TYPE(EXPR_W(child,EXPR_TYPE));
         if(TYPE_I(type,TYPE_KIND)<TK_USHORT)
             type=INT_TYPE;
@@ -554,8 +556,8 @@ unsigned int far pascal CHECK_SUBSCRIPT(unsigned int node) /* 1.01: no mode */
     if(CPP_MODE && PREPARE_BINARY_OPERANDS(&node,0,0x17)) return node;
     EXPR_W(node,EXPR_OP)=EOP_ADD;
     node=CHECK_ADDITION(node,0);
-    EXPR_B(node,EXPR_NODE_FLAGS)|=1;
-    node=ANALYZE_EXPRESSION(MAKE_UNARY_NODE(0x18,node),0,0);
+    EXPR_B(node,EXPR_NODE_FLAGS)|=ENF_ANALYZED;
+    node=ANALYZE_EXPRESSION(MAKE_UNARY_NODE(TOK_STAR,node),0,0);
     return node;
 }
 
@@ -587,23 +589,23 @@ static unsigned int near pascal BUILD_MEMBER_ACCESS(unsigned int node)
     member=0;
     type=EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_TYPE);
     right=EXPR_W(node,EXPR_RIGHT);
-    if(EXPR_W(right,EXPR_OP)==0) return REPORT_EXPR_ERROR_PLAIN(0,node);
-    if(EXPR_W(right,EXPR_OP)==0x38) {
+    if(EXPR_W(right,EXPR_OP)==EOP_ERROR) return REPORT_EXPR_ERROR_PLAIN(0,node);
+    if(EXPR_W(right,EXPR_OP)==EOP_MEMBER_NAME) {
         member=FIND_MEMBER_BY_NAME(EXPR_W(right,EXPR_LEFT),TYPE_W(type,TYPE_TAG_BODY)) /* 1.01: the tag body */;
         if(member==0)
             return REPORT_EXPR_ERROR(MSG_NOT_MEMBER,NAME_TEXT_COPY(EXPR_W(right,EXPR_LEFT)),FORMAT_TYPE(TYPE_W(type,TYPE_TAG_BODY)),node);
-    } else if(EXPR_W(right,EXPR_OP)==0x4A)
+    } else if(EXPR_W(right,EXPR_OP)==EOP_FIELD_REF)
         member=EXPR_W(right,EXPR_LEFT);
     FREE_EXPR_NODE(right);
     EXPR_W(node,EXPR_RIGHT)=MAKE_MEMBER_NODE(member,LOCATION(right));
-    EXPR_W(node,EXPR_TYPE)=ADD_CV_QUALIFIERS(MEMBER_W(member,MEMB_TYPE),(TYPE_B(type,TYPE_ATTRS)&2)!=0,(TYPE_B(type,TYPE_ATTRS)&1)!=0);
-    if((MEMBER_B(member,MEMB_FLAGS)&0x40) && TYPE_I(EXPR_W(node,EXPR_TYPE),TYPE_KIND)>TK_UINT) {
+    EXPR_W(node,EXPR_TYPE)=ADD_CV_QUALIFIERS(MEMBER_W(member,MEMB_TYPE),(TYPE_B(type,TYPE_ATTRS)&TA_VOLATILE)!=0,(TYPE_B(type,TYPE_ATTRS)&TA_CONST)!=0);
+    if((MEMBER_B(member,MEMB_FLAGS)&MBF_BITFIELD) && TYPE_I(EXPR_W(node,EXPR_TYPE),TYPE_KIND)>TK_UINT) {
         result_type=EXPR_W(node,EXPR_TYPE);
-        EXPR_W(node,EXPR_TYPE)=(EXPR_FLAGS[TYPE_W(result_type,TYPE_KIND)]&0x20)?BCC_TYPE_PTR[6]:INT_TYPE;
-        EXPR_B(node,EXPR_NODE_FLAGS)|=1;
+        EXPR_W(node,EXPR_TYPE)=(EXPR_FLAGS[TYPE_W(result_type,TYPE_KIND)]&KF_UNSIGNED)?BCC_TYPE_PTR[6]:INT_TYPE;
+        EXPR_B(node,EXPR_NODE_FLAGS)|=ENF_ANALYZED;
         return CONVERT_EXPR_TO_TYPE(result_type,node,0);
     }
-    EXPR_B(node,EXPR_NODE_FLAGS)|=1;
+    EXPR_B(node,EXPR_NODE_FLAGS)|=ENF_ANALYZED;
     return node;
 }
 #undef LOCATION
@@ -622,8 +624,8 @@ unsigned int far pascal CHECK_DOT_MEMBER(unsigned int node,unsigned char mode)
     unsigned int child;
 
     child=EXPR_W(node,EXPR_LEFT)=CONVERT_TO_RVALUE(ANALYZE_EXPRESSION(EXPR_W(node,EXPR_LEFT),0,0));
-    if(EXPR_W(child,EXPR_OP)==0) return REPORT_EXPR_ERROR_PLAIN(0,node);
-    if(!(EXPR_FLAGS[TYPE_W(EXPR_W(child,EXPR_TYPE),TYPE_KIND)]&0x40)) return REPORT_EXPR_ERROR_PLAIN(MSG_LEFT_SIDE_MUST,node);
+    if(EXPR_W(child,EXPR_OP)==EOP_ERROR) return REPORT_EXPR_ERROR_PLAIN(0,node);
+    if(!(EXPR_FLAGS[TYPE_W(EXPR_W(child,EXPR_TYPE),TYPE_KIND)]&KF_STRUCT)) return REPORT_EXPR_ERROR_PLAIN(MSG_LEFT_SIDE_MUST,node);
     if(CPP_MODE) return ANALYZE_MEMBER_SELECT(node,mode);
     return BUILD_MEMBER_ACCESS(node);
 }
@@ -643,13 +645,13 @@ unsigned int far pascal CHECK_POINTER_INDIRECTION(unsigned int node,unsigned int
     register unsigned int child;
 
     EXPR_W(node,EXPR_LEFT)=child=CONVERT_TO_RVALUE(ANALYZE_EXPRESSION(EXPR_W(node,EXPR_LEFT),0,0));
-    if(EXPR_W(child,EXPR_OP)==0) return REPORT_EXPR_ERROR_PLAIN(0,node);
+    if(EXPR_W(child,EXPR_OP)==EOP_ERROR) return REPORT_EXPR_ERROR_PLAIN(0,node);
     if(TYPE_W(EXPR_W(child,EXPR_TYPE),TYPE_KIND)==TK_NEAR_PTR && TYPE_W(EXPR_W(child,EXPR_TYPE),TYPE_PTR_BASE)!=0)
         child=ANALYZE_EXPRESSION(APPLY_BASED_POINTER(child),0,0);
-    if(CPP_MODE && (EXPR_FLAGS[TYPE_W(EXPR_W(child,EXPR_TYPE),TYPE_KIND)]&0x40)) {
+    if(CPP_MODE && (EXPR_FLAGS[TYPE_W(EXPR_W(child,EXPR_TYPE),TYPE_KIND)]&KF_STRUCT)) {
         if(EXPR_W(node,EXPR_OP)==EOP_ARROW) {
-            while(EXPR_FLAGS[TYPE_W(EXPR_W(child,EXPR_TYPE),TYPE_KIND)]&0x40) {
-                temporary=MAKE_UNARY_NODE(0x30,child);
+            while(EXPR_FLAGS[TYPE_W(EXPR_W(child,EXPR_TYPE),TYPE_KIND)]&KF_STRUCT) {
+                temporary=MAKE_UNARY_NODE(TOK_ARROW,child);
                 if(TRY_UNARY_OPERATOR_CALL(&temporary,0))
                     child=temporary;
                 else {
@@ -662,11 +664,11 @@ unsigned int far pascal CHECK_POINTER_INDIRECTION(unsigned int node,unsigned int
             if(TRY_BINARY_OPERATOR_CALL(&node,0)) return node;
         }
     }
-    if(EXPR_W(child,EXPR_OP)==0) return REPORT_EXPR_ERROR_PLAIN(0,node);
+    if(EXPR_W(child,EXPR_OP)==EOP_ERROR) return REPORT_EXPR_ERROR_PLAIN(0,node);
     EXPR_W(node,EXPR_LEFT)=child;
-    if(!(EXPR_FLAGS[TYPE_W(EXPR_W(child,EXPR_TYPE),TYPE_KIND)]&0x14))
+    if(!(EXPR_FLAGS[TYPE_W(EXPR_W(child,EXPR_TYPE),TYPE_KIND)]&KF_PTR_OR_SEG))
         return REPORT_EXPR_ERROR_PLAIN(MSG_POINTER_REQUIRED_LEFT,node);
-    if((EXPR_FLAGS[TYPE_W(EXPR_W(child,EXPR_TYPE),TYPE_KIND)]&0x14) && TYPE_W(TYPE_W(EXPR_W(child,EXPR_TYPE),TYPE_TARGET),TYPE_KIND)==TK_VOID)
+    if((EXPR_FLAGS[TYPE_W(EXPR_W(child,EXPR_TYPE),TYPE_KIND)]&KF_PTR_OR_SEG) && TYPE_W(TYPE_W(EXPR_W(child,EXPR_TYPE),TYPE_TARGET),TYPE_KIND)==TK_VOID)
         return REPORT_EXPR_ERROR_PLAIN(MSG_VALUE_TYPE_VOID_NOT,node);
     EXPR_W(node,EXPR_LEFT)=MAKE_DEREFERENCE(child);
     EXPR_W(node,EXPR_OP)=kind;
@@ -681,7 +683,7 @@ extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int
 extern unsigned int far pascal USUAL_ARITHMETIC_CONVERSIONS(unsigned int,unsigned int);
 extern unsigned char far pascal TYPES_COMPATIBLE(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int,unsigned int,unsigned char);
-#define VOID_POINTER(t) ((EXPR_FLAGS[TYPE_W(t,TYPE_KIND)]&0x14) && TYPE_W(TYPE_W(t,TYPE_TARGET),TYPE_KIND)==TK_VOID)
+#define VOID_POINTER(t) ((EXPR_FLAGS[TYPE_W(t,TYPE_KIND)]&KF_PTR_OR_SEG) && TYPE_W(TYPE_W(t,TYPE_TARGET),TYPE_KIND)==TK_VOID)
 
 /* CHECK_ADDITION: analyses a + b; "kind" is the wanted type. A pointer operand is moved
    to the left. Arithmetic: usual conversions. Pointer + integer: scaled. Pointer +
@@ -694,15 +696,15 @@ unsigned int far pascal CHECK_ADDITION(unsigned int node,unsigned int kind) /* 1
     register unsigned int left_type;
 
     if(PREPARE_BINARY_OPERANDS(&node,kind,0x17)) return node;
-    if(TYPE_W(EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_TYPE),TYPE_KIND)!=TK_SEG_PTR && (EXPR_FLAGS[TYPE_W(EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE),TYPE_KIND)]&0x14))
+    if(TYPE_W(EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_TYPE),TYPE_KIND)!=TK_SEG_PTR && (EXPR_FLAGS[TYPE_W(EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE),TYPE_KIND)]&KF_PTR_OR_SEG))
         node=SWAP_OPERANDS(node);
     left_type=EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_TYPE);
-    if(!(EXPR_FLAGS[TYPE_W(left_type,TYPE_KIND)]&0x14))
+    if(!(EXPR_FLAGS[TYPE_W(left_type,TYPE_KIND)]&KF_PTR_OR_SEG))
         return USUAL_ARITHMETIC_CONVERSIONS(kind,node);
     right_type=EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE);
-    if(EXPR_FLAGS[TYPE_W(right_type,TYPE_KIND)]&1)
+    if(EXPR_FLAGS[TYPE_W(right_type,TYPE_KIND)]&KF_INTEGRAL)
         return SCALE_POINTER_OPERAND(node);
-    if(!(EXPR_FLAGS[TYPE_W(right_type,TYPE_KIND)]&0x14))
+    if(!(EXPR_FLAGS[TYPE_W(right_type,TYPE_KIND)]&KF_PTR_OR_SEG))
         return REPORT_EXPR_ERROR_PLAIN(MSG_OPERANDS_ARE_DIFFERING,node);
     if(TYPE_W(right_type,TYPE_KIND)==TK_SEG_PTR) {
         temporary=right_type;
@@ -714,8 +716,8 @@ unsigned int far pascal CHECK_ADDITION(unsigned int node,unsigned int kind) /* 1
        TYPES_COMPATIBLE(TYPE_W(left_type,TYPE_TARGET),TYPE_W(right_type,TYPE_TARGET),0)==0 &&
        !VOID_POINTER(left_type) && !VOID_POINTER(right_type))
         return REPORT_EXPR_ERROR_PLAIN(MSG_INVALID_POINTER,node);
-    EXPR_W(node,EXPR_OP)=0x2D;
-    EXPR_W(node,EXPR_TYPE)=MAKE_POINTER_TYPE(TYPE_W(VOID_POINTER(left_type)?right_type:left_type,TYPE_TARGET),0x0F,0);
+    EXPR_W(node,EXPR_OP)=EOP_SEG_OFFSET;
+    EXPR_W(node,EXPR_TYPE)=MAKE_POINTER_TYPE(TYPE_W(VOID_POINTER(left_type)?right_type:left_type,TYPE_TARGET),TK_FAR_PTR,0);
     return node;
 }
 #undef VOID_POINTER
@@ -739,27 +741,27 @@ unsigned int far pascal CHECK_SUBTRACTION(unsigned int node,unsigned int type) /
     unsigned int size;
 
     if(PREPARE_BINARY_OPERANDS(&node,type,7)) return node;
-    if(EXPR_FLAGS[TYPE_W(EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_TYPE),TYPE_KIND)]&0x14) {
-        if(EXPR_FLAGS[TYPE_W(EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE),TYPE_KIND)]&0x14) {
+    if(EXPR_FLAGS[TYPE_W(EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_TYPE),TYPE_KIND)]&KF_PTR_OR_SEG) {
+        if(EXPR_FLAGS[TYPE_W(EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE),TYPE_KIND)]&KF_PTR_OR_SEG) {
             BALANCE_BINARY_OPERANDS(type,node);
             size=TYPE_SIZE(TYPE_W(EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_TYPE),TYPE_TARGET));
             if(TYPES_COMPATIBLE(EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_TYPE),EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE),2) ||
                NOT_ANSI_FLAG && TYPE_SIZE(TYPE_W(EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE),TYPE_TARGET))==size) {
                 EXPR_W(node,EXPR_LEFT)=CONVERT_EXPR_TO_TYPE(EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE),EXPR_W(node,EXPR_LEFT),0);
                 if(size==0) return REPORT_EXPR_ERROR_PLAIN(MSG_SIZE_THIS_EXPRESSION,node);
-                EXPR_B(node,EXPR_NODE_FLAGS)|=1;
+                EXPR_B(node,EXPR_NODE_FLAGS)|=ENF_ANALYZED;
                 EXPR_W(node,EXPR_TYPE)=TYPE_W(EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_TYPE),TYPE_KIND)==TK_NEAR_PTR?INT_TYPE:LONG_TYPE;
-                node=SCALE_BY_ELEMENT_SIZE(0x19,(long)size,node,EXPR_W(node,EXPR_TYPE));
+                node=SCALE_BY_ELEMENT_SIZE(TOK_SLASH,(long)size,node,EXPR_W(node,EXPR_TYPE));
                 if(TYPE_I(type,TYPE_KIND)>=TYPE_I(PTRDIFF_TYPE,TYPE_KIND) && TYPE_I(PTRDIFF_TYPE,TYPE_KIND)>TYPE_I(EXPR_W(node,EXPR_TYPE),TYPE_KIND))
                     node=CONVERT_EXPR_TO_TYPE(PTRDIFF_TYPE,node,0);
                 return node;
             }
             return REPORT_EXPR_ERROR_PLAIN(MSG_OPERANDS_ARE_DIFFERING,node);
-        } else if(EXPR_FLAGS[TYPE_W(EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE),TYPE_KIND)]&1)
+        } else if(EXPR_FLAGS[TYPE_W(EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE),TYPE_KIND)]&KF_INTEGRAL)
             return SCALE_POINTER_OPERAND(node);
         return REPORT_EXPR_ERROR_PLAIN(MSG_OPERANDS_ARE_DIFFERING,node);
     }
-    if(EXPR_FLAGS[TYPE_W(EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE),TYPE_KIND)]&0x14) return REPORT_EXPR_ERROR_PLAIN(MSG_ILLEGAL_POINTER,node);
+    if(EXPR_FLAGS[TYPE_W(EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE),TYPE_KIND)]&KF_PTR_OR_SEG) return REPORT_EXPR_ERROR_PLAIN(MSG_ILLEGAL_POINTER,node);
     return USUAL_ARITHMETIC_CONVERSIONS(type,node);
 }
 
@@ -813,23 +815,23 @@ unsigned int far pascal CHECK_COMPARISON(unsigned int node) /* 1.01: no mode */
     left=EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_TYPE);
     right=EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE);
     if(CPP_MODE
-       || (EXPR_FLAGS[TYPE_W(left,TYPE_KIND)]&0x14)==0 || TYPE_W(TYPE_W(left,TYPE_TARGET),TYPE_KIND)!=TK_FUNCTION
-       || (EXPR_FLAGS[TYPE_W(right,TYPE_KIND)]&0x14)==0 || TYPE_W(TYPE_W(right,TYPE_TARGET),TYPE_KIND)!=TK_FUNCTION
+       || (EXPR_FLAGS[TYPE_W(left,TYPE_KIND)]&KF_PTR_OR_SEG)==0 || TYPE_W(TYPE_W(left,TYPE_TARGET),TYPE_KIND)!=TK_FUNCTION
+       || (EXPR_FLAGS[TYPE_W(right,TYPE_KIND)]&KF_PTR_OR_SEG)==0 || TYPE_W(TYPE_W(right,TYPE_TARGET),TYPE_KIND)!=TK_FUNCTION
        || EXPR_W(node,EXPR_OP)==EOP_EQ || EXPR_W(node,EXPR_OP)==EOP_NE) {
         node=BALANCE_BINARY_OPERANDS(CHAR_TYPE,node);
         EXPR_W(node,EXPR_TYPE)=INT_TYPE;
         left=EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_TYPE);
         right=EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE);
         if(TYPES_COMPATIBLE(left,right,2)) {
-            if(CPP_MODE && TYPE_W(left,TYPE_KIND)==TK_NEAR_PTR && TYPE_B(left,TYPE_PTR_MODE)==0x0B
-               && (EXPR_FLAGS[TYPE_W(left,TYPE_KIND)]&0x14) && TYPE_W(TYPE_W(left,TYPE_TARGET),TYPE_KIND)==TK_FUNCTION)
+            if(CPP_MODE && TYPE_W(left,TYPE_KIND)==TK_NEAR_PTR && TYPE_B(left,TYPE_PTR_MODE)==PTM_MEMBER
+               && (EXPR_FLAGS[TYPE_W(left,TYPE_KIND)]&KF_PTR_OR_SEG) && TYPE_W(TYPE_W(left,TYPE_TARGET),TYPE_KIND)==TK_FUNCTION)
                 return COMPARE_MEMBER_POINTERS(node);
             return node;
         }
     }
     if(!CPP_MODE
-       && ((EXPR_FLAGS[TYPE_W(left,TYPE_KIND)]&0x14) || (EXPR_FLAGS[TYPE_W(right,TYPE_KIND)]&0x14))) {
-        if((EXPR_FLAGS[TYPE_W(left,TYPE_KIND)]&0x14) && (EXPR_FLAGS[TYPE_W(right,TYPE_KIND)]&0x14)
+       && ((EXPR_FLAGS[TYPE_W(left,TYPE_KIND)]&KF_PTR_OR_SEG) || (EXPR_FLAGS[TYPE_W(right,TYPE_KIND)]&KF_PTR_OR_SEG))) {
+        if((EXPR_FLAGS[TYPE_W(left,TYPE_KIND)]&KF_PTR_OR_SEG) && (EXPR_FLAGS[TYPE_W(right,TYPE_KIND)]&KF_PTR_OR_SEG)
            && ((TYPE_W(TYPE_W(left,TYPE_TARGET),TYPE_KIND)==TK_UCHAR && TYPE_W(TYPE_W(right,TYPE_TARGET),TYPE_KIND)==TK_CHAR)
                || (TYPE_W(TYPE_W(left,TYPE_TARGET),TYPE_KIND)==TK_CHAR && TYPE_W(TYPE_W(right,TYPE_TARGET),TYPE_KIND)==TK_UCHAR))) {
             REPORT_DIAGNOSTIC_AT(MSG_MIXING_POINTERS_SIGNED,(char far *)0,(char far *)0,EXPR_W(node,EXPR_SRC_LINE),EXPR_W(node,EXPR_SRC_WORD3));

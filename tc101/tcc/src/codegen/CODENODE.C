@@ -24,6 +24,8 @@
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
+#include "BACKEND.H"
+#include "CODEOP.H"
 
 
 
@@ -49,18 +51,18 @@ unsigned int far pascal NEW_CODE_NODE(unsigned int kind, unsigned char flags,
     /* 1.01: op info entries are 20 bytes and the flags long is read through +4
        (TCC.EXE: mov dx,14h; add ax,CODE_OP_INFO_TABLE-4; mov ax,[bx+4]) */
     description = CODE_OP_INFO_TABLE - 4 + kind * 20;
-    if (*((unsigned long near *)(description + 4)) & 4L)
-        *((unsigned char far *)MK_FP(_ES, _DI * 4 + COP_FLAGS)) |= 4;
-    if (flags & 2) {
-        *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, _DI * 4 + COP_FLAGS)) |= 1;
+    if (*((unsigned long near *)(description + 4)) & OPDF_WRITES_LEFT)
+        *((unsigned char far *)MK_FP(_ES, _DI * 4 + COP_FLAGS)) |= COPF_WRITTEN;
+    if (flags & COPF_IN_PLACE) {
+        *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, _DI * 4 + COP_FLAGS)) |= COPF_IN_OPERAND;
     }
-    if ((*((unsigned long near *)(description + 4)) & 0x20L) == 0) {
+    if ((*((unsigned long near *)(description + 4)) & OPDF_NO_OPERANDS) == 0) {
         _ES = CODE_OP_POOL_SEG;
-        if (*((unsigned char far *)MK_FP(_ES, _SI)) != 1) {
+        if (*((unsigned char far *)MK_FP(_ES, _SI)) != OPC_LINE) {
             if (_DI)
-                *((unsigned char far *)MK_FP(_ES, _DI * 4 + COP_FLAGS)) |= 8;
+                *((unsigned char far *)MK_FP(_ES, _DI * 4 + COP_FLAGS)) |= COPF_USED;
             if (right) {
-                *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, right * 4 + COP_FLAGS)) |= 8;
+                *((unsigned char far *)MK_FP(CODE_OP_POOL_SEG, right * 4 + COP_FLAGS)) |= COPF_USED;
             }
         }
     }
@@ -172,7 +174,7 @@ void far pascal MARK_VARIABLE_ACCESS(register unsigned int list)
     register unsigned int cursor, count;
 
     while (list) {
-        if (CNODE_W(list, CNODE_KIND) == 0 || CNODE_W(list, CNODE_KIND) == 4) {
+        if (CNODE_W(list, CNODE_KIND) == CNK_CODE || CNODE_W(list, CNODE_KIND) == CNK_SWITCH) {
             cursor = CNODE_W(list, CNODE_FIRST_OP) * 4;
             count = CNODE_W(list, CNODE_OP_COUNT);
             while (count) {
@@ -183,10 +185,10 @@ void far pascal MARK_VARIABLE_ACCESS(register unsigned int list)
                     if (attributes & 8) {
                         VAR_B(OPND_W(cursor, OPND_LEFT), VAR_FLAGS) |= 0x34;
                     } else {
-                        if (COP_B(cursor, COP_FLAGS) & 4) {
-                            VAR_B(OPND_W(cursor, OPND_LEFT), VAR_FLAGS) |= 0x20;
+                        if (COP_B(cursor, COP_FLAGS) & COPF_WRITTEN) {
+                            VAR_B(OPND_W(cursor, OPND_LEFT), VAR_FLAGS) |= VARF_ASSIGNED;
                         } else {
-                            VAR_B(OPND_W(cursor, OPND_LEFT), VAR_FLAGS) |= 0x40;
+                            VAR_B(OPND_W(cursor, OPND_LEFT), VAR_FLAGS) |= VARF_READ;
                         }
                     }
                 }

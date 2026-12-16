@@ -29,6 +29,7 @@
 #include "MSG.H"
 #include "STRUCTS.H"
 #include "FRONTEND.H"
+#include "TOKEN.H"
 
 extern void far pascal REPORT_CURRENT_TOKEN(unsigned int);
 extern void far cdecl REPORT_WARNING(unsigned int,...);
@@ -108,8 +109,8 @@ dispatch:
     case 9:case ' ':
         BCC_LEX_SPECIAL((char)value);
         goto restart;
-    case '{':return 5;
-    case '}':return 6;
+    case '{':return TOK_LBRACE;
+    case '}':return TOK_RBRACE;
     case '/':
         next=GETBYTE;
         if(next=='*') {COMMENT_BLOCK();goto comment_restart;}
@@ -132,7 +133,7 @@ comment_restart:
         if((value=CLASSIFY_IDENTIFIER())!=-2 && value!=-1) goto dispatch;
         entry=BCC_BINARY_SEARCH(TOKEN_TEXT_BUFFER,ASM_KEYWORD_TABLE,243,4,ASM_KEYWORD_COMPARE_FUNC);
         if(entry) {ASM_MNEMONIC_FLAGS=entry->flags;return entry->token;}
-        return 49;
+        return TOK_IDENT;
     case '0':
         value=GETBYTE;
         if(value=='x' || value=='X') hex=1;
@@ -146,18 +147,18 @@ comment_restart:
         if(value=='.' || value=='h' || value=='H') SCAN_EMIT_FAR((char)value);
         else --INPUT_INDEX;
         if(hex) SCAN_EMIT_FAR('H');
-        return 50;
-    case ';':return 7;
+        return TOK_INT_CONST;
+    case ';':return TOK_SEMICOLON;
     case 10:case 13:case 26:
         --INPUT_INDEX;
-        return 123;
-    case '(':return 1;
-    case '.':return 47;
+        return TOK_ASM_EOL;
+    case '(':return TOK_LPAREN;
+    case '.':return TOK_DOT;
     case '\'':
         do {value=GETBYTE;SCAN_EMIT_FAR((char)value);} while(value!='\'');
-        return 50;
+        return TOK_INT_CONST;
     }
-    return 122;
+    return TOK_ASM_OTHER;
 }
 #undef GETBYTE
 
@@ -207,10 +208,10 @@ void far pascal PARSE_ASM_STATEMENT(void)
     if(!COMPILER_MODE) {
         if(OPTION_OBJECT_NAME && *OPTION_OBJECT_NAME==' ')
             OPTION_OBJECT_NAME=MK_FP(STRING_POOL_SEG,ASM_OUTPUT_PATH);
-        BCC_PARSE_DIAGNOSTIC(333);  /* 1.01: Restarting compile using assembly */
+        BCC_PARSE_DIAGNOSTIC(MSG_RESTARTING_ASSEMBLY);  /* 1.01: Restarting compile using assembly */
         C45_LONGJUMP(ERROR_JUMP_BUFFER,3);
     }
-    TOKEN_TYPE=0x81;    /* 1.01: TOK_NONE */
+    TOKEN_TYPE=TOK_NONE;    /* 1.01: TOK_NONE */
     phase=0;
     ASM_STATEMENT_FLAG=1;
     MACRO_MODE=1;
@@ -309,21 +310,21 @@ static int near pascal PARSE_ASM_MNEMONIC(void)
     register int token;
     BCC_LEX_SPECIAL(9);
     switch(token=SCAN_ASM_TOKEN()) {
-    case 0x7F:
+    case TOK_ASM_SHORT:
         flags|=0x100;
         BCC_LEX_ADVANCE();
         token=SCAN_ASM_TOKEN();
         break;
-    case 0x7E:
-        if((token=SCAN_ASM_TOKEN())!=0x80) { BCC_LEX_ADVANCE(); break; }
+    case TOK_ASM_NEAR:
+        if((token=SCAN_ASM_TOKEN())!=TOK_ASM_PTR) { BCC_LEX_ADVANCE(); break; }
         else {
             flags|=0x200;
             BCC_LEX_ADVANCE();
             token=SCAN_ASM_TOKEN();
         }
         break;
-    case 0x7D:
-        if((token=SCAN_ASM_TOKEN())!=0x80) { BCC_LEX_ADVANCE(); break; }
+    case TOK_ASM_FAR:
+        if((token=SCAN_ASM_TOKEN())!=TOK_ASM_PTR) { BCC_LEX_ADVANCE(); break; }
         else {
             flags|=0x400;
             BCC_LEX_ADVANCE();
@@ -332,8 +333,8 @@ static int near pascal PARSE_ASM_MNEMONIC(void)
         break;
     }
     switch(token) {
-    case 0x31:case 0x74:case 0x75:case 0x76:case 0x77:
-    case 0x7A:case 0x7B:case 0x7C:case 0x7D:case 0x7E:case 0x7F:
+    case TOK_IDENT:case TOK_ASM_MNEMONIC:case TOK_ASM_REP:case TOK_ASM_STRING_OP:case TOK_ASM_JUMP:
+    case TOK_ASM_OTHER:case TOK_ASM_EOL:case TOK_ASM_LOCK:case TOK_ASM_FAR:case TOK_ASM_NEAR:case TOK_ASM_SHORT:
         if(CURRENT_SCOPE!=GLOBAL_SCOPE) {
             ASM_INSTRUCTION_HOOK(flags);
             if(SCAN_ASM_OPERANDS()) --INPUT_INDEX;
@@ -362,15 +363,15 @@ static int near pascal SCAN_ASM_OPERANDS(void)
     /* 1.01: the keyword codes from 0x75 up are one lower (TCC.EXE's table: 7Bh end of
        line, 79h register, 78h, 74h..77h and 7Ch..7Fh). */
     for(;;) switch(SCAN_ASM_TOKEN()) {
-    case 0x7B:
+    case TOK_ASM_EOL:
         return 0;
-    case 6:
+    case TOK_RBRACE:
         return 1;
-    case 7:
+    case TOK_SEMICOLON:
         return 0;
-    case 0x32:
+    case TOK_INT_CONST:
         BCC_LEX_ADVANCE(); continue;
-    case 0x79: {
+    case TOK_ASM_REGISTER: {
         char name[4];
         name[0]=0x5F;
         name[1]=RTL_TOUPPER(TOKEN_TEXT_BUFFER[0]);
@@ -384,16 +385,16 @@ static int near pascal SCAN_ASM_OPERANDS(void)
         }
         BCC_LEX_ADVANCE(); continue;
     }
-    case 0x78:
+    case TOK_ASM_SIZE:
         BCC_LEX_ADVANCE();
         SCAN_ASM_TOKEN();
         BCC_LEX_ADVANCE(); continue;
-    case 0x31:
+    case TOK_IDENT:
         ASM_IDENTIFIER_HOOK();
-    case 0x74:case 0x75:case 0x76:case 0x77:
-    case 0x7C:case 0x7D:case 0x7E:case 0x7F:
+    case TOK_ASM_MNEMONIC:case TOK_ASM_REP:case TOK_ASM_STRING_OP:case TOK_ASM_JUMP:
+    case TOK_ASM_LOCK:case TOK_ASM_FAR:case TOK_ASM_NEAR:case TOK_ASM_SHORT:
         BCC_LEX_ADVANCE(); continue;
-    case 0x2F:
+    case TOK_DOT:
         result=ASM_TOKEN_2F_HOOK();
         if(!result) return 0;
         if(result==1) BCC_LEX_ADVANCE();
@@ -419,32 +420,32 @@ static int near pascal BCC_LEX_TOKEN(void)
     char separator=9;
     register int token;
     token=SCAN_ASM_TOKEN();
-    if(token==0x7b || token==5 || token==6) return token;
-    if(token==0x7c) {
+    if(token==TOK_ASM_EOL || token==TOK_LBRACE || token==TOK_RBRACE) return token;
+    if(token==TOK_ASM_LOCK) {
         BCC_LEX_SPECIAL(separator);
         BCC_LEX_ADVANCE();
         token=SCAN_ASM_TOKEN();
         separator=0x20;
     }
-    if(token==0x74 || token==0x76) {
+    if(token==TOK_ASM_MNEMONIC || token==TOK_ASM_STRING_OP) {
         BCC_LEX_SPECIAL(separator);
         goto return_one;
     }
-    if(token==0x77) {
+    if(token==TOK_ASM_JUMP) {
         BCC_LEX_SPECIAL(separator);
         BCC_LEX_ADVANCE();
         return 2;
     }
-    if(token==0x75) {
+    if(token==TOK_ASM_REP) {
         BCC_LEX_SPECIAL(separator);
         BCC_LEX_ADVANCE();
         token=SCAN_ASM_TOKEN();
-        if(token!=0x76) goto return_three;
+        if(token!=TOK_ASM_STRING_OP) goto return_three;
 return_one:
         BCC_LEX_ADVANCE();
         return 1;
     }
-    if(token==0x2f) {
+    if(token==TOK_DOT) {
         BCC_LEX_SPECIAL(separator);
         BCC_LEX_ADVANCE();
         return 4;

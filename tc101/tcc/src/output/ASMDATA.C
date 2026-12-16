@@ -35,6 +35,7 @@
 #include "CODEGEN.H"
 #include "OUTPUT.H"
 #include "OVL.H"
+#include "SYMKIND.H"
 
 static void near pascal EMIT_SEGMENT_END(void);
 extern unsigned int STRING_POOL_SEG;
@@ -170,8 +171,8 @@ void far pascal EMIT_PROC_OR_LABEL(unsigned int value)
 {
     _DI=value;
     SET_SYMBOL_AT_CURRENT_POS(_DI);
-    if (GET_SYMBOL_KIND_HOOK(_DI)==1 || GET_SYMBOL_KIND_HOOK(_DI)==3) {
-        if (SYMBOL_ELEMENT_KIND_HOOK(_DI)==18) {
+    if (GET_SYMBOL_KIND_HOOK(_DI)==SC_GLOBAL || GET_SYMBOL_KIND_HOOK(_DI)==SC_STATIC) {
+        if (SYMBOL_ELEMENT_KIND_HOOK(_DI)==TK_FUNCTION) {
             PUT_CODE_STRING(TEXT(STR_ASSUME_CS));
             _SI=FIND_SEGMENT(CODE_SEGMENT_ID);
             _ES=SEGDEF_POOL_SEG;

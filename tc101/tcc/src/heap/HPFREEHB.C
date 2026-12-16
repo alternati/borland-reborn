@@ -44,8 +44,8 @@ static unsigned int far pascal FREE_HANDLE_BLOCK(unsigned int far *handle)
         HEAP_ENTRY_BANK->release24((HeapNode near *)node_offset);
         _AX=0;
     } else {
-        HEAP_STATUS=0x1002;
-        HEAP_HOOK_CALLSITE(1,0x1002);
+        HEAP_STATUS=HEAP_INVALID;
+        HEAP_HOOK_CALLSITE(1,HEAP_INVALID);
         _AX=0x1002;
     }
     asm pop ds

@@ -63,15 +63,15 @@ unsigned char far pascal SCAN_TYPE_SPECIFIERS(void)
 {
     unsigned char seen;
     seen=0;
-    while(TYPE_START() && PEEK_KIND()!=0x67) {
-        while(TYPE_START() && PEEK_KIND()!=0x67) {
+    while(TYPE_START() && PEEK_KIND()!=TOK_SCOPE) {
+        while(TYPE_START() && PEEK_KIND()!=TOK_SCOPE) {
             if(CURRENT_TOKEN==TOK_STRUCT || CURRENT_TOKEN==TOK_UNION ||
                CURRENT_TOKEN==TOK_CLASS || CURRENT_TOKEN==TOK_ENUM) {
                 seen=1;
                 ADVANCE_TOKEN();
-                if(CURRENT_TOKEN==TOK_IDENT && PEEK_KIND()==5) {
+                if(CURRENT_TOKEN==TOK_IDENT && PEEK_KIND()==TOK_LBRACE) {
                     ADVANCE_TOKEN();
-                    return SKIP_BALANCED_TOKENS(0xFFFF,5,6);
+                    return SKIP_BALANCED_TOKENS(0xFFFF,TOK_LBRACE,TOK_RBRACE);
                 }
                 if(CURRENT_TOKEN!=TOK_IDENT)
                     return 0;
@@ -123,7 +123,7 @@ unsigned char far pascal SCAN_DECLARATOR(register unsigned int mode)
         ADVANCE_TOKEN();
     else if(CURRENT_TOKEN==TOK_LPAREN && (TYPE_FLAGS[PEEK_KIND()]&0x10)) {
         ADVANCE_TOKEN();
-        if(CURRENT_TOKEN==TOK_IDENT && PEEK_KIND()==0x67) {
+        if(CURRENT_TOKEN==TOK_IDENT && PEEK_KIND()==TOK_SCOPE) {
             ADVANCE_TOKEN();
             ADVANCE_TOKEN();
         }
@@ -139,10 +139,10 @@ unsigned char far pascal SCAN_DECLARATOR(register unsigned int mode)
     while(CURRENT_TOKEN==TOK_LBRACKET || CURRENT_TOKEN==TOK_LPAREN) {
         if(named!=0 || parenthesized!=0 || mode==3) {
             if(CURRENT_TOKEN==TOK_LBRACKET) {
-                if(!SKIP_BALANCED_TOKENS(0x800,3,4))
+                if(!SKIP_BALANCED_TOKENS(0x800,TOK_LBRACKET,TOK_RBRACKET))
                     return 0;
             } else if(mode==0) {
-                if(!SKIP_BALANCED_TOKENS(0x1000,1,2))
+                if(!SKIP_BALANCED_TOKENS(0x1000,TOK_LPAREN,TOK_RPAREN))
                     return 0;
             } else if(!BCC_PARSE_QUERY())
                 return 0;
@@ -164,7 +164,7 @@ unsigned char far pascal SCAN_DECLARATOR(register unsigned int mode)
 unsigned char far pascal BCC_PARSE_QUERY(void)
 {
     ADVANCE_TOKEN();
-    while(TYPE_START() && PEEK_KIND()!=0x67) {
+    while(TYPE_START() && PEEK_KIND()!=TOK_SCOPE) {
         if(!SCAN_TYPE_SPECIFIERS())
             return 0;
         if(!SCAN_DECLARATOR(1))
@@ -174,7 +174,7 @@ unsigned char far pascal BCC_PARSE_QUERY(void)
             while((TYPE_FLAGS[CURRENT_TOKEN]&0x800) &&
                   CURRENT_TOKEN!=TOK_RPAREN && CURRENT_TOKEN!=TOK_COMMA) {
                 if(CURRENT_TOKEN==TOK_LPAREN) {
-                    if(!SKIP_BALANCED_TOKENS(0x800,1,2))
+                    if(!SKIP_BALANCED_TOKENS(0x800,TOK_LPAREN,TOK_RPAREN))
                         return 0;
                 } else
                     ADVANCE_TOKEN();

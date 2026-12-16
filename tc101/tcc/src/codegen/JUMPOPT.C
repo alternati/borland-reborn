@@ -22,6 +22,7 @@
 #include "DATA.H"
 #include "POOL.H"
 #include "STRUCTS.H"
+#include "BACKEND.H"
 /* 1.01: built with -a (word alignment): RESOLVE_JUMP_TARGETS's switch table is at an
    even offset after a pad byte (jmp cs:[bx+0118h], 00 after the retf), and IS_BLOCK_EMPTY
    indexes struct Descriptor as 0x14-byte records with the long at +4 (imul 14h,
@@ -49,21 +50,21 @@ static void far pascal RESOLVE_JUMP_TARGETS(void)
     while(node!=0) {
         next=CNODE_W(node,CNODE_NEXT);
         switch(CNODE_W(node,CNODE_KIND)) {
-        case 5:
+        case CNK_ASM_LABEL:
             CNODE_W(node,CNODE_JUMP_REFS)=0x7FFF;
-        case 0:
-            if(CNODE_W(node,CNODE_JUMP_KIND)!=0) {
+        case CNK_CODE:
+            if(CNODE_W(node,CNODE_JUMP_KIND)!=JMP_NONE) {
                 CNODE_W(node,CNODE_TARGET)=FIND_REAL_TARGET(CNODE_W(node,CNODE_TARGET));
             }
             break;
-        case 4:
+        case CNK_SWITCH:
             CNODE_W(node,CNODE_TARGET)=FIND_REAL_TARGET(CNODE_W(node,CNODE_TARGET)); member=CNODE_W(node,CNODE_CASE_LIST);
             while(member!=0) {
                 SWCASE_W(member,SWCASE_TARGET)=FIND_REAL_TARGET(SWCASE_W(member,SWCASE_TARGET));
                 member=SWCASE_W(member,SWCASE_NEXT);
             }
             break;
-        case 1: case 2:
+        case CNK_SCOPE_ENTRY: case CNK_SCOPE_EXIT:
             CNODE_W(node,CNODE_JUMP_REFS)=1;
         }
         node=next;
@@ -71,12 +72,12 @@ static void far pascal RESOLVE_JUMP_TARGETS(void)
     node=CODE_BLOCK_LIST_HEAD;
     while(node!=0) {
         next=CNODE_W(node,CNODE_NEXT);
-        if(CNODE_W(node,CNODE_KIND)==3) {
+        if(CNODE_W(node,CNODE_KIND)==CNK_LABEL) {
             if(JUMP_OPT_KEEP_EMPTY_BLOCKS!=0) break;
             if(CNODE_W(node,CNODE_NEXT)!=0) {
                 CNODE_W(CNODE_W(node,CNODE_NEXT),CNODE_PREV)=CNODE_W(node,CNODE_PREV);
             } else {
-                CNODE_W(node,CNODE_KIND)=0; CNODE_W(node,CNODE_JUMP_REFS)++;break;
+                CNODE_W(node,CNODE_KIND)=CNK_CODE; CNODE_W(node,CNODE_JUMP_REFS)++;break;
             }
             if(CNODE_W(node,CNODE_PREV)!=0) {
                 CNODE_W(CNODE_W(node,CNODE_PREV),CNODE_NEXT)=CNODE_W(node,CNODE_NEXT);
@@ -117,16 +118,16 @@ void far pascal OPTIMIZE_JUMPS(void)
                 RETARGET_JUMP(_SI,(_ES=FLOW_BLOCK_POOL_SEG,_BX=ES_W(_SI,CNODE_TARGET),ES_W(_BX,CNODE_NEXT)));
             }
             _ES=FLOW_BLOCK_POOL_SEG;
-            if (ES_W(_SI,CNODE_KIND)==0 || ES_W(_SI,CNODE_KIND)==4) {
+            if (ES_W(_SI,CNODE_KIND)==CNK_CODE || ES_W(_SI,CNODE_KIND)==CNK_SWITCH) {
                 _ES=FLOW_BLOCK_POOL_SEG;
                 if (ES_W(_SI,CNODE_JUMP_KIND) && IS_JUMP_ONLY_BLOCK(ES_W(_SI,CNODE_TARGET))) {
                     _ES=FLOW_BLOCK_POOL_SEG;
-                    if (!(ES_W(_SI,CNODE_FLAGS)&0x100)) RETARGET_JUMP(_SI,(_BX=ES_W(_SI,CNODE_TARGET),ES_W(_BX,CNODE_TARGET)));
+                    if (!(ES_W(_SI,CNODE_FLAGS)&CNF_JUMP_FIXED)) RETARGET_JUMP(_SI,(_BX=ES_W(_SI,CNODE_TARGET),ES_W(_BX,CNODE_TARGET)));
                 }
             }
             candidate=NEXT_CODE_NODE(_SI);
             _ES=FLOW_BLOCK_POOL_SEG;
-            if (ES_W(_SI,CNODE_JUMP_KIND)==1 && !(ES_W(_SI,CNODE_FLAGS)&0x100)) {
+            if (ES_W(_SI,CNODE_JUMP_KIND)==JMP_ALWAYS && !(ES_W(_SI,CNODE_FLAGS)&CNF_JUMP_FIXED)) {
                 while (candidate && *((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG,candidate+CNODE_JUMP_REFS))==0) {
                     UNLINK_NODE(candidate);
                     _ES=FLOW_BLOCK_POOL_SEG;
@@ -141,23 +142,23 @@ void far pascal OPTIMIZE_JUMPS(void)
                fixed' flag). With a jump: a jump to the next block is removed; an unconditional jump
                to a block with one reference may pull that block up behind it; a conditional jump
                followed by an empty unconditional jump may be merged with it. */
-            case 0: case 5:
+            case CNK_CODE: case CNK_ASM_LABEL:
                 _ES=FLOW_BLOCK_POOL_SEG;
-                if (ES_W(_SI,CNODE_JUMP_KIND)==0) {
-                    if (ES_W(_SI,CNODE_OP_COUNT)==0 && ES_W(_SI,CNODE_KIND)==0 && ES_W(_SI,CNODE_JUMP_REFS)==0) {
+                if (ES_W(_SI,CNODE_JUMP_KIND)==JMP_NONE) {
+                    if (ES_W(_SI,CNODE_OP_COUNT)==0 && ES_W(_SI,CNODE_KIND)==CNK_CODE && ES_W(_SI,CNODE_JUMP_REFS)==0) {
                         UNLINK_NODE(_SI);
                         goto step;
                     }
                     _ES=FLOW_BLOCK_POOL_SEG;
-                    if (ES_W(_SI,CNODE_KIND)==5) goto step;
+                    if (ES_W(_SI,CNODE_KIND)==CNK_ASM_LABEL) goto step;
                     if (candidate==0) goto step;
                     _BX=candidate;
                     if (ES_W(_BX,CNODE_KIND)) goto step;
                     if (ES_W(_BX,CNODE_OP_COUNT)) goto step;
                     if (ES_W(_BX,CNODE_TARGET)==candidate) goto step;
-                    if (ES_W(_BX,CNODE_JUMP_KIND)!=1) goto step;
-                    ES_W(_SI,CNODE_JUMP_KIND)=1;
-                    ES_W(_SI,CNODE_FLAGS)|=ES_W(_BX,CNODE_FLAGS)&0x100;
+                    if (ES_W(_BX,CNODE_JUMP_KIND)!=JMP_ALWAYS) goto step;
+                    ES_W(_SI,CNODE_JUMP_KIND)=JMP_ALWAYS;
+                    ES_W(_SI,CNODE_FLAGS)|=ES_W(_BX,CNODE_FLAGS)&CNF_JUMP_FIXED;
                     ES_W(_SI,CNODE_TARGET)=ES_W(_BX,CNODE_TARGET);
                     _BX=ES_W(_SI,CNODE_TARGET);
                     ++ES_W(_BX,CNODE_JUMP_REFS);
@@ -167,19 +168,19 @@ void far pascal OPTIMIZE_JUMPS(void)
                     goto step;
                 } else {
                     _ES=FLOW_BLOCK_POOL_SEG;
-                    if (ES_W(_SI,CNODE_FLAGS)&0x100) goto step;
+                    if (ES_W(_SI,CNODE_FLAGS)&CNF_JUMP_FIXED) goto step;
                     if (candidate) {
                         _ES=FLOW_BLOCK_POOL_SEG;
                         if (ES_W(_SI,CNODE_TARGET)==candidate) {
                             _BX=candidate;
                             --ES_W(_BX,CNODE_JUMP_REFS);
-                            ES_W(_SI,CNODE_JUMP_KIND)=0;
+                            ES_W(_SI,CNODE_JUMP_KIND)=JMP_NONE;
                             ES_W(_SI,CNODE_TARGET)=0;
                             goto changed;
                         }
                     }
                     _ES=FLOW_BLOCK_POOL_SEG;
-                    if (ES_W(_SI,CNODE_JUMP_KIND)==1) {
+                    if (ES_W(_SI,CNODE_JUMP_KIND)==JMP_ALWAYS) {
                         candidate=ES_W(_SI,CNODE_TARGET);
                         _BX=candidate;
                         if (ES_W(_BX,CNODE_JUMP_REFS)!=1) goto step;
@@ -189,7 +190,7 @@ void far pascal OPTIMIZE_JUMPS(void)
                     if (candidate==0) goto step;
                     _BX=candidate;
                     _ES=FLOW_BLOCK_POOL_SEG;
-                    if (ES_W(_BX,CNODE_JUMP_KIND)!=1) goto step;
+                    if (ES_W(_BX,CNODE_JUMP_KIND)!=JMP_ALWAYS) goto step;
                     if (!IS_BLOCK_EMPTY(candidate)) goto step;
                     MERGE_JUMP_OVER_JUMP(_SI,candidate);
                     _ES=FLOW_BLOCK_POOL_SEG;
@@ -199,7 +200,7 @@ void far pascal OPTIMIZE_JUMPS(void)
             /* Switch block: cases whose target only jumps are retargeted; cases that go to the
                default target are taken out of the list; with no cases left the block becomes a code
                block that jumps to the default. */
-            case 4:
+            case CNK_SWITCH:
                 previous=0;
                 _ES=FLOW_BLOCK_POOL_SEG;
                 _DI=ES_W(_SI,CNODE_CASE_LIST);
@@ -242,8 +243,8 @@ void far pascal OPTIMIZE_JUMPS(void)
                 }
                 _ES=FLOW_BLOCK_POOL_SEG;
                 if (ES_W(_SI,CNODE_CASE_LIST)==0) {
-                    ES_W(_SI,CNODE_KIND)=0;
-                    ES_W(_SI,CNODE_JUMP_KIND)=1;
+                    ES_W(_SI,CNODE_KIND)=CNK_CODE;
+                    ES_W(_SI,CNODE_JUMP_KIND)=JMP_ALWAYS;
 changed:
                     JUMP_OPT_CHANGED=1;
                 }
@@ -264,7 +265,7 @@ static int near pascal IS_JUMP_ONLY_BLOCK(register unsigned int value)
 {
     if (value) {
         if (*((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, value)) == 0 &&
-            *((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, value + CNODE_JUMP_KIND)) == 1 &&
+            *((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, value + CNODE_JUMP_KIND)) == JMP_ALWAYS &&
             IS_BLOCK_EMPTY(value)) {
             if (*((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, value + CNODE_TARGET)) != value)
                 return 1;
@@ -285,7 +286,7 @@ int far pascal IS_BLOCK_EMPTY(register unsigned int node)
     struct Descriptor near *entry;
     register unsigned int slot;
     unsigned int count;
-    if(CNODE_W(node,CNODE_KIND)!=0) return 0;
+    if(CNODE_W(node,CNODE_KIND)!=CNK_CODE) return 0;
     if(CNODE_W(node,CNODE_OP_COUNT)==0) return 1;
     if(CNODE_W(node,CNODE_OP_COUNT)==1 && CNODE_W(node,CNODE_JUMP_REFS)==0) {
         offset=CNODE_W(node,CNODE_FIRST_OP)<<2;
@@ -295,7 +296,7 @@ int far pascal IS_BLOCK_EMPTY(register unsigned int node)
     count=CNODE_W(node,CNODE_OP_COUNT);
     slot=CNODE_W(node,CNODE_FIRST_OP)<<2;
     while(count!=0) {
-        if(!((unsigned int)COP_B(slot,COP_FLAGS)&0x40)) return 0;
+        if(!((unsigned int)COP_B(slot,COP_FLAGS)&COPF_DEAD)) return 0;
         count--;
         slot+=4;
     }
@@ -313,8 +314,8 @@ static int near pascal IS_SKIPPABLE_JUMP_TARGET(register unsigned int value)
     if (!value || !*((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, value + CNODE_JUMP_KIND)))
         return 0;
     value = *((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, value + CNODE_TARGET));
-    if (*((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, value)) == 1 ||
-        *((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, value)) == 2)
+    if (*((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, value)) == CNK_SCOPE_ENTRY ||
+        *((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, value)) == CNK_SCOPE_EXIT)
         return 1;
     if (*((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, value)) == 0 && IS_BLOCK_EMPTY(value)) {
         if (*((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, value + CNODE_JUMP_KIND)) == 0 &&
@@ -336,15 +337,15 @@ extern unsigned int FLOW_BLOCK_POOL_SEG;
 static unsigned int near pascal FIND_REAL_TARGET(register unsigned int value)
 {
     for (; value; value = CNODE_W(value, CNODE_NEXT)) {
-        if (W0(value) == 3 || W0(value) == 1 || W0(value) == 2)
+        if (W0(value) == CNK_LABEL || W0(value) == CNK_SCOPE_ENTRY || W0(value) == CNK_SCOPE_EXIT)
             continue;
-        if (W0(value) != 0 || CNODE_W(value, CNODE_JUMP_KIND) != 0 || !IS_BLOCK_EMPTY(value))
+        if (W0(value) != 0 || CNODE_W(value, CNODE_JUMP_KIND) != JMP_NONE || !IS_BLOCK_EMPTY(value))
             break;
     }
     if (!value)
         value = CODE_BLOCK_LIST_TAIL;
     CNODE_W(value, CNODE_JUMP_REFS)++;
-    CNODE_W(value, CNODE_FLAGS) |= 0x10;
+    CNODE_W(value, CNODE_FLAGS) |= CNF_REGS_UNKNOWN;
     return value;
 }
 #undef W0
@@ -394,18 +395,18 @@ static void near pascal MOVE_TARGET_AFTER_JUMP(unsigned int stop,unsigned int no
     register unsigned int cursor;
     previous=PREV_CODE_NODE(node);
     if(previous==0) return;
-    if(CNODE_W(previous,CNODE_JUMP_KIND)!=1) return;
+    if(CNODE_W(previous,CNODE_JUMP_KIND)!=JMP_ALWAYS) return;
     cursor=CNODE_W(node,CNODE_NEXT);
     while(cursor!=0) {
         if(CNODE_W(cursor,CNODE_JUMP_REFS)!=0) return;
-        if(CNODE_W(cursor,CNODE_JUMP_KIND)==1) break;
+        if(CNODE_W(cursor,CNODE_JUMP_KIND)==JMP_ALWAYS) break;
         cursor=CNODE_W(cursor,CNODE_NEXT);
     }
     if(cursor==0) return;
     if(cursor==stop) {
         for(;;) {
             cursor=NEXT_CODE_NODE(node);
-            if(CNODE_W(node,CNODE_JUMP_KIND)!=0 && CNODE_W(node,CNODE_JUMP_KIND)!=1)
+            if(CNODE_W(node,CNODE_JUMP_KIND)!=JMP_NONE && CNODE_W(node,CNODE_JUMP_KIND)!=JMP_ALWAYS)
                 CNODE_W(CNODE_W(node,CNODE_TARGET),CNODE_JUMP_REFS)--;
             UNLINK_NODE(node);
             if(node==stop) break;
@@ -422,7 +423,7 @@ static void near pascal MOVE_TARGET_AFTER_JUMP(unsigned int stop,unsigned int no
         CNODE_W(after,CNODE_PREV)=cursor;
         CNODE_W(stop,CNODE_NEXT)=node;
         CNODE_W(node,CNODE_PREV)=stop;
-        CNODE_W(stop,CNODE_JUMP_KIND)=0;
+        CNODE_W(stop,CNODE_JUMP_KIND)=JMP_NONE;
         CNODE_W(stop,CNODE_TARGET)=0;
     }
 }
@@ -516,8 +517,8 @@ next:
     return node;
 nonzero:
     switch(*(unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG,node)) {
-    case 1:
-    case 2:
+    case CNK_SCOPE_ENTRY:
+    case CNK_SCOPE_EXIT:
         goto next;
     default:
         return node;
@@ -537,8 +538,8 @@ next:
     return node;
 nonzero:
     switch(*(unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG,node)) {
-    case 1:
-    case 2:
+    case CNK_SCOPE_ENTRY:
+    case CNK_SCOPE_EXIT:
         goto next;
     default:
         return node;

@@ -46,7 +46,7 @@ static unsigned int far pascal SHRINK_HEAP_TO(unsigned int limit)
             amount=RH_AVAILABLE_SPACE();
         GATHER_FREE_AT_HIGH_END(amount,ACTIVE_HEAP.head,ACTIVE_HEAP.end);
         node=ACTIVE_HEAP.chain_tail->previous;
-        if(node->flags&4) {
+        if(node->flags&HNF_FREE) {
             if(node->size<=amount)
                 amount=node->size-1;
             ACTIVE_HEAP.free_size-=amount;

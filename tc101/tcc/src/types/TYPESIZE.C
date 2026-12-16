@@ -19,6 +19,7 @@
 #include <dos.h>
 #include "TYPESIZE.H"
 #include "POOL.H"
+#include "SYMKIND.H"
 #define ARRAY_ELEMENT(n) TYPE_W(n,TYPE_TARGET)
 #define POINTER_TARGET(n) TYPE_W(n,TYPE_TARGET)
 
@@ -39,17 +40,17 @@ unsigned int far pascal MAKE_POINTER_TYPE(unsigned int type,
        dead jmps after the first two, the shared mov ax,0Fh / mov ax,0Dh) */
     if(!kind) {
         if(TYPE_W(type,TYPE_KIND)==TK_FUNCTION)
-            kind=(TYPE_B(type,TYPE_FUNC_FLAGS)&1)?15:13;
-        else if(CPP_MODE && (EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&0x40))
-            kind=(TYPE_B(type,TAG_CLASS_FLAGS)&8)?15:13;
+            kind=(TYPE_B(type,TYPE_FUNC_FLAGS)&FF_FAR)?TK_FAR_PTR:TK_NEAR_PTR;
+        else if(CPP_MODE && (EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_STRUCT))
+            kind=(TYPE_B(type,TAG_CLASS_FLAGS)&TAGF_FAR_CLASS)?TK_FAR_PTR:TK_NEAR_PTR;
         else
-            kind=MODEL_FAR_DATA?15:13;
+            kind=MODEL_FAR_DATA?TK_FAR_PTR:TK_NEAR_PTR;
     }
     result=CREATE_TYPE(kind);
     if(reference)
-        TYPE_B(result,TYPE_ATTRS)|=0x20;
+        TYPE_B(result,TYPE_ATTRS)|=TA_REFERENCE;
     TYPE_W(result,TYPE_TARGET)=type;
-    TYPE_B(result,TYPE_PTR_MODE)=TYPE_W(type,TYPE_KIND)==TK_FUNCTION?2:4;
+    TYPE_B(result,TYPE_PTR_MODE)=TYPE_W(type,TYPE_KIND)==TK_FUNCTION?PTM_CS:PTM_DS;
     TYPE_W(result,TYPE_PARAMS)=0;
     TYPE_W(result,TYPE_CALL_CONV)=0;
     return result;   /* 1.01: no FIND_EQUIVALENT_TYPE (mov ax,si) */
@@ -65,11 +66,11 @@ static unsigned int near pascal C10PROMOTE(register unsigned int type)
        its body record (mov si,[es:si+0Ch]) */
     if(TYPE_W(type,TYPE_KIND)==TK_ENUM)
         type=TYPE_W(type,TAG_ENUM_BASE);
-    else if(EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&0x40)
+    else if(EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_STRUCT)
         type=TYPE_W(type,TYPE_TAG_BODY);
-    if((EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&1) && (int)TYPE_W(type,TYPE_KIND)<TK_INT)
+    if((EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_INTEGRAL) && (int)TYPE_W(type,TYPE_KIND)<TK_INT)
         return INT_TYPE;
-    if((EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&2) && (int)TYPE_W(type,TYPE_KIND)<TK_DOUBLE)
+    if((EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_FLOATING) && (int)TYPE_W(type,TYPE_KIND)<TK_DOUBLE)
         return DOUBLE_TYPE;
     return type;
 }
@@ -84,7 +85,7 @@ static unsigned char near pascal C10DEFAULTS(unsigned int type)
 {
     register unsigned int parameter;
 
-    if(TYPE_B(type,TYPE_FUNC_FLAGS)&4)
+    if(TYPE_B(type,TYPE_FUNC_FLAGS)&FF_ELLIPSIS)
         return 0;
     parameter=TYPE_W(type,TYPE_PARAMS);
     while(parameter) {
@@ -116,12 +117,12 @@ unsigned char far pascal TYPES_COMPATIBLE(register unsigned int first,
         return 1;
     firstkind=TYPE_W(first,TYPE_KIND);
     secondkind=TYPE_W(second,TYPE_KIND);
-    qualified=mode || ((TYPE_B(first,TYPE_ATTRS)&3)==(TYPE_B(second,TYPE_ATTRS)&3));
+    qualified=mode || ((TYPE_B(first,TYPE_ATTRS)&TA_CONST_VOLATILE)==(TYPE_B(second,TYPE_ATTRS)&TA_CONST_VOLATILE));
     if(firstkind!=secondkind || !(int)qualified)
         return 0;
     /* arithmetic and void kinds: equal kinds are enough (C++ also compares the
        TYPE_MEMBER_CLASS word, ignoring qualifiers there) */
-    if(firstkind<=12 && (!CPP_MODE ||
+    if(firstkind<=TK_VOID && (!CPP_MODE ||
         TYPES_COMPATIBLE(TYPE_W(first,TYPE_MEMBER_CLASS),TYPE_W(second,TYPE_MEMBER_CLASS),1)))
         return 1;
     /* below the top level only mode 2 survives: mode 1 becomes 0 */
@@ -154,7 +155,7 @@ unsigned char far pascal TYPES_COMPATIBLE(register unsigned int first,
         /* references to arrays need equal element counts; pointer and reference must not
            be mixed; then the targets must be compatible */
         /* 1.01: no check of the element counts of references to arrays */
-        return (TYPE_B(first,TYPE_ATTRS)&0x20)==(TYPE_B(second,TYPE_ATTRS)&0x20) &&
+        return (TYPE_B(first,TYPE_ATTRS)&TA_REFERENCE)==(TYPE_B(second,TYPE_ATTRS)&TA_REFERENCE) &&
             TYPES_COMPATIBLE(TYPE_W(first,TYPE_TARGET),TYPE_W(second,TYPE_TARGET),mode);
     case TK_FUNCTION:
         if(!TYPES_COMPATIBLE(TYPE_W(first,TYPE_TARGET),TYPE_W(second,TYPE_TARGET),mode))
@@ -168,11 +169,11 @@ unsigned char far pascal TYPES_COMPATIBLE(register unsigned int first,
             return 0;
         /* one side has no prototype (flag 8): C accepts it when the other side's
            parameters survive default promotion; C++ always accepts it */
-        if(TYPE_B(first,TYPE_FUNC_FLAGS)&8)
+        if(TYPE_B(first,TYPE_FUNC_FLAGS)&FF_NO_PROTOTYPE)
             return CPP_MODE || C10DEFAULTS(second);
-        if(TYPE_B(second,TYPE_FUNC_FLAGS)&8)
+        if(TYPE_B(second,TYPE_FUNC_FLAGS)&FF_NO_PROTOTYPE)
             return CPP_MODE || C10DEFAULTS(first);
-        if((TYPE_B(first,TYPE_FUNC_FLAGS)&4)!=(TYPE_B(second,TYPE_FUNC_FLAGS)&4))
+        if((TYPE_B(first,TYPE_FUNC_FLAGS)&FF_ELLIPSIS)!=(TYPE_B(second,TYPE_FUNC_FLAGS)&FF_ELLIPSIS))
             return 0;
         firstparameter=TYPE_W(first,TYPE_PARAMS);
         secondparameter=TYPE_W(second,TYPE_PARAMS);
@@ -182,9 +183,9 @@ unsigned char far pascal TYPES_COMPATIBLE(register unsigned int first,
             firsttype=FORMAL_W(firstparameter,FORMAL_TYPE);
             secondtype=FORMAL_W(secondparameter,FORMAL_TYPE);
             if((TYPE_W(firsttype,TYPE_KIND)==TK_ARRAY ||
-                    ((EXPR_FLAGS[TYPE_W(firsttype,TYPE_KIND)]&0x14) && TYPE_B(firsttype,TYPE_ATTRS)==0)) &&
+                    ((EXPR_FLAGS[TYPE_W(firsttype,TYPE_KIND)]&KF_PTR_OR_SEG) && TYPE_B(firsttype,TYPE_ATTRS)==0)) &&
                 (TYPE_W(secondtype,TYPE_KIND)==TK_ARRAY ||
-                    ((EXPR_FLAGS[TYPE_W(secondtype,TYPE_KIND)]&0x14) && TYPE_B(secondtype,TYPE_ATTRS)==0))) {
+                    ((EXPR_FLAGS[TYPE_W(secondtype,TYPE_KIND)]&KF_PTR_OR_SEG) && TYPE_B(secondtype,TYPE_ATTRS)==0))) {
                 if(TYPE_W(firsttype,TYPE_KIND)==TK_ARRAY)
                     firsttype=ARRAY_ELEMENT(firsttype);
                 else
@@ -194,9 +195,9 @@ unsigned char far pascal TYPES_COMPATIBLE(register unsigned int first,
                 else
                     secondtype=POINTER_TARGET(secondtype);
             }
-            if(TYPE_B(first,TYPE_FUNC_FLAGS)&8)
+            if(TYPE_B(first,TYPE_FUNC_FLAGS)&FF_NO_PROTOTYPE)
                 secondtype=C10PROMOTE(secondtype);
-            else if(TYPE_B(second,TYPE_FUNC_FLAGS)&8)
+            else if(TYPE_B(second,TYPE_FUNC_FLAGS)&FF_NO_PROTOTYPE)
                 firsttype=C10PROMOTE(firsttype);
             if(!TYPES_COMPATIBLE(firsttype,secondtype,mode))
                 return 0;
@@ -237,7 +238,7 @@ long far pascal TYPE_SIZE(register unsigned int type)
     case TK_UNION:
         return (long)TAG_W(TYPE_W(type,TYPE_TAG_BODY),TAG_SIZE);
     case TK_NEAR_PTR:
-        if(TYPE_B(type,TYPE_PTR_MODE)==0x0B) {
+        if(TYPE_B(type,TYPE_PTR_MODE)==PTM_MEMBER) {
             if(TYPE_W(TYPE_W(type,TYPE_TARGET),TYPE_KIND)!=TK_FUNCTION)
                 return KIND_SIZE_TABLE[24];
             return TYPE_SIZE(MEMBER_PTR_CLASS_TYPE);

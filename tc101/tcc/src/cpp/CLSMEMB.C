@@ -26,6 +26,7 @@
 #include "POOL.H"
 #include "STRUCTS.H"
 #include "FRONTEND.H"
+#include "SYMKIND.H"
 
 /* ---- TBITFLD (listing A5B0) ---- */
 #include <dos.h>
@@ -51,11 +52,11 @@ static void near pascal ADD_BITFIELD_MEMBER(void)
     long width,offset;
     int align;
     register unsigned int member;
-    if(CLASS_KEY_TOKEN==0x43) {offset=0L;align=0;}
+    if(CLASS_KEY_TOKEN==TOK_UNION) {offset=0L;align=0;}
     else {offset=TYPE_SIZE_LOW;align=BITFIELD_ALIGN_BITS;}
     if(TYPE_SIZE(TYPE_EXPR)==0L) REPORT_NAME_DIAGNOSTIC(MSG_SIZE_UNKNOWN_ZERO,CURRENT_DECLARATOR_NAME);
     ADVANCE_TOKEN();
-    if(EXPR_FLAGS[TYPE_W(TYPE_EXPR,TYPE_KIND)]&1) {
+    if(EXPR_FLAGS[TYPE_W(TYPE_EXPR,TYPE_KIND)]&KF_INTEGRAL) {
         if(NOT_ANSI_FLAG==0 && CPP_MODE==0 && TYPES_COMPATIBLE(TYPE_EXPR,INT_TYPE,1)==0 &&
             TYPES_COMPATIBLE(TYPE_EXPR,BCC_TYPE_PTR[6],1)==0) REPORT_CURRENT_TOKEN(MSG_BIT_FIELDS_MUST_SIGNED_334);
     } else {
@@ -66,7 +67,7 @@ static void near pascal ADD_BITFIELD_MEMBER(void)
     if(width>16L) { REPORT_CURRENT_TOKEN(MSG_BIT_FIELD_TOO_LARGE);width=16L; }
     else if(width<0L || (!width && CURRENT_DECLARATOR_NAME)) { REPORT_CURRENT_TOKEN(MSG_BIT_FIELDS_MUST);width=1L; }
     PLACE_BITFIELD_MEMBER((unsigned int)width,&offset,&align,&result,&shift);
-    if(CLASS_KEY_TOKEN==0x43) {
+    if(CLASS_KEY_TOKEN==TOK_UNION) {
         offset+=(align+7)/8;
         if(offset>TYPE_SIZE_LOW) TYPE_SIZE_LOW=offset;
     } else {TYPE_SIZE_LOW=offset;BITFIELD_ALIGN_BITS=align;}
@@ -76,7 +77,7 @@ static void near pascal ADD_BITFIELD_MEMBER(void)
         MEMBER_W(member,MEMB_TYPE)=TYPE_EXPR;
         MEMBER_W(member,MEMB_VALUE)=result;
         MEMBER_W(member,MEMB_CLASS)=STRUCT_BODY_TYPE;
-        MEMBER_B(member,MEMB_FLAGS)|=0x40;
+        MEMBER_B(member,MEMB_FLAGS)|=MBF_BITFIELD;
         MEMBER_B(member,MEMB_BITFIELD)=(MEMBER_B(member,MEMB_BITFIELD)&0xF8)|((unsigned char)shift&7);
         MEMBER_B(member,MEMB_BITFIELD)=(MEMBER_B(member,MEMB_BITFIELD)&7)|(((unsigned char)width&0x1F)<<3);
     }
@@ -102,7 +103,7 @@ void far pascal ADD_DATA_MEMBER(void)
     long offset;
     int align;
     register unsigned int member;
-    if(CLASS_KEY_TOKEN==0x43) {
+    if(CLASS_KEY_TOKEN==TOK_UNION) {
         offset=0L;
         align=0;
     } else {
@@ -111,17 +112,17 @@ void far pascal ADD_DATA_MEMBER(void)
     }
     member=TYPE_W(STRUCT_BODY_TYPE,TAG_MEMBERS);
     MEMBER_B(0,MEMB_FLAGS)=0;
-    while((unsigned char)(MEMBER_B(member,MEMB_FLAGS)&3)) member=MEMBER_W(member,MEMB_NEXT);
+    while((unsigned char)(MEMBER_B(member,MEMB_FLAGS)&MBF_KIND)) member=MEMBER_W(member,MEMB_NEXT);
     if(!CPP_MODE && member && TYPE_SIZE(MEMBER_W(member,MEMB_TYPE))==0L) {
         REPORT_DIAGNOSTIC(MSG_SIZE_UNKNOWN_ZERO,(long)NAME_TEXT_COPY(MEMBER_W(member,MEMB_NAME)),0L);
         return;
     }
-    if(TYPE_SIZE(TYPE_EXPR)==0L && (TYPE_W(TYPE_EXPR,TYPE_KIND)!=0x11 || CPP_MODE!=0)) {
+    if(TYPE_SIZE(TYPE_EXPR)==0L && (TYPE_W(TYPE_EXPR,TYPE_KIND)!=TK_ARRAY || CPP_MODE!=0)) {
         REPORT_NAME_DIAGNOSTIC(MSG_SIZE_UNKNOWN_ZERO,CURRENT_DECLARATOR_NAME);
         return;
     }
     PLACE_STRUCT_MEMBER(TYPE_SIZE(TYPE_EXPR),&offset,&align,&result);
-    if(CLASS_KEY_TOKEN==0x43) {
+    if(CLASS_KEY_TOKEN==TOK_UNION) {
         offset+=(align+7)/8;
         if(offset>TYPE_SIZE_LOW) TYPE_SIZE_LOW=offset;
     } else {
@@ -132,14 +133,14 @@ void far pascal ADD_DATA_MEMBER(void)
     MEMBER_W(member,MEMB_TYPE)=TYPE_EXPR;
     MEMBER_W(member,MEMB_VALUE)=result;
     MEMBER_W(member,MEMB_CLASS)=STRUCT_BODY_TYPE;
-    if(CPP_MODE && CLASS_KEY_TOKEN==0x43 &&
-        ((TYPE_B(TYPE_EXPR,TYPE_ATTRS)&4) ||
-        ((EXPR_FLAGS[TYPE_W(TYPE_EXPR,TYPE_KIND)]&0x14) && (TYPE_B(TYPE_EXPR,TYPE_ATTRS)&0x20))))
+    if(CPP_MODE && CLASS_KEY_TOKEN==TOK_UNION &&
+        ((TYPE_B(TYPE_EXPR,TYPE_ATTRS)&TA_CTOR) ||
+        ((EXPR_FLAGS[TYPE_W(TYPE_EXPR,TYPE_KIND)]&KF_PTR_OR_SEG) && (TYPE_B(TYPE_EXPR,TYPE_ATTRS)&TA_REFERENCE))))
         REPORT_CURRENT_TOKEN(MSG_UNION_MEMBERS_CANNOT);
     if(CPP_MODE &&
-       (TYPE_B(STRUCT_BODY_TYPE,TAG_CLASS_FLAGS)&8) &&
-       (EXPR_FLAGS[TYPE_W(TYPE_EXPR,TYPE_KIND)]&0x40) &&
-       (TYPE_B(TYPE_EXPR,TAG_CLASS_FLAGS)&0x10))
+       (TYPE_B(STRUCT_BODY_TYPE,TAG_CLASS_FLAGS)&TAGF_FAR_CLASS) &&
+       (EXPR_FLAGS[TYPE_W(TYPE_EXPR,TYPE_KIND)]&KF_STRUCT) &&
+       (TYPE_B(TYPE_EXPR,TAG_CLASS_FLAGS)&TAGF_NEAR_CLASS))
         REPORT_CURRENT_TOKEN(MSG_CANNOT_HAVE_NEAR);
 }
 
@@ -184,9 +185,9 @@ static unsigned int near pascal BCC_TYPE_FINISH(void)
         REPORT_CURRENT_TOKEN(MSG_IDENTIFIER_EXPECTED);
     } else if (changed) {
         /* 1.01: the kind word is at TYPE_KIND (+2), the target at TYPE_TARGET (+8) */
-        if (TYPE_W(TYPE_EXPR,TYPE_KIND)!=0x12) {
-            if (EXPR_FLAGS[TYPE_W(TYPE_EXPR,TYPE_KIND)]&0x14) {
-                if (TYPE_W(TYPE_W(TYPE_EXPR,TYPE_TARGET),TYPE_KIND)==0x12) goto classify;
+        if (TYPE_W(TYPE_EXPR,TYPE_KIND)!=TK_FUNCTION) {
+            if (EXPR_FLAGS[TYPE_W(TYPE_EXPR,TYPE_KIND)]&KF_PTR_OR_SEG) {
+                if (TYPE_W(TYPE_W(TYPE_EXPR,TYPE_TARGET),TYPE_KIND)==TK_FUNCTION) goto classify;
             }
             if (STORAGE_CLASS_TOKEN==TOK_NONE) REPORT_CURRENT_TOKEN(MSG_TYPE_NAME_EXPECTED);
         }
@@ -281,8 +282,8 @@ int far pascal TYPE_CHECK2(void)
     }
     if((TYPE_FLAGS[CURRENT_TOKEN]&0x10)!=0 || CURRENT_TOKEN==TOK_COLON) return 1;
     /* 1.01: the kind word is at +2, the tag symbol in the type record itself (+0Eh) */
-    if(TYPE_W(TYPE_EXPR,TYPE_KIND)!=0x15) {
-        if(!(EXPR_FLAGS[TYPE_W(TYPE_EXPR,TYPE_KIND)]&0x40) ||
+    if(TYPE_W(TYPE_EXPR,TYPE_KIND)!=TK_ENUM) {
+        if(!(EXPR_FLAGS[TYPE_W(TYPE_EXPR,TYPE_KIND)]&KF_STRUCT) ||
            SYM_W(TYPE_W(TYPE_EXPR,TAG_SYMBOL),SYM_NAME)==0)
             REPORT_CURRENT_TOKEN(MSG_DECLARATION_DOES_NOT);
     }
@@ -374,7 +375,7 @@ skip_separator:
         REPORT_CURRENT_TOKEN(MSG_STRUCTURE_SIZE_TOO);
     }
     TYPE_W(STRUCT_BODY_TYPE, TAG_SIZE) = (unsigned int)TYPE_SIZE_LOW;
-    REQUIRE_TOKEN_ELSE_ERROR(6, 0xE5);  /* 1.01: message 0xE5 (2.0 0xE6) */
+    REQUIRE_TOKEN_ELSE_ERROR(TOK_RBRACE, MSG_EXPECTED_230);  /* 1.01: 2.0's 0xE6 */
 }
 
 /* ---- TWRAP (listing AEA1) ---- */
@@ -389,9 +390,9 @@ static void near pascal TYPE_WRAP(register unsigned int type,unsigned int name,l
     register unsigned int node;
     node=BCC_TYPE_CREATE(name,2);
     SYM_W(node,SYM_TYPE)=type;
-    SYM_B(node,SYM_STORAGE_CLASS)=(SYM_B(node,SYM_STORAGE_CLASS)&7)|0x78;
+    SYM_B(node,SYM_STORAGE_CLASS)=(SYM_B(node,SYM_STORAGE_CLASS)&7)|(SC_ENUMERATOR<<3);
     SYM_W(node,SYM_STORAGE)=(unsigned int)value;
-    SYM_B(node,SYM_FLAGS)|=2;
+    SYM_B(node,SYM_FLAGS)|=SYF_ASSIGNED;
     /* 1.01: the enumerator list is a field of the type record itself */
     SYM_W(node,SYM_FUNC_FLAGS)=TYPE_W(type,TAG_MEMBERS);
     TYPE_W(type,TAG_MEMBERS)=node;
@@ -440,7 +441,7 @@ unsigned int far pascal ENUM_BUILD(void far *outer, unsigned char nested)
         result = DECLARE_TAG(*(unsigned int far *)((unsigned char far *)outer + 0x0A));
     else
         result = ALLOC_SYMBOL_ENTRY(0, 1);
-    expression = CREATE_TYPE(0x15);
+    expression = CREATE_TYPE(TK_ENUM);
     /* 1.01: no tag body: the enum's type record is its own body */
     *(unsigned int far *)MK_FP(TYPE_POOL, expression + TYPE_TAG_BODY) = expression;
     *(unsigned int far *)MK_FP(SYMBOL_POOL_SEG, result + SYM_TYPE) = expression;
@@ -453,10 +454,10 @@ unsigned int far pascal ENUM_BUILD(void far *outer, unsigned char nested)
     *(unsigned int far *)MK_FP(TYPE_POOL, expression + TAG_SYMBOL) = result;
     *(unsigned int far *)MK_FP(TYPE_POOL, expression + TAG_ENUM_BASE) = INT_TYPE;
     if (PARAM_LIST_DEPTH != 0)
-        *(unsigned char far *)MK_FP(TYPE_POOL, expression + TYPE_ATTRS) |= 0x20;
+        *(unsigned char far *)MK_FP(TYPE_POOL, expression + TYPE_ATTRS) |= TA_PARAM_ENUM;
     else if (CPP_MODE != 0 && BCC_TREE_FLAG != 0) {
         scoped = 1;
-        *(unsigned char far *)MK_FP(TYPE_POOL, expression + TYPE_ATTRS) |= 0x40;
+        *(unsigned char far *)MK_FP(TYPE_POOL, expression + TYPE_ATTRS) |= TA_MEMBER_ENUM;
     }
     current = -1L;
     minimum = 0x7FFFL;
@@ -511,6 +512,6 @@ unsigned int far pascal ENUM_BUILD(void far *outer, unsigned char nested)
     else
         selected = INT_TYPE;
     *(unsigned int far *)MK_FP(TYPE_POOL, expression + TAG_ENUM_BASE) = selected;
-    REQUIRE_TOKEN_ELSE_ERROR(6, 0xE5);  /* 1.01: message 0xE5 (2.0 0xE6) */
+    REQUIRE_TOKEN_ELSE_ERROR(TOK_RBRACE, MSG_EXPECTED_230);  /* 1.01: 2.0's 0xE6 */
     return expression;
 }

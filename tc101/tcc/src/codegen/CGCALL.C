@@ -29,6 +29,9 @@
 #include <stdlib.h>
 #include "DATA.H"
 #include "POOL.H"
+#include "BACKEND.H"
+#include "CODEOP.H"
+#include "SYMKIND.H"
 
 
 
@@ -76,17 +79,17 @@ long far pascal GENERATE_CALL(unsigned int input,unsigned int other)
     child=0;
     /* 1.01: the mask constant (op 6) comes after the split, once the mask is known. */
     if(EXPR_W(input,EXPR_RIGHT)!=0) {
-        if(kind!=1) {
+        if(kind!=CC_CDECL) {
             child=SPLIT_ARG_LIST_BY_COUNT(value);
             if(CALL_ARG_SPLIT_COUNT<0) {
-                if(EXPR_W(child,EXPR_OP)==0x2B) {
+                if(EXPR_W(child,EXPR_OP)==EOP_LIST) {
                     saved=child;
                     child=EXPR_W(saved,EXPR_LEFT);
                     EXPR_W(saved,EXPR_LEFT)=0;
                 } else child=0;
             } else value=0;
         }
-        if(kind==3) {
+        if(kind==CC_REGISTER) {
             /* 1.01: register arguments. */
             count=COUNT_REGISTER_ARGUMENTS(child);
             mask=0;
@@ -104,38 +107,38 @@ long far pascal GENERATE_CALL(unsigned int input,unsigned int other)
                 mask|=5;
                 break;
             }
-            NEW_CONSTANT_NODE(6,(long)mask);
+            NEW_CONSTANT_NODE(OPC_LOST_REGS,(long)mask);
             count1+=PUSH_ARGUMENT_LIST(value);
             count2+=PUSH_ARGUMENT_CHAIN(child);
             while((arg=NEXT_REGISTER_ARGUMENT(child))!=0) GENERATE_REGISTER_ARGUMENT(arg);
-            for(arg=child;arg && EXPR_W(arg,EXPR_OP)==0x2B;arg=EXPR_W(arg,EXPR_LEFT))
+            for(arg=child;arg && EXPR_W(arg,EXPR_OP)==EOP_LIST;arg=EXPR_W(arg,EXPR_LEFT))
                 EXPR_B(EXPR_W(arg,EXPR_RIGHT),EXPR_NODE_FLAGS2)=-EXPR_B(EXPR_W(arg,EXPR_RIGHT),EXPR_NODE_FLAGS2);
             if(arg) EXPR_B(arg,EXPR_NODE_FLAGS2)=-EXPR_B(arg,EXPR_NODE_FLAGS2);
             while((arg=NEXT_REGISTER_ARGUMENT(child))!=0) LOAD_REGISTER_ARGUMENT(arg);
         } else {
             mask=0x1055;
-            NEW_CONSTANT_NODE(6,(long)mask);
+            NEW_CONSTANT_NODE(OPC_LOST_REGS,(long)mask);
             count1+=PUSH_ARGUMENT_LIST(value);
             count2+=PUSH_ARGUMENT_CHAIN(child);
         }
     } else {
-        if(kind!=3) mask=0x1055;
+        if(kind!=CC_REGISTER) mask=0x1055;
         else mask=0;
-        NEW_CONSTANT_NODE(6,(long)mask);
+        NEW_CONSTANT_NODE(OPC_LOST_REGS,(long)mask);
     }
     LOW(result)=EMIT_CALL_INSTRUCTION(EXPR_W(input,EXPR_LEFT),mask);
     HIGH(result)=0;
     switch(EXPR_W(input,EXPR_KIND)) {
     case TK_LONG: case TK_ULONG: case TK_FAR_PTR: case TK_HUGE_PTR:
-        HIGH(result)=NEW_CONSTANT_NODE(0xC2,0L);        /* 1.01: 0xC2 (2.0 0xC3) */
+        HIGH(result)=NEW_CONSTANT_NODE(OPC_FROM_DX,0L);        /* 1.01: 2.0's 0xC3 */
         break;
     case TK_FLOAT: case TK_DOUBLE: case TK_LDOUBLE:
-        LOW(result)=NEW_CODE_NODE(0xB2,0,0,0);          /* 1.01: 0xB2 (2.0 0xB3) */
+        LOW(result)=NEW_CODE_NODE(OPC_FPU_RESULT,0,0,0);          /* 1.01: 2.0's 0xB3 */
         break;
     }
     /* count2: bytes the callee removes (only recorded); count1: bytes the caller removes. */
-    if(count2) NEW_CONSTANT_NODE(0xAD,(long)count2);    /* 1.01: 0xAD (2.0 0xAE) */
-    if(count1) NEW_CONSTANT_NODE(0xAC,(long)count1);    /* 1.01: 0xAC (2.0 0xAD) */
+    if(count2) NEW_CONSTANT_NODE(OPC_CALLEE_POPPED,(long)count2);    /* 1.01: 2.0's 0xAE */
+    if(count1) NEW_CONSTANT_NODE(OPC_ADD_SP,(long)count1);    /* 1.01: 2.0's 0xAD */
     return result;
 }
 #undef LOW
@@ -152,7 +155,7 @@ static unsigned int near pascal SPLIT_ARG_LIST_BY_COUNT(register unsigned int no
 {
     unsigned int result;
 
-    if (*(unsigned int far *)MK_FP(EXPR_POOL_SEG, node) == 43) {
+    if (*(unsigned int far *)MK_FP(EXPR_POOL_SEG, node) == EOP_LIST) {
         result = SPLIT_ARG_LIST_BY_COUNT(((unsigned int far *)MK_FP(EXPR_POOL_SEG, node))[5]);
         if (CALL_ARG_SPLIT_COUNT >= 0) {
             CALL_ARG_SPLIT_COUNT--;
@@ -172,7 +175,7 @@ static unsigned int near pascal SPLIT_ARG_LIST_BY_COUNT(register unsigned int no
 static int near pascal COUNT_REGISTER_ARGUMENTS(register unsigned int node)
 {
     int count;
-    if(EXPR_W(node,EXPR_OP)==0x2B) {
+    if(EXPR_W(node,EXPR_OP)==EOP_LIST) {
         count=COUNT_REGISTER_ARGUMENTS(EXPR_W(node,EXPR_LEFT));
         node=EXPR_W(node,EXPR_RIGHT);
     } else count=0;
@@ -205,7 +208,7 @@ static int near pascal PUSH_ARGUMENT_LIST(unsigned int value)
     register unsigned int total;
     if(!value)
         return 0;
-    if(*(unsigned int far *)MK_FP(EXPR_POOL_SEG,value)==0x2B) {
+    if(*(unsigned int far *)MK_FP(EXPR_POOL_SEG,value)==EOP_LIST) {
         total=PUSH_ARGUMENT_LIST(*(unsigned int far *)MK_FP(EXPR_POOL_SEG,value+EXPR_RIGHT));
         total+=PUSH_ARGUMENT_LIST(*(unsigned int far *)MK_FP(EXPR_POOL_SEG,value+EXPR_LEFT));
     } else {
@@ -224,7 +227,7 @@ static unsigned int near pascal NEXT_REGISTER_ARGUMENT(register unsigned int nod
 {
     register unsigned int found;
     if(!node) return 0;
-    if(EXPR_W(node,EXPR_OP)==0x2B) {
+    if(EXPR_W(node,EXPR_OP)==EOP_LIST) {
         found=NEXT_REGISTER_ARGUMENT(EXPR_W(node,EXPR_LEFT));
         node=EXPR_W(node,EXPR_RIGHT);
     } else found=0;
@@ -245,7 +248,7 @@ static int near pascal PUSH_ARGUMENT_CHAIN(register unsigned int value)
 
     if (!value)
         return 0;
-    if (*((unsigned int far *)MK_FP(EXPR_POOL_SEG, value)) == 0x2B) {
+    if (*((unsigned int far *)MK_FP(EXPR_POOL_SEG, value)) == EOP_LIST) {
         result = PUSH_ARGUMENT_CHAIN(*((unsigned int far *)MK_FP(EXPR_POOL_SEG, value + EXPR_LEFT)));
         result += PUSH_ARGUMENT_CHAIN(*((unsigned int far *)MK_FP(EXPR_POOL_SEG, value + EXPR_RIGHT)));
         return result;
@@ -284,22 +287,22 @@ static unsigned int near pascal EMIT_CALL_INSTRUCTION(register unsigned int valu
     register unsigned int result;
     size=CALL_KIND_HOOK(EXPR_W(value,EXPR_TYPE));
     flag=FLAG_HOOK(EXPR_W(value,EXPR_TYPE))&1;
-    if (EXPR_W(value,EXPR_OP)==0x31) {
+    if (EXPR_W(value,EXPR_OP)==EOP_DEREF) {
         value=EXPR_W(value,EXPR_LEFT);
-        NEW_CONSTANT_NODE(5,(long)mask);
+        NEW_CONSTANT_NODE(OPC_CALL_REGS,(long)mask);
         operand=GENERATE_EXPRESSION(value,1);
-        if (size==4) NEW_CODE_NODE(0x73,0,0,0);
-        if (EXPR_W(value,EXPR_KIND)==13) {
-            if (flag) NEW_CODE_NODE(0x93,0,NEW_CODE_NODE(8,0,14,0),0);
-            result=NEW_CODE_NODE(0x74,0,LOW(operand),0);
+        if (size==4) NEW_CODE_NODE(OPC_PUSHF,0,0,0);
+        if (EXPR_W(value,EXPR_KIND)==TK_NEAR_PTR) {
+            if (flag) NEW_CODE_NODE(OPC_PUSH_W,0,NEW_CODE_NODE(OPC_REG_W,0,REG_CS,0),0);
+            result=NEW_CODE_NODE(OPC_CALL_IND_NEAR,0,LOW(operand),0);
         } else if (!flag) {
-            result=NEW_CODE_NODE(0x74,0,LOW(operand),0);
+            result=NEW_CODE_NODE(OPC_CALL_IND_NEAR,0,LOW(operand),0);
         } else {
-            result=NEW_CODE_NODE(0x75,0,LOW(operand),HIGH(operand));
+            result=NEW_CODE_NODE(OPC_CALL_IND_FAR,0,LOW(operand),HIGH(operand));
         }
     } else {
-        if (size==4) NEW_CODE_NODE(0x73,0,0,0);
-        result=NEW_VARIABLE_NODE(flag?0x77:0x76,EXPR_W(value,EXPR_LEFT),mask,EXPR_B(value,EXPR_QUAL_FLAGS));
+        if (size==4) NEW_CODE_NODE(OPC_PUSHF,0,0,0);
+        result=NEW_VARIABLE_NODE(flag?OPC_CALL_FAR:OPC_CALL_NEAR,EXPR_W(value,EXPR_LEFT),mask,EXPR_B(value,EXPR_QUAL_FLAGS));
     }
     return result;
 }
@@ -344,7 +347,7 @@ static void near pascal PUSH_ARGUMENT(register unsigned int value)
     signed char reg;
     unsigned long operand;
     if (EXPR_W(value,EXPR_OP)==EOP_ADDR) {
-        if (EXPR_FLAGS[EXPR_W(EXPR_W(value,EXPR_LEFT),EXPR_KIND)]&2) CODE_OUTPUT_FLAGS|=2;
+        if (EXPR_FLAGS[EXPR_W(EXPR_W(value,EXPR_LEFT),EXPR_KIND)]&KF_FLOATING) CODE_OUTPUT_FLAGS|=2;
     }
 again:
     switch(EXPR_W(value,EXPR_KIND)) {
@@ -353,36 +356,36 @@ again:
             PUSH_ADDRESS_ARGUMENT(EXPR_W(value,EXPR_LEFT));
             break;
         }
-        if (EXPR_W(value,EXPR_OP)==45) {
+        if (EXPR_W(value,EXPR_OP)==EOP_SEG_OFFSET) {
             PUSH_ARGUMENT(EXPR_W(value,EXPR_LEFT));
             PUSH_ARGUMENT(EXPR_W(value,EXPR_RIGHT));
             break;
         }
     case TK_LONG: case TK_ULONG:
-        if (EXPR_W(value,EXPR_OP)==53 && EXPR_W(EXPR_W(value,EXPR_LEFT),EXPR_KIND)==TK_NEAR_PTR) {
+        if (EXPR_W(value,EXPR_OP)==EOP_CAST && EXPR_W(EXPR_W(value,EXPR_LEFT),EXPR_KIND)==TK_NEAR_PTR) {
             value=EXPR_W(value,EXPR_LEFT);
             reg=SEGMENT_REGISTER_CODE(GET_TYPE_FLAGS_ALT_HOOK(EXPR_W(value,EXPR_TYPE)));
-            NEW_CODE_NODE(0x93,0,NEW_CODE_NODE(8,0,(int)reg,0),0);     /* 1.01: 0x93 (2.0 0x94) */
+            NEW_CODE_NODE(OPC_PUSH_W,0,NEW_CODE_NODE(OPC_REG_W,0,(int)reg,0),0);     /* 1.01: 2.0's 0x94 */
             operand=GENERATE_EXPRESSION(value,1);
-            NEW_CODE_NODE(0x93,0,LOW(operand),0);
-        } else if (EXPR_W(value,EXPR_OP)==53 && EXPR_W(EXPR_W(value,EXPR_LEFT),EXPR_KIND)==TK_SEG_PTR) {
+            NEW_CODE_NODE(OPC_PUSH_W,0,LOW(operand),0);
+        } else if (EXPR_W(value,EXPR_OP)==EOP_CAST && EXPR_W(EXPR_W(value,EXPR_LEFT),EXPR_KIND)==TK_SEG_PTR) {
             operand=GENERATE_EXPRESSION(EXPR_W(value,EXPR_LEFT),1);
-            NEW_CODE_NODE(0x93,0,LOW(operand),0);
-            LOW(operand)=NEW_CONSTANT_NODE(10,0L);
-            NEW_CODE_NODE(0x93,0,LOW(operand),0);
+            NEW_CODE_NODE(OPC_PUSH_W,0,LOW(operand),0);
+            LOW(operand)=NEW_CONSTANT_NODE(OPC_CONST_W,0L);
+            NEW_CODE_NODE(OPC_PUSH_W,0,LOW(operand),0);
         } else {
             operand=GENERATE_EXPRESSION(value,1);
-            NEW_CODE_NODE(0x93,0,HIGH(operand),0);
-            NEW_CODE_NODE(0x93,0,LOW(operand),0);
+            NEW_CODE_NODE(OPC_PUSH_W,0,HIGH(operand),0);
+            NEW_CODE_NODE(OPC_PUSH_W,0,LOW(operand),0);
         }
         break;
     case TK_SHORT: case TK_USHORT: case TK_INT: case TK_UINT: case TK_NEAR_PTR: case TK_SEG_PTR:
         operand=GENERATE_EXPRESSION(value,1);
-        NEW_CODE_NODE(0x93,0,LOW(operand),0);
+        NEW_CODE_NODE(OPC_PUSH_W,0,LOW(operand),0);
         break;
     case TK_CHAR: case TK_UCHAR:
         operand=GENERATE_EXPRESSION(value,1);
-        NEW_CODE_NODE(0x92,0,LOW(operand),0);                   /* 1.01: 0x92 (2.0 0x93) */
+        NEW_CODE_NODE(OPC_PUSH_B,0,LOW(operand),0);                   /* 1.01: 2.0's 0x93 */
         break;
     case TK_FLOAT: case TK_DOUBLE: case TK_LDOUBLE:
         PUSH_FLOAT_ARGUMENT(value);
@@ -446,18 +449,18 @@ extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int,long);
 static void near pascal PUSH_ADDRESS_ARGUMENT(register unsigned int input)
 {
     register unsigned int result;
-    if(EXPR_W(input,EXPR_OP)==1) {
-        result=NEW_VARIABLE_NODE(12,EXPR_W(input,EXPR_LEFT),0,EXPR_B(input,EXPR_QUAL_FLAGS));
-        NEW_CODE_NODE(0x93,0,result,0);
-        result=NEW_VARIABLE_NODE(13,EXPR_W(input,EXPR_LEFT),EXPR_W(input,EXPR_RIGHT),EXPR_B(input,EXPR_QUAL_FLAGS));
+    if(EXPR_W(input,EXPR_OP)==EOP_SYMBOL) {
+        result=NEW_VARIABLE_NODE(OPC_ADDR_SEG,EXPR_W(input,EXPR_LEFT),0,EXPR_B(input,EXPR_QUAL_FLAGS));
+        NEW_CODE_NODE(OPC_PUSH_W,0,result,0);
+        result=NEW_VARIABLE_NODE(OPC_ADDR_OFF,EXPR_W(input,EXPR_LEFT),EXPR_W(input,EXPR_RIGHT),EXPR_B(input,EXPR_QUAL_FLAGS));
     } else {
-        if(EXPR_W(input,EXPR_OP)==7) {
-            NEW_CODE_NODE(0x93,0,NEW_CODE_NODE(8,0,15,0),0);
-            result=NEW_CONSTANT_NODE(14,0L);
+        if(EXPR_W(input,EXPR_OP)==EOP_ELLIPSIS) {
+            NEW_CODE_NODE(OPC_PUSH_W,0,NEW_CODE_NODE(OPC_REG_W,0,REG_SS,0),0);
+            result=NEW_CONSTANT_NODE(OPC_PARAMS_ADDR,0L);
         } else {
-            NEW_CODE_NODE(0x93,0,NEW_CODE_NODE(8,0,15,0),0);
-            result=NEW_VARIABLE_NODE(13,EXPR_W(input,EXPR_LEFT),EXPR_W(input,EXPR_RIGHT),EXPR_B(input,EXPR_QUAL_FLAGS));
+            NEW_CODE_NODE(OPC_PUSH_W,0,NEW_CODE_NODE(OPC_REG_W,0,REG_SS,0),0);
+            result=NEW_VARIABLE_NODE(OPC_ADDR_OFF,EXPR_W(input,EXPR_LEFT),EXPR_W(input,EXPR_RIGHT),EXPR_B(input,EXPR_QUAL_FLAGS));
         }
     }
-    NEW_CODE_NODE(0x93,0,result,0);
+    NEW_CODE_NODE(OPC_PUSH_W,0,result,0);
 }

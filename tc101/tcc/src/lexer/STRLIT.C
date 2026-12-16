@@ -20,6 +20,7 @@
    The function is static far, linked into an overlay group whose stub
    is the real entry point. */
 #include "DATA.H"
+#include "TOKEN.H"
 extern int far MERGE_DUPLICATE_BYTES(int value);
 extern int far BYTE_POOL_LENGTH(void);
 extern void far EMIT_VALUE(char value);
@@ -39,7 +40,7 @@ static void far pascal EMIT_ARGS(unsigned int far *value,
 
     count = 0;
     *value = BYTE_POOL_LENGTH();
-    while (CURRENT_TOKEN_RECORD == 52) {
+    while (CURRENT_TOKEN_RECORD == TOK_STRING) {
         index = 0;
         while ((token = NEXT_LITERAL_CHAR(index++)) != -1) {
             count++;

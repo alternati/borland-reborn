@@ -18,6 +18,8 @@
 #include "FIELDS.H"
 #include "POOL.H"
 #include "CODEGEN.H"
+#include "BACKEND.H"
+#include "CODEOP.H"
 extern unsigned int VARIABLE_TABLE_SEG;
 extern void far pascal EMIT_INSN_REG(unsigned int,unsigned char);
 #define ARG(r) (*((unsigned int far *)MK_FP(CODE_OPERAND_POOL_SEG,(r))))
@@ -31,20 +33,20 @@ static void near pascal EMIT_EVAL_STACK_INSN(register unsigned int node)
 {
     register unsigned int child;
     unsigned int symbol;
-    if((COP_B(node,COP_FLAGS)&0x80)!=0) return;
-    if(COP_B(node,COP_OPCODE)==0x6C) {
+    if((COP_B(node,COP_FLAGS)&COPF_DONE)!=0) return;
+    if(COP_B(node,COP_OPCODE)==OPC_FSTP_LDBL) {
         /* A store whose target is a variable leaf (table flag 1) held in a register: one
            instruction 0x68 does it. Otherwise first emit 0x8C with register 0 (probably a copy of
            the stack top, so the stored value stays on the stack) and then the store itself. */
         child=ARG(node)*4;
-        if((*((unsigned long near *)(CODE_OP_INFO_TABLE+COP_B(child,COP_OPCODE)*20))&1L)!=0L) { /* 1.01: 20-byte entries (mov dx,14h) */
+        if((*((unsigned long near *)(CODE_OP_INFO_TABLE+COP_B(child,COP_OPCODE)*20))&OPDF_LEAF)!=0L) { /* 1.01: 20-byte entries (mov dx,14h) */
             symbol=ARG(child);
             if((SYMBOL_FLAGS(symbol)&2)!=0) {
-                EMIT_INSN_NODE(0x68,ARG(node));
+                EMIT_INSN_NODE(OPC_FST_FLT,ARG(node));
                 return;
             }
         }
-        EMIT_INSN_REG(0x8B,0); /* 1.01: 2.0's 0x8C (2.0 inserted op 0x74) */
+        EMIT_INSN_REG(OPC_FLD_ST,0); /* 1.01: 2.0's 0x8C (2.0 inserted op 0x74) */
         EMIT_INSN_NODE(COP_B(node,COP_OPCODE),ARG(node));
     } else if(OPTION_FAST_FLOAT!=0) {
         EMIT_INSN_NODE(COP_B(node,COP_OPCODE)-2,ARG(node));

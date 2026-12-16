@@ -71,4 +71,27 @@ union HeapAddress {
     struct HeapItem far *item;
     struct { unsigned int offset,segment; } words;
 };
+/* HeapNode.flags (HEAPMAIN.C, overview). */
+#define HNF_FREE 4
+#define HNF_FIXED_LOW 8      /* fixed at the low end */
+#define HNF_FIXED_HIGH 0x10  /* fixed at the high end */
+#define HNF_FIXED 0x18       /* either */
+#define HNF_MOVES_OUT 0x20   /* may be moved to another bank */
+#define HNF_DISCARDS 0x40    /* may be discarded */
+#define HNF_RECLAIMS 0x60    /* either */
+#define HNF_COPY 0x80        /* a copy kept in another bank */
+#define HNF_DISCARDED 0x100  /* a discarded copy, in bank 5 */
+#define HNF_KEEP_COPY 0x200  /* the other bank's copy stays when the block returns */
+#define HNF_OVERLAY 0x400    /* overlay code (probably) */
+#define HNF_TAGGED 0x800
+#define HNF_IN_RING 0x1000   /* in the handle ring */
+#define HNF_HAS_COPY 0x2000  /* has a copy in another bank */
+#define HNF_ITEM 0x4000      /* the handle is a heap item */
+#define HNF_LOCKED 0x8000
+/* HEAP_STATUS and the status the heap functions return (0 when all went well). */
+#define HEAP_SHORT 0x100            /* no room yet: the hook may free some and the request
+                                       is repeated */
+#define HEAP_NO_ROOM 0x1000
+#define HEAP_NO_DESCRIPTORS 0x1001
+#define HEAP_INVALID 0x1002         /* a bad handle, or a file that cannot be made */
 #endif

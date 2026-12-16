@@ -20,6 +20,8 @@
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
+#include "BACKEND.H"
+#include "CODEOP.H"
 
 
 
@@ -49,27 +51,27 @@ static long far pascal GENERATE_BITFIELD_LOAD(unsigned int input)
     width=EXPR_SC(input,EXPR_BIT_WIDTH);
     node=EXPR_W(input,EXPR_LEFT);
     if(shift+width<=8) {
-        EXPR_W(node,EXPR_KIND)=1;
+        EXPR_W(node,EXPR_KIND)=TK_CHAR;
         mask=255;
     } else {
-        EXPR_W(node,EXPR_KIND)=5;
+        EXPR_W(node,EXPR_KIND)=TK_INT;
         mask=-1;
     }
     value=GENERATE_EXPRESSION(node,1);
-    if(!(EXPR_FLAGS[EXPR_W(input,EXPR_KIND)]&32)) {
+    if(!(EXPR_FLAGS[EXPR_W(input,EXPR_KIND)]&KF_UNSIGNED)) {
         amount=16-(shift+width);
-        if(amount) LOW(value)=NEW_SHIFT_NODE(LOW(value),0x45,amount);
+        if(amount) LOW(value)=NEW_SHIFT_NODE(LOW(value),OPC_SHL_W,amount);
         amount=16-width;
         if(amount) {
-            LOW(value)=NEW_SHIFT_NODE(LOW(value),0x49,amount);
+            LOW(value)=NEW_SHIFT_NODE(LOW(value),OPC_SAR_W,amount);
             /* 1.01: -y on the opts line (a line-number op) keeps this store apart;
                2.0's no-op amount=amount is not needed (without both, it is merged). */
         }
     } else {
         amount=(1<<width)-1;
-        if(shift) LOW(value)=NEW_SHIFT_NODE(LOW(value),0x47,shift);
-        constant=NEW_CONSTANT_NODE(10,(long)(amount&mask));
-        LOW(value)=NEW_CODE_NODE(0x4B,0,LOW(value),constant);
+        if(shift) LOW(value)=NEW_SHIFT_NODE(LOW(value),OPC_SHR_W,shift);
+        constant=NEW_CONSTANT_NODE(OPC_CONST_W,(long)(amount&mask));
+        LOW(value)=NEW_CODE_NODE(OPC_AND_W,0,LOW(value),constant);
     }
     return value;
 }
@@ -104,42 +106,42 @@ unsigned long far pascal GENERATE_BITFIELD_STORE(register unsigned int dest,regi
     clear=~(mask<<shift);
     if (shift+width<=8) {
         EXPR_W(EXPR_W(dest,EXPR_LEFT),EXPR_KIND)=TK_CHAR;
-        type=9;orop=0x4C;andop=0x4A;
+        type=OPC_CONST_B;orop=OPC_OR_B;andop=OPC_AND_B;
         clear&=0xFF;mask&=0xFF;
-    } else {type=10;orop=0x4D;andop=0x4B;}
+    } else {type=OPC_CONST_W;orop=OPC_OR_W;andop=OPC_AND_W;}
     if (width==1 && EXPR_W(source,EXPR_OP)==EOP_CONST) {
         second=GENERATE_EXPRESSION(EXPR_W(dest,EXPR_LEFT),1);
         EXPR_L(source,EXPR_VALUE)&=1L;
         if (EXPR_L(source,EXPR_VALUE)) {
             temp=NEW_CONSTANT_NODE(type,(long)(1<<shift));
-            LOW(second)=NEW_CODE_NODE(orop,2,LOW(second),temp);
+            LOW(second)=NEW_CODE_NODE(orop,COPF_IN_PLACE,LOW(second),temp);
         } else {
             temp=NEW_CONSTANT_NODE(type,(long)clear);
-            LOW(second)=NEW_CODE_NODE(andop,2,LOW(second),temp);
+            LOW(second)=NEW_CODE_NODE(andop,COPF_IN_PLACE,LOW(second),temp);
         }
-        LOW(result)=NEW_CONSTANT_NODE(10,EXPR_L(source,EXPR_VALUE));
+        LOW(result)=NEW_CONSTANT_NODE(OPC_CONST_W,EXPR_L(source,EXPR_VALUE));
     } else {
         if (EXPR_W(source,EXPR_OP)!=EOP_CONST) {
             first=GENERATE_EXPRESSION(source,1);
-            LOW(first)=NEW_CODE_NODE(0x4B,0,LOW(first),NEW_CONSTANT_NODE(10,(long)mask));
+            LOW(first)=NEW_CODE_NODE(OPC_AND_W,0,LOW(first),NEW_CONSTANT_NODE(OPC_CONST_W,(long)mask));
         }
         second=GENERATE_EXPRESSION(EXPR_W(dest,EXPR_LEFT),1);
         temp=NEW_CONSTANT_NODE(type,(long)clear);
-        NEW_CODE_NODE(andop,2,LOW(second),temp);
+        NEW_CODE_NODE(andop,COPF_IN_PLACE,LOW(second),temp);
         clear=shift;
         if (EXPR_W(source,EXPR_OP)==EOP_CONST) {
             EXPR_L(source,EXPR_VALUE)&=(long)mask;
             clear=EXPR_W(source,EXPR_LEFT)<<clear;
             if (clear) {
                 LOW(first)=NEW_CONSTANT_NODE(type,(long)clear);
-                NEW_CODE_NODE(orop,2,LOW(second),LOW(first));
+                NEW_CODE_NODE(orop,COPF_IN_PLACE,LOW(second),LOW(first));
             }
-            if (keep) LOW(result)=NEW_CONSTANT_NODE(10,EXPR_L(source,EXPR_VALUE));
+            if (keep) LOW(result)=NEW_CONSTANT_NODE(OPC_CONST_W,EXPR_L(source,EXPR_VALUE));
         } else {
             /* 1.01: op 0x97 (2.0 0x98; TCC.EXE: mov ax,97h) */
-            if (keep) LOW(result)=NEW_CODE_NODE(0x97,0,LOW(first),0);
-            LOW(first)=NEW_SHIFT_NODE(LOW(first),0x45,clear);
-            NEW_CODE_NODE(orop,2,LOW(second),LOW(first));
+            if (keep) LOW(result)=NEW_CODE_NODE(OPC_COPY_W,0,LOW(first),0);
+            LOW(first)=NEW_SHIFT_NODE(LOW(first),OPC_SHL_W,clear);
+            NEW_CODE_NODE(orop,COPF_IN_PLACE,LOW(second),LOW(first));
         }
     }
     HIGH(result)=0;
@@ -189,7 +191,7 @@ unsigned long far pascal GENERATE_BITFIELD_INC_DEC(unsigned int node,unsigned in
     child=ES_W(_DI,EXPR_LEFT);
     if (TREE_HAS_SIDE_EFFECTS_HOOK(child)) {
         _ES=EXPR_POOL_SEG;
-        if (ES_W(_SI,EXPR_OP)==19 || ES_W(_SI,EXPR_OP)==20)
+        if (ES_W(_SI,EXPR_OP)==EOP_ADD_ASSIGN || ES_W(_SI,EXPR_OP)==EOP_SUB_ASSIGN)
             return GENERATE_EXPRESSION(EXPAND_COMPOUND_ASSIGN_HOOK(_SI),keep);
         return GENERATE_EXPRESSION(EXPAND_INC_DEC_HOOK(_SI),keep);
     }
@@ -200,36 +202,36 @@ unsigned long far pascal GENERATE_BITFIELD_INC_DEC(unsigned int node,unsigned in
     mask=((1<<ES_SC(_DI,EXPR_BIT_WIDTH))-1)<<ES_SC(_DI,EXPR_BIT_SHIFT);
     HIGH(temp)=HIGH(result)=0;
     /* 1.01: op 0x97 (2.0 0x98; TCC.EXE: mov ax,97h, twice) */
-    LOW(temp)=NEW_CODE_NODE(0x97,0,LOW(operand),0);
+    LOW(temp)=NEW_CODE_NODE(OPC_COPY_W,0,LOW(operand),0);
     if (keep) {
         _ES=EXPR_POOL_SEG;
-        if ((int)ES_W(_SI,EXPR_OP)>20) LOW(result)=NEW_CODE_NODE(0x97,0,LOW(temp),0);
+        if ((int)ES_W(_SI,EXPR_OP)>EOP_SUB_ASSIGN) LOW(result)=NEW_CODE_NODE(OPC_COPY_W,0,LOW(temp),0);
     }
     _ES=EXPR_POOL_SEG;
-    if (ES_W(_SI,EXPR_OP)==0x23 || ES_W(_SI,EXPR_OP)==19) op=0x1F;
-    else op=0x28;
-    LOW(temp)=NEW_CODE_NODE(op,0,LOW(temp),NEW_CONSTANT_NODE(10,(long)value));
-    LOW(temp)=NEW_CODE_NODE(0x4B,0,LOW(temp),NEW_CONSTANT_NODE(10,(long)mask));
+    if (ES_W(_SI,EXPR_OP)==EOP_POSTINC || ES_W(_SI,EXPR_OP)==EOP_ADD_ASSIGN) op=OPC_ADD_W;
+    else op=OPC_SUB_W;
+    LOW(temp)=NEW_CODE_NODE(op,0,LOW(temp),NEW_CONSTANT_NODE(OPC_CONST_W,(long)value));
+    LOW(temp)=NEW_CODE_NODE(OPC_AND_W,0,LOW(temp),NEW_CONSTANT_NODE(OPC_CONST_W,(long)mask));
     operand=GENERATE_EXPRESSION(child,1);
-    NEW_CODE_NODE(0x4B,2,LOW(operand),NEW_CONSTANT_NODE(10,(long)(unsigned int)~mask));
+    NEW_CODE_NODE(OPC_AND_W,COPF_IN_PLACE,LOW(operand),NEW_CONSTANT_NODE(OPC_CONST_W,(long)(unsigned int)~mask));
     operand=GENERATE_EXPRESSION(child,1);
-    NEW_CODE_NODE(0x4D,2,LOW(operand),LOW(temp));
+    NEW_CODE_NODE(OPC_OR_W,COPF_IN_PLACE,LOW(operand),LOW(temp));
     if (keep) {
         _ES=EXPR_POOL_SEG;
-        if ((int)ES_W(_SI,EXPR_OP)<=20) LOW(result)=LOW(temp);
+        if ((int)ES_W(_SI,EXPR_OP)<=EOP_SUB_ASSIGN) LOW(result)=LOW(temp);
         _ES=EXPR_POOL_SEG;
         _BX=ES_W(_DI,EXPR_KIND);
-        if (EXPR_FLAGS[_BX]&0x20) {
+        if (EXPR_FLAGS[_BX]&KF_UNSIGNED) {
             value=(1<<ES_SC(_DI,EXPR_BIT_WIDTH))-1;
-            LOW(result)=NEW_SHIFT_NODE(LOW(result),0x47,(int)ES_SC(_DI,EXPR_BIT_SHIFT));
-            LOW(result)=NEW_CODE_NODE(0x4B,0,LOW(result),NEW_CONSTANT_NODE(10,(long)value));
+            LOW(result)=NEW_SHIFT_NODE(LOW(result),OPC_SHR_W,(int)ES_SC(_DI,EXPR_BIT_SHIFT));
+            LOW(result)=NEW_CODE_NODE(OPC_AND_W,0,LOW(result),NEW_CONSTANT_NODE(OPC_CONST_W,(long)value));
         } else {
             _ES=EXPR_POOL_SEG;
             value=16-(ES_SC(_DI,EXPR_BIT_SHIFT)+ES_SC(_DI,EXPR_BIT_WIDTH));
-            LOW(result)=NEW_SHIFT_NODE(LOW(result),0x45,value);
+            LOW(result)=NEW_SHIFT_NODE(LOW(result),OPC_SHL_W,value);
             _ES=EXPR_POOL_SEG;
             value=16-ES_SC(_DI,EXPR_BIT_WIDTH);
-            LOW(result)=NEW_SHIFT_NODE(LOW(result),0x49,value);
+            LOW(result)=NEW_SHIFT_NODE(LOW(result),OPC_SAR_W,value);
         }
     }
     return result;
@@ -248,5 +250,5 @@ unsigned int far pascal NEW_SHIFT_NODE(unsigned int start, unsigned int value, i
     /* 1.01: no register parameters (TCC.EXE: no SI/DI saved, reads [bp+6], [bp+0Ah]) */
     if (flag == 0)
         return start;
-    return NEW_CODE_NODE(value, 0, start, NEW_CONSTANT_NODE(9, (long)(int)flag));
+    return NEW_CODE_NODE(value, 0, start, NEW_CONSTANT_NODE(OPC_CONST_B, (long)(int)flag));
 }

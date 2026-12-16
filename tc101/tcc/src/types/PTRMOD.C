@@ -17,6 +17,7 @@
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
+#include "SYMKIND.H"
 extern unsigned char MODEL_FAR_CODE;
 extern unsigned int far pascal NEW_POINTER_TYPE(unsigned int,unsigned char,int,unsigned int,int);
 /* PTR_TYPE_FOR_MODIFIER: node is the pointed-to type, qualifier the const/volatile bits
@@ -33,26 +34,26 @@ unsigned int far pascal PTR_TYPE_FOR_MODIFIER(register unsigned int node,signed 
        TYPE_KIND), the function flags stay in DX (mov dx,ax; test dx,1: no 'flags' local, the
        frame is 2 bytes). */
     switch(second) {
-    case 1:case 2:case 3:case 4:case 5:case 6:
+    case MOD_ES:case MOD_CS:case MOD_SS:case MOD_DS:case 5:case 6:
         mode=second;
-        kind=13;
+        kind=TK_NEAR_PTR;
         break;
-    case 9:kind=15;break;
-    case 7:kind=14;break;
-    case 10:kind=16;break;
-    case 8:
-        if(TYPE_SC(node,TYPE_C_KIND)==TK_FUNCTION) {mode=2;kind=13;}
-        else {mode=4;do kind=13; while(0);}  /* do-while: mov di,4 stays */
+    case MOD_FAR:kind=TK_FAR_PTR;break;
+    case MOD_SEG:kind=TK_SEG_PTR;break;
+    case MOD_HUGE:kind=TK_HUGE_PTR;break;
+    case MOD_NEAR:
+        if(TYPE_SC(node,TYPE_C_KIND)==TK_FUNCTION) {mode=PTM_CS;kind=TK_NEAR_PTR;}
+        else {mode=PTM_DS;do kind=TK_NEAR_PTR; while(0);}  /* do-while: mov di,4 stays */
         break;
     case 0:
         if(TYPE_SC(node,TYPE_C_KIND)==TK_FUNCTION) {
             _DX=TYPE_SC(node,TYPE_C_FUNC_FLAGS);
-            if(MODEL_FAR_CODE || (_DX&1)) kind=15;
-            else {mode=2;kind=13;(void)0;}    /* documented dummy: keeps this
+            if(MODEL_FAR_CODE || (_DX&FF_FAR)) kind=TK_FAR_PTR;
+            else {mode=PTM_CS;kind=TK_NEAR_PTR;(void)0;}    /* documented dummy: keeps this
                                     store out of the tail merge, as the original */
         } else {
-            if(MODEL_FAR_DATA) kind=15;
-            else {mode=4;kind=13;}
+            if(MODEL_FAR_DATA) kind=TK_FAR_PTR;
+            else {mode=PTM_DS;kind=TK_NEAR_PTR;}
         }
         break;
     }

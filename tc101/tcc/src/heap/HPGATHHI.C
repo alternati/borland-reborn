@@ -32,7 +32,7 @@ static HeapNode near * near pascal GATHER_FREE_AT_HIGH_END(unsigned int needed, 
     volatile unsigned int space=0;
     while(cursor!=stop && space<needed) {
         cursor=cursor->previous;
-        if(cursor->flags&4)
+        if(cursor->flags&HNF_FREE)
             space+=cursor->size;
     }
     if(space) {
@@ -42,7 +42,7 @@ static HeapNode near * near pascal GATHER_FREE_AT_HIGH_END(unsigned int needed, 
         HeapNode near *next=cursor;
         ACTIVE_HEAP.head=ACTIVE_HEAP.head->previous;
         while(cursor!=start) {
-            if(cursor->flags&4) {
+            if(cursor->flags&HNF_FREE) {
                 next=cursor->next;
                 RHUNLINK(cursor);
                 UNLINK_HEAP_NODE((struct PoolNode near *)cursor);

@@ -38,6 +38,8 @@
 #include "CODEGEN.H"
 #include "FRONTEND.H"
 #include "OUTPUT.H"
+#include "BACKEND.H"
+#include "SYMKIND.H"
 
 void far pascal NEW_CODE_FRAGMENT(void);
 extern void (far pascal *STREAM_HOOK)(unsigned int value);
@@ -194,11 +196,11 @@ void far pascal ADD_JUMP(unsigned int kind, unsigned int node, unsigned int flag
     value = kind;
     item = node;
     _DX = 2;
-    if (value == 0x18 || (value >= 0x14 && value <= 0x17) || flag != 0) {
-        value |= 0x100;
+    if (value == 0x18 || (value >= JMP_LOOPZ && value <= JMP_LOOP) || flag != 0) {
+        value |= JMP_SHORT_BIT;
         value &= ~0x200;    /* 1.01: an int mask (and si,0FDFFh); 0xFDFF went through AX */
     } else {
-        _AX = value == 1 ? 3 : 5;
+        _AX = value == JMP_ALWAYS ? 3 : 5;
         _DX = _AX;
     }
     _BX = CURRENT_CODE_FRAGMENT;
@@ -304,13 +306,13 @@ static void near pascal WRITE_ASM_LISTING(void)
             }
         }
         extra = 0;
-        if (kind & 0xF8FF) {
+        if (kind & JMP_KIND_MASK) {
             OUTPUT_CHAR(9);
-            if (kind == 0x118) BCC_OUTPUT_STRING(TEXT(STR_DW));
-            else if ((kind&0x100) || kind==1 || (kind&0xF9FF)==1) {
-                BCC_OUTPUT_STRING(JUMP_MNEMONIC_TEXT[kind&0xF8FF]);
+            if (kind == JMP_DATA_WORD) BCC_OUTPUT_STRING(TEXT(STR_DW));
+            else if ((kind&JMP_SHORT_BIT) || kind==JMP_ALWAYS || (kind&0xF9FF)==1) {
+                BCC_OUTPUT_STRING(JUMP_MNEMONIC_TEXT[kind&JMP_KIND_MASK]);
                 OUTPUT_CHAR(9);
-                if (kind&0x100) BCC_OUTPUT_STRING(TEXT(STR_SHORT));
+                if (kind&JMP_SHORT_BIT) BCC_OUTPUT_STRING(TEXT(STR_SHORT));
                 else if (kind&0x200) BCC_OUTPUT_STRING(TEXT(STR_NEAR_PTR));
                 else if (kind&0x400) BCC_OUTPUT_STRING(TEXT(STR_FAR_PTR));
             } else {
@@ -377,10 +379,10 @@ static void near pascal WRITE_OBJECT_CODE(void)
         } else {
             /* 1.01: no OBJ_QUEUE_WORD of the start offset for debug information. */
             kind = FRAG_W(cur,FRAG_JUMP_KIND);
-            if (kind==0x100) width=0;
-            else if (kind==0x118) width=2;
-            else if (kind&0x100) width=2;
-            else if (kind==1) width=3;
+            if (kind==JMP_SHORT_BIT) width=0;
+            else if (kind==JMP_DATA_WORD) width=2;
+            else if (kind&JMP_SHORT_BIT) width=2;
+            else if (kind==JMP_ALWAYS) width=3;
             else width=5;
             left = FRAG_W(cur,FRAG_SIZE)-width;
             fix = FRAG_W(cur,FRAG_FIXUPS);
@@ -396,7 +398,7 @@ static void near pascal WRITE_OBJECT_CODE(void)
                 while (chunk--)
                     EMIT_DATA_BYTE(*((unsigned char far *)MK_FP(CODE_BYTE_POOL_SEG,text++)));
                 if (num) {
-                    if (FRAG_W(fix,FRAGFIX_KIND)==5 && FRAG_W(fix,FRAGFIX_TARGET)) {
+                    if (FRAG_W(fix,FRAGFIX_KIND)==FIX_CODE_OFFSET && FRAG_W(fix,FRAGFIX_TARGET)) {
                         register unsigned int ref, entry;
                         ref = FRAG_W(fix,FRAGFIX_TARGET);
                         entry = CNODE_W(ref,CNODE_FRAGMENT);
@@ -407,17 +409,17 @@ static void near pascal WRITE_OBJECT_CODE(void)
                     --num;
                 }
             }
-            if (kind != 0x100) {
+            if (kind != JMP_SHORT_BIT) {
                 displacement = (int)(FRAG_W(FRAG_W(cur,FRAG_JUMP_TARGET),FRAG_START_OFFSET) - (FRAG_W(cur,FRAG_START_OFFSET)+FRAG_W(cur,FRAG_SIZE)));
-                if (kind==0x118) {
+                if (kind==JMP_DATA_WORD) {
                     displacement = FRAG_W(FRAG_W(cur,FRAG_JUMP_TARGET),FRAG_START_OFFSET);
-                    ADD_RELOCATION(5,0);
-                } else if (kind&0x100) {
+                    ADD_RELOCATION(FIX_CODE_OFFSET,0);
+                } else if (kind&JMP_SHORT_BIT) {
                     EMIT_DATA_BYTE(JUMP_OPCODE_BYTE[kind&0xFEFF]);
                     EMIT_DATA_BYTE(displacement);
                     continue;
                 } else {
-                    if (kind!=1) {
+                    if (kind!=JMP_ALWAYS) {
                         EMIT_DATA_BYTE(JUMP_OPCODE_BYTE[INVERT_JUMP_KIND(kind)]);
                         EMIT_DATA_BYTE(3);
                     }
@@ -613,13 +615,13 @@ void far pascal EMIT_ASM_STATEMENT(unsigned int text)
             }
             _DI=(unsigned int)data.value;
             _ES = VARIABLE_TABLE_SEG;
-            if (ES_B(_DI,VAR_SYMBOL_KIND)==3 || ES_B(_DI,VAR_SYMBOL_KIND)==4) {
+            if (ES_B(_DI,VAR_SYMBOL_KIND)==SC_STATIC || ES_B(_DI,VAR_SYMBOL_KIND)==SC_LOCAL_STATIC) {
                 _ES = VARIABLE_TABLE_SEG;
                 NAME_HOOK(ES_W(_DI,VAR_SYMBOL));
             } else {
                 _ES = VARIABLE_TABLE_SEG;
-                if (ES_B(_DI,VAR_FLAGS)&2) {
-                    PUT_CODE_STRING(REGISTER_NAME(ES_B(_DI,VAR_REGISTER),ES_B(_DI,VAR_TYPE_KIND)<=2 ? 2:6));
+                if (ES_B(_DI,VAR_FLAGS)&VARF_IN_REGISTER) {
+                    PUT_CODE_STRING(REGISTER_NAME(ES_B(_DI,VAR_REGISTER),ES_B(_DI,VAR_TYPE_KIND)<=TK_UCHAR ? 2:6));
                 } else {
                     _ES = VARIABLE_TABLE_SEG;
                     code=ES_W(_DI,VAR_FRAME_OFFSET);

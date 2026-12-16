@@ -36,7 +36,7 @@ HeapNode near * near pascal ALLOC_FIXED_LOW(unsigned int request)
     node=ACTIVE_HEAP.chain_head->next;
     needed=RH_ROUND_REQUEST(request);
     for(;node!=ACTIVE_HEAP.head;node=node->next) {
-        if((node->flags&4) && node->size>=needed) {
+        if((node->flags&HNF_FREE) && node->size>=needed) {
             RHSLICE(node,needed,0x18);
             goto allocated;
         }

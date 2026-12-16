@@ -22,6 +22,8 @@
 #include <dos.h>
 #include "FLDPLACE.H"
 #include "POOL.H"
+#include "SYMKIND.H"
+#include "TOKEN.H"
 
 /* PLACE_STRUCT_MEMBER: places an ordinary member of "size" bytes. First closes any open
    bitfield word (rounding *bits up to whole bytes), aligns to even if word alignment is
@@ -78,10 +80,10 @@ unsigned int far pascal MAKE_RETURN_SLOT(unsigned int symbol)
     unsigned int expression;
     register unsigned int type=TYPE_W(SYM_W(symbol,SYM_TYPE),TYPE_TARGET);
     register unsigned int size;
-    if(TYPE_W(type,TYPE_KIND)==TK_NEAR_PTR && TYPE_B(type,TYPE_PTR_MODE)==0xb &&
-       (EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&0x14) && TYPE_W(TYPE_W(type,TYPE_TARGET),TYPE_KIND)==TK_FUNCTION) type=MEMBER_PTR_CLASS_TYPE;
+    if(TYPE_W(type,TYPE_KIND)==TK_NEAR_PTR && TYPE_B(type,TYPE_PTR_MODE)==PTM_MEMBER &&
+       (EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_PTR_OR_SEG) && TYPE_W(TYPE_W(type,TYPE_TARGET),TYPE_KIND)==TK_FUNCTION) type=MEMBER_PTR_CLASS_TYPE;
     size=TYPE_SIZE(type);
-    if(!(EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&0x40) || (size<=4 && size!=3 && !(TYPE_B(type,TYPE_ATTRS)&4))) return 0;
+    if(!(EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_STRUCT) || (size<=4 && size!=3 && !(TYPE_B(type,TYPE_ATTRS)&TA_CTOR))) return 0;
     expression=MAKE_SYMBOL_NODE(FIND_NAME_IN_LIST(HIDDEN_RETURN_PARAM_NAME,AT_W(SCOPE_POOL_SEG,BCC_TREE_LINK+4)));
-    return MAKE_UNARY_NODE(0x18,expression);
+    return MAKE_UNARY_NODE(TOK_STAR,expression);
 }

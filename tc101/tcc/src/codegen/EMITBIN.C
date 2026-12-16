@@ -20,6 +20,7 @@
 #include "POOL.H"
 #include "STRUCTS.H"
 #include "CODEGEN.H"
+#include "BACKEND.H"
 /* 1.01: the entries are 20 bytes and the operand-size byte is at +8 (mov al,[di+8]; 2.0:
    +7), and MOV byte/word are 0x9A/0x9B (add ax,99h; 2.0 inserted code op 0x74, so 2.0's
    0x9A is 1.01's 0x99). */
@@ -42,8 +43,8 @@ static void near pascal EMIT_REG_ASSIGNED_BINARY(register unsigned int node,
        COP_FLAGS 0x80 says it is already done, then copy the new value into the result
        register: from the right operand's register when it has one, else from the left
        operand. */
-    if((*((unsigned long near *)(CODE_OP_INFO_TABLE+ES_B(node,COP_OPCODE)*20))&4L)!=0L) { /* 1.01: 20-byte entries (mov dx,14h) */
-        if((ES_B(node,COP_FLAGS)&0x80)==0)
+    if((*((unsigned long near *)(CODE_OP_INFO_TABLE+ES_B(node,COP_OPCODE)*20))&OPDF_WRITES_LEFT)!=0L) { /* 1.01: 20-byte entries (mov dx,14h) */
+        if((ES_B(node,COP_FLAGS)&COPF_DONE)==0)
             EMIT_INSN_NODE_NODE(ES_B(node,COP_OPCODE),(_ES=CODE_OPERAND_POOL_SEG,ES_W(node,OPND_LEFT)),ES_W(node,OPND_RIGHT));
         _ES=CODE_OP_POOL_SEG;
         if(ES_B(node,COP_REGISTER)!=right) {
@@ -66,7 +67,7 @@ static void near pascal EMIT_REG_ASSIGNED_BINARY(register unsigned int node,
         /* Left operand not in a register: operate in memory and load the result register from
            the left operand; with no result register just emit the op. */
         _ES=CODE_OP_POOL_SEG;
-        if(ES_B(node,COP_REGISTER)!=0xFF) {
+        if(ES_B(node,COP_REGISTER)!=REG_NONE) {
             EMIT_INSN_NODE_NODE(ES_B(node,OPND_LEFT),(_ES=CODE_OPERAND_POOL_SEG,ES_W(node,OPND_LEFT)),ES_W(node,OPND_RIGHT));
             EMIT_INSN_REG_NODE(descriptor->bytes8[0]+0x99,(_ES=CODE_OP_POOL_SEG,ES_B(node,COP_REGISTER)),
                        (_ES=CODE_OPERAND_POOL_SEG,ES_W(node,OPND_LEFT)));

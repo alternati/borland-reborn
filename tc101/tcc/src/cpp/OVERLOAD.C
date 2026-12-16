@@ -26,7 +26,7 @@
      the address of an overloaded function).
    The mask arguments name the kind of built-in type wanted, as EXPR_FLAGS bits of the
    type kind (1 integral, 7 arithmetic or pointer, probably; 0x80 a pointer to member).
-   Conversion functions are all members named TOKEN_NAMES[TOK_TYPEDEF] (they are told
+   Conversion functions are all members named TOKEN_NAMES[TOK_CONVERSION] (they are told
    apart by result type) and constructors CTOR_NAME (TOKEN_NAMES[5]).
    F(t) is EXPR_FLAGS of type t's kind: 3 arithmetic, 0x14 pointer or reference (with
    TYPE_ATTRS 0x20 a reference), 0x40 class. Several searches use symbol record 0 as a
@@ -38,6 +38,7 @@
 #include "MSG.H"
 #include "TOKEN.H"
 #include "POOL.H"
+#include "SYMKIND.H"
 #define F(t) EXPR_FLAGS[TYPE_W((t),TYPE_KIND)]
 extern unsigned int far pascal FIND_MEMBER_REPORT(unsigned int,unsigned int);
 static unsigned int near pascal FIND_CONVERSION_FUNCTION(unsigned int,unsigned int,unsigned char,unsigned int,unsigned int,unsigned int,unsigned char far *);
@@ -48,16 +49,16 @@ static unsigned int near pascal FIND_CONVERSION_FUNCTION(unsigned int,unsigned i
    also be unique and accessible (IS_BASE_CLASS strict mode). */
 static unsigned char far pascal IS_STANDARD_CONVERSION(register unsigned int left,register unsigned int right,unsigned char zero,unsigned char strict)
 {
-    if((F(left)&3)&&(F(right)&3)) return 1;
-    if((F(left)&0x14)&&(TYPE_B(left,TYPE_ATTRS)&0x20)) {
+    if((F(left)&KF_ARITHMETIC)&&(F(right)&KF_ARITHMETIC)) return 1;
+    if((F(left)&KF_PTR_OR_SEG)&&(TYPE_B(left,TYPE_ATTRS)&TA_REFERENCE)) {
         if(C7_TYPE_COMPAT(TYPE_W(left,TYPE_TARGET),right,0)) return 1;
-        if(F(right)&0x40) return IS_BASE_CLASS(TYPE_W(left,TYPE_TARGET),right,!strict);
+        if(F(right)&KF_STRUCT) return IS_BASE_CLASS(TYPE_W(left,TYPE_TARGET),right,!strict);
         return 0;
     }
-    if(zero&&(F(left)&0x14)) return 1;
-    if((F(left)&0x14)&&(F(right)&0x14)) {
-        if(((F(left)&0x14)&&TYPE_W(TYPE_W(left,TYPE_TARGET),TYPE_KIND)==TK_VOID)||
-           ((F(right)&0x14)&&TYPE_W(TYPE_W(right,TYPE_TARGET),TYPE_KIND)==TK_VOID&&!CPP_MODE)) return 1;
+    if(zero&&(F(left)&KF_PTR_OR_SEG)) return 1;
+    if((F(left)&KF_PTR_OR_SEG)&&(F(right)&KF_PTR_OR_SEG)) {
+        if(((F(left)&KF_PTR_OR_SEG)&&TYPE_W(TYPE_W(left,TYPE_TARGET),TYPE_KIND)==TK_VOID)||
+           ((F(right)&KF_PTR_OR_SEG)&&TYPE_W(TYPE_W(right,TYPE_TARGET),TYPE_KIND)==TK_VOID&&!CPP_MODE)) return 1;
         return IS_BASE_CLASS(TYPE_W(left,TYPE_TARGET),TYPE_W(right,TYPE_TARGET),!strict);
     }
     return 0;
@@ -73,10 +74,10 @@ static unsigned char near pascal IS_PROMOTION(unsigned int left,unsigned int rig
     register int kind,other;
     if(TYPE_W(right,TYPE_KIND)==TK_ENUM) right=TYPE_W(right,TAG_ENUM_BASE);
     kind=TYPE_W(left,TYPE_KIND); other=TYPE_W(right,TYPE_KIND);
-    if(EXPR_FLAGS[kind]&1) {
-        if(kind==other||(kind==5&&other<4)||(kind==6&&other==4)) return 1;
-    } else if(EXPR_FLAGS[kind]&2) {
-        if((EXPR_FLAGS[other]&2)&&kind!=0xB&&other<kind) return 1;
+    if(EXPR_FLAGS[kind]&KF_INTEGRAL) {
+        if(kind==other||(kind==TK_INT&&other<TK_USHORT)||(kind==TK_UINT&&other==TK_USHORT)) return 1;
+    } else if(EXPR_FLAGS[kind]&KF_FLOATING) {
+        if((EXPR_FLAGS[other]&KF_FLOATING)&&kind!=TK_LDOUBLE&&other<kind) return 1;
     }
     return 0;
 }
@@ -86,16 +87,16 @@ static unsigned char near pascal IS_PROMOTION(unsigned int left,unsigned int rig
 static unsigned int near pascal MATCH_RANK(register unsigned int left,register unsigned int right,unsigned char strict)
 {
     unsigned char adjusted=0;
-    if((F(left)&0x14)&&(TYPE_B(left,TYPE_ATTRS)&0x20)&&!((F(right)&0x14)&&(TYPE_B(right,TYPE_ATTRS)&0x20))) {
+    if((F(left)&KF_PTR_OR_SEG)&&(TYPE_B(left,TYPE_ATTRS)&TA_REFERENCE)&&!((F(right)&KF_PTR_OR_SEG)&&(TYPE_B(right,TYPE_ATTRS)&TA_REFERENCE))) {
         adjusted=1; left=TYPE_W(left,TYPE_TARGET);
-    } else if((F(right)&0x14)&&(TYPE_B(right,TYPE_ATTRS)&0x20)&&!((F(left)&0x14)&&(TYPE_B(left,TYPE_ATTRS)&0x20))) {
+    } else if((F(right)&KF_PTR_OR_SEG)&&(TYPE_B(right,TYPE_ATTRS)&TA_REFERENCE)&&!((F(left)&KF_PTR_OR_SEG)&&(TYPE_B(left,TYPE_ATTRS)&TA_REFERENCE))) {
         right=TYPE_W(right,TYPE_TARGET);
-    } else if((F(left)&0x14)&&(F(right)&0x14)) {
+    } else if((F(left)&KF_PTR_OR_SEG)&&(F(right)&KF_PTR_OR_SEG)) {
         adjusted=1; left=TYPE_W(left,TYPE_TARGET); right=TYPE_W(right,TYPE_TARGET);
     }
     if(adjusted) {
         if(TYPES_COMPATIBLE(left,right,1)) {
-            unsigned int a=TYPE_B(left,TYPE_ATTRS)&3,b=TYPE_B(right,TYPE_ATTRS)&3;
+            unsigned int a=TYPE_B(left,TYPE_ATTRS)&TA_CONST_VOLATILE,b=TYPE_B(right,TYPE_ATTRS)&TA_CONST_VOLATILE;
             if(a==b) return 7;
             if(strict||((a&~b)==a)) return 6;
             return 0;
@@ -110,19 +111,19 @@ static unsigned int near pascal MATCH_RANK(register unsigned int left,register u
 static unsigned char near pascal NEEDS_REFERENCE_TEMP(unsigned int expression,unsigned int desired)
 {
     register unsigned int left,right;
-    if(!((F(desired)&0x14)&&(TYPE_B(desired,TYPE_ATTRS)&0x20))||C7_TYPE_COMPAT(desired,EXPR_W(expression,EXPR_TYPE),0)) return 0;
+    if(!((F(desired)&KF_PTR_OR_SEG)&&(TYPE_B(desired,TYPE_ATTRS)&TA_REFERENCE))||C7_TYPE_COMPAT(desired,EXPR_W(expression,EXPR_TYPE),0)) return 0;
     if(!(IS_LVALUE(expression)||IS_OBJECT_RVALUE(expression))) return 1;
     left=TYPE_W(desired,TYPE_TARGET); right=EXPR_W(expression,EXPR_TYPE);
-    if((TYPE_B(left,TYPE_ATTRS)&1)<(TYPE_B(right,TYPE_ATTRS)&1)||(TYPE_B(left,TYPE_ATTRS)&2)<(TYPE_B(right,TYPE_ATTRS)&2)) return 1;
+    if((TYPE_B(left,TYPE_ATTRS)&TA_CONST)<(TYPE_B(right,TYPE_ATTRS)&TA_CONST)||(TYPE_B(left,TYPE_ATTRS)&TA_VOLATILE)<(TYPE_B(right,TYPE_ATTRS)&TA_VOLATILE)) return 1;
     if(TYPES_COMPATIBLE(left,right,1)) return 0;
-    if((F(left)&0x40)&&(F(right)&0x40)) return !IS_BASE_CLASS(left,right,1);
+    if((F(left)&KF_STRUCT)&&(F(right)&KF_STRUCT)) return !IS_BASE_CLASS(left,right,1);
     return 1;
 }
 /* FIND_MATCHING_OVERLOAD: the overload in chain head whose type is compatible with
    function type type (or with the target of a function pointer type), or 0. */
 unsigned int far pascal FIND_MATCHING_OVERLOAD(register unsigned int head,register unsigned int type)
 {
-    if(F(type)&0x14) type=TYPE_W(type,TYPE_TARGET);
+    if(F(type)&KF_PTR_OR_SEG) type=TYPE_W(type,TYPE_TARGET);
     SYM_W(0,SYM_TYPE)=type;
     while(!TYPES_COMPATIBLE(SYM_W(head,SYM_TYPE),type,2)) head=SYM_W(head,SYM_NEXT_OVERLOAD);
     return head;
@@ -135,15 +136,15 @@ static unsigned int near pascal RANK_CONVERSION(register unsigned int desired,re
     unsigned int type=EXPR_W(expression,EXPR_TYPE),rank,adjusted;
     rank=MATCH_RANK(desired,type,strict);
     if(rank) return rank;
-    if((F(desired)&0x14)&&TYPE_W(TYPE_W(desired,TYPE_TARGET),TYPE_KIND)==TK_FUNCTION) {
+    if((F(desired)&KF_PTR_OR_SEG)&&TYPE_W(TYPE_W(desired,TYPE_TARGET),TYPE_KIND)==TK_FUNCTION) {
         adjusted=EXPR_W(expression,EXPR_OP)==EOP_ADDR?EXPR_W(expression,EXPR_LEFT):expression;
-        if(EXPR_W(adjusted,EXPR_OP)==1&&TYPE_W(EXPR_W(adjusted,EXPR_TYPE),TYPE_KIND)==TK_FUNCTION&&FIND_MATCHING_OVERLOAD(EXPR_W(adjusted,EXPR_LEFT),desired)) return 6;
+        if(EXPR_W(adjusted,EXPR_OP)==EOP_SYMBOL&&TYPE_W(EXPR_W(adjusted,EXPR_TYPE),TYPE_KIND)==TK_FUNCTION&&FIND_MATCHING_OVERLOAD(EXPR_W(adjusted,EXPR_LEFT),desired)) return 6;
     }
     if(IS_PROMOTION(desired,type)) return 5;
     if(IS_STANDARD_CONVERSION(desired,type,EXPR_W(expression,EXPR_OP)==EOP_CONST&&AT_L(EXPR_POOL_SEG,expression+10)==0L,strict))
         return NEEDS_REFERENCE_TEMP(expression,desired)?3:4;
     if(!user) return 0;
-    if((F(desired)&0x14)&&(TYPE_B(desired,TYPE_ATTRS)&0x20)) desired=TYPE_W(desired,TYPE_TARGET);
+    if((F(desired)&KF_PTR_OR_SEG)&&(TYPE_B(desired,TYPE_ATTRS)&TA_REFERENCE)) desired=TYPE_W(desired,TYPE_TARGET);
     if(FIND_USER_CONVERSION(desired,type,0,0,0)) return 2;
     return 0;
 }
@@ -160,16 +161,16 @@ static unsigned int near pascal COMPARE_CONVERSIONS(register unsigned int left,r
     a=RANK_CONVERSION(left,expression,user,1);
     b=RANK_CONVERSION(right,expression,user,1);
     if(a!=b) return a>b?1:2;
-    if(!((F(left)&0x14)&&(F(right)&0x14))) return 0;
+    if(!((F(left)&KF_PTR_OR_SEG)&&(F(right)&KF_PTR_OR_SEG))) return 0;
     left=TYPE_W(left,TYPE_TARGET); right=TYPE_W(right,TYPE_TARGET);
     zero=EXPR_W(expression,EXPR_OP)==EOP_CONST&&AT_L(EXPR_POOL_SEG,expression+10)==0L;
     type=EXPR_W(expression,EXPR_TYPE);
-    if(F(type)&0x14) type=TYPE_W(type,TYPE_TARGET);
+    if(F(type)&KF_PTR_OR_SEG) type=TYPE_W(type,TYPE_TARGET);
     if(TYPES_COMPATIBLE(left,right,0)) return 0;
     if(TYPES_COMPATIBLE(left,right,1)) {
         unsigned int ac,bc,ec,av,bv,ev;
-        ac=(TYPE_B(left,TYPE_ATTRS)&1)!=0; bc=(TYPE_B(right,TYPE_ATTRS)&1)!=0; ec=(TYPE_B(type,TYPE_ATTRS)&1)!=0;
-        av=(TYPE_B(left,TYPE_ATTRS)&2)!=0; bv=(TYPE_B(right,TYPE_ATTRS)&2)!=0; ev=(TYPE_B(type,TYPE_ATTRS)&2)!=0;
+        ac=(TYPE_B(left,TYPE_ATTRS)&TA_CONST)!=0; bc=(TYPE_B(right,TYPE_ATTRS)&TA_CONST)!=0; ec=(TYPE_B(type,TYPE_ATTRS)&TA_CONST)!=0;
+        av=(TYPE_B(left,TYPE_ATTRS)&TA_VOLATILE)!=0; bv=(TYPE_B(right,TYPE_ATTRS)&TA_VOLATILE)!=0; ev=(TYPE_B(type,TYPE_ATTRS)&TA_VOLATILE)!=0;
         if(ec==ev) {
             ac+=av; bc+=bv;
             if(ac==bc) return 0;
@@ -204,9 +205,9 @@ static unsigned int near pascal PREFER_CANDIDATE(unsigned int arguments,unsigned
        is a byte (mov al,[es:bx+0Ah]; or al,[es:bx+0Ah]). */
     register unsigned int preference=0,a=TYPE_W(SYM_W(left,SYM_TYPE),TYPE_PARAMS);
     unsigned int b=TYPE_W(SYM_W(right,SYM_TYPE),TYPE_PARAMS),next;
-    if(arguments&&((SYM_B(left,SYM_FUNC_FLAGS)|SYM_B(right,SYM_FUNC_FLAGS))&0x40)&&(EXPR_B(arguments,EXPR_NODE_FLAGS)&0x40)) {
-        if(SYM_B(left,SYM_FUNC_FLAGS)&0x40) {
-            if(!(SYM_B(right,SYM_FUNC_FLAGS)&0x40)) {
+    if(arguments&&((SYM_B(left,SYM_FUNC_FLAGS)|SYM_B(right,SYM_FUNC_FLAGS))&SYMF_STATIC_MEMBER)&&(EXPR_B(arguments,EXPR_NODE_FLAGS)&ENF_OBJECT_ARG)) {
+        if(SYM_B(left,SYM_FUNC_FLAGS)&SYMF_STATIC_MEMBER) {
+            if(!(SYM_B(right,SYM_FUNC_FLAGS)&SYMF_STATIC_MEMBER)) {
                 if(RANK_CONVERSION(FORMAL_W(b,FORMAL_TYPE),EXPR_W(arguments,EXPR_RIGHT),user,1)!=7) preference=1;
                 b=FORMAL_W(b,FORMAL_NEXT);
             }
@@ -248,7 +249,7 @@ static unsigned char near pascal ARGS_CONVERT_FOR_CANDIDATE(unsigned int argumen
     register unsigned int parameter;
     unsigned int desired,actual;
     unsigned char acceptable,reported;
-    if(SYM_B(symbol,SYM_FLAGS)&0x10) return 0;
+    if(SYM_B(symbol,SYM_FLAGS)&SYF_MEMBER) return 0;
     parameter=TYPE_W(SYM_W(symbol,SYM_TYPE),TYPE_PARAMS);
     acceptable=1;
     while(arguments&&acceptable) {
@@ -282,15 +283,15 @@ static unsigned int near pascal PICK_BEST_CANDIDATE(unsigned int expression,unsi
     symbol=first;
     while(symbol) {
         rank=7; type=SYM_W(symbol,SYM_TYPE);
-        variadic=(SYM_B(symbol,SYM_FLAGS)&0x10)!=0;
-        has_defaults=(TYPE_B(type,TYPE_FUNC_FLAGS)&4)!=0;
+        variadic=(SYM_B(symbol,SYM_FLAGS)&SYF_MEMBER)!=0;
+        has_defaults=(TYPE_B(type,TYPE_FUNC_FLAGS)&FF_ELLIPSIS)!=0;
         parameter=TYPE_W(type,TYPE_PARAMS); arguments=EXPR_W(expression,EXPR_RIGHT);
-        object=variadic&&(EXPR_B(arguments,EXPR_NODE_FLAGS)&0x40);
+        object=variadic&&(EXPR_B(arguments,EXPR_NODE_FLAGS)&ENF_OBJECT_ARG);
         /* 1.01: SYM_FUNC_FLAGS is a byte. */
-        if(object&&(SYM_B(symbol,SYM_FUNC_FLAGS)&0x40)) {
+        if(object&&(SYM_B(symbol,SYM_FUNC_FLAGS)&SYMF_STATIC_MEMBER)) {
             arguments=EXPR_W(arguments,EXPR_LEFT); object=0;
         }
-        if(variadic&&!object&&!(SYM_B(symbol,SYM_FUNC_FLAGS)&0x40)) rank=0;
+        if(variadic&&!object&&!(SYM_B(symbol,SYM_FUNC_FLAGS)&SYMF_STATIC_MEMBER)) rank=0;
         else {
             /* The candidate's rank is the worst rank of its arguments; extra arguments
                need an ellipsis (rank 1, only in the second pass). */
@@ -355,7 +356,7 @@ static unsigned int near pascal FIND_CONVERSION_FUNCTION(unsigned int desired,un
     count=0;exact_found=0;first=0;second=0;
     /* 1.01: the conversion functions are looked up with FIND_MEMBER_REPORT (verify:
        call 099F:0020), 2.0 FIND_MEMBER_BY_NAME. */
-    member=FIND_MEMBER_REPORT(TOKEN_NAMES[TOK_TYPEDEF],type);
+    member=FIND_MEMBER_REPORT(TOKEN_NAMES[TOK_CONVERSION],type);
     symbol=member==0?0:AT_W(MEMBER_SEGMENT,member+6);
     while(symbol) {
         returned=TYPE_W(SYM_W(symbol,SYM_TYPE),TYPE_TARGET);
@@ -365,10 +366,10 @@ static unsigned int near pascal FIND_CONVERSION_FUNCTION(unsigned int desired,un
                 count=1;exact_found=1;first=symbol;break;
             }
             if(mask==0x80)
-                eligible=TYPE_W(((F(returned)&0x14)&&(TYPE_B(returned,TYPE_ATTRS)&0x20))?TYPE_W(returned,TYPE_TARGET):returned,TYPE_KIND)==0xD&&
-                         TYPE_B(((F(returned)&0x14)&&(TYPE_B(returned,TYPE_ATTRS)&0x20))?TYPE_W(returned,TYPE_TARGET):returned,TYPE_PTR_MODE)==0xB;
+                eligible=TYPE_W(((F(returned)&KF_PTR_OR_SEG)&&(TYPE_B(returned,TYPE_ATTRS)&TA_REFERENCE))?TYPE_W(returned,TYPE_TARGET):returned,TYPE_KIND)==TK_NEAR_PTR&&
+                         TYPE_B(((F(returned)&KF_PTR_OR_SEG)&&(TYPE_B(returned,TYPE_ATTRS)&TA_REFERENCE))?TYPE_W(returned,TYPE_TARGET):returned,TYPE_PTR_MODE)==PTM_MEMBER;
             else
-                eligible=(EXPR_FLAGS+1)[((F(returned)&0x14)&&(TYPE_B(returned,TYPE_ATTRS)&0x20))?TYPE_W(TYPE_W(returned,TYPE_TARGET),TYPE_KIND):TYPE_W(returned,TYPE_KIND)-1]&(unsigned char)mask;
+                eligible=(EXPR_FLAGS+1)[((F(returned)&KF_PTR_OR_SEG)&&(TYPE_B(returned,TYPE_ATTRS)&TA_REFERENCE))?TYPE_W(TYPE_W(returned,TYPE_TARGET),TYPE_KIND):TYPE_W(returned,TYPE_KIND)-1]&(unsigned char)mask;
             eligible=eligible&&(!desired||C7_TYPE_COMPAT(desired,returned,0));
         } else {
             rank=MATCH_RANK(desired,returned,0);
@@ -400,7 +401,7 @@ static unsigned int near pascal FIND_CONVERSION_FUNCTION(unsigned int desired,un
             base=AT_W(BASE_LIST_SEG,base);
         }
     }
-    if(!(count>1||(count==1&&(F(desired)&0x14)&&(TYPE_B(desired,TYPE_ATTRS)&0x20)&&IS_BASE_CLASS(TYPE_W(desired,TYPE_TARGET),type,1)))) goto return_result;
+    if(!(count>1||(count==1&&(F(desired)&KF_PTR_OR_SEG)&&(TYPE_B(desired,TYPE_ATTRS)&TA_REFERENCE)&&IS_BASE_CLASS(TYPE_W(desired,TYPE_TARGET),type,1)))) goto return_result;
     if(!line) first=0;
     else if(!*reported)
         REPORT_DIAGNOSTIC_AT(MSG_AMBIGUITY_BETWEEN,(long)FORMAT_SYMBOL(first),(long)(count>1?FORMAT_SYMBOL(second):(char far *)STR_A_STANDARD_CONVERSION),line,column);
@@ -424,14 +425,14 @@ unsigned int far pascal FIND_USER_CONVERSION(unsigned int desired,unsigned int t
     unsigned int member,candidates,constructor;
     if(!desired||!type) return 0;
     found=0;reported=0;
-    if(F(type)&0x40) found=FIND_CONVERSION_FUNCTION(desired,type,exact,0,line,column,&reported);
-    if(!reported&&(F(desired)&0x40)) {
+    if(F(type)&KF_STRUCT) found=FIND_CONVERSION_FUNCTION(desired,type,exact,0,line,column,&reported);
+    if(!reported&&(F(desired)&KF_STRUCT)) {
         expression=MAKE_LIST_NODE(MAKE_INT_CONSTANT(type,1L),0);
-        if(TYPE_B(desired,TAG_CLASS_FLAGS)&4)
+        if(TYPE_B(desired,TAG_CLASS_FLAGS)&TAGF_VIRTUAL_BASES)
             expression=MAKE_LIST_NODE(MAKE_INT_CONSTANT(INT_TYPE,0L),expression);
         expression=MAKE_LIST_NODE(MAKE_INT_CONSTANT(desired,1L),expression);
-        EXPR_B(expression,EXPR_NODE_FLAGS)|=0x40;
-        expression=MAKE_BINARY_NODE(1,0,expression);
+        EXPR_B(expression,EXPR_NODE_FLAGS)|=ENF_OBJECT_ARG;
+        expression=MAKE_BINARY_NODE(TOK_LPAREN,0,expression);
         EXPR_W(expression,EXPR_SRC_LINE)=line; EXPR_W(expression,EXPR_SRC_WORD3)=column;
         member=FIND_MEMBER_BY_NAME(CTOR_NAME,desired);
         candidates=member==0?0:AT_W(MEMBER_SEGMENT,member+6);
@@ -456,13 +457,13 @@ unsigned int far pascal APPLY_CONVERSION_FUNCTION(register unsigned int expressi
     unsigned int callee;
     unsigned char reported;
     /* 1.01: no test of desired and mask (2.0 added ||(!desired&&!mask)). */
-    if(!(F(EXPR_W(expression,EXPR_TYPE))&0x40)) return expression;
+    if(!(F(EXPR_W(expression,EXPR_TYPE))&KF_STRUCT)) return expression;
     {
         symbol=FIND_CONVERSION_FUNCTION(desired,EXPR_W(expression,EXPR_TYPE),0,mask,EXPR_W(expression,EXPR_SRC_LINE),EXPR_W(expression,EXPR_SRC_WORD3),&reported);
         if(symbol) {
             callee=MAKE_SYMBOL_NODE(symbol);
-            if(SYM_W(symbol,SYM_FUNC_KIND)!=2) EXPR_W(callee,EXPR_SCOPE_CLASS)=SYM_W(SYM_W(symbol,SYM_OWNER_CLASS),SYM_TYPE);
-            expression=MAKE_CALL_NODE(MAKE_BINARY_NODE(0x2F,expression,callee),0,0,0,0,0);
+            if(SYM_W(symbol,SYM_FUNC_KIND)!=FK_CONVERSION) EXPR_W(callee,EXPR_SCOPE_CLASS)=SYM_W(SYM_W(symbol,SYM_OWNER_CLASS),SYM_TYPE);
+            expression=MAKE_CALL_NODE(MAKE_BINARY_NODE(TOK_DOT,expression,callee),0,0,0,0,0);
             expression=ANALYZE_EXPRESSION(expression,0,0);
         }
     }

@@ -34,6 +34,7 @@
    COMPILE_FAILED, which makes RUN_LINKER skip the link and BCC exit with status 1. */
 #include "DRVLINK.H"
 #include "MSG.H"
+#include "SYMKIND.H"
 /* 1.01: no DEFAULT_SOURCE_EXT; the default extension is ".cpp" (STR_CPP_EXT) when
    OPTION_FLAGS bit 0 (C++) is set, else ".c" (DS:2421, named here). */
 extern char near STR_C_EXT[];
@@ -147,12 +148,12 @@ void far pascal PATH_PROCESS(char far *path,unsigned int remove_original,unsigne
     STRING_COPY(command,path);
     if(OPTION_OVERLAY_CODE) STRING_APPEND(command,STR_O);
     switch(OPTION_MEMORY_MODEL) {
-    case 0:model=STR_D_TINY;break;
-    case 1:model=STR_D_SMALL;break;
-    case 2:model=STR_D_MEDIUM;break;
-    case 3:model=STR_D_COMPACT;break;
-    case 4:model=STR_D_LARGE;break;
-    case 5:model=STR_D_HUGE;break;
+    case MM_TINY:model=STR_D_TINY;break;
+    case MM_SMALL:model=STR_D_SMALL;break;
+    case MM_MEDIUM:model=STR_D_MEDIUM;break;
+    case MM_COMPACT:model=STR_D_COMPACT;break;
+    case MM_LARGE:model=STR_D_LARGE;break;
+    case MM_HUGE:model=STR_D_HUGE;break;
     }
     STRING_APPEND(command,model);
     if(OPTION_CALLING_CONVENTION==1) STRING_APPEND(command,STR_D_PASCAL);

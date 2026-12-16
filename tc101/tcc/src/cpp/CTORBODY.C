@@ -32,6 +32,7 @@
 #include "MSG.H"
 #include "TOKEN.H"
 #include "POOL.H"
+#include "SYMKIND.H"
 
 
 /* 0000..002A: discard a parsed tree while suppressing ordinary call handling. */
@@ -90,7 +91,7 @@ static unsigned int near pascal C11MEMBER(register unsigned int member,
     unsigned int entry;
     register unsigned int scan;
 
-    if(MEMBER_B(member,MEMB_FLAGS)&3)
+    if(MEMBER_B(member,MEMB_FLAGS)&MBF_KIND)
         REPORT_NAME_DIAGNOSTIC(MSG_NOT_DATA_MEMBER_CAN_T,MEMBER_W(member,MEMB_NAME));
     scan=list;
     while(scan) {
@@ -101,7 +102,7 @@ static unsigned int near pascal C11MEMBER(register unsigned int member,
         }
         scan=MINIT_W(scan,MINIT_NEXT);
     }
-    expression=MAKE_BINARY_NODE(0x2F,MAKE_SYMBOL_NODE(CTOR_THIS_SYMBOL),
+    expression=MAKE_BINARY_NODE(TOK_DOT,MAKE_SYMBOL_NODE(CTOR_THIS_SYMBOL),
         MAKE_FIELD_REF_NODE(member));
     expression=BUILD_INIT_CALL(expression,MEMBER_W(member,MEMB_TYPE),PARSE_ARGUMENT_LIST(0),0,0);
     entry=ALLOC_INIT_ENTRY(list);
@@ -135,17 +136,17 @@ static unsigned int near pascal C11BASE(unsigned int parameter,
         }
     }
     expression=MAKE_SYMBOL_NODE(CTOR_THIS_SYMBOL);
-    if(!((unsigned int)TYPE_B(type,TYPE_ATTRS)&4)) {
+    if(!((unsigned int)TYPE_B(type,TYPE_ATTRS)&TA_CTOR)) {
         if(BASE_B(parameter,BASE_VIRTUAL))
             expression=BUILD_VBASE_ADDRESS(expression,BASE_W(parameter,BASE_OFFSET),type);
         else
             expression=BUILD_BASE_ADDRESS(expression,BASE_W(parameter,BASE_OFFSET),type);
     }
     expression=BUILD_INIT_CALL(expression,type,PARSE_ARGUMENT_LIST(0),0,1);
-    if(hidden && (TYPE_B(type,TYPE_ATTRS)&4)) {
+    if(hidden && (TYPE_B(type,TYPE_ATTRS)&TA_CTOR)) {
         expression=MAKE_CAST_NODE(MAKE_POINTER_TYPE(CURRENT_CLASS_TYPE,0,0),expression);
-        expression=MAKE_BINARY_NODE(11,BUILD_THIS_NODE(CTOR_THIS_SYMBOL),expression);
-        EXPR_B(expression,EXPR_NODE_FLAGS)|=0x10;
+        expression=MAKE_BINARY_NODE(TOK_ASSIGN,BUILD_THIS_NODE(CTOR_THIS_SYMBOL),expression);
+        EXPR_B(expression,EXPR_NODE_FLAGS)|=ENF_CTOR_THIS;
     }
     entry=ALLOC_INIT_ENTRY(list);
     MINIT_W(entry,MINIT_TARGET)=type;
@@ -205,8 +206,8 @@ unsigned int far pascal PARSE_MEMBER_INITIALIZERS(unsigned char hidden,unsigned 
                         goto discard;
                     }
                     type=SYM_W(symbol,SYM_TYPE);
-                    if(((int)SYM_B(symbol,SYM_STORAGE_CLASS)>>3)!=11 &&
-                        ((int)SYM_B(symbol,SYM_STORAGE_CLASS)>>3)!=8) {
+                    if(((int)SYM_B(symbol,SYM_STORAGE_CLASS)>>3)!=SC_TAG &&
+                        ((int)SYM_B(symbol,SYM_STORAGE_CLASS)>>3)!=SC_TYPEDEF) {
                         REPORT_DIAGNOSTIC(MSG_NOT_MEMBER,(long)NAME_TEXT_COPY(name),
                             (long)FORMAT_TYPE(CURRENT_CLASS_TYPE));
                         goto discard;
@@ -264,12 +265,12 @@ void far pascal COMPILE_CONSTRUCTOR(void)
     CTOR_THIS_SYMBOL=FIND_NAME_IN_LIST(THIS_NAME,SCOPE_W(BCC_TREE_LINK,SCOPE_NAMES));
     CTOR_CHECK_THIS_ASSIGN=0;
     /* 1.01: the class flags byte straight from the type record. */
-    hidden=(TYPE_B(CURRENT_CLASS_TYPE,TAG_CLASS_FLAGS)&2)!=0;
+    hidden=(TYPE_B(CURRENT_CLASS_TYPE,TAG_CLASS_FLAGS)&TAGF_SIMPLE_BASES)!=0;
     CPP_BODY_END_LABEL=NEW_LABEL_IF_ENABLED();
     initial=FIND_NAME_IN_LIST(VTABLE_PTR_NAME,SCOPE_W(BCC_TREE_LINK,SCOPE_NAMES));
     expression=PARSE_MEMBER_INITIALIZERS(hidden,initial);
     CTOR_THIS_ASSIGNED=0;
-    REQUIRE_TOKEN_ELSE_ERROR(5,0xD7);   /* 1.01: message 0xD7 (2.0 0xD8) */
+    REQUIRE_TOKEN_ELSE_ERROR(TOK_LBRACE,MSG_EXPECTED_216);   /* 1.01: 2.0's 0xD8 */
     ++BLOCK_NEST_LEVEL;
     expression=SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(expression,VOID_TYPE),1);
     begin=NEW_LABEL_IF_ENABLED();
@@ -331,13 +332,13 @@ void far pascal COMPILE_DESTRUCTOR(void)
     unsigned int member;
     register unsigned int begin;
 
-    REQUIRE_TOKEN_ELSE_ERROR(5,0xD7);   /* 1.01: message 0xD7 (2.0 0xD8) */
+    REQUIRE_TOKEN_ELSE_ERROR(TOK_LBRACE,MSG_EXPECTED_216);   /* 1.01: 2.0's 0xD8 */
     ++BLOCK_NEST_LEVEL;
     CTOR_DTOR_MODE=2;
     CPP_BODY_END_LABEL=NEW_LABEL_IF_ENABLED();
     begin=NEW_LABEL_IF_ENABLED();
     /* 1.01: the class flags byte straight from the type record. */
-    CTOR_CHECK_THIS_ASSIGN=(TYPE_B(CURRENT_CLASS_TYPE,TAG_CLASS_FLAGS)&2)!=0;
+    CTOR_CHECK_THIS_ASSIGN=(TYPE_B(CURRENT_CLASS_TYPE,TAG_CLASS_FLAGS)&TAGF_SIMPLE_BASES)!=0;
     PACKED_INIT_EXPR=0;
     CTOR_THIS_ASSIGNED=0;
     CTOR_THIS_SYMBOL=LOOKUP_NAME(THIS_NAME);

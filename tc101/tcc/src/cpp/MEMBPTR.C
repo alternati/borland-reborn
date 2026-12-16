@@ -7,6 +7,7 @@
 #include "MEMBPTR.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "SYMKIND.H"
 #define E(n,o) AT_W(EXPR_POOL_SEG,(unsigned int)(n)+(o))
 #define EB(n,o) AT_B(EXPR_POOL_SEG,(unsigned int)(n)+(o))
 #define T(n,o) AT_W(TYPE_POOL,(unsigned int)(n)+(o))
@@ -63,13 +64,13 @@ unsigned int far pascal MAKE_MEMBER_POINTER(unsigned int expression,unsigned cha
     if(fresh || !T(E(child,8),TYPE_MEMBER_CLASS))
         return expression;
     if(!SYMBOL_ACCESSIBLE(symbol,CURRENT_CLASS_TYPE))
-        return REPORT_EXPR_ERROR(0xB5 /* 1.01: 2.0 0xB6 */,FORMAT_SYMBOL(symbol),0L,expression);
+        return REPORT_EXPR_ERROR(MSG_NOT_ACCESSIBLE /* 1.01: 2.0 0xB6 */,FORMAT_SYMBOL(symbol),0L,expression);
     if(!E(child,14))
         return REPORT_EXPR_ERROR_PLAIN(MSG_USE_TAKE_ADDRESS,expression);
     result=ALLOC_EXPR_NODE();
-    E(result,0)=0x48;
-    E(result,8)=MAKE_POINTER_TYPE(E(child,8),0x0D,0);
-    TB(E(result,8),TYPE_PTR_MODE)=0x0B;
+    E(result,0)=EOP_MEMBER_PTR;
+    E(result,8)=MAKE_POINTER_TYPE(E(child,8),TK_NEAR_PTR,0);
+    TB(E(result,8),TYPE_PTR_MODE)=PTM_MEMBER;
     E(result,14)=symbol;
     type=S(S(symbol,0),4);
     E(result,10)=GET_BASE_OFFSET(E(child,14),type);
@@ -78,7 +79,7 @@ unsigned int far pascal MAKE_MEMBER_POINTER(unsigned int expression,unsigned cha
         E(result,12)=M(member,6);
     } else
         E(result,12)=0;
-    EB(result,6)|=1;
+    EB(result,6)|=ENF_ANALYZED;
     FREE_EXPR_NODE(expression);
     FREE_EXPR_NODE(child);
     return result;

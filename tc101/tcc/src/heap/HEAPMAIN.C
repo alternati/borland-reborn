@@ -144,15 +144,15 @@ unsigned int huge pascal PIN_SEGMENT(unsigned int segment)
     header=(unsigned int far *)(((unsigned long)segment<<16)|0x0e);
     _DS=HEAP_DESCRIPTOR_SEGMENTS[BCC_POOL_RESOLVE_WORD(*header,
         (unsigned int far *)&node)];
-    if(!(node->flags&0x18)) {
+    if(!(node->flags&HNF_FIXED)) {
         asm mov ds,word ptr cs:HEAP_PROGRAM_DS;
         OVR_PRELOAD_SEGMENT(segment);
         _DS=HEAP_DESCRIPTOR_SEGMENTS[BCC_POOL_RESOLVE_WORD(*header,
             (unsigned int far *)&node)];
         limit=C31_MEMORY_LIMIT();
         /* 1.01: the limit is raised by the size in paragraphs, not bytes */
-        if(C31_SET_MEMORY_LIMIT(limit+node->size)!=limit+node->size) return 0x1000;
-        if(node->flags&0x400) ACTIVE_HEAP.overlay_size-=node->size;
+        if(C31_SET_MEMORY_LIMIT(limit+node->size)!=limit+node->size) return HEAP_NO_ROOM;
+        if(node->flags&HNF_OVERLAY) ACTIVE_HEAP.overlay_size-=node->size;
         --ACTIVE_HEAP.tracked_nodes;
         ACTIVE_HEAP.tracked_size-=node->size;
         node->flags&=0xfb9f;
@@ -174,18 +174,18 @@ void huge pascal UNPIN_SEGMENT(unsigned int segment)
     header=(unsigned int far *)(((unsigned long)segment<<16)|0x0e);
     _DS=HEAP_DESCRIPTOR_SEGMENTS[BCC_POOL_RESOLVE_WORD(*header,
         (unsigned int far *)&node)];
-    if(node->flags&8) {
+    if(node->flags&HNF_FIXED_LOW) {
         CHANGE_HEAP_NODE_MODE(0,8,header,0);
         node->flags|=0x460;
-        if(node->flags&0x400) ACTIVE_HEAP.overlay_size+=node->size;
+        if(node->flags&HNF_OVERLAY) ACTIVE_HEAP.overlay_size+=node->size;
         ++ACTIVE_HEAP.tracked_nodes;
         ACTIVE_HEAP.tracked_size+=node->size;
-        if(node->flags&0x2000) {
+        if(node->flags&HNF_HAS_COPY) {
             bank=node->bank_bits>>3;
             node=(HeapNode near *)((struct HeapReleaseNode near *)node)->bank_handle;
             asm mov ds,word ptr cs:HEAP_PROGRAM_DS;
             _DS=HEAP_DESCRIPTOR_SEGMENTS[bank];
-            node->flags|=0x400;
+            node->flags|=HNF_OVERLAY;
         }
     }
 }
@@ -288,7 +288,7 @@ up_ds:
     asm mov es,si;
     asm mov ax,node;
     asm mov es:[0Eh],ax;
-    if(!(node->flags&0x800)) *((struct HeapOutputNodeView near *)node)->output=target;
+    if(!(node->flags&HNF_TAGGED)) *((struct HeapOutputNodeView near *)node)->output=target;
     node->key=target;
     if(node->callback_index)
         RH_DISPATCH_NODE(node,3,((struct HeapOutputNodeView near *)node)->output,node->key);
@@ -356,7 +356,7 @@ down_ds:
     asm mov es,si;
     asm mov ax,node;
     asm mov es:[0Eh],ax;
-    if(!(node->flags&0x800)) *((struct HeapOutputNodeView near *)node)->output=target;
+    if(!(node->flags&HNF_TAGGED)) *((struct HeapOutputNodeView near *)node)->output=target;
     node->key=target;
     if(node->callback_index)
         RH_DISPATCH_NODE(node,3,((struct HeapOutputNodeView near *)node)->output,node->key);

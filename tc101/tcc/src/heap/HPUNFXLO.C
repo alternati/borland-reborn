@@ -12,11 +12,11 @@
 extern void near pascal ADD_FREE_NODE(HeapNode near *node);
 unsigned int near pascal UNFIX_LOW_NODE(HeapNode near *node)   /* Clears a node's fixed-low flag; returns 1 when head moved down over it, else 0. */
 {
-    node->flags &= ~8;
+    node->flags &= ~HNF_FIXED_LOW;
     if(node->next==ACTIVE_HEAP.head) {
         while(node!=ACTIVE_HEAP.chain_head
-            && !(node->flags & 0x18)) {
-            if(node->flags & 4)
+            && !(node->flags & HNF_FIXED)) {
+            if(node->flags & HNF_FREE)
                 ADD_FREE_NODE(node);
             node=node->previous;
         }

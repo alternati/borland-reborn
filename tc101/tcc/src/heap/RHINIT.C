@@ -85,7 +85,7 @@ unsigned int far pascal INIT_HEAP(unsigned int start_seg,
     asm int 21h;
     asm pop ds;
 probed:
-    HEAP_STATUS=0x1002;
+    HEAP_STATUS=HEAP_INVALID;
     if(INIT_MAIN_HEAP(start_seg,end_seg,0x3c,count)) goto failed;
     INIT_NULL_BANK();
     if(extra) INIT_SWAP_BANK(1,0x20000UL,extra);

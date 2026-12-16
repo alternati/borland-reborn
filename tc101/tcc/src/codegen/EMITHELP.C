@@ -17,6 +17,9 @@
 #include "POOL.H"
 #include "STRUCTS.H"
 #include "CODEGEN.H"
+#include "BACKEND.H"
+#include "CODEOP.H"
+#include "SYMKIND.H"
 extern signed char OPTION_MEMORY_MODEL,NEAR_HELPER_CALLS;
 extern unsigned int (far pascal *DECLARE_NAMED_GLOBAL_HOOK)(char near *,unsigned int);
 extern unsigned int far pascal FIND_OR_ADD_VARIABLE(unsigned int,unsigned char,unsigned char);
@@ -37,17 +40,17 @@ static void near pascal EMIT_HELPER_CALL_FOR_NODE(register unsigned int node,
                                struct Descriptor near *descriptor)
 {
     unsigned char saved;
-    COP_B(node,COP_OPCODE)=16;
+    COP_B(node,COP_OPCODE)=OPC_VAR_W;
     saved=COP_B(node,COP_REGISTER);
     /* Clear the register so EMIT_INSN_NODE emits a memory/symbol operand, not a register. */
-    COP_B(node,COP_REGISTER)=0xFF;
+    COP_B(node,COP_REGISTER)=REG_NONE;
     OPND_W(node,OPND_LEFT)=FIND_OR_ADD_VARIABLE(DECLARE_NAMED_GLOBAL_HOOK(((char near * near *)(STR_SLXMUL))[descriptor->prefix],1),0,16);
     OPND_W(node,OPND_RIGHT)=0;
     /* Tiny model: push CS and make a near call, so a helper that returns far still works
        inside the single segment. Otherwise a near or far call as NEAR_HELPER_CALLS says. */
-    if(OPTION_MEMORY_MODEL==0) {
-        EMIT_INSN_REG(0x93,14);
-        EMIT_INSN_NODE(0x76,CURRENT_INSN_INDEX);
-    } else EMIT_INSN_NODE(NEAR_HELPER_CALLS ? 0x76 : 0x77,CURRENT_INSN_INDEX);
+    if(OPTION_MEMORY_MODEL==MM_TINY) {
+        EMIT_INSN_REG(OPC_PUSH_W,REG_CS);
+        EMIT_INSN_NODE(OPC_CALL_NEAR,CURRENT_INSN_INDEX);
+    } else EMIT_INSN_NODE(NEAR_HELPER_CALLS ? OPC_CALL_NEAR : OPC_CALL_FAR,CURRENT_INSN_INDEX);
     COP_B(node,COP_REGISTER)=saved;
 }

@@ -18,6 +18,8 @@
 #include "DATA.H"
 #include "POOL.H"
 #include "CODEGEN.H"
+#include "BACKEND.H"
+#include "CODEOP.H"
 extern unsigned char SWAP_OPCODE_FLAG;
 extern void far pascal EMIT_INSN_REG(unsigned int,unsigned char);
 extern void far pascal EMIT_INSN_REG_REG(unsigned int,unsigned char,unsigned char);
@@ -37,10 +39,10 @@ static void near pascal EMIT_REGISTER_HISTORY(unsigned int index)
         saved=ES_B(_BX,RHIST_REGISTER);
         switch((int)ES_B(_BX,RHIST_ACTION)) {
         /* Exchange: swap the registers of the value op and its partner op (RHIST_PARTNER). */
-        case 6:
+        case RHA_EXCHANGE:
             /* 1.01: instruction numbers above 0x73 are one lower than 2.0's (2.0 inserted
                0x74): XCHG 0x99, PUSH 0x93, POP 0x7E, MOV 0x9A/0x9B. */
-            EMIT_INSN_REG_REG(0x99,saved,(_ES=CODE_OP_POOL_SEG,ES_B(node,COP_REGISTER)));
+            EMIT_INSN_REG_REG(OPC_XCHG,saved,(_ES=CODE_OP_POOL_SEG,ES_B(node,COP_REGISTER)));
             _ES=CODE_OP_POOL_SEG;
             _AL=ES_B(node,COP_REGISTER);
             _BX=REGISTER_HISTORY_CURSOR;
@@ -52,31 +54,31 @@ static void near pascal EMIT_REGISTER_HISTORY(unsigned int index)
             ES_B(node,COP_REGISTER)=saved;
             break;
         /* Push: save the value's register on the stack. */
-        case 1:
-            EMIT_INSN_REG(0x93,(_ES=CODE_OP_POOL_SEG,ES_B(node,COP_REGISTER)));
+        case RHA_PUSH:
+            EMIT_INSN_REG(OPC_PUSH_W,(_ES=CODE_OP_POOL_SEG,ES_B(node,COP_REGISTER)));
             break;
         /* Pop: the value comes back from the stack into register 'saved'. */
-        case 2:
+        case RHA_POP:
             _ES=CODE_OP_POOL_SEG;
             ES_B(node,COP_REGISTER)=saved;
-            EMIT_INSN_REG(0x7E,saved);
+            EMIT_INSN_REG(OPC_POP,saved);
             break;
         /* Move: copy the value into register 'saved'; RHIST_IS_WORD picks MOV word or byte. */
-        case 3:
+        case RHA_MOVE:
             _BX=REGISTER_HISTORY_CURSOR;
             _ES=REG_HISTORY_POOL_SEG;
-            EMIT_INSN_REG_REG((ES_B(_BX,RHIST_IS_WORD)&1) ? 0x9B : 0x9A,saved,
+            EMIT_INSN_REG_REG((ES_B(_BX,RHIST_IS_WORD)&1) ? OPC_MOV_W : OPC_MOV_B,saved,
                        (_ES=CODE_OP_POOL_SEG,ES_B(node,COP_REGISTER)));
             _ES=CODE_OP_POOL_SEG;
             ES_B(node,COP_REGISTER)=saved;
             break;
         /* Spill: store an 8087 stack value into its temporary (RHIST_PARTNER). */
-        case 4:
-            EMIT_INSN_LOCAL(0x6C,(_BX=REGISTER_HISTORY_CURSOR,_ES=REG_HISTORY_POOL_SEG,ES_W(_BX,RHIST_PARTNER)));
+        case RHA_SPILL:
+            EMIT_INSN_LOCAL(OPC_FSTP_LDBL,(_BX=REGISTER_HISTORY_CURSOR,_ES=REG_HISTORY_POOL_SEG,ES_W(_BX,RHIST_PARTNER)));
             break;
         /* Reload: load the spilled 8087 value back from its temporary. */
-        case 5:
-            EMIT_INSN_LOCAL(0x67,(_BX=REGISTER_HISTORY_CURSOR,_ES=REG_HISTORY_POOL_SEG,ES_W(_BX,RHIST_PARTNER)));
+        case RHA_RELOAD:
+            EMIT_INSN_LOCAL(OPC_FLD_LDBL,(_BX=REGISTER_HISTORY_CURSOR,_ES=REG_HISTORY_POOL_SEG,ES_W(_BX,RHIST_PARTNER)));
             SWAP_OPCODE_FLAG=saved;
             break;
         }

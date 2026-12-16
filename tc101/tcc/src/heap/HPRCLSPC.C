@@ -50,7 +50,7 @@ unsigned int near pascal RECLAIM_FOR_SPACE(unsigned int needed,HeapNode near *fi
     for(;;) {
         do {
             if(!(node->flags&0x801c)) {
-                if(node->flags&0x1000) {
+                if(node->flags&HNF_IN_RING) {
                     /* skip if (slot - newest) < (tag cursor - newest): a
                        recently used node */
                     asm mov al,[bx+0Dh];

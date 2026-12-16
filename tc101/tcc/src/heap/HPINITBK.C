@@ -62,7 +62,7 @@ void near pascal INIT_BANK(unsigned int first_key,unsigned int size,
 
     ACTIVE_HEAP.chain_head=node=RNEWNODE();
     node->key=ACTIVE_HEAP.leading_fields[0];
-    node->flags=0x8000;
+    node->flags=HNF_LOCKED;
     node->next=node->previous=node;
     node->size=0;
 
@@ -78,5 +78,5 @@ void near pascal INIT_BANK(unsigned int first_key,unsigned int size,
     ACTIVE_HEAP.end=ACTIVE_HEAP.chain_tail=node;
     node->key=ACTIVE_HEAP.leading_fields[0]+ACTIVE_HEAP.leading_fields[1];
     node->size=0;
-    node->flags=0x8000;
+    node->flags=HNF_LOCKED;
 }

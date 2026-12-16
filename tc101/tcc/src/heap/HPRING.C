@@ -96,7 +96,7 @@ store:
     asm mov ax,node;
     asm mov es:[bx+offset DGROUP:HANDLE_RING_NODES],ax;
     node->ring_slot=_CL;
-    node->flags|=0x1000;
+    node->flags|=HNF_IN_RING;
 }
 /* Steps the ring's tag cursor back one slot, tagging the node there, when it is 3 or more slots ahead of the newest. */
 void near pascal RING_ADVANCE_CURSOR(void)

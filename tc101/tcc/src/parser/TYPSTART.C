@@ -15,6 +15,7 @@
    exported entry is TOKEN_IS_TYPE_START; this file holds its body. */
 
 #include "DATA.H"
+#include "TOKEN.H"
 extern int far pascal TYPE_LOOKUP(unsigned int name);
 
 /* Nonzero if the token record starts a type name: an identifier (TOK_IDENT,
@@ -25,9 +26,9 @@ extern int far pascal TYPE_LOOKUP(unsigned int name);
    (mov ah,0; push ax ... test ax,dx). */
 static int far pascal TOKEN_IS_TYPE_START_BODY(unsigned int far *node)
 {
-    if (node[0] == 49)
+    if (node[0] == TOK_IDENT)
         /* 1.01: the name word is at offset 0Ah of the token record, not 9
            (push word [es:bx+0Ah]: the word is aligned under -a). */
         return TYPE_LOOKUP(*(unsigned int far *)((char far *)node + 0x0A)) != 0;
-    return (TYPE_FLAGS[node[0]] & 8) || (CPP_MODE & (node[0] == 43));
+    return (TYPE_FLAGS[node[0]] & 8) || (CPP_MODE & (node[0] == TOK_TILDE));
 }

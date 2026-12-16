@@ -87,13 +87,13 @@ HeapNode near * near pascal RESIZE_NODE(HeapNode near *node,unsigned int size)
             return 0;
     }
     other=node->next;
-    if((other->flags&4) && other->size>=delta) goto grow;
-    if(node->flags&0x18) {
+    if((other->flags&HNF_FREE) && other->size>=delta) goto grow;
+    if(node->flags&HNF_FIXED) {
         if(node->next==ACTIVE_HEAP.head) goto in_place;
         return 0;
     }
     other=node->previous;
-    if((other->flags&4) && other->size>=delta) {
+    if((other->flags&HNF_FREE) && other->size>=delta) {
         SWAP_WITH_FREE_NODE(node,other,outside);
         goto grow;
     }
@@ -147,7 +147,7 @@ in_place:
     other=node->next;
     if(other!=ACTIVE_HEAP.end && (other=GATHER_FREE_AT_LOW_END(delta,other,ACTIVE_HEAP.end))!=0)
         goto grow;
-    if(node->flags&0x18) return 0;
+    if(node->flags&HNF_FIXED) return 0;
     if(node!=ACTIVE_HEAP.head) {
         if((other=GATHER_FREE_AT_HIGH_END(delta,ACTIVE_HEAP.head,node))!=0) {
             SWAP_WITH_FREE_NODE(node,other,outside);
@@ -179,6 +179,6 @@ grow:
     node->request_size=size;
     RHSETCUR(node);
 done:
-    if(node->flags&0x60) ACTIVE_HEAP.tracked_size+=delta;
+    if(node->flags&HNF_RECLAIMS) ACTIVE_HEAP.tracked_size+=delta;
     return node;
 }

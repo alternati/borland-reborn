@@ -50,6 +50,8 @@
 #include <dos.h>
 #include "CPPFINAL.H"
 #include "POOL.H"
+#include "SYMKIND.H"
+#include "TOKEN.H"
 
 #define TW(n,o) AT_W(TYPE_POOL,(unsigned int)(n)+(o))
 #define TB(n,o) AT_B(TYPE_POOL,(unsigned int)(n)+(o))
@@ -76,7 +78,7 @@ static unsigned int near pascal C13NEW(char far *name)
     symbol=DECLARE_GLOBAL_SYMBOL(name,VOID_NOARG_FUNC_TYPE,0,0);
     SB(symbol,7)=(SB(symbol,7)&7)|0x18;
     SB(symbol,6)|=5;
-    SB(symbol,10)|=8;   /* 1.01: SYM_FUNC_FLAGS is a byte (or al,8) */
+    SB(symbol,10)|=SYMF_ADDRESS_TAKEN;   /* 1.01: SYM_FUNC_FLAGS is a byte (or al,8) */
     CURRENT_TOKEN_FILE=0;
     CURRENT_TOKEN_LINE=0;
     CURRENT_SOURCE_FILE=0;
@@ -148,11 +150,11 @@ static void near pascal C13INITIALIZE(register unsigned int symbol)
     unsigned char member;
     register unsigned int expression;
     ++SUPPRESS_WARNINGS_DEPTH;
-    member=SW(symbol,14)==3;   /* 1.01: SYM_FUNC_KIND at 0Eh */
+    member=SW(symbol,14)==FK_CTOR;   /* 1.01: SYM_FUNC_KIND at 0Eh */
     CURRENT_SOURCE_FILE=0;
     FUNCTION_DEF_LINE=0;
     FUNCTION_DEF_POSITION=0;   /* 1.01: one long, as in C13NEW */
-    if(SB(symbol,6)&0x10)
+    if(SB(symbol,6)&SYF_MEMBER)
         CURRENT_CLASS_TYPE=SW(SW(symbol,0),4);
     BEGIN_FUNCTION_BODY(symbol,SW(symbol,4));
     CTOR_THIS_SYMBOL=LOOKUP_NAME(THIS_NAME);
@@ -164,8 +166,8 @@ static void near pascal C13INITIALIZE(register unsigned int symbol)
         if(member)
             expression=JOIN_COMMA_EXPR(expression,BUILD_THIS_NODE(CTOR_THIS_SYMBOL));
         else
-            expression=MAKE_UNARY_NODE(0x18,expression);
-        expression=MAKE_BINARY_NODE(0x5F,0,expression);
+            expression=MAKE_UNARY_NODE(TOK_STAR,expression);
+        expression=MAKE_BINARY_NODE(TOK_RETURN,0,expression);
         XW(expression,8)=result_type;
         /* 1.01: the return node goes in as built: no ANALYZE_AND_DECAY or
            SIMPLIFY_EXPRESSION calls */
@@ -222,7 +224,7 @@ void far pascal FLUSH_PENDING_INITIALIZERS(unsigned char partial)
     unsigned int saved;
     register unsigned int expression;
     for(previous=0,node=PENDING_INIT_LIST;node;node=FW(node,0)) {
-        if(partial && (SB(FW(node,2),7)>>3)!=4) {
+        if(partial && (SB(FW(node,2),7)>>3)!=SC_LOCAL_STATIC) {
             previous=node;
             continue;
         }
@@ -251,8 +253,8 @@ static unsigned int near pascal C13BIND(unsigned int offset,unsigned int symbol)
     binding=CREATE_TEMP_SYMBOL(INT_TYPE,1);
     prepared=PREPARE_SYMBOL(binding);
     SET_SYMBOL_SEGMENT_HOOK(prepared,0xFFFF);
-    if(TB(SW(symbol,4),13)&1) {   /* 1.01: TYPE_FUNC_FLAGS at 0Dh */
-        SB(binding,6)|=0x80;
+    if(TB(SW(symbol,4),13)&FF_FAR) {   /* 1.01: TYPE_FUNC_FLAGS at 0Dh */
+        SB(binding,6)|=SYF_FAR;
         CLEAR_PREPARED_FLAGS(prepared,4);
         SET_PREPARED_FLAGS(prepared,0x10);
     }
@@ -279,8 +281,8 @@ static void near pascal C13EMIT(int count,struct C13Slot far *table,
         if((int)table[index].offset>0)
             table[index].offset=0;
         symbol=table[index].symbol;
-        if(SB(symbol,10)&0x20)
-            symbol=(TB(SW(symbol,4),13)&1)?FAR_PURE_ERROR_SYMBOL:NEAR_PURE_ERROR_SYMBOL;
+        if(SB(symbol,10)&SYMF_PURE_VIRTUAL)
+            symbol=(TB(SW(symbol,4),13)&FF_FAR)?FAR_PURE_ERROR_SYMBOL:NEAR_PURE_ERROR_SYMBOL;
         else if(table[index].offset)
             symbol=C13BIND(table[index].offset,symbol);
         expression=BUILD_SYMBOL_EXPR(symbol);
@@ -338,7 +340,7 @@ static void near pascal C13COLLECT(unsigned int type,unsigned int offset,
     register unsigned int symbol;
     register unsigned int member=TW(type,8);
     for(member=TW(type,8);member;member=MW(member,0)) {
-        if((MB(member,4)&3)==3) {
+        if((MB(member,4)&MBF_KIND)==MBK_FUNCTION) {
             for(symbol=MW(member,6);symbol;symbol=SW(symbol,18)) {
                 if(SW(symbol,20)>0) {
                     slot=C13SLOT(SW(symbol,20),table,count);
@@ -539,8 +541,8 @@ static int near pascal C13WIDTH(unsigned int type)
     register unsigned int width;
     result_type=TW(type,8);
     width=(unsigned int)TYPE_SIZE(result_type);
-    if((EXPR_FLAGS[TW(result_type,2)]&0x40) &&
-        ((TB(result_type,4)&4) || (width!=1 && width!=2 && width!=4)))
+    if((EXPR_FLAGS[TW(result_type,2)]&KF_STRUCT) &&
+        ((TB(result_type,4)&TA_CTOR) || (width!=1 && width!=2 && width!=4)))
         return KIND_SIZE_TABLE[56];   /* 1.01: DS:3581h, KIND_SIZE_TABLE+38h (2.0 [60]) */
     return 0;
 }
@@ -563,7 +565,7 @@ static void near pascal C13BINDINGS(unsigned int type)
     special_label=0;
     end=C13_BIND_BANK.used;
     for(position=0;position<end;position+=6) {
-        special=(SB(BW(position,4),6)&0x80)!=0;
+        special=(SB(BW(position,4),6)&SYF_FAR)!=0;
         if(special) {
             if(!special_label)
                 special_label=C13LABEL(type,1);
@@ -631,9 +633,9 @@ static void near pascal C13CLASSES(void)
     for(node=VTABLE_CLASS_LIST;node;node=DW(node,0)) {
         type=SW(DW(node,2),4);
         symbol=TW(type,26);
-        if((SB(symbol,6)&4) || CPU_IS_286) {
-            if(!((unsigned int)SB(symbol,6)&1)) {
-                SB(symbol,6)|=1;
+        if((SB(symbol,6)&SYF_USED) || CPU_IS_286) {
+            if(!((unsigned int)SB(symbol,6)&SYF_DEFINED)) {
+                SB(symbol,6)|=SYF_DEFINED;
                 C13BUILD(type,&size);
                 *(unsigned long far *)MK_FP(TYPE_POOL,
                     (unsigned int)SW(symbol,4)+10)=size;   /* 1.01: TYPE_ARRAY_COUNT at 0Ah */

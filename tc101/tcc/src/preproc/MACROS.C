@@ -24,6 +24,7 @@
 #include "MACROS.H"
 #include "MSG.H"
 #include "POOL.H"
+#include "SYMKIND.H"
 /* Size in bytes of the parameter name list at offset in POOL_A, including
    its final empty string; 0 when not in strict ANSI mode, so the names are
    then not stored. */
@@ -33,7 +34,7 @@ static unsigned int near pascal BCC_PACKED_LIST_LENGTH(unsigned int offset)
 {
     unsigned int length;
     register unsigned int total;
-    if(LANGUAGE_MODE!=1) return 0;
+    if(LANGUAGE_MODE!=LANG_ANSI) return 0;
     total=1;
     while(AT_B(POOL_A,offset)!=0) {
         length=STRING_LENGTH((char far *)MK_FP(POOL_A,offset))+1;

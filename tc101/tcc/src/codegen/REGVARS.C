@@ -27,6 +27,8 @@
 #include "DATA.H"
 #include "POOL.H"
 #include "CODEGEN.H"
+#include "BACKEND.H"
+#include "SYMKIND.H"
 
 static void near pascal FIND_BEST_REGISTER_VARIABLE(unsigned int root,unsigned int far *best, unsigned int far *symbol,unsigned int far *node, signed char far *flag);
 static void near pascal MARK_BLOCK_TREE_REGISTERS(register unsigned int node, register unsigned int flags);
@@ -58,7 +60,7 @@ void far pascal ASSIGN_REGISTER_VARIABLES(void)
         if (!symbol) break;
         _BX=symbol;
         _ES=VARIABLE_TABLE_SEG;
-        ES_B(_BX,VAR_FLAGS)|=2;
+        ES_B(_BX,VAR_FLAGS)|=VARF_IN_REGISTER;
         _AL=flag;
         ES_B(_BX,VAR_REGISTER)=_AL;
         if (ES_W(_BX,VAR_SYMBOL)) REGVAR_ASSIGNED_HOOK(ES_W(_BX,VAR_SYMBOL),(int)(signed char)_AL);
@@ -174,13 +176,13 @@ static unsigned int near pascal REGISTER_VARIABLE_SCORE(register unsigned int sy
     mask&=~VAR_W(symbol,VAR_EXCLUDED_REGS);
     if (!mask) return 0;
     switch (VAR_B(symbol,VAR_TYPE_KIND)) {
-    case 1: case 2:
+    case TK_CHAR: case TK_UCHAR:
         available=BYTE_REGISTERS_MASK();
         if ((available&mask)==0) return 0;
         if (VAR_W(symbol,VAR_SHIFT_COUNT_USES) && (REG_MASK_CX&mask)) mask&=REG_MASK_CX;
         *flag=LOWEST_SET_BIT_INDEX(mask);
         break;
-    case 3: case 4: case 5: case 6: case 13: case 14: case 21:
+    case TK_SHORT: case TK_USHORT: case TK_INT: case TK_UINT: case TK_NEAR_PTR: case TK_SEG_PTR: case TK_ENUM:
         if (VAR_W(symbol,VAR_INDEX_WEIGHT) && (REG_MASK_BX_SI_DI&mask)) {
             if (VAR_W(symbol,VAR_ES_CLASS_WEIGHT)>VAR_W(symbol,VAR_INDEX_WEIGHT) && (REG_MASK_ES&mask))
                 mask&=REG_MASK_ES;
@@ -195,7 +197,7 @@ static unsigned int near pascal REGISTER_VARIABLE_SCORE(register unsigned int sy
     default:
         return 0;
     }
-    if (VAR_B(symbol,VAR_FLAGS)&8) total=0x8000;
+    if (VAR_B(symbol,VAR_FLAGS)&VARF_REGISTER_DECL) total=0x8000;
     else {
         if ((1<<VAR_B(symbol,VAR_PREFERRED_REG))&mask) {
             total=2;
@@ -208,7 +210,7 @@ static unsigned int near pascal REGISTER_VARIABLE_SCORE(register unsigned int sy
     if (REG_MASK_CX&(1<<*flag)) total+=VAR_W(symbol,VAR_SHIFT_COUNT_USES);
     /* 1.01: a parameter always costs 2, whether or not it has a preferred register
        (mov ax,2 / mov ax,1 / mov [bp-4],ax) */
-    adjustment=VAR_B(symbol,VAR_SYMBOL_KIND)==6 ? 2 : 1;
+    adjustment=VAR_B(symbol,VAR_SYMBOL_KIND)==SC_PARAM ? 2 : 1;
     if (total<adjustment) return 0;
     return total-adjustment;
 }
@@ -227,13 +229,13 @@ static unsigned int near pascal FPU_REGISTER_VARIABLE_SCORE(register unsigned in
     if (!symbol) return 0;
     if (VAR_B(symbol,VAR_FLAGS)&6) return 0;
     if (!mask) return 0;
-    if (!(EXPR_FLAGS[VAR_B(symbol,VAR_TYPE_KIND)]&2)) return 0;
-    if (!(signed char)OPTION_FAST_FLOAT && VAR_B(symbol,VAR_TYPE_KIND)!=0x0B) return 0;
+    if (!(EXPR_FLAGS[VAR_B(symbol,VAR_TYPE_KIND)]&KF_FLOATING)) return 0;
+    if (!(signed char)OPTION_FAST_FLOAT && VAR_B(symbol,VAR_TYPE_KIND)!=TK_LDOUBLE) return 0;
     *flag=LOWEST_SET_BIT_INDEX(mask);
-    if (VAR_B(symbol,VAR_FLAGS)&8) total=0x8000;
+    if (VAR_B(symbol,VAR_FLAGS)&VARF_REGISTER_DECL) total=0x8000;
     else total=0;
     total+=VAR_W(symbol,VAR_USE_COUNT);
-    adjustment=VAR_B(symbol,VAR_SYMBOL_KIND)==6 ? 5 : 3;
+    adjustment=VAR_B(symbol,VAR_SYMBOL_KIND)==SC_PARAM ? 5 : 3;
     if (total<adjustment) return 0;
     return total-adjustment;
 }
@@ -268,7 +270,7 @@ unsigned int far pascal FIND_OR_ADD_VARIABLE(unsigned int name, unsigned char ki
     RTL_MEMSET((void far *)MK_FP(VARIABLE_TABLE_SEG, _SI), 0, 30);
     _ES = VARIABLE_TABLE_SEG;
     ES_W(_SI, VAR_SYMBOL) = _DI;
-    ES_B(_SI, VAR_PREFERRED_REG) = 0xFF;
+    ES_B(_SI, VAR_PREFERRED_REG) = REG_NONE;
     if (_DI) {
         SET_SYMBOL_VARIABLE_HOOK(_DI, _SI);
         _AX = TYPE_HOOK(_DI);
@@ -284,41 +286,41 @@ unsigned int far pascal FIND_OR_ADD_VARIABLE(unsigned int name, unsigned char ki
         _ES = VARIABLE_TABLE_SEG;
         ES_B(_SI, VAR_SYMBOL_KIND) = _AL;
         ES_W(_SI, VAR_SCOPE_BLOCK) = CURRENT_SCOPE_BLOCK;
-        if (category == 6 && CODEGEN_CALL_CONV == 4) {
+        if (category == SC_PARAM && CODEGEN_CALL_CONV == CC_INTERRUPT) {
             _SI = _SI;
             goto automatic;
         }
-        if (flags & 8) {
+        if (flags & CSF_REGISTER) {
             _ES = VARIABLE_TABLE_SEG;
-            ES_B(_SI, VAR_FLAGS) = 8;
+            ES_B(_SI, VAR_FLAGS) = VARF_REGISTER_DECL;
         } else {
             if (OPTION_REGISTER_VARS == 2) {
                 _SI = _SI;
                 goto automatic;
             }
-            if (category != 6 && category != 5) {
+            if (category != SC_PARAM && category != SC_AUTO) {
 automatic:
                 _ES = VARIABLE_TABLE_SEG;
-                ES_B(_SI, VAR_FLAGS) = 4;
+                ES_B(_SI, VAR_FLAGS) = VARF_IN_MEMORY;
             }
         }
         if (flags & 2) {
             _ES = VARIABLE_TABLE_SEG;
-            ES_B(_SI, VAR_FLAGS) |= 0x80;
+            ES_B(_SI, VAR_FLAGS) |= VARF_VOLATILE;
         }
-        if (flags & 0x10) {
+        if (flags & CSF_FAR) {
             _ES = VARIABLE_TABLE_SEG;
             ES_B(_SI, VAR_FLAGS) |= 1;
         }
-        if (category != 5) {
+        if (category != SC_AUTO) {
             _ES = VARIABLE_TABLE_SEG;
-            ES_B(_SI, VAR_FLAGS) |= 0x20;
+            ES_B(_SI, VAR_FLAGS) |= VARF_ASSIGNED;
         }
     } else {
         _ES = VARIABLE_TABLE_SEG;
         ES_W(_SI, VAR_SCOPE_BLOCK) = FUNCTION_OUTER_SCOPE_BLOCK;
         ES_B(_SI, VAR_TYPE_KIND) = kind;
-        ES_B(_SI, VAR_SYMBOL_KIND) = 5;
+        ES_B(_SI, VAR_SYMBOL_KIND) = SC_AUTO;
     }
     return _SI;
 }

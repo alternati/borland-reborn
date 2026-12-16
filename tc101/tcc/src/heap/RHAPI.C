@@ -139,7 +139,7 @@ unsigned int huge pascal SET_NODE_INFO(unsigned int far *handle,void far *info)
         if((((HeapNode near *)node_offset)->callback_index=REGISTER_FAR_CALLBACK(info))!=0)
             return 0;
     }
-    HEAP_STATUS=0x1002;
+    HEAP_STATUS=HEAP_INVALID;
     return 0x1002;
 }
 
@@ -160,7 +160,7 @@ unsigned int huge pascal RH_HANDLE_TRY_FLAG40(unsigned int far *handle)
         asm pop ds;
         return 0;
     }
-    HEAP_STATUS=0x1000;
+    HEAP_STATUS=HEAP_NO_ROOM;
     return 0x1000;
 }
 
@@ -184,7 +184,7 @@ unsigned int huge pascal ALLOC_BANK5_NODE(unsigned int far *output,
         RH_UPDATE_NODE_ADDRESS(node,3);
         return 0;
     }
-    HEAP_STATUS=0x1002;
+    HEAP_STATUS=HEAP_INVALID;
     return 0x1002;
 }
 
@@ -228,7 +228,7 @@ unsigned int huge pascal SET_NODE_REQUEST_SIZE(unsigned int far *handle,unsigned
         ((HeapNode near *)node_offset)->request_size=request;
         return 0;
     }
-    HEAP_STATUS=0x1002;
+    HEAP_STATUS=HEAP_INVALID;
     return 0x1002;
 }
 
@@ -266,7 +266,7 @@ unsigned int huge pascal RH_HANDLE_TRY_FLAG20(unsigned int far *handle)
     (void)&bank;            /* on the stack, as in 1.01 (see the head note) */
     (void)&result;
     bank=BCC_POOL_RESOLVE_WORD(*handle,(unsigned int far *)&node_offset);
-    result=0x1000;
+    result=HEAP_NO_ROOM;
     if(bank==0 && RH_PREPARE_DESCRIPTORS()==0) {
         asm push ds;
         _DS=HEAP_DESCRIPTOR_SEGMENTS[bank];
@@ -316,7 +316,7 @@ retry:
     ACTIVE_HEAP.bank_flags&=~1;
     if(!node) {
         asm mov ds,word ptr cs:HEAP_PROGRAM_DS;
-        HEAP_HOOK_CALLSITE(1,0x100);
+        HEAP_HOOK_CALLSITE(1,HEAP_SHORT);
         if(HEAP_STATUS==0) goto retry;     /* shape goto: the hook freed memory */
     }
     if(node) {
@@ -330,9 +330,9 @@ retry:
             if(source->request_size>request) source->request_size=request;
             RH_COPY_DESCRIPTOR(bank,0,source,node);
             ACTIVE_HEAP.hook_2a(source,key);
-            if((source->flags&0x200) && bank>=1 && bank<5) {
+            if((source->flags&HNF_KEEP_COPY) && bank>=1 && bank<5) {
                 asm pop ds;
-                node->flags|=0x2000;
+                node->flags|=HNF_HAS_COPY;
                 asm mov al,byte ptr bank;
                 asm mov cl,3;
                 asm shl al,cl;
@@ -342,13 +342,13 @@ retry:
             } else {
                 ACTIVE_HEAP.hook_24(source);
                 asm pop ds;
-                node->flags&=~0x2000;
+                node->flags&=~HNF_HAS_COPY;
                 node->bank_bits=0;
             }
-            if(node->flags&0x400) ACTIVE_HEAP.overlay_size+=node->size;
+            if(node->flags&HNF_OVERLAY) ACTIVE_HEAP.overlay_size+=node->size;
             node->flags&=0xfe7f;
             RH_UPDATE_NODE_ADDRESS(node,1);
-            if(node->flags&0x60) {
+            if(node->flags&HNF_RECLAIMS) {
                 ++ACTIVE_HEAP.tracked_nodes;
                 ACTIVE_HEAP.tracked_size+=node->size;
             }
@@ -387,7 +387,7 @@ unsigned int huge pascal CHANGE_HEAP_NODE_MODE(unsigned int mode,unsigned int ma
         bank=BCC_POOL_RESOLVE_WORD(*handle,(unsigned int far *)&node);
         asm push ds;
         _DS=HEAP_DESCRIPTOR_SEGMENTS[bank];
-        if(node->flags&0x400) {
+        if(node->flags&HNF_OVERLAY) {
             asm pop ds;
         } else {
             asm pop ds;
@@ -405,7 +405,7 @@ unsigned int huge pascal CHANGE_HEAP_NODE_MODE(unsigned int mode,unsigned int ma
     } else {
         bank=BCC_POOL_RESOLVE_WORD(*handle,(unsigned int far *)&node);
         if(bank>=6) {
-            result=0x1002;
+            result=HEAP_INVALID;
             goto out;
         }
         _DS=HEAP_DESCRIPTOR_SEGMENTS[bank];
@@ -413,7 +413,7 @@ unsigned int huge pascal CHANGE_HEAP_NODE_MODE(unsigned int mode,unsigned int ma
            800h, 1000h, 2000h and 4000h are not carried over).  A tagged
            block is touched: untagged and put in the newest ring slot. */
         mode=mode&mask|node->flags&~mask&0x87ff;
-        if(node->flags&0x800) {
+        if(node->flags&HNF_TAGGED) {
             UNTAG_NODE(node);
             RH_CLEAR_TAG_ENTRY(node);
             RING_PUSH_NODE(node,0);
@@ -422,14 +422,14 @@ unsigned int huge pascal CHANGE_HEAP_NODE_MODE(unsigned int mode,unsigned int ma
     /* Free: drop the handle (a heap item is freed, a plain word cleared)
        and release the node in its bank. */
     if(mode&4) {
-        if(node->flags&0x4000) HEAP_FREE_ITEM((struct HeapItem far *)handle);
+        if(node->flags&HNF_ITEM) HEAP_FREE_ITEM((struct HeapItem far *)handle);
         else *handle=0;
         ACTIVE_HEAP.hook_24(node);
         goto out;
     }
     if(mode&0x4800) {
         if(!(node=ALLOC_BANK0_NODE(mode,handle,size,0,0))) {
-            result=0x1000;
+            result=HEAP_NO_ROOM;
             goto out;
         }
     }
@@ -441,9 +441,9 @@ unsigned int huge pascal CHANGE_HEAP_NODE_MODE(unsigned int mode,unsigned int ma
             delta=size;
             mode&=0xefff;
         } else delta=node->request_size;
-        if(node->flags&0x400) mode|=0x400;
+        if(node->flags&HNF_OVERLAY) mode|=0x400;
         if(!(node=ALLOC_BANK0_NODE(mode,handle,delta,bank,node))) {
-            result=0x1000;
+            result=HEAP_NO_ROOM;
             goto out;
         }
         if(node->callback_index) {
@@ -458,26 +458,26 @@ unsigned int huge pascal CHANGE_HEAP_NODE_MODE(unsigned int mode,unsigned int ma
            then shrink, grow (locked while RESIZE_NODE may move it) or, for
            the same number of units, only record the new byte size. */
         delta=RH_ROUND_REQUEST(size)-node->size;
-        if(node->flags&0x2000) {
+        if(node->flags&HNF_HAS_COPY) {
             RH_HEAP_DISPATCH(node->bank_bits>>3,1,
                 ((struct HeapReleaseNode near *)node)->bank_handle);
-            node->flags&=~0x2000;
+            node->flags&=~HNF_HAS_COPY;
         }
         if(delta<0) SHRINK_NODE(node,size);
         else if(delta>0) {
-            node->flags|=0x8000;
+            node->flags|=HNF_LOCKED;
             /* Documented exception (dummy statement): the empty arm gives
                the original's reload of other at 2463 before node=other. */
             if(!(other=RESIZE_NODE(node,size))) ;
             else node=other;
             node->flags&=0x7fff;
             if(!other) {
-                result=0x1000;
+                result=HEAP_NO_ROOM;
                 goto out;
             }
         } else node->request_size=size;
     }
-    if(node->flags&0x60) {
+    if(node->flags&HNF_RECLAIMS) {
         if(!(mode&0x60)) {
             --ACTIVE_HEAP.tracked_nodes;
             ACTIVE_HEAP.tracked_size-=node->size;
@@ -492,15 +492,15 @@ unsigned int huge pascal CHANGE_HEAP_NODE_MODE(unsigned int mode,unsigned int ma
        copy kept in another bank is released. */
     mode^=node->flags;
     node->flags^=mode&0x263;
-    if((mode&0x200) && !(node->flags&0x200) && (node->flags&0x2000)) {
+    if((mode&0x200) && !(node->flags&HNF_KEEP_COPY) && (node->flags&HNF_HAS_COPY)) {
         RH_HEAP_DISPATCH(node->bank_bits>>3,1,
             ((struct HeapReleaseNode near *)node)->bank_handle);
-        node->flags&=~0x2000;
+        node->flags&=~HNF_HAS_COPY;
     }
     /* Keep the handle ring in step: a block no longer reclaimable leaves its
        slot; a reclaimable, unfixed block is pushed in as the newest. */
     if((node->flags&0x1060)==0x1000) RH_CLEAR_TAG_ENTRY(node);
-    if((node->flags&0x60) && !(node->flags&0x1018)) RING_PUSH_NODE(node,1);
+    if((node->flags&HNF_RECLAIMS) && !(node->flags&0x1018)) RING_PUSH_NODE(node,1);
     /* Fixed-low state changes.  To fix: when the free node just below is
        the first movable one (head), slide the block down into it.  If the
        block is still above head it is copied into a new fixed-low node; if
@@ -508,30 +508,30 @@ unsigned int huge pascal CHANGE_HEAP_NODE_MODE(unsigned int mode,unsigned int ma
        again, which brings it back fixed.  A block at head only gets flag 8,
        and head and current move past it. */
     if(mode&8) {
-        if(node->flags&8) UNFIX_LOW_NODE(node);
+        if(node->flags&HNF_FIXED_LOW) UNFIX_LOW_NODE(node);
         else {
-            if(node->flags&0x1000) RH_CLEAR_TAG_ENTRY(node);
+            if(node->flags&HNF_IN_RING) RH_CLEAR_TAG_ENTRY(node);
             other=node->previous;
-            if((other->flags&4) && other==ACTIVE_HEAP.head) {
+            if((other->flags&HNF_FREE) && other==ACTIVE_HEAP.head) {
                 ACTIVE_HEAP.move_node_2c(node,other->key);
                 RHSWAP(other);
                 RH_COALESCE_FREE(other);
             }
             if(node->key>ACTIVE_HEAP.head->key) {
                 other=node;
-                node->flags|=0x8000;
-                if(!(node=ALLOC_BANK0_NODE(node->flags|8,handle,node->request_size,bank,node))) {
+                node->flags|=HNF_LOCKED;
+                if(!(node=ALLOC_BANK0_NODE(node->flags|HNF_FIXED_LOW,handle,node->request_size,bank,node))) {
                     other->flags&=0x7fff;
                     if(!RH_TRY_FLAG20(other)) {
                         result=CHANGE_HEAP_NODE_MODE(8,8,handle,0);
                         goto out;
                     }
-                    result=0x1000;
+                    result=HEAP_NO_ROOM;
                     goto out;
                 }
                 node->flags&=0x7fff;
             } else {
-                node->flags|=8;
+                node->flags|=HNF_FIXED_LOW;
                 if(ACTIVE_HEAP.head==node) ACTIVE_HEAP.head=node->next;
                 if(ACTIVE_HEAP.current==node) ACTIVE_HEAP.current=node->next;
             }
@@ -540,11 +540,11 @@ unsigned int huge pascal CHANGE_HEAP_NODE_MODE(unsigned int mode,unsigned int ma
     /* Fixed-high state: the same at the high end, with end and
        move_node_2e. */
     if(mode&0x10) {
-        if(node->flags&0x10) UNFIX_HIGH_NODE(node);
+        if(node->flags&HNF_FIXED_HIGH) UNFIX_HIGH_NODE(node);
         else {
-            if(node->flags&0x1000) RH_CLEAR_TAG_ENTRY(node);
+            if(node->flags&HNF_IN_RING) RH_CLEAR_TAG_ENTRY(node);
             other=node->next;
-            if((other->flags&4) && other->next==ACTIVE_HEAP.end) {
+            if((other->flags&HNF_FREE) && other->next==ACTIVE_HEAP.end) {
                 delta=node->key;
                 ACTIVE_HEAP.move_node_2e(node,node->key+other->size);
                 node->key=delta;
@@ -554,19 +554,19 @@ unsigned int huge pascal CHANGE_HEAP_NODE_MODE(unsigned int mode,unsigned int ma
             }
             if(node->key+node->size<ACTIVE_HEAP.end->key) {
                 other=node;
-                node->flags|=0x8000;
-                if(!(node=ALLOC_BANK0_NODE(node->flags|0x10,handle,node->request_size,bank,node))) {
+                node->flags|=HNF_LOCKED;
+                if(!(node=ALLOC_BANK0_NODE(node->flags|HNF_FIXED_HIGH,handle,node->request_size,bank,node))) {
                     other->flags&=0x7fff;
                     if(!RH_TRY_FLAG20(other)) {
                         result=CHANGE_HEAP_NODE_MODE(0x10,0x10,handle,0);
                         goto out;
                     }
-                    result=0x1000;
+                    result=HEAP_NO_ROOM;
                     goto out;
                 }
                 node->flags&=0x7fff;
             } else {
-                node->flags|=0x10;
+                node->flags|=HNF_FIXED_HIGH;
                 if(node->next==ACTIVE_HEAP.end) ACTIVE_HEAP.end=node;
                 if(ACTIVE_HEAP.current==node) ACTIVE_HEAP.current=node->previous;
             }
@@ -602,7 +602,7 @@ unsigned int huge pascal CHANGE_TAG_NODES_MODE(unsigned int mode,unsigned int ma
         asm jcxz next;
         asm mov ds,cx;
         for(node=ACTIVE_HEAP.chain_head->next;node!=ACTIVE_HEAP.chain_tail;) {
-            if(!(node->flags&4) && node->owner_tag==tag) {
+            if(!(node->flags&HNF_FREE) && node->owner_tag==tag) {
                 if((result=CHANGE_HEAP_NODE_MODE(mode,mask,
                         ((struct HeapOutputNodeView near *)node)->output,0))!=0)
                     return result;
@@ -634,7 +634,7 @@ HeapNode near * near pascal SPLIT_NODE_TAIL(HeapNode near *node,unsigned int siz
     ACTIVE_HEAP.free_size-=rest->size;
     rest->key=node->key+size;
     RHLINK(node,rest);
-    rest->flags=4;
+    rest->flags=HNF_FREE;
     ADD_FREE_NODE(rest);
     ACTIVE_HEAP.free_cursor=rest;
     return rest;
@@ -738,7 +738,7 @@ walked:
            the resolved node_offset; probably an oversight in the original,
            kept as the bytes have it. */
         if(bank==0) {
-            if(node->flags&0x800) {
+            if(node->flags&HNF_TAGGED) {
                 UNTAG_NODE(node);
                 RH_CLEAR_TAG_ENTRY(node);
                 RING_PUSH_NODE(node,0);
@@ -756,7 +756,7 @@ walked:
             RH_COPY_DESCRIPTOR(bank,0,(HeapNode near *)node_offset,node);
             if(bank>=1 && bank<5) {
                 asm pop ds;
-                node->flags|=0x2000;
+                node->flags|=HNF_HAS_COPY;
                 asm mov al,byte ptr bank;
                 asm mov cl,3;
                 asm shl al,cl;
@@ -771,11 +771,11 @@ walked:
             ACTIVE_HEAP.overlay_size+=node->size;
             node->flags&=0xfe7f;
             RH_UPDATE_NODE_ADDRESS(node,1);
-            if(node->flags&0x60) {
+            if(node->flags&HNF_RECLAIMS) {
                 ++ACTIVE_HEAP.tracked_nodes;
                 ACTIVE_HEAP.tracked_size+=node->size;
             }
-            if(!(node->flags&0x1000)) RING_PUSH_NODE(node,1);
+            if(!(node->flags&HNF_IN_RING)) RING_PUSH_NODE(node,1);
             _ES=block.words.segment;
             _OvrPrepare();
             node=rest;

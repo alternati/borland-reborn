@@ -31,6 +31,7 @@
 #include "MSG.H"
 #include "TOKEN.H"
 #include "POOL.H"
+#include "SYMKIND.H"
 
 /* 0000: synchronize at a terminator class and consume token6 when present. */
 /* Expects the '}' closing a brace initializer.  Anything else is reported
@@ -65,8 +66,8 @@ static void near pascal PAD_INIT_DATA(long target,long far *position)
    probably so an inline function gets an out-of-line copy. */
 unsigned char far pascal IS_CONSTANT_INITIALIZER(register unsigned int expression)
 {
-    while(EXPR_W(expression,EXPR_OP)==0x35) expression=EXPR_W(expression,EXPR_LEFT);
-    if(EXPR_W(expression,EXPR_OP)==EOP_CONST || EXPR_W(expression,EXPR_OP)==3 || EXPR_W(expression,EXPR_OP)==0x48) return 1;
+    while(EXPR_W(expression,EXPR_OP)==EOP_CAST) expression=EXPR_W(expression,EXPR_LEFT);
+    if(EXPR_W(expression,EXPR_OP)==EOP_CONST || EXPR_W(expression,EXPR_OP)==EOP_REAL || EXPR_W(expression,EXPR_OP)==EOP_MEMBER_PTR) return 1;
     if(EXPR_W(expression,EXPR_OP)==EOP_ADD) {
         if(EXPR_W(EXPR_W(expression,EXPR_LEFT),EXPR_OP)==EOP_CONST) expression=EXPR_W(expression,EXPR_RIGHT);
         else expression=EXPR_W(expression,EXPR_LEFT);
@@ -74,8 +75,8 @@ unsigned char far pascal IS_CONSTANT_INITIALIZER(register unsigned int expressio
         expression=EXPR_W(expression,EXPR_LEFT);
     if(EXPR_W(expression,EXPR_OP)!=EOP_ADDR) return 0;
     expression=EXPR_W(expression,EXPR_LEFT);
-    if(EXPR_W(expression,EXPR_OP)==1) {
-        if((SYM_B(EXPR_W(expression,EXPR_LEFT),SYM_STORAGE_CLASS)>>3)==5) return 0;
+    if(EXPR_W(expression,EXPR_OP)==EOP_SYMBOL) {
+        if((SYM_B(EXPR_W(expression,EXPR_LEFT),SYM_STORAGE_CLASS)>>3)==SC_AUTO) return 0;
         if(TYPE_W(EXPR_W(expression,EXPR_TYPE),TYPE_KIND)==TK_FUNCTION) QUEUE_DEFERRED_SYMBOL(EXPR_W(expression,EXPR_LEFT));
         return 1;
     }
@@ -102,16 +103,16 @@ void far pascal INIT_SCALAR(unsigned int symbol,unsigned int type,long far *posi
     unsigned char saved;
     unsigned int built; /* 1.01: not register: it takes DI, the parameter SI */
     saved=NO_ERRORS_YET;
-    special=(SYM_B(symbol,SYM_STORAGE_CLASS)>>3)==5;
+    special=(SYM_B(symbol,SYM_STORAGE_CLASS)>>3)==SC_AUTO;
     braced=0;
     if(CURRENT_TOKEN==TOK_LBRACE && expression==0) {ADVANCE_TOKEN();braced=1;}
-    if(expression==0) expression=PARSE_ASSIGNMENT_EXPR(8);
+    if(expression==0) expression=PARSE_ASSIGNMENT_EXPR(TOK_COMMA);
     NO_ERRORS_YET=0;
     /* Trial: analyse "temporary = copy of value" to see what it folds to. */
-    built=MAKE_BINARY_NODE(5,MAKE_SYMBOL_NODE(CREATE_LOCAL_TEMP(type)),COPY_EXPR_TREE(expression));
+    built=MAKE_BINARY_NODE(TOK_OP_INIT,MAKE_SYMBOL_NODE(CREATE_LOCAL_TEMP(type)),COPY_EXPR_TREE(expression));
     built=SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(built,VOID_TYPE),0);
     aggregate=CPP_MODE &&
-        ((EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&0x40) || (EXPR_FLAGS[TYPE_W(EXPR_W(built,EXPR_TYPE),TYPE_KIND)]&0x40));
+        ((EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_STRUCT) || (EXPR_FLAGS[TYPE_W(EXPR_W(built,EXPR_TYPE),TYPE_KIND)]&KF_STRUCT));
     NO_ERRORS_YET=saved && ERROR_COUNT==0;
     constant=EXPR_W(built,EXPR_OP)==EOP_ASSIGN && IS_CONSTANT_INITIALIZER(EXPR_W(built,EXPR_RIGHT));
     /* 1.01: no "if(NO_ERRORS_YET)" around the output (TCC.EXE tests
@@ -121,11 +122,11 @@ void far pascal INIT_SCALAR(unsigned int symbol,unsigned int type,long far *posi
                queue it to run at start-up. */
         if(CPP_MODE) {
             if(!special) EMIT_ZERO_BYTES((unsigned int)TYPE_SIZE(type));
-            temporary=MAKE_CAST_NODE(CHAR_POINTER_TYPE,MAKE_UNARY_NODE(0x1d,MAKE_SYMBOL_NODE(symbol)));
-            temporary=MAKE_BINARY_NODE(0x16,temporary,MAKE_INT_CONSTANT(INT_TYPE,*position));
+            temporary=MAKE_CAST_NODE(CHAR_POINTER_TYPE,MAKE_UNARY_NODE(TOK_OP_ADDRESS,MAKE_SYMBOL_NODE(symbol)));
+            temporary=MAKE_BINARY_NODE(TOK_PLUS,temporary,MAKE_INT_CONSTANT(INT_TYPE,*position));
             temporary=MAKE_CAST_NODE(MAKE_POINTER_TYPE(type,0,0),temporary);
-            temporary=MAKE_UNARY_NODE(0x18,temporary);
-            temporary=MAKE_BINARY_NODE(5,temporary,expression);
+            temporary=MAKE_UNARY_NODE(TOK_STAR,temporary);
+            temporary=MAKE_BINARY_NODE(TOK_OP_INIT,temporary,expression);
             QUEUE_INIT_EXPR(temporary);FREE_EXPR_TREE(built);
         } else {
             REPORT_CURRENT_TOKEN(MSG_ILLEGAL_INITIALIZATION);FREE_EXPR_TREE(built);FREE_EXPR_TREE(expression);
@@ -133,7 +134,7 @@ void far pascal INIT_SCALAR(unsigned int symbol,unsigned int type,long far *posi
     } else {
         temporary=EXPR_W(built,EXPR_RIGHT);EXPR_W(built,EXPR_RIGHT)=0;
         FREE_EXPR_TREE(expression);FREE_EXPR_TREE(built);expression=temporary;
-        if(EXPR_W(expression,EXPR_OP)==0x48) {
+        if(EXPR_W(expression,EXPR_OP)==EOP_MEMBER_PTR) {
             offset=EXPR_W(expression,EXPR_RIGHT);value=EXPR_W(expression,EXPR_LEFT);reference=EXPR_W(expression,EXPR_SCOPE_CLASS);
             EMIT_CONST_INIT_VALUE(MAKE_INT_CONSTANT(INT_TYPE,(long)value));
             /* 1.01: no null-reference case (2.0's three zeros); the
@@ -144,7 +145,7 @@ void far pascal INIT_SCALAR(unsigned int symbol,unsigned int type,long far *posi
                 EMIT_CONST_INIT_VALUE(MAKE_INT_CONSTANT(INT_TYPE,0L));
             } else {
                 EMIT_CONST_INIT_VALUE(BUILD_SYMBOL_EXPR(reference));
-                if(TYPE_B(SYM_W(reference,SYM_TYPE),TYPE_FUNC_FLAGS)&0x40)
+                if(TYPE_B(SYM_W(reference,SYM_TYPE),TYPE_FUNC_FLAGS)&FF_NEAR)
                     EMIT_CONST_INIT_VALUE(MAKE_INT_CONSTANT(INT_TYPE,0L));
             }
         } else EMIT_CONST_INIT_VALUE(expression);
@@ -175,8 +176,8 @@ static void far pascal INIT_UNSIZED_ARRAY(unsigned int symbol,register unsigned 
         ADVANCE_TOKEN();braced=1;
         if(CURRENT_TOKEN==TOK_RBRACE) REPORT_CURRENT_TOKEN(MSG_EXPRESSION_EXPECTED);
     }
-    if(CURRENT_TOKEN==0x34 && (TYPE_W(type,TYPE_KIND)==TK_CHAR || TYPE_W(type,TYPE_KIND)==TK_UCHAR)) {
-        while(CURRENT_TOKEN==0x34) {
+    if(CURRENT_TOKEN==TOK_STRING && (TYPE_W(type,TYPE_KIND)==TK_CHAR || TYPE_W(type,TYPE_KIND)==TK_UCHAR)) {
+        while(CURRENT_TOKEN==TOK_STRING) {
             index=0;
             while((value=NEXT_LITERAL_CHAR(index++))!=-1) {
                 ++*count;EMIT_BYTE_IF_ENABLED((unsigned char)value);
@@ -187,12 +188,12 @@ static void far pascal INIT_UNSIZED_ARRAY(unsigned int symbol,register unsigned 
     } else {
         if(!braced) REPORT_CURRENT_TOKEN(MSG_INITIALIZATION_ONLY);
         while(CURRENT_TOKEN==TOK_LBRACE || (TYPE_FLAGS[CURRENT_TOKEN]&EXPR_START_FLAG_MASK)) {
-            if((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)==5) *position=target;
+            if((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)==SC_AUTO) *position=target;
             else PAD_INIT_DATA(target,position);
             INIT_OBJECT(symbol,type,position,advance,1);
             ++*count;target=target+size;
             if(CURRENT_TOKEN!=TOK_RBRACE) {
-                REQUIRE_TOKEN_ELSE_ERROR(8,MSG_EXPECTED_202); /* 1.01: 0xC9, by name */
+                REQUIRE_TOKEN_ELSE_ERROR(TOK_COMMA,MSG_EXPECTED_202);
                 if(CURRENT_TOKEN==TOK_COMMA) REPORT_CURRENT_TOKEN(MSG_EXPRESSION_EXPECTED);
             }
         }
@@ -220,9 +221,9 @@ static void far pascal INIT_SIZED_ARRAY(unsigned int symbol,register unsigned in
         ADVANCE_TOKEN();braced=1;
         if(CURRENT_TOKEN==TOK_RBRACE) REPORT_CURRENT_TOKEN(MSG_EXPRESSION_EXPECTED);
     }
-    if(CURRENT_TOKEN==0x34 && (TYPE_W(type,TYPE_KIND)==TK_CHAR || TYPE_W(type,TYPE_KIND)==TK_UCHAR)) {
+    if(CURRENT_TOKEN==TOK_STRING && (TYPE_W(type,TYPE_KIND)==TK_CHAR || TYPE_W(type,TYPE_KIND)==TK_UCHAR)) {
         characters=0;
-        while(CURRENT_TOKEN==0x34) {
+        while(CURRENT_TOKEN==TOK_STRING) {
             index=0;
             while((value=NEXT_LITERAL_CHAR(index++))!=-1) {
                 ++characters;
@@ -238,17 +239,17 @@ static void far pascal INIT_SIZED_ARRAY(unsigned int symbol,register unsigned in
     } else {
         if(!braced) REPORT_CURRENT_TOKEN(MSG_INITIALIZATION_ONLY);
         while(count>0 && (CURRENT_TOKEN==TOK_LBRACE || (TYPE_FLAGS[CURRENT_TOKEN]&EXPR_START_FLAG_MASK))) {
-            if((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)==5) *position=target;
+            if((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)==SC_AUTO) *position=target;
             else PAD_INIT_DATA(target,position);
             INIT_OBJECT(symbol,type,position,advance,empty);
             count=count-1;target=target+size;
             if(count>0 && CURRENT_TOKEN!=TOK_RBRACE) {
-                REQUIRE_TOKEN_ELSE_ERROR(8,MSG_EXPECTED_202); /* 1.01: 0xC9, by name */
+                REQUIRE_TOKEN_ELSE_ERROR(TOK_COMMA,MSG_EXPECTED_202);
                 if(CURRENT_TOKEN==TOK_COMMA) REPORT_CURRENT_TOKEN(MSG_EXPRESSION_EXPECTED);
             }
         }
-        if(CPP_MODE && count>0 && (TYPE_B(type,TYPE_ATTRS)&4)) {
-            if((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)==5) *position=target;
+        if(CPP_MODE && count>0 && (TYPE_B(type,TYPE_ATTRS)&TA_CTOR)) {
+            if((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)==SC_AUTO) *position=target;
             else PAD_INIT_DATA(target,position);
             CONSTRUCT_ARRAY_ELEMENTS(count,symbol,type,position,advance,empty);
         }
@@ -268,7 +269,7 @@ static unsigned int far pascal BITFIELD_UNIT_SIZE(unsigned int type,register uns
 {
     unsigned int space;
     register unsigned int offset=MEMBER_W(member,MEMB_VALUE);
-    while(MEMBER_W(member,MEMB_NEXT)!=0 && ((MEMBER_B(member,MEMB_FLAGS)&3) || MEMBER_W(member,MEMB_VALUE)==offset))
+    while(MEMBER_W(member,MEMB_NEXT)!=0 && ((MEMBER_B(member,MEMB_FLAGS)&MBF_KIND) || MEMBER_W(member,MEMB_VALUE)==offset))
         member=MEMBER_W(member,MEMB_NEXT);
     if(MEMBER_W(member,MEMB_VALUE)!=offset) return MEMBER_W(member,MEMB_VALUE)-offset;
     space=(unsigned int)TYPE_SIZE(type)-offset;
@@ -302,11 +303,11 @@ static void far pascal INIT_STRUCT_MEMBERS(unsigned int symbol,unsigned int type
     member=TYPE_W(type,TAG_MEMBERS); /* 1.01: body in the type record */
     while(member && (CURRENT_TOKEN==TOK_LBRACE || (TYPE_FLAGS[CURRENT_TOKEN]&EXPR_START_FLAG_MASK))) {
         MEMBER_B(0,MEMB_FLAGS)=0;
-        while((MEMBER_B(member,MEMB_FLAGS)&3) || ((MEMBER_B(member,MEMB_FLAGS)&0x20) && !(MEMBER_B(member,MEMB_FLAGS)&0x80)))
+        while((MEMBER_B(member,MEMB_FLAGS)&MBF_KIND) || ((MEMBER_B(member,MEMB_FLAGS)&0x20) && !(MEMBER_B(member,MEMB_FLAGS)&0x80)))
             member=MEMBER_W(member,MEMB_NEXT);
         if(member==0) continue;
         target=base+MEMBER_W(member,MEMB_VALUE);
-        if(MEMBER_B(member,MEMB_FLAGS)&0x40) {
+        if(MEMBER_B(member,MEMB_FLAGS)&MBF_BITFIELD) {
             shift=MEMBER_B(member,MEMB_BITFIELD)&7;width=MEMBER_B(member,MEMB_BITFIELD)>>3;
             if(!active || *position!=target) {
                 if(active) {
@@ -331,7 +332,7 @@ static void far pascal INIT_STRUCT_MEMBERS(unsigned int symbol,unsigned int type
         }
         member=MEMBER_W(member,MEMB_NEXT);
         if(CURRENT_TOKEN!=TOK_RBRACE && member) {
-            REQUIRE_TOKEN_ELSE_ERROR(8,MSG_EXPECTED_202); /* 1.01: 0xC9, by name */
+            REQUIRE_TOKEN_ELSE_ERROR(TOK_COMMA,MSG_EXPECTED_202);
             if(CURRENT_TOKEN==TOK_COMMA) REPORT_CURRENT_TOKEN(MSG_EXPRESSION_EXPECTED);
         }
     }
@@ -358,20 +359,20 @@ void far pascal INIT_OBJECT(unsigned int symbol,register unsigned int type, /* 1
     long count;
     unsigned int member;
     if(TYPE_W(type,TYPE_KIND)==TK_ARRAY) {
-        advance=advance || (TYPE_B(type,TYPE_ATTRS)&0x40);
+        advance=advance || (TYPE_B(type,TYPE_ATTRS)&TA_FAR_ARRAY);
         if(TYPE_SIZE(type)==0) {
             INIT_UNSIZED_ARRAY(symbol,TYPE_W(type,TYPE_TARGET),advance,&count,TYPE_SIZE(TYPE_W(type,TYPE_TARGET)),position);
             TYPE_L(type,TYPE_ARRAY_COUNT)=count;
         } else INIT_SIZED_ARRAY(symbol,TYPE_W(type,TYPE_TARGET),advance,empty,TYPE_L(type,TYPE_ARRAY_COUNT),TYPE_SIZE(TYPE_W(type,TYPE_TARGET)),position);
-    } else if(EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&0x40) {
+    } else if(EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_STRUCT) {
         if(TYPE_SIZE(type)==0) {IN_ERROR_RECOVERY=1;END_BRACE_INIT();return;}
         if(TYPE_W(type,TYPE_KIND)==TK_UNION) {
             member=TYPE_W(type,TAG_MEMBERS); /* 1.01: body in the type record */
             MEMBER_B(0,MEMB_FLAGS)=0;
-            while((MEMBER_B(member,MEMB_FLAGS)&3)!=0) member=MEMBER_W(member,MEMB_NEXT);
+            while((MEMBER_B(member,MEMB_FLAGS)&MBF_KIND)!=MBK_FIELD) member=MEMBER_W(member,MEMB_NEXT);
             type=MEMBER_W(member,MEMB_TYPE);
             INIT_OBJECT(symbol,type,position,0,0);
-        } else if(TYPE_B(type,TYPE_ATTRS)&4) INIT_SCALAR(symbol,type,position,0);
+        } else if(TYPE_B(type,TYPE_ATTRS)&TA_CTOR) INIT_SCALAR(symbol,type,position,0);
         else INIT_STRUCT_MEMBERS(symbol,type,position);
     } else INIT_SCALAR(symbol,type,position,0);
     if(advance) NEXT_DATA_BANK(empty);
@@ -389,23 +390,23 @@ void far pascal INIT_DECLARATOR(register unsigned int symbol,register unsigned i
     long position;
     unsigned int saved;
     unsigned char advance,empty;
-    if(CPP_MODE && (EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&0x40) && CURRENT_TOKEN==TOK_LBRACE &&
+    if(CPP_MODE && (EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_STRUCT) && CURRENT_TOKEN==TOK_LBRACE &&
        (TYPE_B(type,TAG_CLASS_FLAGS)&0x40)) { /* 1.01: byte straight from the type record */
         REPORT_CURRENT_TOKEN(MSG_CLASSES_CANNOT);IN_ERROR_RECOVERY=1;
-    } else if(((EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&0x40) ||
-              (TYPE_W(type,TYPE_KIND)==TK_ARRAY && CURRENT_TOKEN!=0x34 && !(TYPE_B(type,TYPE_ATTRS)&4))) &&
+    } else if(((EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_STRUCT) ||
+              (TYPE_W(type,TYPE_KIND)==TK_ARRAY && CURRENT_TOKEN!=TOK_STRING && !(TYPE_B(type,TYPE_ATTRS)&TA_CTOR))) &&
               CURRENT_TOKEN!=TOK_LBRACE) {
         REPORT_CURRENT_TOKEN(MSG_EXPECTED_216);IN_ERROR_RECOVERY=1;
     } else IN_ERROR_RECOVERY=0;
     position=0;
-    advance=TYPE_W(type,TYPE_KIND)==TK_ARRAY && (TYPE_B(type,TYPE_ATTRS)&0x40);
+    advance=TYPE_W(type,TYPE_KIND)==TK_ARRAY && (TYPE_B(type,TYPE_ATTRS)&TA_FAR_ARRAY);
     empty=advance && TYPE_SIZE(type)==0;
-    if((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)!=5) {
+    if((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)!=SC_AUTO) {
         if(advance) saved=BEGIN_ARRAY_DATA(symbol);
         else saved=SELECT_SYMBOL_STREAM(symbol);
     }
     INIT_OBJECT(symbol,type,&position,advance,empty);
-    if((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)!=5) {
+    if((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)!=SC_AUTO) {
         if(advance) EMIT_DATA_SPANS(TYPE_SIZE(type)-position,empty);
         else PAD_INIT_DATA(TYPE_SIZE(type),&position);
         IN_ERROR_RECOVERY=0;SET_STREAM(saved);
@@ -424,9 +425,9 @@ void far pascal PARSE_SCALAR_INITIALIZER(register unsigned int symbol,unsigned i
     long position=0;
     braced=0;
     if(CURRENT_TOKEN==TOK_LBRACE) {braced=1;ADVANCE_TOKEN();}
-    if((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)!=5) saved=SELECT_SYMBOL_STREAM(symbol);
+    if((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)!=SC_AUTO) saved=SELECT_SYMBOL_STREAM(symbol);
     INIT_SCALAR(symbol,initializer,&position,0);
-    if((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)!=5) SET_STREAM(saved);
+    if((SYM_B(symbol,SYM_STORAGE_CLASS)>>3)!=SC_AUTO) SET_STREAM(saved);
     if(braced) {
         if(CURRENT_TOKEN==TOK_COMMA) ADVANCE_TOKEN();
         END_BRACE_INIT();

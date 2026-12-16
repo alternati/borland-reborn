@@ -38,6 +38,8 @@
 #include "HEAP.H"
 #include "POOL.H"
 #include "CODEGEN.H"
+#include "BACKEND.H"
+#include "CODEOP.H"
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern unsigned int far pascal POOL_ALLOC_REUSE(unsigned int far *,unsigned int);
@@ -81,7 +83,7 @@ unsigned int far pascal NEW_ASM_STATEMENT_BLOCK(
     /* 1.01: the block is made and marked kind 5 before the text is measured (the call to
        NEW_BLOCK comes first, then STRING_LENGTH). */
     node = NEW_BLOCK();
-    ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[0] = 5;
+    ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[0] = CNK_ASM_LABEL;
     size = STRING_LENGTH(first, second) + 1;
     text = POOL_ALLOC((char far *)&STRING_POOL_SEG, size + 7);
     ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[9] = text;
@@ -154,7 +156,7 @@ unsigned int far pascal NEW_SCOPE_ENTER_BLOCK(unsigned int value, register unsig
     register unsigned int result;
 
     result = NEW_BLOCK();
-    CNODE_W(result, CNODE_KIND) = 1;
+    CNODE_W(result, CNODE_KIND) = CNK_SCOPE_ENTRY;
     CNODE_W(result, CNODE_SCOPE_PARENT) = node;
     if (CNODE_W(node, CNODE_SCOPE_CHILD) != 0)
         CNODE_W(result, CNODE_SCOPE_SIBLING) = CNODE_W(node, CNODE_SCOPE_CHILD);
@@ -197,9 +199,9 @@ unsigned int far pascal NEW_SWITCH_BLOCK(
     CURRENT_CODE_BLOCK = NEW_BLOCK();
     if (OPTION_SOURCE_DEBUG || OPTION_LINE_NUMBERS || COMPILER_MODE) {
         if (fourth)
-            NEW_CODE_NODE(1, 0x40, fourth, third);
+            NEW_CODE_NODE(OPC_LINE, COPF_DEAD, fourth, third);
         if (_DI && (_DI != fourth || first != third))
-            NEW_CODE_NODE(1, 0x40, _DI, first);
+            NEW_CODE_NODE(OPC_LINE, COPF_DEAD, _DI, first);
     }
     if (ERROR_COUNT == 0) {
         value = GENERATE_EXPRESSION(LABEL_REGISTER_NEED(_SI), 1);
@@ -215,19 +217,19 @@ unsigned int far pascal NEW_SWITCH_BLOCK(
     _AX -= *((unsigned int far *)MK_FP(_ES, _BX + CNODE_FIRST_OP));
     *((unsigned int far *)MK_FP(_ES, _BX + CNODE_OP_COUNT)) = _AX;
     _ES = EXPR_POOL_SEG;
-    if (*((int far *)MK_FP(_ES, _SI + EXPR_KIND)) >= 7) {
+    if (*((int far *)MK_FP(_ES, _SI + EXPR_KIND)) >= TK_LONG) {
         _ES = FLOW_BLOCK_POOL_SEG;
-        *((unsigned int far *)MK_FP(_ES, _BX + CNODE_FLAGS)) |= 4;
-    } else if (*((int far *)MK_FP(EXPR_POOL_SEG, _SI + EXPR_KIND)) == 2 ||
-               *((int far *)MK_FP(EXPR_POOL_SEG, _SI + EXPR_KIND)) == 4 ||
-               *((int far *)MK_FP(EXPR_POOL_SEG, _SI + EXPR_KIND)) == 6) {
+        *((unsigned int far *)MK_FP(_ES, _BX + CNODE_FLAGS)) |= CNF_LONG_SWITCH;
+    } else if (*((int far *)MK_FP(EXPR_POOL_SEG, _SI + EXPR_KIND)) == TK_UCHAR ||
+               *((int far *)MK_FP(EXPR_POOL_SEG, _SI + EXPR_KIND)) == TK_USHORT ||
+               *((int far *)MK_FP(EXPR_POOL_SEG, _SI + EXPR_KIND)) == TK_UINT) {
         _BX = CURRENT_CODE_BLOCK;
         _ES = FLOW_BLOCK_POOL_SEG;
-        *((unsigned int far *)MK_FP(_ES, _BX + CNODE_FLAGS)) |= 0x200;
+        *((unsigned int far *)MK_FP(_ES, _BX + CNODE_FLAGS)) |= CNF_UNSIGNED_SWITCH;
     }
     _ES = FLOW_BLOCK_POOL_SEG;
     _BX = CURRENT_CODE_BLOCK;
-    *((unsigned int far *)MK_FP(_ES, _BX)) = 4;
+    *((unsigned int far *)MK_FP(_ES, _BX)) = CNK_SWITCH;
     RESET_EXPR_POOL_HOOK();
     return CURRENT_CODE_BLOCK;
 }
@@ -274,7 +276,7 @@ unsigned int far pascal NEW_SCOPE_EXIT_BLOCK(unsigned int value)
     register unsigned int node = value;
 
     result = NEW_BLOCK();
-    ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, result))[0] = 2;
+    ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, result))[0] = CNK_SCOPE_EXIT;
     ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, result))[8] = node;
     CURRENT_SCOPE_BLOCK = ((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, node))[8];
     return result;
@@ -290,7 +292,7 @@ extern unsigned int FLOW_BLOCK_POOL_SEG;
 void far pascal SET_SWITCH_BLOCK_INFO(unsigned int start,unsigned int value1,unsigned int value2)
 {
     register unsigned int node=start;
-    while(WORD_AT(node)!=4) node=WORD_AT(node+12);
+    while(WORD_AT(node)!=CNK_SWITCH) node=WORD_AT(node+12);
     WORD_AT(node+16)=value1;
     WORD_AT(node+8)=1;
     WORD_AT(node+18)=value2;
@@ -322,9 +324,9 @@ unsigned int far pascal NEW_EXPRESSION_BLOCK(
     CURRENT_CODE_BLOCK = result = NEW_BLOCK();
     if (OPTION_SOURCE_DEBUG || OPTION_LINE_NUMBERS || COMPILER_MODE) {
         if (fourth)
-            NEW_CODE_NODE(1, 0x40, fourth, third);
+            NEW_CODE_NODE(OPC_LINE, COPF_DEAD, fourth, third);
         if (second && (second != fourth || first != third))
-            NEW_CODE_NODE(1, 0x40, second, first);
+            NEW_CODE_NODE(OPC_LINE, COPF_DEAD, second, first);
     }
     if (fifth && ERROR_COUNT == 0)
         GENERATE_EXPRESSION(LABEL_REGISTER_NEED(fifth), 0);
@@ -385,12 +387,12 @@ unsigned int far pascal NEW_JUMP_BLOCK(
     result = NEW_BLOCK();
     if (OPTION_SOURCE_DEBUG || OPTION_LINE_NUMBERS || COMPILER_MODE) {
         if (fourth)
-            NEW_CODE_NODE(1, 0x40, fourth, third);
+            NEW_CODE_NODE(OPC_LINE, COPF_DEAD, fourth, third);
         if (second && (second != fourth || first != third))
-            NEW_CODE_NODE(1, 0x40, second, first);
+            NEW_CODE_NODE(OPC_LINE, COPF_DEAD, second, first);
         CNODE_W(result, CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(result, CNODE_FIRST_OP);
     }
-    CNODE_W(result, CNODE_JUMP_KIND) = 1;
+    CNODE_W(result, CNODE_JUMP_KIND) = JMP_ALWAYS;
     CNODE_W(result, CNODE_TARGET) = fifth;
     return result;
 }
@@ -404,7 +406,7 @@ unsigned int far pascal NEW_LABEL(void)
     register unsigned int value;
 
     value = NEW_BLOCK();
-    *(unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, value) = 3;
+    *(unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, value) = CNK_LABEL;
     return value;
 }
 
@@ -448,7 +450,7 @@ void far pascal APPEND_BLOCK_CHAIN(
         CODE_BLOCK_LIST_TAIL = *((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, CODE_BLOCK_LIST_TAIL + CNODE_NEXT));
         *((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, CODE_BLOCK_LIST_TAIL + CNODE_LOOP_WEIGHT)) = first;
     }
-    if (*((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, second)) == 1 &&
+    if (*((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, second)) == CNK_SCOPE_ENTRY &&
         *((unsigned int far *)MK_FP(FLOW_BLOCK_POOL_SEG, second + CNODE_TARGET)) == 0)
         EMIT_STACK_CHECK();
 }
@@ -476,9 +478,9 @@ unsigned int far pascal NEW_RETURN_JUMP_BLOCK(
     CURRENT_CODE_BLOCK = result = NEW_BLOCK();
     if (OPTION_SOURCE_DEBUG || OPTION_LINE_NUMBERS || COMPILER_MODE) {
         if (fourth)
-            NEW_CODE_NODE(1, 0x40, fourth, third);
+            NEW_CODE_NODE(OPC_LINE, COPF_DEAD, fourth, third);
         if (second && (second != fourth || first != third))
-            NEW_CODE_NODE(1, 0x40, second, first);
+            NEW_CODE_NODE(OPC_LINE, COPF_DEAD, second, first);
     }
     if (fifth && ERROR_COUNT == 0)
         EMIT_RETURN_VALUE(fifth);
@@ -515,9 +517,9 @@ unsigned int far pascal NEW_BRANCH_BLOCK(
     result = CURRENT_CODE_BLOCK = NEW_BLOCK();
     if (OPTION_SOURCE_DEBUG || OPTION_LINE_NUMBERS || COMPILER_MODE) {
         if (fourth)
-            NEW_CODE_NODE(1, 0x40, fourth, third);
+            NEW_CODE_NODE(OPC_LINE, COPF_DEAD, fourth, third);
         if (second && (second != fourth || first != third))
-            NEW_CODE_NODE(1, 0x40, second, first);
+            NEW_CODE_NODE(OPC_LINE, COPF_DEAD, second, first);
     }
     if (ERROR_COUNT == 0) {
         if (seventh)
@@ -553,21 +555,21 @@ static unsigned int near pascal EMIT_COND_JUMP_TRUE(
     register unsigned int current = CURRENT_CODE_BLOCK;
 
     switch (EXPR_I(second, EXPR_OP)) {
-    case 2:
+    case EOP_CONST:
         if (*((long far *)MK_FP(EXPR_POOL_SEG, second + EXPR_LEFT)))
             goto nonzero;
         CNODE_W(current, CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(current, CNODE_FIRST_OP);
-        CNODE_W(current, CNODE_JUMP_KIND) = 0;
+        CNODE_W(current, CNODE_JUMP_KIND) = JMP_NONE;
         return current;
-    case 0x32:
+    case EOP_ADDR:
 nonzero:
         CNODE_W(current, CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(current, CNODE_FIRST_OP);
-        CNODE_W(current, CNODE_JUMP_KIND) = 1;
+        CNODE_W(current, CNODE_JUMP_KIND) = JMP_ALWAYS;
         CNODE_W(current, CNODE_TARGET) = first;
         return current;
-    case 0x30:
+    case EOP_NOT:
         return EMIT_COND_JUMP_FALSE(EXPR_W(second, EXPR_LEFT), first);
-    case 0x27:
+    case EOP_ANDAND:
         saved = NEW_LABEL();
         EMIT_COND_JUMP_FALSE(EXPR_W(second, EXPR_LEFT), saved);
         result = CURRENT_CODE_BLOCK = NEW_BLOCK();
@@ -575,28 +577,28 @@ nonzero:
         JOIN_BLOCK_CHAINS(result, saved);
         JOIN_BLOCK_CHAINS(current, result);
         return current;
-    case 0x28:
+    case EOP_OROR:
         EMIT_COND_JUMP_TRUE(EXPR_W(second, EXPR_LEFT), first);
         result = CURRENT_CODE_BLOCK = NEW_BLOCK();
         result = EMIT_COND_JUMP_TRUE(EXPR_W(second, EXPR_RIGHT), first);
         JOIN_BLOCK_CHAINS(current, result);
         return current;
-    case 0x1D:
-    case 0x1E:
-    case 0x1F:
-    case 0x20:
-    case 0x21:
-    case 0x22:
+    case EOP_EQ:
+    case EOP_NE:
+    case EOP_GT:
+    case EOP_LT:
+    case EOP_GE:
+    case EOP_LE:
         goto combine;
     default:
-        if (EXPR_I(second, EXPR_KIND) <= 6) {
-            second = NEW_EXPR_NODE_HOOK(0x1E, MODE_HOOK(5), second,
+        if (EXPR_I(second, EXPR_KIND) <= TK_UINT) {
+            second = NEW_EXPR_NODE_HOOK(EOP_NE, MODE_HOOK(TK_INT), second,
                 NEW_CONST_NODE_HOOK(EXPR_W(second, EXPR_TYPE), 0L));
             goto combine;
         }
         EMIT_TEST_ZERO(second);
         CNODE_W(CURRENT_CODE_BLOCK, CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(CURRENT_CODE_BLOCK, CNODE_FIRST_OP);
-        CNODE_W(CURRENT_CODE_BLOCK, CNODE_JUMP_KIND) = 0x0B;
+        CNODE_W(CURRENT_CODE_BLOCK, CNODE_JUMP_KIND) = JMP_NE;
         CNODE_W(CURRENT_CODE_BLOCK, CNODE_TARGET) = first;
         return current;
     }
@@ -625,24 +627,24 @@ static unsigned int near pascal EMIT_COND_JUMP_FALSE(
     register unsigned int current = CURRENT_CODE_BLOCK;
 
     switch (EXPR_I(second, EXPR_OP)) {
-    case 2:
+    case EOP_CONST:
         if (*((long far *)MK_FP(EXPR_POOL_SEG, second + EXPR_LEFT)))
             goto nonzero;
         CNODE_W(current, CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(current, CNODE_FIRST_OP);
-        CNODE_W(current, CNODE_JUMP_KIND) = 1;
+        CNODE_W(current, CNODE_JUMP_KIND) = JMP_ALWAYS;
         CNODE_W(current, CNODE_TARGET) = first;
         return current;
 nonzero:
         CNODE_W(current, CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(current, CNODE_FIRST_OP);
-        CNODE_W(current, CNODE_JUMP_KIND) = 0;
+        CNODE_W(current, CNODE_JUMP_KIND) = JMP_NONE;
         return current;
-    case 0x32:
+    case EOP_ADDR:
         CNODE_W(current, CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(current, CNODE_FIRST_OP);
-        CNODE_W(current, CNODE_JUMP_KIND) = 0;
+        CNODE_W(current, CNODE_JUMP_KIND) = JMP_NONE;
         return current;
-    case 0x30:
+    case EOP_NOT:
         return EMIT_COND_JUMP_TRUE(EXPR_W(second, EXPR_LEFT), first);
-    case 0x28:
+    case EOP_OROR:
         saved = NEW_LABEL();
         EMIT_COND_JUMP_TRUE(EXPR_W(second, EXPR_LEFT), saved);
         result = CURRENT_CODE_BLOCK = NEW_BLOCK();
@@ -650,28 +652,28 @@ nonzero:
         JOIN_BLOCK_CHAINS(result, saved);
         JOIN_BLOCK_CHAINS(current, result);
         return current;
-    case 0x27:
+    case EOP_ANDAND:
         EMIT_COND_JUMP_FALSE(EXPR_W(second, EXPR_LEFT), first);
         result = CURRENT_CODE_BLOCK = NEW_BLOCK();
         result = EMIT_COND_JUMP_FALSE(EXPR_W(second, EXPR_RIGHT), first);
         JOIN_BLOCK_CHAINS(current, result);
         return current;
-    case 0x1D:
-    case 0x1E:
-    case 0x1F:
-    case 0x20:
-    case 0x21:
-    case 0x22:
+    case EOP_EQ:
+    case EOP_NE:
+    case EOP_GT:
+    case EOP_LT:
+    case EOP_GE:
+    case EOP_LE:
         goto combine;
     default:
-        if (EXPR_I(second, EXPR_KIND) <= 6) {
-            second = NEW_EXPR_NODE_HOOK(0x1E, MODE_HOOK(5), second,
+        if (EXPR_I(second, EXPR_KIND) <= TK_UINT) {
+            second = NEW_EXPR_NODE_HOOK(EOP_NE, MODE_HOOK(TK_INT), second,
                 NEW_CONST_NODE_HOOK(EXPR_W(second, EXPR_TYPE), 0L));
             goto combine;
         }
         EMIT_TEST_ZERO(second);
         CNODE_W(CURRENT_CODE_BLOCK, CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(CURRENT_CODE_BLOCK, CNODE_FIRST_OP);
-        CNODE_W(CURRENT_CODE_BLOCK, CNODE_JUMP_KIND) = 0x0A;
+        CNODE_W(CURRENT_CODE_BLOCK, CNODE_JUMP_KIND) = JMP_E;
         CNODE_W(CURRENT_CODE_BLOCK, CNODE_TARGET) = first;
         return current;
     }
@@ -704,22 +706,22 @@ unsigned int far pascal LABEL_REGISTER_NEED(register unsigned int node)
     int a, b, c, d, e;
     if (!node || WORD(node + 2) == 0) return node;
     switch (WORD(node)) {
-    case 1:
+    case EOP_SYMBOL:
         if (WORD(node + 4) & 0x10) BYTE(node + 6) = 1;
-    case 2:
-    case 3:
-    case 4:
-    case 5:
-    case 7:
+    case EOP_CONST:
+    case EOP_REAL:
+    case EOP_REGISTER:
+    case EOP_AUTO:
+    case EOP_ELLIPSIS:
         node = node; /* Preserve the original branch join. */
         return node;
-    case 0x33:
+    case EOP_BITFIELD:
         WORD(node + 0x0A) = LABEL_REGISTER_NEED(WORD(node + 0x0A));
         BYTE(node + 6) = -BYTE(WORD(node + 0x0A) + 6);
         return node;
-    case 0x32:
+    case EOP_ADDR:
         WORD(node + 0x0A) = LABEL_REGISTER_NEED(WORD(node + 0x0A));
-        if (WORD(WORD(node + 0x0A)) == 5 || WORD(WORD(node + 0x0A)) == 6)
+        if (WORD(WORD(node + 0x0A)) == EOP_AUTO || WORD(WORD(node + 0x0A)) == EOP_PARAM)
             BYTE(node + 6) = 1;
         else {
             _ES = EXPR_POOL_SEG;
@@ -736,7 +738,7 @@ unsigned int far pascal LABEL_REGISTER_NEED(register unsigned int node)
     a = EXPR_REGISTER_NEED(node);
     b = EXPR_REGISTER_NEED(WORD(node + 0x0A));
     d = abs(BYTE(WORD(node + 0x0A) + 6));
-    if (WORD(node) == 0x23 || WORD(node) == 0x24) d += a;
+    if (WORD(node) == EOP_POSTINC || WORD(node) == EOP_POSTDEC) d += a;
     if (WORD(node + 0x0C)) {
         c = EXPR_REGISTER_NEED(WORD(node + 0x0C));
         e = abs(BYTE(WORD(node + 0x0C) + 6));
@@ -746,7 +748,7 @@ unsigned int far pascal LABEL_REGISTER_NEED(register unsigned int node)
     }
         BYTE(node + 6) = MAX(e,MAX(d,MAX(a,MIN(e+b,d+c))));
         if (d < e) return node;
-        if (d == e && WORD(node) >= 0x12 && WORD(node) <= 0x1C) return node;
+        if (d == e && WORD(node) >= EOP_ASSIGN && WORD(node) <= EOP_XOR_ASSIGN) return node;
         BYTE(node + 6) = -BYTE(node + 6);
 
     }
@@ -793,9 +795,9 @@ void far pascal JOIN_BLOCK_CHAINS(unsigned int first, unsigned int second)
     }
     while (source) {
 
-        if (CNODE_W(destination, CNODE_KIND) == 0 &&
-            CNODE_W(source, CNODE_KIND) == 0 &&
-            CNODE_W(destination, CNODE_JUMP_KIND) == 0) {
+        if (CNODE_W(destination, CNODE_KIND) == CNK_CODE &&
+            CNODE_W(source, CNODE_KIND) == CNK_CODE &&
+            CNODE_W(destination, CNODE_JUMP_KIND) == JMP_NONE) {
             if (CNODE_W(source, CNODE_OP_COUNT) == 0) {
                 CNODE_W(destination, CNODE_JUMP_KIND) = CNODE_W(source, CNODE_JUMP_KIND);
                 CNODE_W(destination, CNODE_TARGET) = CNODE_W(source, CNODE_TARGET);

@@ -18,13 +18,13 @@ extern unsigned int near pascal RH_UPDATE_NODE_ADDRESS(HeapNode near *node,
     unsigned char mode);
 void near pascal TAG_NODE(HeapNode near *node)   /* Puts node on probation: flags it 800h, adds it to tagged_size and switches its handle form. */
 {
-    if(node->flags&0x8000)
+    if(node->flags&HNF_LOCKED)
         return;
-    if(node->flags&0x400)
+    if(node->flags&HNF_OVERLAY)
         RH_DISPATCH_NODE(node,6,
             MK_FP((unsigned int)node->next_free,
                   (unsigned int)node->previous_free),0);
     ACTIVE_HEAP.tagged_size+=node->size;
-    node->flags|=0x800;
+    node->flags|=HNF_TAGGED;
     RH_UPDATE_NODE_ADDRESS(node,2);
 }

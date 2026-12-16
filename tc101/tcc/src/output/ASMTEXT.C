@@ -40,6 +40,9 @@
 #include "CODEGEN.H"
 #include "OUTPUT.H"
 #include "OVL.H"
+#include "BACKEND.H"
+#include "CODEOP.H"
+#include "SYMKIND.H"
 
 extern void far pascal PUT_CODE_CHAR(unsigned int value);
 
@@ -338,7 +341,7 @@ extern void far pascal PUT_FAR_STRING(unsigned int,unsigned int);
 void far pascal EMIT_LOAD_DATA_SEGMENT_ASM(unsigned char value)
 {
     register unsigned int entry;
-    if (OPTION_MEMORY_MODEL==0) {
+    if (OPTION_MEMORY_MODEL==MM_TINY) {
         PUT_CODE_STRING(TEXT(STR_MOV));
         PUT_CODE_STRING(REGISTER_NAME(value,6));
         PUT_CODE_STRING(TEXT(STR_CS_DGROUP));
@@ -449,14 +452,14 @@ static int near pascal INSTRUCTION_SIZE(unsigned int kind)
     struct Descriptor near *entry;
     entry=&OPCODE_DESCRIPTOR_TABLE[kind];
     count=OPERAND_SIZE(&FIRST_ASM_OPERAND,kind)+OPERAND_SIZE(&SECOND_ASM_OPERAND,kind);
-    if(kind==0x57 && OPTION_FLOAT_MODE==1) count++;
+    if(kind==OPC_FWAIT && OPTION_FLOAT_MODE==1) count++;
     length=(signed char)entry->pad;
     if(length==-1) {
-        if(FIRST_ASM_OPERAND.kind==1) return count+1;
+        if(FIRST_ASM_OPERAND.kind==OPK_REGISTER) return count+1;
         return count+2;
     }
     if(length==-2) {
-        if(SECOND_ASM_OPERAND.kind==4 && FIRST_ASM_OPERAND.kind==1 && FIRST_ASM_OPERAND.reg==0) {
+        if(SECOND_ASM_OPERAND.kind==OPK_IMMEDIATE && FIRST_ASM_OPERAND.kind==OPK_REGISTER && FIRST_ASM_OPERAND.reg==REG_AX) {
             if(((unsigned char near *)entry)[8]==2) return 3; /* 1.01: +8 (2.0 +7) */
             return 2;
         }
@@ -476,14 +479,14 @@ static int near pascal OPERAND_SIZE(register struct Operand near *operand,unsign
     unsigned char near *entry;
     entry=CODE_OP_INFO_TABLE-4+type*20; /* 1.01: 20-byte entries, flags at +4, size at +8 */
     switch(operand->kind) {
-    case 4:
+    case OPK_IMMEDIATE:
         if(entry[8]==0) return 1;
-        if((*((unsigned long near *)(entry+4))&0x8000L)==0L) return 2;
+        if((*((unsigned long near *)(entry+4))&OPDF_SHORT_IMM)==0L) return 2;
         if((int)operand->value>127 || (int)operand->value< -128) return 2;
         return 1;
-    case 2: case 3:
+    case OPK_OFFSET: case OPK_SEGMENT:
         return 2;
-    case 5:
+    case OPK_MEMORY:
         length=0;
         if(operand->seg_reg!=-1) length++;
         if(operand->symbol!=0) length+=2;
@@ -524,28 +527,28 @@ void far pascal EMIT_ASM_INSTRUCTION(int opcode)
     *((long far *)MK_FP(SEGDEF_POOL_SEG,SELECTED_SEGDEF_ENTRY+SEGDEF_SIZE))+=(int)INSTRUCTION_SIZE(_SI);
     _DI=(unsigned int)&OPCODE_DESCRIPTOR_TABLE[_SI];
     PUT_CODE_CHAR(9);
-    if (_SI==0x77) { /* 1.01: ops from 0x75 on are 2.0's minus 1 */
+    if (_SI==OPC_CALL_FAR) { /* 1.01: ops from 0x75 on are 2.0's minus 1 */
         symbol=FIRST_ASM_OPERAND.symbol;
         if (OPTION_MEMORY_MODEL) {
             if (symbol==0) goto normal;
-            if (GET_SYMBOL_KIND_HOOK(symbol)==2) goto normal;
+            if (GET_SYMBOL_KIND_HOOK(symbol)==SC_EXTERN) goto normal;
             if (GET_SYMBOL_SEGMENT_HOOK(symbol)!=FUNCTION_CODE_SEGMENT) goto normal;
         }
         PUT_CODE_STRING(TEXT(STR_PUSH_CS_CALL));
         FORMAT(0x12);
         goto newline;
     }
-    if (_SI==0xA0 && !(CODEGEN_FUNCTION_FLAGS&1)) { PUT_CODE_STRING(TEXT(STR_DB_0CBH)); goto done; }
-    if ((int)_SI>=0xC7 && (int)_SI<=0xC9) {
+    if (_SI==OPC_RETF && !(CODEGEN_FUNCTION_FLAGS&FF_FAR)) { PUT_CODE_STRING(TEXT(STR_DB_0CBH)); goto done; }
+    if ((int)_SI>=OPC_REP && (int)_SI<=OPC_REPNZ) {
         PUT_CODE_STRING(((struct Descriptor near *)_DI)->name);
         PUT_CODE_CHAR(0x20);
         goto done;
     }
-    if (((struct Descriptor near *)_DI)->flags&2L) {
-        if ((int)_SI>=0x81 && (int)_SI<=0x83 && FIRST_ASM_OPERAND.kind==0) {
+    if (((struct Descriptor near *)_DI)->flags&OPDF_FPU) {
+        if ((int)_SI>=OPC_FCOMP_FLT && (int)_SI<=OPC_FCOMP_LDBL && FIRST_ASM_OPERAND.kind==OPK_NONE) {
             PUT_CODE_STRING(TEXT(STR_FCOMPP)); goto done;
         }
-        if (SECOND_ASM_OPERAND.kind==1) {
+        if (SECOND_ASM_OPERAND.kind==OPK_REGISTER) {
             PUT_CODE_STRING(((struct Descriptor near *)_DI)->name);
             PUT_CODE_STRING(TEXT(STR_P_ST));
             EMIT_DECIMAL((int)FIRST_ASM_OPERAND.reg);
@@ -556,51 +559,51 @@ normal:
     PUT_CODE_STRING(((struct Descriptor near *)_DI)->name);
     PUT_CODE_CHAR(9);
     switch((int)_SI) {
-    case 0xA0: case 0xA1: /* 1.01: 2.0's 0xA1, 0xA2 and so on below */
+    case OPC_RETF: case OPC_RET: /* 1.01: 2.0's 0xA1, 0xA2 and so on below */
         if (SECOND_ASM_OPERAND.kind) { EMIT_DECIMAL(SECOND_ASM_OPERAND.value); goto newline; }
         _SI=_SI;
         break;
-    case 0xA3: case 0xA4: case 0x7A: case 0x7B:
-        if (FIRST_ASM_OPERAND.kind!=4) EMIT_GROUP_PREFIX(FIRST_ASM_OPERAND.symbol);
+    case OPC_DW_ADDR: case OPC_DD: case OPC_DW_SEG: case OPC_DW_OFF:
+        if (FIRST_ASM_OPERAND.kind!=OPK_IMMEDIATE) EMIT_GROUP_PREFIX(FIRST_ASM_OPERAND.symbol);
         FORMAT(0);
         break;
-    case 0x8B: case 0x8C:
+    case OPC_FLD_ST: case OPC_FFREE:
         PUT_CODE_STRING(TEXT(STR_P_ST+2));
         EMIT_DECIMAL((int)FIRST_ASM_OPERAND.reg);
         PUT_CODE_STRING(TEXT(STR_ST_0+6)); /* 1.01: "),st(0)\r\n" (DS:5542), ")\r\n" at +6 (2.0 "),st( 0 )", +8) */
         goto done;
-    case 0x3D: case 0x81: case 0x82: case 0x83:
-    case 0x20: case 0x21: case 0x22:
-    case 0x29: case 0x2A: case 0x2B: case 0x2C: case 0x2D: case 0x2E:
-    case 0x33: case 0x34: case 0x35:
-    case 0x38: case 0x39: case 0x3A: case 0x3B: case 0x3C:
-        if (FIRST_ASM_OPERAND.kind!=1) goto fallback;
+    case OPC_FDIVR_LDBL: case OPC_FCOMP_FLT: case OPC_FCOMP_DBL: case OPC_FCOMP_LDBL:
+    case OPC_FADD_FLT: case OPC_FADD_DBL: case OPC_FADD_LDBL:
+    case OPC_FSUB_FLT: case OPC_FSUB_DBL: case OPC_FSUB_LDBL: case OPC_FSUBR_FLT: case OPC_FSUBR_DBL: case OPC_FSUBR_LDBL:
+    case OPC_FMUL_FLT: case OPC_FMUL_DBL: case OPC_FMUL_LDBL:
+    case OPC_FDIV_FLT: case OPC_FDIV_DBL: case OPC_FDIV_LDBL: case OPC_FDIVR_FLT: case OPC_FDIVR_DBL:
+        if (FIRST_ASM_OPERAND.kind!=OPK_REGISTER) goto fallback;
         PUT_CODE_STRING(TEXT(STR_ST_0_ST));
         EMIT_DECIMAL((int)FIRST_ASM_OPERAND.reg);
         PUT_CODE_STRING(TEXT(STR_ST_0+6)); /* 1.01: +6, as above */
         goto done;
-    case 0x91:
+    case OPC_ENTER:
         EMIT_DECIMAL(SECOND_ASM_OPERAND.value);
         PUT_CODE_STRING(TEXT(STR_0));
         goto done;
-    case 0x72:
+    case OPC_INT:
         EMIT_DECIMAL(FIRST_ASM_OPERAND.value);
         break;
-    case 0x32:
-        if (FIRST_ASM_OPERAND.kind==4) PUT_CODE_STRING(TEXT(STR_AX_AX));
-    case 0x31: case 0x36: case 0x37:
-    case 0x3F: case 0x41: case 0x42: case 0x43:
+    case OPC_IMUL_W:
+        if (FIRST_ASM_OPERAND.kind==OPK_IMMEDIATE) PUT_CODE_STRING(TEXT(STR_AX_AX));
+    case OPC_IMUL_B: case OPC_IDIV_B: case OPC_IDIV_W:
+    case OPC_DIV_W: case OPC_DIV_REM_W: case OPC_IDIV_REM_B: case OPC_IDIV_REM_W:
         EMIT_ASM_OPERAND(&SECOND_ASM_OPERAND,INSN_OPERAND_FORMAT(_SI));
         break;
-    case 0x75:
+    case OPC_CALL_IND_FAR:
         FORMAT(7); break;
-    case 0x77:
+    case OPC_CALL_FAR:
         FORMAT(0x15); break;
-    case 0x76:
+    case OPC_CALL_NEAR:
         FORMAT(0x12); break;
     default:
 fallback:
-        if (_SI==0x5D) format=7;
+        if (_SI==OPC_FILD_DW) format=7;
         else format=INSN_OPERAND_FORMAT(_SI);
         if (OPCODE_DESCRIPTOR_TABLE[_SI].bytes8[2]==1) FORMAT(1);
         else FORMAT(format);
@@ -650,19 +653,19 @@ static void near pascal EMIT_ASM_OPERAND(register struct Operand near *operand,i
     register int printed;
     printed=0;
     switch(operand->kind) {
-    case 1:
-        if(EXPR_FLAGS[type]&2) {
+    case OPK_REGISTER:
+        if(EXPR_FLAGS[type]&KF_FLOATING) {
             PUT_CODE_STRING(S(STR_P_ST+2));
             EMIT_DECIMAL(operand->reg);
             PUT_CODE_STRING(S(STR_RPAREN));
         } else PUT_CODE_STRING(REGISTER_NAME(operand->reg,type<=2 ? 2:6));
         break;
-    case 4:
+    case OPK_IMMEDIATE:
         if(type>2) { EMIT_DECIMAL(operand->value); break; } /* 1.01: a copy of 'numeric' (cross-jumped; the -a pad shows it) */
         EMIT_DECIMAL(operand->value&255);
         printed=printed;
         break;
-    case 2:
+    case OPK_OFFSET:
         PUT_CODE_STRING(S(STR_MOV_BX_OFFSET+8));
         EMIT_GROUP_PREFIX(operand->symbol);
         if(operand->symbol!=0) {
@@ -675,10 +678,10 @@ static void near pascal EMIT_ASM_OPERAND(register struct Operand near *operand,i
             printed=printed;
         }
         break;
-    case 3:
+    case OPK_SEGMENT:
         /* 1.01: no test for segment -1, the segment hook called twice; "seg" names
            are written with their group prefix */
-        if(GET_SYMBOL_KIND_HOOK(operand->symbol)==3 && SYMBOL_ELEMENT_KIND_HOOK(operand->symbol)!=18) {
+        if(GET_SYMBOL_KIND_HOOK(operand->symbol)==SC_STATIC && SYMBOL_ELEMENT_KIND_HOOK(operand->symbol)!=TK_FUNCTION) {
             if(GET_SYMBOL_SEGMENT_HOOK(operand->symbol)==0) _AX=FIND_SEGMENT(DATA_SEGMENT_ID);
             else _AX=FIND_SEGMENT(GET_SYMBOL_SEGMENT_HOOK(operand->symbol));
             node=_AX;
@@ -696,7 +699,7 @@ static void near pascal EMIT_ASM_OPERAND(register struct Operand near *operand,i
         EMIT_GROUP_PREFIX(operand->symbol);
         if(operand->symbol!=0) NAME_HOOK(operand->symbol);
         break;
-    case 5:
+    case OPK_MEMORY:
         if(type!=0) {
             switch(type) {
             case 1: case 2:PUT_CODE_STRING(S(STR_BYTE_2));break;

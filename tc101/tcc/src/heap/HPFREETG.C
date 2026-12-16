@@ -49,8 +49,8 @@ void huge pascal FREE_TAG_NODES(unsigned char owner)
         asm mov ds,cx;
         for(node=ACTIVE_HEAP.chain_head->next;node!=ACTIVE_HEAP.chain_tail;
                 node=node->next) {
-            if(!(node->flags&4) && node->owner_tag==tag) {
-                if(node->flags&0x4000)
+            if(!(node->flags&HNF_FREE) && node->owner_tag==tag) {
+                if(node->flags&HNF_ITEM)
                     HEAP_FREE_ITEM((struct HeapItem far *)((struct HeapOutputNodeView near *)node)->output);
                 else *((struct HeapOutputNodeView near *)node)->output=0;
                 ACTIVE_HEAP.hook_24(node);

@@ -30,6 +30,7 @@
 #include "MSG.H"
 #include "TOKEN.H"
 #include "POOL.H"
+#include "SYMKIND.H"
 #define S(n,o) AT_W(SYMBOL_POOL_SEG,(unsigned int)(n)+(o))
 #define SB(n,o) AT_B(SYMBOL_POOL_SEG,(unsigned int)(n)+(o))
 #define T(n,o) AT_W(TYPE_POOL,(unsigned int)(n)+(o))
@@ -58,8 +59,8 @@ void far pascal RECORD_INLINE_BODY(register unsigned int symbol)
         S(symbol,12)=TOKEN_STREAM_POS;
         SB(symbol,6)|=3;
         SB(symbol,7)=(SB(symbol,7)&7)|0x18;
-        SB(symbol,10)|=4;
-        if(TB(S(symbol,4),13)&4)
+        SB(symbol,10)|=SYMF_INLINE_ACTIVE;
+        if(TB(S(symbol,4),13)&FF_ELLIPSIS)
             goto actual_after_symbol_join;
         count=0;
         for(parameter=T(S(symbol,4),10);parameter;parameter=P(parameter,0))
@@ -82,7 +83,7 @@ actual_after_symbol_join:
            taken by the ADVANCE_TOKEN in the loop, not after the stream is closed. */
         nesting=0;
         do {
-            if(CURRENT_TOKEN==0) {
+            if(CURRENT_TOKEN==TOK_EOF) {
                 nesting=0;
                 REPORT_CURRENT_TOKEN(MSG_COMPOUND_STATEMENT);
                 continue;
@@ -106,7 +107,7 @@ actual_after_symbol_join:
         } while(nesting);
     }
     if(symbol && !eligible)
-        SB(symbol,10)&=~4;
+        SB(symbol,10)&=~SYMF_INLINE_ACTIVE;
     STREAM_PUT_TOKEN(TOKEN_STREAM_HANDLE,&CURRENT_TOKEN_RECORD);
     STREAM_PUT_END(TOKEN_STREAM_HANDLE);
     TOKEN_STREAM_POS=STREAM_TELL(TOKEN_STREAM_HANDLE);
@@ -161,8 +162,8 @@ void far pascal COMPILE_INLINE_BODY(register unsigned int symbol,unsigned char e
     CURRENT_SOURCE_FILE=CURRENT_TOKEN_RECORD.location[0];
     /* 1.01: FUNCTION_DEF_POSITION is one long (DS:5D1E, words 5D1E then 5D20) */
     FUNCTION_DEF_POSITION=0;
-    owner=(SB(symbol,6)&0x10)?S(S(symbol,0),4):0;
-    COMPILE_FUNCTION_DEFINITION(S(symbol,4),owner,S(symbol,2),S(symbol,14),0x35,0,1);
+    owner=(SB(symbol,6)&SYF_MEMBER)?S(S(symbol,0),4):0;
+    COMPILE_FUNCTION_DEFINITION(S(symbol,4),owner,S(symbol,2),S(symbol,14),TOK_STATIC,0,1);
     SCOPE_STACK_DEPTH=saved_depth;
     if(saved_context_mode)
         BCC_TREE_SPECIAL=saved_context;

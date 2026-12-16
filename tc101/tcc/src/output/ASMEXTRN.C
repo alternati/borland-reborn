@@ -8,6 +8,7 @@
 #include "RTL.H"
 #include "DATA.H"
 #include "POOL.H"
+#include "SYMKIND.H"
 
 
 
@@ -118,11 +119,11 @@ void far pascal EMIT_ASM_EXTERNALS(void)
     _SI=first;
     while (_SI) {
         _ES=CSYM_POOL_SEG;
-        if (!(ES_W(_SI,CSYM_FLAGS)&0xC0)) goto next;
+        if (!(ES_W(_SI,CSYM_FLAGS)&CSF_USED_ASSIGNED)) goto next;
         _ES=CSYM_POOL_SEG;
             /* Note: case 1 has no break and continues into case 3. */
         switch ((unsigned int)ES_B(_SI,CSYM_CLASS)) {
-        case 2:
+        case SC_EXTERN:
             PUT_CODE_STRING(TEXT(STR_EXTRN));
             NAME_HOOK(_SI);
             PUT_CODE_CHAR(0x3A);
@@ -132,16 +133,16 @@ void far pascal EMIT_ASM_EXTERNALS(void)
             else PUT_CODE_STRING(ASM_TYPE_NAME_TABLE[number-1]);
             PUT_CODE_STRING(TEXT(STR_CR_NL));
             break;
-        case 1:
+        case SC_GLOBAL:
             PUT_CODE_STRING(TEXT(STR_PUBLIC_2));
             NAME_HOOK(_SI);
             PUT_CODE_STRING(TEXT(STR_CR_NL));
-        case 3:
+        case SC_STATIC:
             _ES=CSYM_POOL_SEG;
             if (ES_W(_SI,CSYM_SEGMENT)==0) {
                 _BX=CSYM_W(_SI,CSYM_TYPE);
                 _ES=TYPE_POOL;
-                if (ES_B(_BX,TYPE_C_KIND)!=18) {
+                if (ES_B(_BX,TYPE_C_KIND)!=TK_FUNCTION) {
                     NAME_HOOK(_SI);
                     PUT_CODE_STRING(TEXT(STR_EQU_S));
                     _ES=CSYM_POOL_SEG;
@@ -152,9 +153,9 @@ void far pascal EMIT_ASM_EXTERNALS(void)
             break;
         }
         _ES=CSYM_POOL_SEG;
-        if (ES_B(_SI,CSYM_CLASS)!=3) goto next;
+        if (ES_B(_SI,CSYM_CLASS)!=SC_STATIC) goto next;
         if (ES_W(_SI,CSYM_SEGMENT)==0) goto next;
-        if (ES_W(_SI,CSYM_FLAGS)&0x400) {
+        if (ES_W(_SI,CSYM_FLAGS)&CSF_PASCAL) {
             _BX=ES_W(_SI,CSYM_NAME);
             _ES=NAME_POOL_SEG;
             _BX=ES_W(_BX,NAME_TEXT_BANK);
@@ -170,11 +171,11 @@ void far pascal EMIT_ASM_EXTERNALS(void)
             if (*p==0) goto next;
         } else if (OPTION_UNDERSCORES==0) goto next;
         _ES=CSYM_POOL_SEG;
-        ES_B(_SI,CSYM_CLASS)=1;
+        ES_B(_SI,CSYM_CLASS)=SC_GLOBAL;
         NAME_HOOK(_SI);
         PUT_CODE_STRING(TEXT(STR_EQU));
         _ES=CSYM_POOL_SEG;
-        ES_B(_SI,CSYM_CLASS)=3;
+        ES_B(_SI,CSYM_CLASS)=SC_STATIC;
         NAME_HOOK(_SI);
         PUT_CODE_STRING(TEXT(STR_CR_NL));
 next:
@@ -211,10 +212,10 @@ static void near pascal EMIT_ASM_FUNCTION_DEBUG(unsigned int records)
     PUT_CODE_STRING(STR_CR_NL);
     DEBUG_HEADER_DONE_HOOK();
     for(record=records;record!=0;record=CSYM_W(record,CSYM_NEXT)) {
-        if(CSYM_B(record,CSYM_CLASS)!=3) continue;
-        if(TYPE_B(RECORD_TYPE(record),TYPE_C_KIND)!=0x12) continue;  /* 1.01: TYPE_C_KIND (cmp byte [es:bx],12h) */
+        if(CSYM_B(record,CSYM_CLASS)!=SC_STATIC) continue;
+        if(TYPE_B(RECORD_TYPE(record),TYPE_C_KIND)!=TK_FUNCTION) continue;  /* 1.01: TYPE_C_KIND (cmp byte [es:bx],12h) */
         flag=0;
-        if(CSYM_W(record,CSYM_FLAGS)&0x20)
+        if(CSYM_W(record,CSYM_FLAGS)&CSF_DEFINED)
             flag |= TYPE_B(RECORD_TYPE(record),TYPE_C_PTR_QUALS)==4 ? 0x98 : 0x18;
         PUT_CODE_STRING(STR_DEBUG_F);
         PUT_CODE_STRING(NAME_TEXT_COPY(CSYM_W(record,CSYM_NAME)));
@@ -249,20 +250,20 @@ void far pascal EMIT_ASM_SYMBOL_NAME(register unsigned int node)
     char far *p;
     p=STRING_COPY(TEXT(BCC_DEBUG_NAME),(char far *)MK_FP(
         *((unsigned int near *)NAME_WORD(node,4)),NAME_WORD(node,2)));
-    if (CSYM_B(node,CSYM_CLASS)==3)
+    if (CSYM_B(node,CSYM_CLASS)==SC_STATIC)
         PUT_CODE_STRING(p);
-    else if (CSYM_B(node,CSYM_CLASS)==4) {
+    else if (CSYM_B(node,CSYM_CLASS)==SC_LOCAL_STATIC) {
         if (CSYM_W(node,CSYM_SEGMENT)==DATA_SEGMENT_ID) PUT_CODE_STRING(TEXT(STR_D));
         else PUT_CODE_STRING(TEXT(STR_B));
-        if (SYMBOL_ELEMENT_KIND_HOOK(node)>2) PUT_CODE_CHAR(0x77);
+        if (SYMBOL_ELEMENT_KIND_HOOK(node)>TK_UCHAR) PUT_CODE_CHAR(0x77);
         PUT_CODE_CHAR(0x2B);
         EMIT_DECIMAL(CSYM_W(node,CSYM_OFFSET));
-    } else if (CSYM_W(node,CSYM_FLAGS)&0x400) {
+    } else if (CSYM_W(node,CSYM_FLAGS)&CSF_PASCAL) {
         while (*p) {
             PUT_CODE_CHAR(RTL_TOUPPER((int)*p));
             ++p;
         }
-    } else if (CSYM_W(node,CSYM_FLAGS)&0x2000) {
+    } else if (CSYM_W(node,CSYM_FLAGS)&CSF_AT_NAME) {
         PUT_CODE_STRING(p);
         PUT_CODE_CHAR(0x24);
     } else {
