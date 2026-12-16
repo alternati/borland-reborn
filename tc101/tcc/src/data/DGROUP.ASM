@@ -1058,7 +1058,6 @@ DGROUP		group	_DATA,_BSS,_BSSEND,_STACK
 		public	DATA_50AF
 		public	DATA_50B6
 		public	DATA_50BB
-		public	DATA_55B6
 		public	DATA_55C0
 		public	DATA_55C6
 		public	DATA_56B4
@@ -6877,8 +6876,8 @@ STR_NEAR_6	label	byte
 DEBUG_STATE	label	byte
 		db	0FFh,0FFh
 ASM_TYPE_NAME_TABLE	label	byte
-		dw	offset DGROUP:DATA_55B6
-		dw	offset DGROUP:DATA_55B6
+		dw	offset DGROUP:STR_BYTE
+		dw	offset DGROUP:STR_BYTE
 		dw	offset DGROUP:STR_WORD
 		dw	offset DGROUP:STR_WORD
 		dw	offset DGROUP:STR_WORD
@@ -6897,10 +6896,8 @@ ASM_TYPE_NAME_TABLE	label	byte
 		dw	offset DGROUP:STR_FAR_2
 		dw	offset DGROUP:STR_WORD
 		dw	offset DGROUP:STR_WORD
-		db	0BBh
+		dw	offset DGROUP:STR_WORD
 STR_BYTE	label	byte
-		db	'U'
-DATA_55B6	label	byte
 		db	'byte',000h
 STR_WORD	label	byte
 		db	'word',000h

@@ -1927,7 +1927,7 @@ STR_BRKLVL	DS:4F66	provisional
 STR_BSS	DS:26FF	provisional
 STR_BSS_BASE_LABEL	DS:285C	provisional
 STR_BX	DS:548D	provisional
-STR_BYTE	DS:55B5	provisional
+STR_BYTE	DS:55B6	provisional
 STR_BYTE_2	DS:5569	provisional
 STR_C_3	DS:119D	provisional
 STR_C_4	DS:11A1	provisional

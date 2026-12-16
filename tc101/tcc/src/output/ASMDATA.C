@@ -72,7 +72,7 @@ unsigned int far pascal EMIT_PROC_BEGIN(register unsigned int value)
         PUT_CODE_STRING(TEXT(STR_SEGMENT));
         if (SEGDEF_B(entry,SEGDEF_ALIGN)==16) PUT_CODE_STRING(TEXT(STR_PARA));
         else if (SEGDEF_SC(entry,SEGDEF_ALIGN)>1) PUT_CODE_STRING(TEXT(STR_WORD));
-        else PUT_CODE_STRING(TEXT(STR_BYTE+1));
+        else PUT_CODE_STRING(TEXT(STR_BYTE));
         PUT_CODE_STRING(TEXT(STR_PUBLIC));
         if (FAR_B(STRING_POOL_SEG,SEGDEF_W(entry,SEGDEF_CLASS_NAME),STRPOOL_CHAR)) {
             PUT_CODE_CHAR('\'');

@@ -659,15 +659,15 @@
 2B9A	DATA_3010	data	field of a 4-byte record in ASM_KEYWORD_TABLE
 2B9E	DATA_3016	data	field of a 4-byte record in ASM_KEYWORD_TABLE
 2BA2	DATA_301C	data	field of a 4-byte record in ASM_KEYWORD_TABLE
-2BA6	DATA_3020	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
-2BAA	DATA_3024	data	next to a pointer field of ASM_KEYWORD_TABLE, in its range
+2BA6	DATA_3020	data	field of a 4-byte record in ASM_KEYWORD_TABLE
+2BAA	DATA_3024	data	field of a 4-byte record in ASM_KEYWORD_TABLE
 2BAE	DATA_3028	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
 2BB2	DATA_302D	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
 2BB6	DATA_3033	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
 2BBA	DATA_3039	data	next to a pointer field of ASM_KEYWORD_TABLE, in its range
 2BBE	DATA_2EEF	data	next to a pointer field of ASM_KEYWORD_TABLE, in its range
-2BC2	DATA_303E	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
-2BC6	DATA_3042	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
+2BC2	DATA_303E	data	next to a pointer field of ASM_KEYWORD_TABLE, in its range
+2BC6	DATA_3042	data	next to a pointer field of ASM_KEYWORD_TABLE, in its range
 2BCA	DATA_3046	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
 2BCE	DATA_304B	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
 2BD2	DATA_304F	data	in a pointer field of ASM_KEYWORD_TABLE (4-byte records, traced)
@@ -892,8 +892,8 @@
 5048	DATA_50AF	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
 504A	DATA_50B6	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
 504C	DATA_50BB	data	field of a 2-byte record in JUMP_MNEMONIC_TEXT
-558C	DATA_55B6	data	next to a pointer field of ASM_TYPE_NAME_TABLE, in its range
-558E	DATA_55B6	data	next to a pointer field of ASM_TYPE_NAME_TABLE, in its range
+558C	STR_BYTE	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
+558E	STR_BYTE	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
 5590	STR_WORD	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
 5592	STR_WORD	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
 5594	STR_WORD	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
@@ -911,6 +911,7 @@
 55AE	STR_FAR_2	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
 55B0	STR_WORD	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
 55B2	STR_WORD	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
+55B4	STR_WORD	data	field of a 2-byte record in ASM_TYPE_NAME_TABLE
 5664	DATA_56B4	data	field of a 10-byte record in INTRINSIC_TABLE
 566E	DATA_56BC	data	field of a 10-byte record in INTRINSIC_TABLE
 5678	DATA_56C4	data	field of a 10-byte record in INTRINSIC_TABLE

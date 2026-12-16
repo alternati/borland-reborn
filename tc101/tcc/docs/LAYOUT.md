@@ -12,7 +12,7 @@ Four searches, each for what the others miss:
    (`map/data-pointers.tsv`);
 3. `tools/modtrace.py`, which runs the test corpus in an emulator that marks every word the
    original uses as an address (`map/traced-pointers.tsv`; `docs/COVERAGE.md` says how much of
-   the code that runs: 83%);
+   the code that runs: 86%);
 4. the padding tests of `link.py --mod`, which move everything and compile the corpus again.
 
 ## Addresses written as numbers in the code
@@ -79,14 +79,14 @@ distance from the stubs differ. A build with a segment more would have to change
 
 ## Near pointers inside DGROUP
 
-`map/data-pointers.tsv` has 919: 780 to data and 139 to code, with the evidence for each.
+`map/data-pointers.tsv` has 920: 781 to data and 139 to code, with the evidence for each.
 They are found by structure (a field that holds the address of a string or a named item in
 record after record), by the tracer, and five by reading the tables (`READ_WORDS` in
 findptrs.py, which says why the search misses them). How the table was checked:
 
-- every word the tracer saw used as a data address is in it. Eleven words it marked as code
+- every word the tracer saw used as a data address is in it. Fifteen words it marked as code
   addresses are not: they lie inside strings and number tables (`tr` of "dtr", 0000h in
-  OPCODE_DESC_BYTE8) and none is a function's offset, so the mark is taken for a false one; how
+  OPCODE_DESC_BYTE8) or, one, across two pointers of JUMP_MNEMONIC_TEXT, and none is a function's offset, so the mark is taken for a false one; how
   the tracer came to it was not followed;
 - `gendata.py` writes each as a name, and the exact link gives the same bytes, so each name
   is at the offset its word holds;
@@ -102,7 +102,7 @@ table of the overlay manager's event handlers is the only one outside DGROUP (`N
 `tools/modchange.py`).
 
 After each modding link, `check_data()` compares DGROUP with the original's byte by byte, each
-at its new place: the 919 pointers must point at the new place of what they pointed at, and
+at its new place: the 920 pointers must point at the new place of what they pointed at, and
 nothing else may differ unless DGROUP.ASM itself was edited.
 
 ## Items that must stay together
@@ -120,15 +120,15 @@ DGROUP.ASM unless one of these joins them. One case that the table cannot show:
 
 Each is `link.py --mod` with the options shown, then `modtest.py` against Borland's TCC.EXE.
 
-| Build (1684 compiles each) | Compiles identical |
+| Build (1759 compiles each) | Compiles identical |
 |---|---|
-| `--pad-code 16` | 1684 |
-| `--pad-data 1` | 1684 |
-| `--pad-data 16` | 1684 |
-| `--pad-data 256` | 1684 |
-| `--pad-data 16 --pad-at ASM_KEYWORD_TABLE` (the middle) | 1684 |
-| `--pad-data 16 --pad-at END` | 1684 |
-| OPTIONS.C and a new source, with strings and variables | 1684 |
+| `--pad-code 16` | 1759 |
+| `--pad-data 1` | 1759 |
+| `--pad-data 16` | 1759 |
+| `--pad-data 256` | 1759 |
+| `--pad-data 16 --pad-at ASM_KEYWORD_TABLE` (the middle) | 1759 |
+| `--pad-data 16 --pad-at END` | 1759 |
+| OPTIONS.C and a new source, with strings and variables | 1759 |
 
 `tools/modedits.py` (README, "The modding build") tests changed and new sources in the same way.
 
@@ -136,8 +136,8 @@ Each is `link.py --mod` with the options shown, then `modtest.py` against Borlan
 
 Two files of GCC's test suite, left out of the corpus since: in both, Borland's TCC.EXE goes
 outside its own data, so its result depends on what happens to lie there, and the original gives
-more than one result itself ([FINDINGS.md](FINDINGS.md)). With them in the corpus the same seven
-builds gave 1684, 1686, 1688, 1686, 1686, 1686 and 1686 of 1688, and every difference was in
+more than one result itself ([FINDINGS.md](FINDINGS.md)). With them in the corpus, and
+before the tests of `tests/modbuild/` joined it, the same seven builds gave 1684, 1686, 1688, 1686, 1686, 1686 and 1686 of 1688, and every difference was in
 them. What was traced:
 
 **`limits-declparen.c`**, traced in the original and in the `--pad-code 16` build (`-c` and `-S`)
@@ -166,8 +166,15 @@ changes a prefix byte from 26h to 2Eh, after which the compile happens to end we
 
 ## Limits
 
-- The corpus runs 83% of the code. A pointer that only the rest uses, in a table with no
-  structure to find it by, could still be a number. The searches found none.
+- The corpus runs 86% of the code. A pointer that only the rest uses, in a table with no
+  structure to find it by, could still be a number. The searches found none. The last one came
+  when the corpus grew from 83%: DS:55B4, the last entry of ASM_TYPE_NAME_TABLE ("word"), was two
+  bytes of data, because STR_BYTE had been named one byte early, over its high byte. No build had
+  shown it: no test reached that entry. STR_BYTE is now DS:55B6, the text "byte" itself.
+- What does not run (`docs/COVERAGE.md`) is mostly functions nothing calls in 1.01, or that its
+  switches never turn on (based pointers, register arguments, the C forms of some C++ front end
+  functions), the heap manager's paths for a full memory, EMS and extended memory, response files,
+  and the handlers of interrupts and critical errors.
 - Padding was put at three places of `_DATA`, at its end, and before the code of each segment.
   Between other items, `map/data-spans.tsv` is the guide; an index that runs past its item, or
   a copy of several items by size, is not in it.

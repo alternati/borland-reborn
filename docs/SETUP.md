@@ -132,12 +132,30 @@ cp -R src ../my-src                                   # edit the copy, then:
 It needs the objects that `gate.py check` compiles. [bc20/bcc/docs/MODDING.md](../bc20/bcc/docs/MODDING.md)
 explains how it works, how it is checked and what cannot be changed yet.
 
+Turbo C++ 1.01's TCC.EXE has the same, in `tc101/tcc` (install the toolchains with `--tc101` too).
+Its modding build is an option of the linker script:
+
+```sh
+cd ../../tc101/tcc
+../../.venv/bin/python ../../exhume/tools/gate.py --config exhume.toml check --all
+../../.venv/bin/python tools/link.py --mod               # the modding build
+../../.venv/bin/python tools/fetch-testsuites.py         # once, optional: GCC's and cfront's tests (git)
+../../.venv/bin/python tools/modtest.py                  # 1759 compiles, compared with Borland's TCC.EXE
+../../.venv/bin/python tools/modtrace.py                 # which data words are pointers, which code runs
+../../.venv/bin/python tools/modedits.py                 # new files and edited context sources, tested
+cp -R src ../my-src                                   # edit the copy, then:
+../../.venv/bin/python tools/link.py --mod --src ../my-src --out build-source/MYBUILD
+```
+
+It uses the same emu2 and tracing emu2 as above. [tc101/tcc/README.md](../tc101/tcc/README.md),
+"The modding build", and [tc101/tcc/docs/LAYOUT.md](../tc101/tcc/docs/LAYOUT.md) explain it.
+
 ## The preprocessor, CPP.EXE
 
 `bc20/cpp/` rebuilds Borland C++ 2.0's standalone preprocessor with the same toolchains:
 
 ```sh
-cd ../cpp
+cd ../../bc20/cpp
 ../../.venv/bin/python scripts/prepare.py                # its data modules, from your own CPP.EXE
 ../../.venv/bin/python ../../exhume/tools/gate.py check --all
 sh tools/runcheck.sh                                  # needs emu2 (see above)

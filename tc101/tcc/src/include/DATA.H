@@ -1086,7 +1086,7 @@ extern char STR_NEAR_4[];                           /* DS:590A "near " */
 extern char STR_COMM_2[];                           /* DS:5910 "\t$comm\t" */
 extern char STR_FAR_4[];                            /* DS:5918 "far," */
 extern char STR_NEAR_5[];                           /* DS:591D "near," */
-extern char STR_BYTE[];                             /* DS:5979 "\rbyte" */
+extern char STR_BYTE[];                             /* 1.01: DS:55B6 "byte" (2.0: DS:5979 "\rbyte") */
 extern char STR_WORD[];                             /* DS:597F "word" */
 extern char STR_FAR_2[];                            /* DS:5990 "far" */
 extern char STR_SEGMENT[];                          /* DS:5994 "\tsegment " */

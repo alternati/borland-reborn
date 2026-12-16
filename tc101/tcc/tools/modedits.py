@@ -49,7 +49,7 @@ WRONG = [("MODNOTE.C expects another sum of its string", "MODNOTE.C",
           "#define NOTE_SUM 1685", "#define NOTE_SUM 1686"),
          ("OPTIONS.C passes another string than MODOVL.C holds", "OPTIONS.C",
           '"the overlaid note"', '"the overlaid nose"')]
-CONTROL_SOURCES = ["OPTIONS", "DIAGFMT", "LEXER"]
+CONTROL_SOURCES = ["STMTC", "DIAGFMT", "LEXER"]   # names no test in tests/modbuild/ shares
 
 
 def edit(tree):

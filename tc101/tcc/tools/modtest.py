@@ -16,7 +16,9 @@ test suites where tools/fetch-testsuites.py fetched them (tests/modbuild/EXTERNA
 also names the two it leaves out; every full run prints them), the
 sources of an outside program built by Turbo C++ 1.01 when one is given (its own FILES.TSV
 lists them with their switches; nothing of it is in this repository), and the tests in
-tests/modbuild/, if any.  The include path is in the run directory's TURBOC.CFG (config).  A test there gives its switches in its first lines,
+tests/modbuild/ (bc20/bcc's, and some written for 1.01; README, "It runs"), each aimed at
+code the rest does not reach.  The include path is in the run directory's TURBOC.CFG
+(config).  A test there gives its switches in its first lines,
 `/* modtest: SWITCHES */` (or `// modtest:` in C++; default -ml -O -G), and may give its
 steps, `/* modes: STEP ... */`: each step is -c, -S or `link` (no switch: TCC compiles and
 runs Borland's TLINK, which stops for want of the C libraries) or `alone` (TCC with no

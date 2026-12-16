@@ -132,21 +132,39 @@ cd tc101/tcc
 ../../.venv/bin/python tools/modtest.py [EXE] [--corpus-dir DIR]
 ```
 
-The corpus (1684 compiles of 842 files, each as `-c` and as `-S`):
+The corpus (1759 compiles of 883 files, each as `-c` and as `-S` unless a test names its own steps):
 
 | Part | Files | Compiles | Clean in Borland's TCC |
 |---|---|---|---|
 | this project's sources (every one TCC 1.01 builds, its `/* opts: */` switches; DIAGFMT.C with its context source in front, as the build does) | 183 | 366 | all |
 | Borland's examples and class library from the Turbo C++ 1.01 disks ([tests/modbuild/BORLAND.TSV](tests/modbuild/BORLAND.TSV)) | 116 | 232 | 228 (INTRO23.C and PLOTEMP1.C are the manual's error examples) |
 | GCC's torture tests and g++.old-deja, cfront 3.0.3's demos ([tests/modbuild/EXTERNAL.TSV](tests/modbuild/EXTERNAL.TSV), bc20/bcc's list) | 543 | 1086 | 307 (the rest stop with errors, alike) |
+| the tests in [tests/modbuild/](tests/modbuild), each aimed at code the rest does not reach | 41 | 75 | 55 (the rest are errors on purpose, two recorded faults, and TLINK stopping) |
 
-Result: **1684/1684 compiles identical** (2026-12-16), in about a minute on 12 cores. 20 of the
+Result: **1759/1759 compiles identical** (2026-12-16), in about a minute on 12 cores. 23 of the
 compiles run TASM through TCC (inline assembly and `-B`).
 
 Two of GCC's files are left out, `limits-declparen.c` and `bound1.C`: Borland's own TCC.EXE does not
 give one result for them, as what it does depends on the memory around it
 ([docs/FINDINGS.md](docs/FINDINGS.md)). Each full run names them. The exact link is the same bytes,
 so it agreed on them too, when they were in.
+
+The tests in `tests/modbuild/` give their switches in the first line (`/* modtest: ... */`) and, some,
+their steps (`/* modes: ... */`). 30 are bc20/bcc's 31, changed only where 1.01 needs it, with a
+note at the head of the file:
+
+- `ASM.C` and `ASMCPP.CPP` are compiled with `-c` too: 1.01 has no assembler of its own and runs TASM;
+- `BITFAIL.C` records a fault of 2.0 that 1.01 does not have; `ASMENUM.CPP` one that it has too;
+- `CLASSES.CPP` no longer copies a const object, which stops 1.01 (`COPYCON.CPP`, below);
+- `HEAPOPT.C`, `LINK.C`, `OPERATOR.CPP`, `PRAGMAS.C` and `USAGE.C` only have names corrected in
+  their comments;
+- `PCH.C` is left out: it tests precompiled headers, and 1.01 has no `-H` (it answers "Incorrect
+  command line option", which `HEAPOPT.C` covers).
+
+11 were written for 1.01: `COPYCON.CPP` (a fault, [docs/FINDINGS.md](docs/FINDINGS.md)), `PRAGMOK.C`,
+`INLINE.C`, `SWITCH3.C`, `PREPRO.C`, `FOLDS.C`, `INTRIN.C`, `OPNAMES.CPP`, `ARRMEMB.CPP`, and the errors
+on purpose of `ERRDECL.C` and `ERRTYPE.CPP`. With them the corpus runs 86% of the compiler's code
+([docs/COVERAGE.md](docs/COVERAGE.md)); it was 83% without.
 
 An outside program built by Turbo C++ 1.01 can be added with `--corpus-dir` or
 `$TC101_PROGRAM_CORPUS`; no count here includes one.
@@ -263,21 +281,21 @@ strings on every call, and end the compiler with exit code 7 if anything is wron
 3. links the copy twice more with one value that does not hold, as negative controls: every compile
    tried must then fail with exit code 7.
 
-Result (2026-12-16): 1684/1684 identical, all six ran, 6 of 6 compiles failed in each control.
+Result (2026-12-16): 1759/1759 identical, all six ran, 6 of 6 compiles failed in each control.
 
-Single edits made by hand (2026-12-16), each against Borland's TCC.EXE with modtest (1684 compiles):
+Single edits made by hand (2026-12-16), each against Borland's TCC.EXE with modtest (1759 compiles):
 
 | Change | Code | Compiles identical |
 |---|---|---|
 | none | | the EXE is identical |
-| one overlay function (APPLY_OPTION, OPTIONS.C) | +26 bytes | 1684 |
-| one resident function (COMPILER_MAIN_ENTRY, RMAIN13C.C) | +23 | 1684 |
-| DIAGFMT.C, compiled behind its context source | +9 | 1684 |
-| that context source itself (MSGGET.C) | +12 | 1684 |
-| two functions of the code generator's shared overlay (EMITBLK.C, REGMOVOP.C) | +10, +11 | 1684 |
-| a function put before the others of a resident module (HPADDFRE.C) | +15 | 1684 |
-| a new function in an overlay (STORAGE.C), called from main | +15, +30 | 1684 |
-| two new sources, one resident and one overlaid, called from main | +18, +22, +60 | 1684 |
+| one overlay function (APPLY_OPTION, OPTIONS.C) | +26 bytes | 1759 |
+| one resident function (COMPILER_MAIN_ENTRY, RMAIN13C.C) | +23 | 1759 |
+| DIAGFMT.C, compiled behind its context source | +9 | 1759 |
+| that context source itself (MSGGET.C) | +12 | 1759 |
+| two functions of the code generator's shared overlay (EMITBLK.C, REGMOVOP.C) | +10, +11 | 1759 |
+| a function put before the others of a resident module (HPADDFRE.C) | +15 | 1759 |
+| a new function in an overlay (STORAGE.C), called from main | +15, +30 | 1759 |
+| two new sources, one resident and one overlaid, called from main | +18, +22, +60 | 1759 |
 
 The layout is tested without any edit by `--pad-data N`, which puts N bytes into DGROUP (early,
 before the name `--pad-at` gives, or at its END), and `--pad-code N`, which puts N bytes before
@@ -285,15 +303,15 @@ the code of every segment and overlay. A changed source (OPTIONS.C) and a new on
 initialised and zeroed variables of their own, which check each other's values as the compiler
 runs, test data of that kind:
 
-| Build (1684 compiles each) | Compiles identical |
+| Build (1759 compiles each) | Compiles identical |
 |---|---|
-| `--pad-code 16` | 1684 |
-| `--pad-data 1` | 1684 |
-| `--pad-data 16` | 1684 |
-| `--pad-data 256` | 1684 |
-| `--pad-data 16 --pad-at ASM_KEYWORD_TABLE` (the middle) | 1684 |
-| `--pad-data 16 --pad-at END` | 1684 |
-| OPTIONS.C and a new source, with strings and variables | 1684 |
+| `--pad-code 16` | 1759 |
+| `--pad-data 1` | 1759 |
+| `--pad-data 16` | 1759 |
+| `--pad-data 256` | 1759 |
+| `--pad-data 16 --pad-at ASM_KEYWORD_TABLE` (the middle) | 1759 |
+| `--pad-data 16 --pad-at END` | 1759 |
+| OPTIONS.C and a new source, with strings and variables | 1759 |
 
-With the two files that are left out now, some of the builds in both tables gave 1684 to 1687 of
-1688; every difference was in those two.
+Before the tests of `tests/modbuild/` joined, and with the two files that are left out now, some of
+the builds in both tables gave 1684 to 1687 of 1688; every difference was in those two.
