@@ -233,10 +233,13 @@ def definitions():
     # functions written in TASM: their prototype from the C sources' extern declarations,
     # when every declaration agrees
     ext = re.compile(r"^\s*extern\s+([^;{}()#=\n]*?)\b([A-Za-z_]\w*)\s*\(([^;{}]*)\)\s*;", re.M)
+    # 1.01's headers also declare some without `extern` (HEAP.H: RESIZE_POOL_BLOCK and the
+    # other heap entries), where 2.0's sources declared them extern themselves
+    header_ext = re.compile(r"^(?!typedef|\s)(?:extern\s+)?([^;{}()#=\n]*?)\b([A-Za-z_]\w*)\s*\(([^;{}]*)\)\s*;", re.M)
     seen = {}
     for path in sorted(TCC_SRC.rglob("*.[CH]")):
         text = re.sub(r"/\*.*?\*/", " ", path.read_text(encoding="latin1"), flags=re.S)
-        for prefix, name, params in ext.findall(text):
+        for prefix, name, params in (header_ext if path.suffix.upper() == ".H" else ext).findall(text):
             if name in found or name in KEYWORDS or "(" in prefix:
                 continue
             ret_text, near, cdecl = split_head(prefix)
@@ -340,8 +343,19 @@ def write_adapters(target):
             if name in native:
                 stub = f"#ifndef PORT_NATIVE\n{stub}\n#endif"
             stand_ins.append((name, stub))
+    # the variadic originals not translated yet (their _ARGS form not in src/): their host
+    # forms (variadic.h) answered from the recording, through replay/functions.c's
+    # stand_in_variadic.  bc20/port needed none: it had them all translated
+    variadic = ['#include "variadic.h"',
+                "void stand_in_variadic(const char *name, unsigned fixed_size, u32 fixed, const DosArg *args);"]
+    for name, (_, (fixed,)) in sorted(VARIADIC.items()):
+        if name + "_ARGS" in mine:
+            continue
+        size = SIZE[fixed]
+        variadic.append(f"void {name.lower()}_v({fixed} a0, const DosArg *args) "
+                        f'{{ stand_in_variadic("{name}", {size}, (u32)(u{8 * size})a0, args); }}')
     lines[3:3] = ["/* stand-ins for the functions the port does not define (replay.c: stand_in) */"] + \
-        [stub for _, stub in sorted(stand_ins)] + [""]
+        [stub for _, stub in sorted(stand_ins)] + [""] + variadic + [""]
     lines += ["", "const Function GENERATED_FUNCTIONS[] = {"] + table + ["    {0, 0, 0, 0, 0},", "};", "",
               "const Function ALL_FUNCTIONS[] = {"] + all_table + ["    {0, 0, 0, 0, 0},", "};", ""]
     # BCC's functions by code address (symbols.tsv: resident code or an overlay stub entry),

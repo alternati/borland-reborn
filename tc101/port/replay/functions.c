@@ -18,6 +18,23 @@ static const Function HAND_FUNCTIONS[] = {
     {0, 0, 0, 0, 0},
 };
 
+/* a call of a variadic original not translated yet (the stand-ins generated/adapters.c makes
+   for report_fatal_v and the others): answered from the recording like any stand-in, with
+   the arguments where the original's far cdecl call had them, the fixed one at 4 (after the
+   far return address) and the others after it, 2 or 4 bytes each (variadic.h) */
+void stand_in_variadic(const char *name, unsigned fixed_size, u32 fixed, const DosArg *args)
+{
+    StandInArg list[16];
+    unsigned n = 0, off = 4;
+    list[n++] = (StandInArg){off, fixed_size, fixed_size, fixed};
+    off += fixed_size;
+    for (; args[n - 1].size && n < 16; n++) {
+        list[n] = (StandInArg){off, args[n - 1].size, args[n - 1].size, args[n - 1].value};
+        off += args[n - 1].size;
+    }
+    stand_in(name, 0, list, n);
+}
+
 extern const Function GENERATED_FUNCTIONS[];
 
 const Function *find_function(const char *name)

@@ -19,8 +19,10 @@ from pathlib import Path
 
 PORT = Path(__file__).resolve().parents[1]
 
-# calls that cannot allocate although the call graph cannot show it: hooks that only read
-PURE = {"type_kind", "token_convert"}
+# calls that cannot allocate although the call graph cannot show it: hooks that only read,
+# and leaves not translated yet that only read (GET_PREPARED_SYMBOL, ../tcc/src/cpp/CPPSCOPE.C:
+# one pool word; bc20/port's call graph shows it, its translation being there)
+PURE = {"type_kind", "token_convert", "GET_PREPARED_SYMBOL"}
 # host helpers and machine-model macros that are not calls into BCC
 SAFE = {"at", "W", "B", "D", "SB", "SW", "MK_FP", "FP_SEG", "FP_OFF", "fp_add", "NEAR", "LIN",
         "sizeof", "if", "while", "for", "switch", "return"}

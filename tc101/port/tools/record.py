@@ -105,8 +105,8 @@ def function_offsets():
         for name, off in m.functions:
             out.setdefault(name, m.base + off)
     # static functions inside another function's row of the target table, at the offset in
-    # that row where their frame starts (bc20/port lists 14 for BCC.EXE; TCC.EXE's are at
-    # other offsets and are added here as the functions that hold them are translated)
+    # that row where their frame starts (bc20/port lists 14 for BCC.EXE; TCC.EXE's are added
+    # here as translated functions call them, each checked by the assertion below)
     for name, (row, off) in INNER_BODIES.items():
         at = out[row] + off
         assert data[at:at + 3] == b"\x55\x8b\xec" or data[at:at + 4] == b"\x45\x55\x8b\xec", name
@@ -114,7 +114,10 @@ def function_offsets():
     return out
 
 
-INNER_BODIES = {}
+INNER_BODIES = {
+    "COPY_TO_END": ("FNSPLIT", 0x1A5),                            # RFNSPLIT.C, after FNSPLIT's retf
+    "MAKE_VOID_ZERO_NODE": ("SIMPLIFY_BINARY", 0x2B2),            # SIMPLIFY.C, after the switch table (2.0: 23Fh)
+}
 
 
 def target_sizes():

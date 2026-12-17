@@ -1,0 +1,99 @@
+/* stmtc.c: from tc101/tcc/src/parser/STMTC.C (overlay ovr129): the statement parser of the C
+   front end (the one COMPILE_C_SOURCE runs for .c files; C++ has its own in STMTCPP.C).  It
+   reads tokens straight from the lexer (next_token: LEX_NEXT_TOKEN, or the one token pushed
+   back with TOKEN_PUSHED_BACK); the code is in TOKEN_TYPE and an identifier's name or a
+   constant's value in TOKEN_CONST_VALUE.  Statements are not built into a tree: each one
+   becomes flow blocks appended at once to the function's block chain (APPEND_BLOCK_CHAIN(
+   BCC_TREE_SPECIAL, block, LOOP_BLOCK_WEIGHT)): labels, expression blocks, conditional
+   branches, jumps, switch and return blocks.  LOOP_BLOCK_WEIGHT triples inside each loop when
+   optimising for speed.
+
+   Each PARSE_STATEMENT_C call gets *flag, whether the point before the statement can be
+   reached; it is updated for the point after it, and a statement where it is 0 gets the
+   "unreachable code" warning.  Loops and switches keep their break and continue labels in a
+   loop context (14 bytes: far pointers to the enclosing loop and switch contexts, break label,
+   continue label, kind byte, broken byte) on the original's stack, linked through
+   CURRENT_LOOP_CONTEXT and CURRENT_SWITCH_CONTEXT; here it lives in the scratch area, as does
+   PARSE_BLOCK_BODY's reachability flag.  case values are kept sorted in SWITCH_CASE_LIST.  The
+   last two functions walk finished expression trees to warn about expressions without effect
+   and to mark variables used or assigned.
+
+   The original passes an unset local (line3) to NEW_BRANCH_BLOCK for a for loop whose test
+   starts on the line of its initialisation; the replay is told so (UNSET_ARGS).
+
+   Carried from bc20/port/src/parser/stmtc.c, TCC.EXE's code being BCC.EXE's
+   (tools/carrylist.py): BRANCH_IF_FALSE, BRANCH_IF_TRUE, EMIT_JUMP, ENTER_LOOP_WEIGHT,
+   LEAVE_LOOP_WEIGHT (the source the same); the file's other functions are not translated yet. */
+#include "port.h"
+#include "data.h"
+#include "pool.h"
+#include "kind.h"
+#include "exprop.h"
+#include "msg.h"
+#include "protos.h"
+#include "variadic.h"
+#include "calls.h"
+#define LOOP_BLOCK_WEIGHT SW(LOOP_BLOCK_WEIGHT_P)
+#define OPTION_OPTIMIZE_SPEED B(OPTION_OPTIMIZE_SPEED_P)
+#define BCC_TREE_SPECIAL W(BCC_TREE_SPECIAL_P)
+
+static void append(u16 block)
+{
+    APPEND_BLOCK_CHAIN(BCC_TREE_SPECIAL, block, (u16)LOOP_BLOCK_WEIGHT);
+}
+
+/* entering a loop body: triples the block weight (when optimising for speed, up to a
+   limit) */
+void ENTER_LOOP_WEIGHT(void)
+{
+    if (OPTION_OPTIMIZE_SPEED != 0 && LOOP_BLOCK_WEIGHT <= 8191)
+        LOOP_BLOCK_WEIGHT *= 3;
+}
+
+/* leaving a loop body: undoes ENTER_LOOP_WEIGHT */
+void LEAVE_LOOP_WEIGHT(void)
+{
+    if (LOOP_BLOCK_WEIGHT > 1)
+        LOOP_BLOCK_WEIGHT /= 3;
+}
+
+/* code that goes to label first when the condition node is false: nothing if it is always
+   true, a jump if always false, else a branch block.  second to fifth are the file and
+   line positions of the start and end of the condition.  Returns the classification */
+i16 BRANCH_IF_FALSE(u16 node, u16 first, u16 second, u16 third, u16 fourth, u16 fifth)
+{
+    node = STBIN3(node);
+    node = FOLD_EXPRESSION(node);
+    i16 classification = CLASSIFY_CONDITION(node);
+    MARK_SYMBOLS_REFERENCED(node);
+    if (classification < 0)
+        EMIT_JUMP(first, second, third, fourth, fifth);
+    else if (classification == 0) {
+        u16 temporary = NEW_BRANCH_BLOCK(0, node, first, second, third, fourth, fifth);
+        append(temporary);
+    }
+    return classification;
+}
+
+/* the same, going to label first when the condition is true */
+i16 BRANCH_IF_TRUE(u16 node, u16 first, u16 second, u16 third, u16 fourth, u16 fifth)
+{
+    node = STBIN3(node);
+    node = FOLD_EXPRESSION(node);
+    i16 classification = CLASSIFY_CONDITION(node);
+    if (classification > 0)
+        EMIT_JUMP(first, second, third, fourth, fifth);
+    else if (classification == 0) {
+        u16 temporary = NEW_BRANCH_BLOCK(1, node, first, second, third, fourth, fifth);
+        append(temporary);
+    }
+    return classification;
+}
+
+/* a jump to label first (second to fifth: source positions) */
+void EMIT_JUMP(u16 first, u16 second, u16 third, u16 fourth, u16 fifth)
+{
+    u16 chain = BCC_TREE_SPECIAL;                   /* pascal: read before the call */
+    u16 block = NEW_JUMP_BLOCK(first, second, third, fourth, fifth);
+    APPEND_BLOCK_CHAIN(chain, block, (u16)LOOP_BLOCK_WEIGHT);
+}

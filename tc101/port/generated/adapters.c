@@ -9,7 +9,6 @@ u16 ACCESS_MODE_VIA_BASES_FAR(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg
 void ACCUMULATE_BASE_OFFSET(u16 a0, u16 a1, farptr a2, farptr a3, farptr a4) { const StandInArg args[] = {{18, 2, 2, (u32)a0}, {16, 2, 2, (u32)a1}, {12, 4, 4, (u32)a2}, {8, 4, 4, (u32)a3}, {4, 4, 4, (u32)a4}}; stand_in("ACCUMULATE_BASE_OFFSET", 0, args, 5); }
 u16 ACQUIRE_POOLED_NODE(void) { const StandInArg *args = 0; return (u16)stand_in("ACQUIRE_POOLED_NODE", OUT(R_AX), args, 0); }
 u8 ACQUIRE_VALUE_REGISTER(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u8)stand_in("ACQUIRE_VALUE_REGISTER", OUT_AL, args, 2); }
-void ADD_ASM_JUMP(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; stand_in("ADD_ASM_JUMP", 0, args, 3); }
 void ADD_BITFIELD_MEMBER(void) { const StandInArg *args = 0; stand_in("ADD_BITFIELD_MEMBER", 0, args, 0); }
 void ADD_COMMAND_LINE_MACRO(farptr a0, farptr a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; stand_in("ADD_COMMAND_LINE_MACRO", 0, args, 2); }
 u16 ADD_CV_QUALIFIERS(u16 a0, u8 a1, u8 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 1, (u32)a1}, {4, 2, 1, (u32)a2}}; return (u16)stand_in("ADD_CV_QUALIFIERS", OUT(R_AX), args, 3); }
@@ -17,33 +16,23 @@ void ADD_DATA_MEMBER(void) { const StandInArg *args = 0; stand_in("ADD_DATA_MEMB
 farptr ADD_DEFAULT_EXTENSION(farptr a0, farptr a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (farptr)stand_in("ADD_DEFAULT_EXTENSION", OUT(R_DX) | OUT(R_AX), args, 2); }
 void ADD_EXIT_ENTRY(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("ADD_EXIT_ENTRY", 0, args, 2); }
 i16 ADD_EXTDEF_ENTRY(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("ADD_EXTDEF_ENTRY", OUT(R_AX), args, 1); }
-void ADD_FAR_CALL_FIXUP(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("ADD_FAR_CALL_FIXUP", 0, args, 1); }
 void ADD_FIXUP(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("ADD_FIXUP", 0, args, 2); }
-void ADD_FIXUP_KIND(i8 a0, u16 a1) { const StandInArg args[] = {{4, 2, 1, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("ADD_FIXUP_KIND", 0, args, 2); }
-void ADD_FIXUP_KIND_3(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("ADD_FIXUP_KIND_3", 0, args, 1); }
 void ADD_FREE_NODE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("ADD_FREE_NODE", 0, args, 1); }
 void ADD_HIDDEN_PARAMETER(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("ADD_HIDDEN_PARAMETER", 0, args, 2); }
-u16 ADD_HIDDEN_RETURN_ARG(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}, {2, 2, 2, (u32)a2}}; return (u16)stand_in("ADD_HIDDEN_RETURN_ARG", OUT(R_AX), args, 3); }
 void ADD_JUMP(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; stand_in("ADD_JUMP", 0, args, 3); }
 void ADD_JUMP_18_NEXT_FRAGMENT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("ADD_JUMP_18_NEXT_FRAGMENT", 0, args, 1); }
 void ADD_JUMP_18_NEXT_FRAGMENT_ALT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("ADD_JUMP_18_NEXT_FRAGMENT_ALT", 0, args, 1); }
-void ADD_JUMP_ASM(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; stand_in("ADD_JUMP_ASM", 0, args, 3); }
-void ADD_LINENUM_ENTRY(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("ADD_LINENUM_ENTRY", 0, args, 2); }
 void ADD_LIVE_VALUE(u16 a0, u8 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 1, (u32)a1}}; stand_in("ADD_LIVE_VALUE", 0, args, 2); }
 void ADD_NAMED_FIXUP(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("ADD_NAMED_FIXUP", 0, args, 1); }
 i16 ADD_NAME_LIST_OPTION(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; return (i16)stand_in("ADD_NAME_LIST_OPTION", OUT(R_AX), args, 2); }
-void ADD_NEAR_CALL_FIXUP(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("ADD_NEAR_CALL_FIXUP", 0, args, 1); }
 void ADD_NODE_REGISTER_REQUESTS(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("ADD_NODE_REGISTER_REQUESTS", 0, args, 2); }
 void ADD_NODE_TO_OPERAND(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("ADD_NODE_TO_OPERAND", 0, args, 2); }
-void ADD_OFFSET_FIXUP(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("ADD_OFFSET_FIXUP", 0, args, 1); }
 void ADD_OPERAND_REQUEST(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}, {2, 2, 2, (u32)a2}}; stand_in("ADD_OPERAND_REQUEST", 0, args, 3); }
 void ADD_REGISTER_REQUEST(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("ADD_REGISTER_REQUEST", 0, args, 2); }
-void ADD_RELOCATION(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("ADD_RELOCATION", 0, args, 2); }
 void ADD_STARTUP_ENTRY(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("ADD_STARTUP_ENTRY", 0, args, 2); }
 u16 ADD_STRUCT_MEMBER(u16 a0, u16 a1, u16 a2, u16 a3, u8 a4, u8 a5, u8 a6) { const StandInArg args[] = {{16, 2, 2, (u32)a0}, {14, 2, 2, (u32)a1}, {12, 2, 2, (u32)a2}, {10, 2, 2, (u32)a3}, {8, 2, 1, (u32)a4}, {6, 2, 1, (u32)a5}, {4, 2, 1, (u32)a6}}; return (u16)stand_in("ADD_STRUCT_MEMBER", OUT(R_AX), args, 7); }
 void ADD_TARGET_REF(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("ADD_TARGET_REF", 0, args, 1); }
 void ADD_THIS_PARAMETER(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("ADD_THIS_PARAMETER", 0, args, 2); }
-void ADD_TRAILING_BACKSLASH(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("ADD_TRAILING_BACKSLASH", 0, args, 1); }
 void ADD_UNIQUE_PARAM(farptr a0, u8 a1, u16 a2, u16 a3, u16 a4, u16 a5, farptr a6) { const StandInArg args[] = {{18, 4, 4, (u32)a0}, {16, 2, 1, (u32)a1}, {14, 2, 2, (u32)a2}, {12, 2, 2, (u32)a3}, {10, 2, 2, (u32)a4}, {8, 2, 2, (u32)a5}, {4, 4, 4, (u32)a6}}; stand_in("ADD_UNIQUE_PARAM", 0, args, 7); }
 u16 ADJUST_MEMBER_FUNC_PTR_BASE(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (u16)stand_in("ADJUST_MEMBER_FUNC_PTR_BASE", OUT(R_AX), args, 3); }
 u16 ADJUST_THIS_ARGUMENT(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("ADJUST_THIS_ARGUMENT", OUT(R_AX), args, 2); }
@@ -60,18 +49,13 @@ void ALLOCATE_REGISTERS(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}
 u16 ALLOC_ARRAY_SEGMENTS(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("ALLOC_ARRAY_SEGMENTS", OUT(R_AX), args, 1); }
 u16 ALLOC_BANK0_NODE(u16 a0, farptr a1, u16 a2, i16 a3, u16 a4) { const StandInArg args[] = {{12, 2, 2, (u32)a0}, {8, 4, 4, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}, {2, 2, 2, (u32)a4}}; return (u16)stand_in("ALLOC_BANK0_NODE", OUT(R_AX), args, 5); }
 u16 ALLOC_BANK5_NODE(farptr a0, u16 a1, farptr a2) { const StandInArg args[] = {{10, 4, 4, (u32)a0}, {8, 2, 2, (u32)a1}, {4, 4, 4, (u32)a2}}; return (u16)stand_in("ALLOC_BANK5_NODE", OUT(R_AX), args, 3); }
-u16 ALLOC_EXPR_NODE(void) { const StandInArg *args = 0; return (u16)stand_in("ALLOC_EXPR_NODE", OUT(R_AX), args, 0); }
 u16 ALLOC_FIXED_HIGH(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("ALLOC_FIXED_HIGH", OUT(R_AX), args, 1); }
 u16 ALLOC_FIXED_LOW(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("ALLOC_FIXED_LOW", OUT(R_AX), args, 1); }
-u16 ALLOC_FORMAL_RECORD(void) { const StandInArg *args = 0; return (u16)stand_in("ALLOC_FORMAL_RECORD", OUT(R_AX), args, 0); }
-u16 ALLOC_INIT_ENTRY(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("ALLOC_INIT_ENTRY", OUT(R_AX), args, 1); }
-u16 ALLOC_JUMP_RECORD(void) { const StandInArg *args = 0; return (u16)stand_in("ALLOC_JUMP_RECORD", OUT(R_AX), args, 0); }
 u16 ALLOC_LABEL_RECORD(void) { const StandInArg *args = 0; return (u16)stand_in("ALLOC_LABEL_RECORD", OUT(R_AX), args, 0); }
 u16 ALLOC_SCOPE(void) { const StandInArg *args = 0; return (u16)stand_in("ALLOC_SCOPE", OUT(R_AX), args, 0); }
 u16 ALLOC_SYMBOL_ENTRY(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("ALLOC_SYMBOL_ENTRY", OUT(R_AX), args, 2); }
 u16 ALLOC_TEMP_ENTRY(void) { const StandInArg *args = 0; return (u16)stand_in("ALLOC_TEMP_ENTRY", OUT(R_AX), args, 0); }
 u16 ALLOC_TYPE_RECORD(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("ALLOC_TYPE_RECORD", OUT(R_AX), args, 1); }
-i16 ALL_REGISTERS_MASK(void) { const StandInArg *args = 0; return (i16)stand_in("ALL_REGISTERS_MASK", OUT(R_AX), args, 0); }
 u16 ANALYZE_AND_DECAY(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("ANALYZE_AND_DECAY", OUT(R_AX), args, 2); }
 u16 ANALYZE_CALL(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("ANALYZE_CALL", OUT(R_AX), args, 2); }
 u16 ANALYZE_COMMA_EXPR(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("ANALYZE_COMMA_EXPR", OUT(R_AX), args, 2); }
@@ -85,23 +69,16 @@ void APPEND_ANALYZED_EXPRESSION(u16 a0) { const StandInArg args[] = {{4, 2, 2, (
 void APPEND_BLOCK_AND_MARK(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("APPEND_BLOCK_AND_MARK", 0, args, 1); }
 void APPEND_BLOCK_CHAIN(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; stand_in("APPEND_BLOCK_CHAIN", 0, args, 3); }
 void APPEND_BLOCK_IF_NONZERO(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("APPEND_BLOCK_IF_NONZERO", 0, args, 1); }
-void APPEND_CHAR(u8 a0, farptr a1) { const StandInArg args[] = {{6, 2, 1, (u32)a0}, {2, 4, 4, (u32)a1}}; stand_in("APPEND_CHAR", 0, args, 2); }
 void APPEND_DECIMAL(u32 a0, farptr a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; stand_in("APPEND_DECIMAL", 0, args, 2); }
 void APPEND_EXPRESSION_BLOCK(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; stand_in("APPEND_EXPRESSION_BLOCK", 0, args, 4); }
 void APPEND_FUNCTION_NAME(u16 a0, u16 a1, farptr a2, farptr a3) { const StandInArg args[] = {{12, 2, 2, (u32)a0}, {10, 2, 2, (u32)a1}, {6, 4, 4, (u32)a2}, {2, 4, 4, (u32)a3}}; stand_in("APPEND_FUNCTION_NAME", 0, args, 4); }
 void APPEND_JUMP_BLOCK(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; stand_in("APPEND_JUMP_BLOCK", 0, args, 4); }
 void APPEND_JUMP_IF_FALSE_BLOCK(u16 a0, u16 a1, u16 a2, u16 a3, u16 a4) { const StandInArg args[] = {{12, 2, 2, (u32)a0}, {10, 2, 2, (u32)a1}, {8, 2, 2, (u32)a2}, {6, 2, 2, (u32)a3}, {4, 2, 2, (u32)a4}}; stand_in("APPEND_JUMP_IF_FALSE_BLOCK", 0, args, 5); }
 void APPEND_JUMP_IF_TRUE_BLOCK(u16 a0, u16 a1, u16 a2, u16 a3, u16 a4) { const StandInArg args[] = {{12, 2, 2, (u32)a0}, {10, 2, 2, (u32)a1}, {8, 2, 2, (u32)a2}, {6, 2, 2, (u32)a3}, {4, 2, 2, (u32)a4}}; stand_in("APPEND_JUMP_IF_TRUE_BLOCK", 0, args, 5); }
-void APPEND_NAME_BYTE(u8 a0, farptr a1) { const StandInArg args[] = {{6, 2, 1, (u32)a0}, {2, 4, 4, (u32)a1}}; stand_in("APPEND_NAME_BYTE", 0, args, 2); }
-void APPEND_NAME_TEXT(farptr a0, farptr a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {2, 4, 4, (u32)a1}}; stand_in("APPEND_NAME_TEXT", 0, args, 2); }
 void APPEND_PARAM_LIST(u16 a0, u8 a1, farptr a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 1, (u32)a1}, {2, 4, 4, (u32)a2}}; stand_in("APPEND_PARAM_LIST", 0, args, 3); }
 void APPEND_RETURN_JUMP_BLOCK(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; stand_in("APPEND_RETURN_JUMP_BLOCK", 0, args, 4); }
-void APPEND_SCOPE_ENTER_BLOCK(void) { const StandInArg *args = 0; stand_in("APPEND_SCOPE_ENTER_BLOCK", 0, args, 0); }
-void APPEND_SCOPE_EXIT_BLOCK(void) { const StandInArg *args = 0; stand_in("APPEND_SCOPE_EXIT_BLOCK", 0, args, 0); }
-u16 APPEND_SWITCH_BLOCK(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; return (u16)stand_in("APPEND_SWITCH_BLOCK", OUT(R_AX), args, 4); }
 void APPEND_SYMBOL_NAME(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; stand_in("APPEND_SYMBOL_NAME", 0, args, 2); }
 u16 APPEND_TEMP_DESTRUCTORS(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("APPEND_TEMP_DESTRUCTORS", OUT(R_AX), args, 2); }
-void APPEND_TEXT(farptr a0, farptr a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {2, 4, 4, (u32)a1}}; stand_in("APPEND_TEXT", 0, args, 2); }
 void APPEND_TYPE_SPELLING(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; stand_in("APPEND_TYPE_SPELLING", 0, args, 2); }
 u16 APPLY_BASED_POINTER(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("APPLY_BASED_POINTER", OUT(R_AX), args, 1); }
 u16 APPLY_BASED_POINTER_C(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("APPLY_BASED_POINTER_C", OUT(R_AX), args, 1); }
@@ -117,58 +94,33 @@ void ASSIGN_NODE_REGISTER(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0
 void ASSIGN_PARAM_OFFSETS(void) { const StandInArg *args = 0; stand_in("ASSIGN_PARAM_OFFSETS", 0, args, 0); }
 void ASSIGN_REGISTER_VARIABLES(void) { const StandInArg *args = 0; stand_in("ASSIGN_REGISTER_VARIABLES", 0, args, 0); }
 u16 ATTACH_DECLARATOR_BASE(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("ATTACH_DECLARATOR_BASE", OUT(R_AX), args, 2); }
-void BACKEND_NOOP_HOOK(void) { const StandInArg *args = 0; stand_in("BACKEND_NOOP_HOOK", 0, args, 0); }
 u16 BALANCE_BINARY_OPERANDS(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("BALANCE_BINARY_OPERANDS", OUT(R_AX), args, 2); }
 void BANK5_NOOP_NODE_HOOK(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("BANK5_NOOP_NODE_HOOK", 0, args, 2); }
 void BANK5_NOOP_REQUEST_HOOK(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("BANK5_NOOP_REQUEST_HOOK", 0, args, 1); }
-u16 BASIC_TYPE_FOR_KIND(u8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; return (u16)stand_in("BASIC_TYPE_FOR_KIND", OUT(R_AX), args, 1); }
 void BCC_ADD_PATHS(farptr a0, farptr a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {2, 4, 4, (u32)a1}}; stand_in("BCC_ADD_PATHS", 0, args, 2); }
-farptr BCC_BINARY_SEARCH(farptr a0, farptr a1, i16 a2, u16 a3, farptr a4) { const StandInArg args[] = {{16, 4, 4, (u32)a0}, {12, 4, 4, (u32)a1}, {10, 2, 2, (u32)a2}, {8, 2, 2, (u32)a3}, {4, 4, 4, (u32)a4}}; return (farptr)stand_in("BCC_BINARY_SEARCH", OUT(R_DX) | OUT(R_AX), args, 5); }
 farptr BCC_COPY_PATH(farptr a0) { const StandInArg args[] = {{2, 4, 4, (u32)a0}}; return (farptr)stand_in("BCC_COPY_PATH", OUT(R_DX) | OUT(R_AX), args, 1); }
 i16 BCC_COUNTED_COMPARE(u16 a0, farptr a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {4, 4, 4, (u32)a1}, {2, 2, 2, (u32)a2}}; return (i16)stand_in("BCC_COUNTED_COMPARE", OUT(R_AX), args, 3); }
-void BCC_DEBUG_VALUE_MARK(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("BCC_DEBUG_VALUE_MARK", 0, args, 1); }
 void BCC_DECL_CASE0(void) { const StandInArg *args = 0; stand_in("BCC_DECL_CASE0", 0, args, 0); }
 u8 BCC_DECL_CASE2(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u8)stand_in("BCC_DECL_CASE2", OUT_AL, args, 1); }
 u8 BCC_DECL_CASE3(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u8)stand_in("BCC_DECL_CASE3", OUT_AL, args, 1); }
 void BCC_DECL_CASE4(void) { const StandInArg *args = 0; stand_in("BCC_DECL_CASE4", 0, args, 0); }
-i16 BCC_EXTENDED_HAS_PAYLOAD(farptr a0) { const StandInArg args[] = {{2, 4, 4, (u32)a0}}; return (i16)stand_in("BCC_EXTENDED_HAS_PAYLOAD", OUT(R_AX), args, 1); }
 void BCC_FORMAT_DIAGNOSTIC(farptr a0, farptr a1, u16 a2) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}, {2, 2, 2, (u32)a2}}; stand_in("BCC_FORMAT_DIAGNOSTIC", 0, args, 3); }
-u8 BCC_INPUT_BYTE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u8)stand_in("BCC_INPUT_BYTE", OUT_AL, args, 1); }
-i16 BCC_INPUT_GET(void) { const StandInArg *args = 0; return (i16)stand_in("BCC_INPUT_GET", OUT(R_AX), args, 0); }
-void BCC_INPUT_POP(void) { const StandInArg *args = 0; stand_in("BCC_INPUT_POP", 0, args, 0); }
-void BCC_INPUT_PUSH(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("BCC_INPUT_PUSH", 0, args, 1); }
-void BCC_INPUT_STRING(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("BCC_INPUT_STRING", 0, args, 1); }
-void BCC_INPUT_STRING_PTR(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("BCC_INPUT_STRING_PTR", 0, args, 2); }
 i32 BCC_INTEGER_COERCE(i32 a0, u8 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 1, (u32)a1}}; return (i32)stand_in("BCC_INTEGER_COERCE", OUT(R_DX) | OUT(R_AX), args, 2); }
 u16 BCC_INTERN_STRING(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (u16)stand_in("BCC_INTERN_STRING", OUT(R_AX), args, 1); }
-void BCC_LEX_ADVANCE(void) { const StandInArg *args = 0; stand_in("BCC_LEX_ADVANCE", 0, args, 0); }
 void BCC_LEX_RESTORE(i16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("BCC_LEX_RESTORE", 0, args, 1); }
-void BCC_LEX_SKIP(void) { const StandInArg *args = 0; stand_in("BCC_LEX_SKIP", 0, args, 0); }
 void BCC_LEX_SPECIAL(i8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("BCC_LEX_SPECIAL", 0, args, 1); }
 i16 BCC_LEX_TOKEN(void) { const StandInArg *args = 0; return (i16)stand_in("BCC_LEX_TOKEN", OUT(R_AX), args, 0); }
-i16 BCC_LINE_READ(farptr a0) { const StandInArg args[] = {{2, 4, 4, (u32)a0}}; return (i16)stand_in("BCC_LINE_READ", OUT(R_AX), args, 1); }
 u16 BCC_MEMBER_LOOKUP(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("BCC_MEMBER_LOOKUP", OUT(R_AX), args, 1); }
 farptr BCC_MESSAGE_TEXT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (farptr)stand_in("BCC_MESSAGE_TEXT", OUT(R_DX) | OUT(R_AX), args, 1); }
-i16 BCC_NAME_COMPARE(farptr a0, farptr a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (i16)stand_in("BCC_NAME_COMPARE", OUT(R_AX), args, 2); }
-u16 BCC_NODE_BINARY(i8 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 1, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; return (u16)stand_in("BCC_NODE_BINARY", OUT(R_AX), args, 4); }
-u16 BCC_NODE_CLONE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("BCC_NODE_CLONE", OUT(R_AX), args, 1); }
-u16 BCC_NODE_CONVERT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("BCC_NODE_CONVERT", OUT(R_AX), args, 1); }
-u16 BCC_NODE_COPY_NEAR(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("BCC_NODE_COPY_NEAR", OUT(R_AX), args, 1); }
 void BCC_NODE_ERROR(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("BCC_NODE_ERROR", 0, args, 1); }
 u16 BCC_NODE_INTEGER(u16 a0, i32 a1) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {4, 4, 4, (u32)a1}}; return (u16)stand_in("BCC_NODE_INTEGER", OUT(R_AX), args, 2); }
-u16 BCC_NODE_MODE(i8 a0, u16 a1, u16 a2, u16 a3, i8 a4) { const StandInArg args[] = {{12, 2, 1, (u32)a0}, {10, 2, 2, (u32)a1}, {8, 2, 2, (u32)a2}, {6, 2, 2, (u32)a3}, {4, 2, 1, (u32)a4}}; return (u16)stand_in("BCC_NODE_MODE", OUT(R_AX), args, 5); }
 u16 BCC_NODE_NORMALIZE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("BCC_NODE_NORMALIZE", OUT(R_AX), args, 1); }
-u16 BCC_NODE_REBUILD(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("BCC_NODE_REBUILD", OUT(R_AX), args, 1); }
-void BCC_NODE_RESET(void) { const StandInArg *args = 0; stand_in("BCC_NODE_RESET", 0, args, 0); }
-i16 BCC_NODE_TEST2(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("BCC_NODE_TEST2", OUT(R_AX), args, 1); }
-void BCC_OUTPUT_STRING(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("BCC_OUTPUT_STRING", 0, args, 1); }
 u16 BCC_PACKED_LIST_LENGTH(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("BCC_PACKED_LIST_LENGTH", OUT(R_AX), args, 1); }
 u8 BCC_PARSE_BEGIN(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u8)stand_in("BCC_PARSE_BEGIN", OUT_AL, args, 1); }
 void BCC_PARSE_DIAGNOSTIC(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("BCC_PARSE_DIAGNOSTIC", 0, args, 1); }
 void BCC_PARSE_LINE(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("BCC_PARSE_LINE", 0, args, 1); }
 void BCC_PARSE_MACRO(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("BCC_PARSE_MACRO", 0, args, 1); }
 void BCC_PARSE_POP(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("BCC_PARSE_POP", 0, args, 1); }
-void BCC_PARSE_PUSH(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("BCC_PARSE_PUSH", 0, args, 1); }
 u8 BCC_PARSE_QUERY(void) { const StandInArg *args = 0; return (u8)stand_in("BCC_PARSE_QUERY", OUT_AL, args, 0); }
 u16 BCC_POOL_RESOLVE_WORD(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; return (u16)stand_in("BCC_POOL_RESOLVE_WORD", OUT(R_AX), args, 2); }
 u16 BCC_READ_FILE(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; return (u16)stand_in("BCC_READ_FILE", OUT(R_AX), args, 2); }
@@ -177,7 +129,6 @@ u16 BCC_RESIDENT_RELEASE_CALLBACK(u16 a0) { const StandInArg args[] = {{2, 2, 2,
 void BCC_REVERSE_PATHS(void) { const StandInArg *args = 0; stand_in("BCC_REVERSE_PATHS", 0, args, 0); }
 i16 BCC_SET_OPTION_INCLUDE(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; return (i16)stand_in("BCC_SET_OPTION_INCLUDE", OUT(R_AX), args, 2); }
 i16 BCC_SET_OPTION_LIBRARY(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; return (i16)stand_in("BCC_SET_OPTION_LIBRARY", OUT(R_AX), args, 2); }
-i16 BCC_SET_OPTION_LIBRARY_PATH(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; return (i16)stand_in("BCC_SET_OPTION_LIBRARY_PATH", OUT(R_AX), args, 2); }
 void BCC_STATEMENT_MAIN(void) { const StandInArg *args = 0; stand_in("BCC_STATEMENT_MAIN", 0, args, 0); }
 u16 BCC_STMT_ADD_FIELD(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; return (u16)stand_in("BCC_STMT_ADD_FIELD", OUT(R_AX), args, 4); }
 u16 BCC_STMT_ALLOC(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("BCC_STMT_ALLOC", OUT(R_AX), args, 1); }
@@ -190,8 +141,6 @@ void BCC_STMT_CHECK_NEAR(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}
 u16 BCC_STMT_CHECK_TYPE_NEAR(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("BCC_STMT_CHECK_TYPE_NEAR", OUT(R_AX), args, 2); }
 u16 BCC_STMT_CONVERT_NEAR(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("BCC_STMT_CONVERT_NEAR", OUT(R_AX), args, 2); }
 u16 BCC_STMT_COUNT_NEAR(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("BCC_STMT_COUNT_NEAR", OUT(R_AX), args, 1); }
-u16 BCC_STMT_DECL_NEW(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("BCC_STMT_DECL_NEW", OUT(R_AX), args, 1); }
-void BCC_STMT_DECL_PARSE(void) { const StandInArg *args = 0; stand_in("BCC_STMT_DECL_PARSE", 0, args, 0); }
 void BCC_STMT_END_NEAR(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}, {2, 2, 2, (u32)a2}}; stand_in("BCC_STMT_END_NEAR", 0, args, 3); }
 u16 BCC_STMT_FIND2(u16 a0, u16 a1, u8 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 1, (u32)a2}}; return (u16)stand_in("BCC_STMT_FIND2", OUT(R_AX), args, 3); }
 void BCC_STMT_FINISH_NEAR(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("BCC_STMT_FINISH_NEAR", 0, args, 1); }
@@ -199,13 +148,10 @@ void BCC_STMT_FLUSH_NEAR(void) { const StandInArg *args = 0; stand_in("BCC_STMT_
 void BCC_STMT_FUNCTION_NEAR(void) { const StandInArg *args = 0; stand_in("BCC_STMT_FUNCTION_NEAR", 0, args, 0); }
 u16 BCC_STMT_LOOKUP(void) { const StandInArg *args = 0; return (u16)stand_in("BCC_STMT_LOOKUP", OUT(R_AX), args, 0); }
 i16 BCC_STMT_MEMBER_NEAR(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}, {2, 2, 2, (u32)a2}}; return (i16)stand_in("BCC_STMT_MEMBER_NEAR", OUT(R_AX), args, 3); }
-void BCC_STMT_OUTPUT_NEAR(u8 a0) { const StandInArg args[] = {{2, 2, 1, (u32)a0}}; stand_in("BCC_STMT_OUTPUT_NEAR", 0, args, 1); }
 i16 BCC_STMT_PARSE_NEXT(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}, {2, 2, 2, (u32)a2}}; return (i16)stand_in("BCC_STMT_PARSE_NEXT", OUT(R_AX), args, 3); }
 u16 BCC_STMT_SPECIAL_CHECK(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("BCC_STMT_SPECIAL_CHECK", OUT(R_AX), args, 1); }
 void BCC_STRING_FILE_APPEND(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("BCC_STRING_FILE_APPEND", 0, args, 1); }
 u16 BCC_SYMBOL_CREATE(farptr a0, u16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("BCC_SYMBOL_CREATE", OUT(R_AX), args, 2); }
-i16 BCC_SYMBOL_CURRENT_TEST(void) { const StandInArg *args = 0; return (i16)stand_in("BCC_SYMBOL_CURRENT_TEST", OUT(R_AX), args, 0); }
-i16 BCC_SYMBOL_MATCH(farptr a0, farptr a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {2, 4, 4, (u32)a1}}; return (i16)stand_in("BCC_SYMBOL_MATCH", OUT(R_AX), args, 2); }
 void BCC_SYMBOL_SWEEP(void) { const StandInArg *args = 0; stand_in("BCC_SYMBOL_SWEEP", 0, args, 0); }
 i16 BCC_TOKEN_FLAG(i8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; return (i16)stand_in("BCC_TOKEN_FLAG", OUT(R_AX), args, 1); }
 u8 BCC_TYPE_COMPARE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u8)stand_in("BCC_TYPE_COMPARE", OUT_AL, args, 2); }
@@ -218,7 +164,6 @@ void BCC_TYPE_MATCH(u16 a0, u16 a1, u16 a2, farptr a3, farptr a4) { const StandI
 void BCC_TYPE_NORMALIZE(u16 a0, u16 a1, u16 a2, farptr a3, u8 a4) { const StandInArg args[] = {{14, 2, 2, (u32)a0}, {12, 2, 2, (u32)a1}, {10, 2, 2, (u32)a2}, {6, 4, 4, (u32)a3}, {4, 2, 1, (u32)a4}}; stand_in("BCC_TYPE_NORMALIZE", 0, args, 5); }
 u16 BCC_TYPE_PARAM0(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("BCC_TYPE_PARAM0", OUT(R_AX), args, 1); }
 u8 BCC_TYPE_PRED(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u8)stand_in("BCC_TYPE_PRED", OUT_AL, args, 2); }
-u16 BCC_TYPE_PRIMARY(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("BCC_TYPE_PRIMARY", OUT(R_AX), args, 1); }
 void BCC_TYPE_RELATION(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("BCC_TYPE_RELATION", 0, args, 2); }
 u16 BCC_TYPE_RESOLVE_NAME(void) { const StandInArg *args = 0; return (u16)stand_in("BCC_TYPE_RESOLVE_NAME", OUT(R_AX), args, 0); }
 void BCC_TYPE_VALIDATE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("BCC_TYPE_VALIDATE", 0, args, 2); }
@@ -230,11 +175,8 @@ void BEGIN_FUNCTION_BODY(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, 
 void BEGIN_SESSION(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("BEGIN_SESSION", 0, args, 1); }
 void BEGIN_SOURCE_FILE(farptr a0) { const StandInArg args[] = {{2, 4, 4, (u32)a0}}; stand_in("BEGIN_SOURCE_FILE", 0, args, 1); }
 u16 BIND_INLINE_PARAMETERS(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("BIND_INLINE_PARAMETERS", OUT(R_AX), args, 2); }
-u16 BITFIELD_UNIT_SIZE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("BITFIELD_UNIT_SIZE", OUT(R_AX), args, 2); }
 u16 BLOCK_FREE_REGISTERS(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("BLOCK_FREE_REGISTERS", OUT(R_AX), args, 1); }
 u8 BOTH_SAME_KIND_CONSTANT(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u8)stand_in("BOTH_SAME_KIND_CONSTANT", OUT_AL, args, 2); }
-i16 BRANCH_IF_FALSE(u16 a0, u16 a1, u16 a2, u16 a3, u16 a4, u16 a5) { const StandInArg args[] = {{12, 2, 2, (u32)a0}, {10, 2, 2, (u32)a1}, {8, 2, 2, (u32)a2}, {6, 2, 2, (u32)a3}, {4, 2, 2, (u32)a4}, {2, 2, 2, (u32)a5}}; return (i16)stand_in("BRANCH_IF_FALSE", OUT(R_AX), args, 6); }
-i16 BRANCH_IF_TRUE(u16 a0, u16 a1, u16 a2, u16 a3, u16 a4, u16 a5) { const StandInArg args[] = {{12, 2, 2, (u32)a0}, {10, 2, 2, (u32)a1}, {8, 2, 2, (u32)a2}, {6, 2, 2, (u32)a3}, {4, 2, 2, (u32)a4}, {2, 2, 2, (u32)a5}}; return (i16)stand_in("BRANCH_IF_TRUE", OUT(R_AX), args, 6); }
 u16 BUILD_ADDRESS_OF(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("BUILD_ADDRESS_OF", OUT(R_AX), args, 2); }
 u16 BUILD_ALLOC_CALL(u16 a0, u16 a1, u16 a2, u16 a3, u8 a4) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}, {2, 2, 1, (u32)a4}}; return (u16)stand_in("BUILD_ALLOC_CALL", OUT(R_AX), args, 5); }
 u16 BUILD_ASSIGN_BODY(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("BUILD_ASSIGN_BODY", OUT(R_AX), args, 2); }
@@ -267,7 +209,6 @@ u16 BUILD_SUBOBJECT_DTORS(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2,
 u16 BUILD_SUBSCRIPT(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("BUILD_SUBSCRIPT", OUT(R_AX), args, 2); }
 u16 BUILD_SYMBOL_EXPR(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("BUILD_SYMBOL_EXPR", OUT(R_AX), args, 1); }
 u16 BUILD_SYMBOL_OPERAND(u16 a0, u16 a1, u8 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 1, (u32)a2}}; return (u16)stand_in("BUILD_SYMBOL_OPERAND", OUT(R_AX), args, 3); }
-u16 BUILD_TEMP_DESTRUCTORS(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("BUILD_TEMP_DESTRUCTORS", OUT(R_AX), args, 2); }
 u16 BUILD_THIS_ALLOCATION(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("BUILD_THIS_ALLOCATION", OUT(R_AX), args, 2); }
 u16 BUILD_THIS_ALLOC_IF_NULL(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("BUILD_THIS_ALLOC_IF_NULL", OUT(R_AX), args, 2); }
 u16 BUILD_THIS_NODE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("BUILD_THIS_NODE", OUT(R_AX), args, 1); }
@@ -278,11 +219,9 @@ u16 BUILD_VBASE_INITS(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u3
 u16 BUILD_VBASE_POINTER_INITS(u16 a0, u16 a1, u16 a2, u16 a3, u16 a4) { const StandInArg args[] = {{12, 2, 2, (u32)a0}, {10, 2, 2, (u32)a1}, {8, 2, 2, (u32)a2}, {6, 2, 2, (u32)a3}, {4, 2, 2, (u32)a4}}; return (u16)stand_in("BUILD_VBASE_POINTER_INITS", OUT(R_AX), args, 5); }
 u16 BUILD_VPTR_INITS(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("BUILD_VPTR_INITS", OUT(R_AX), args, 2); }
 u16 BUILD_VPTR_INITS_REC(u16 a0, u16 a1, u16 a2, u16 a3, farptr a4, u8 a5) { const StandInArg args[] = {{16, 2, 2, (u32)a0}, {14, 2, 2, (u32)a1}, {12, 2, 2, (u32)a2}, {10, 2, 2, (u32)a3}, {6, 4, 4, (u32)a4}, {4, 2, 1, (u32)a5}}; return (u16)stand_in("BUILD_VPTR_INITS_REC", OUT(R_AX), args, 6); }
-i16 BYTE_REGISTERS_MASK(void) { const StandInArg *args = 0; return (i16)stand_in("BYTE_REGISTERS_MASK", OUT(R_AX), args, 0); }
 void C0DECL(void) { const StandInArg *args = 0; stand_in("C0DECL", 0, args, 0); }
 u16 C0FIND(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("C0FIND", OUT(R_AX), args, 2); }
 void C0LINKAGE(void) { const StandInArg *args = 0; stand_in("C0LINKAGE", 0, args, 0); }
-void C0MARK(u8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("C0MARK", 0, args, 1); }
 void C0RELINK(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("C0RELINK", 0, args, 1); }
 void C0SELECT(u16 a0, u16 a1, u16 a2, farptr a3, farptr a4) { const StandInArg args[] = {{14, 2, 2, (u32)a0}, {12, 2, 2, (u32)a1}, {10, 2, 2, (u32)a2}, {6, 4, 4, (u32)a3}, {2, 4, 4, (u32)a4}}; stand_in("C0SELECT", 0, args, 5); }
 void C0UNLINK(void) { const StandInArg *args = 0; stand_in("C0UNLINK", 0, args, 0); }
@@ -290,14 +229,12 @@ void C0_TERMINATE(i16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stan
 u8 C10DEFAULTS(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u8)stand_in("C10DEFAULTS", OUT_AL, args, 1); }
 u16 C10PROMOTE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("C10PROMOTE", OUT(R_AX), args, 1); }
 u16 C11BASE(u16 a0, u8 a1, u16 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 1, (u32)a1}, {2, 2, 2, (u32)a2}}; return (u16)stand_in("C11BASE", OUT(R_AX), args, 3); }
-void C11FLUSH(void) { const StandInArg *args = 0; stand_in("C11FLUSH", 0, args, 0); }
 u16 C11MEMBER(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("C11MEMBER", OUT(R_AX), args, 2); }
 u16 C11UNNAMED(u8 a0, u16 a1) { const StandInArg args[] = {{4, 2, 1, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("C11UNNAMED", OUT(R_AX), args, 2); }
 void C11_EXPECT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("C11_EXPECT", 0, args, 1); }
 u8 C12CHECK8(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u8)stand_in("C12CHECK8", OUT_AL, args, 1); }
 void C12CONSTRUCT(u8 a0, u16 a1) { const StandInArg args[] = {{4, 2, 1, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("C12CONSTRUCT", 0, args, 2); }
 void C12COPY(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("C12COPY", 0, args, 1); }
-void C12DEFAULT(u8 a0) { const StandInArg args[] = {{2, 2, 1, (u32)a0}}; stand_in("C12DEFAULT", 0, args, 1); }
 void C12DESTROY(void) { const StandInArg *args = 0; stand_in("C12DESTROY", 0, args, 0); }
 void C12FINISH(void) { const StandInArg *args = 0; stand_in("C12FINISH", 0, args, 0); }
 void C12HIDDEN(void) { const StandInArg *args = 0; stand_in("C12HIDDEN", 0, args, 0); }
@@ -325,9 +262,6 @@ void C13VIRTUAL(u16 a0, farptr a1, farptr a2) { const StandInArg args[] = {{10, 
 void C13WALK(u16 a0, u16 a1, u16 a2, u8 a3, farptr a4, farptr a5) { const StandInArg args[] = {{16, 2, 2, (u32)a0}, {14, 2, 2, (u32)a1}, {12, 2, 2, (u32)a2}, {10, 2, 1, (u32)a3}, {6, 4, 4, (u32)a4}, {2, 4, 4, (u32)a5}}; stand_in("C13WALK", 0, args, 6); }
 i16 C13WIDTH(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("C13WIDTH", OUT(R_AX), args, 1); }
 void C14ARGUMENTS(u16 a0, u8 a1, u8 a2, farptr a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 1, (u32)a1}, {6, 2, 1, (u32)a2}, {2, 4, 4, (u32)a3}}; stand_in("C14ARGUMENTS", 0, args, 4); }
-void C14CHAR(i8 a0, farptr a1) { const StandInArg args[] = {{6, 2, 1, (u32)a0}, {2, 4, 4, (u32)a1}}; stand_in("C14CHAR", 0, args, 2); }
-void C14CONVERSION(u16 a0, u16 a1, farptr a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {2, 4, 4, (u32)a2}}; stand_in("C14CONVERSION", 0, args, 3); }
-void C14LENGTH(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; stand_in("C14LENGTH", 0, args, 2); }
 void C14NAME(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; stand_in("C14NAME", 0, args, 2); }
 void C14OPERATOR(u16 a0, u16 a1, farptr a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {2, 4, 4, (u32)a2}}; stand_in("C14OPERATOR", 0, args, 3); }
 void C14PREFIX(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; stand_in("C14PREFIX", 0, args, 2); }
@@ -335,7 +269,6 @@ u8 C14SHORT(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u8
 void C14SHORTEN(i16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; stand_in("C14SHORTEN", 0, args, 2); }
 void C14SPECIAL(u16 a0, u16 a1, farptr a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {2, 4, 4, (u32)a2}}; stand_in("C14SPECIAL", 0, args, 3); }
 void C14SYMBOL(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; stand_in("C14SYMBOL", 0, args, 2); }
-void C14TEXT(farptr a0, farptr a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {2, 4, 4, (u32)a1}}; stand_in("C14TEXT", 0, args, 2); }
 void C14TYPE(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; stand_in("C14TYPE", 0, args, 2); }
 i32 C17MEASURE(u16 a0, farptr a1) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {4, 4, 4, (u32)a1}}; return (i32)stand_in("C17MEASURE", OUT(R_DX) | OUT(R_AX), args, 2); }
 u32 C31_MEMORY_LIMIT(void) { const StandInArg *args = 0; return (u32)stand_in("C31_MEMORY_LIMIT", OUT(R_DX) | OUT(R_AX), args, 0); }
@@ -344,7 +277,6 @@ void C45_LONGJUMP(farptr a0, i16 a1) { const StandInArg args[] = {{6, 4, 4, (u32
 i16 C45_SETJUMP(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (i16)stand_in("C45_SETJUMP", OUT(R_AX), args, 1); }
 i16 C51_EMIT_PATH_CALLBACK(farptr a0) { const StandInArg args[] = {{2, 4, 4, (u32)a0}}; return (i16)stand_in("C51_EMIT_PATH_CALLBACK", OUT(R_AX), args, 1); }
 void C56_EMIT_NAME(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("C56_EMIT_NAME", 0, args, 1); }
-u16 C56_NAME_FLAGS(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("C56_NAME_FLAGS", OUT(R_AX), args, 1); }
 u16 C5ARG(u16 a0, u16 a1, u16 a2, i16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; return (u16)stand_in("C5ARG", OUT(R_AX), args, 4); }
 void C5CHECK(u16 a0, farptr a1, farptr a2, farptr a3, farptr a4) { const StandInArg args[] = {{20, 2, 2, (u32)a0}, {16, 4, 4, (u32)a1}, {12, 4, 4, (u32)a2}, {8, 4, 4, (u32)a3}, {4, 4, 4, (u32)a4}}; stand_in("C5CHECK", 0, args, 5); }
 u16 C5VALUE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("C5VALUE", OUT(R_AX), args, 2); }
@@ -369,7 +301,6 @@ u16 C9FUNCTION(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{8, 
 void C9INTRINSICS(void) { const StandInArg *args = 0; stand_in("C9INTRINSICS", 0, args, 0); }
 u16 C9MEMBER(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; return (u16)stand_in("C9MEMBER", OUT(R_AX), args, 2); }
 u16 C9NAMED(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("C9NAMED", OUT(R_AX), args, 2); }
-u16 C9PARAMETER(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("C9PARAMETER", OUT(R_AX), args, 2); }
 u16 C9POINTER(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("C9POINTER", OUT(R_AX), args, 2); }
 u16 C9SCALAR(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}, {2, 2, 2, (u32)a2}}; return (u16)stand_in("C9SCALAR", OUT(R_AX), args, 3); }
 void C9TOKENS(void) { const StandInArg *args = 0; stand_in("C9TOKENS", 0, args, 0); }
@@ -402,14 +333,12 @@ u16 CHECK_DOT_MEMBER(u16 a0, u8 a1) { const StandInArg args[] = {{6, 2, 2, (u32)
 void CHECK_EMIT_ARGUMENTS(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("CHECK_EMIT_ARGUMENTS", 0, args, 2); }
 void CHECK_EMIT_ARGUMENT_LIST(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("CHECK_EMIT_ARGUMENT_LIST", 0, args, 1); }
 void CHECK_EXPRESSION_EFFECT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("CHECK_EXPRESSION_EFFECT", 0, args, 1); }
-void CHECK_FILE_SYMBOLS(void) { const StandInArg *args = 0; stand_in("CHECK_FILE_SYMBOLS", 0, args, 0); }
 u16 CHECK_INITIALIZATION(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("CHECK_INITIALIZATION", OUT(R_AX), args, 1); }
 u16 CHECK_INTEGRAL_OP(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("CHECK_INTEGRAL_OP", OUT(R_AX), args, 1); }
 u16 CHECK_LOGICAL_OP(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("CHECK_LOGICAL_OP", OUT(R_AX), args, 1); }
 u8 CHECK_MEMBER_CLASS_CALLABLE(u16 a0, u16 a1, farptr a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {2, 4, 4, (u32)a2}}; return (u8)stand_in("CHECK_MEMBER_CLASS_CALLABLE", OUT_AL, args, 3); }
 u16 CHECK_MULTIPLICATIVE_OP(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (u16)stand_in("CHECK_MULTIPLICATIVE_OP", OUT(R_AX), args, 3); }
 i16 CHECK_NAME_CONTEXT(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("CHECK_NAME_CONTEXT", OUT(R_AX), args, 1); }
-u16 CHECK_NULL_CONSTANT(u16 a0, farptr a1) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {4, 4, 4, (u32)a1}}; return (u16)stand_in("CHECK_NULL_CONSTANT", OUT(R_AX), args, 2); }
 u8 CHECK_OPERAND_KINDS(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u8)stand_in("CHECK_OPERAND_KINDS", OUT_AL, args, 2); }
 u16 CHECK_POINTER_INDIRECTION(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("CHECK_POINTER_INDIRECTION", OUT(R_AX), args, 2); }
 u8 CHECK_RECURSIVE_EXPANSION(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u8)stand_in("CHECK_RECURSIVE_EXPANSION", OUT_AL, args, 1); }
@@ -428,11 +357,7 @@ void CLEAR_BACKEND_STATE(void) { const StandInArg *args = 0; stand_in("CLEAR_BAC
 void CLEAR_PREPARED_FLAGS(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("CLEAR_PREPARED_FLAGS", 0, args, 2); }
 void CLEAR_REGISTER_SLOTS(void) { const StandInArg *args = 0; stand_in("CLEAR_REGISTER_SLOTS", 0, args, 0); }
 void CLEAR_SLOTS_BY_MASK(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("CLEAR_SLOTS_BY_MASK", 0, args, 1); }
-void CLEAR_VARIABLE_TABLE(void) { const StandInArg *args = 0; stand_in("CLEAR_VARIABLE_TABLE", 0, args, 0); }
-u16 CLONE_NODE_KEEP_SERIAL(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("CLONE_NODE_KEEP_SERIAL", OUT(R_AX), args, 1); }
-u16 CLONE_NODE_NEW_SERIAL(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("CLONE_NODE_NEW_SERIAL", OUT(R_AX), args, 1); }
 void CLOSE_CODE_FRAGMENT(void) { const StandInArg *args = 0; stand_in("CLOSE_CODE_FRAGMENT", 0, args, 0); }
-void CLOSE_OUTPUT_FILE(void) { const StandInArg *args = 0; stand_in("CLOSE_OUTPUT_FILE", 0, args, 0); }
 i32 CODE_MASK(i32 a0, u8 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 1, (u32)a1}}; return (i32)stand_in("CODE_MASK", OUT(R_DX) | OUT(R_AX), args, 2); }
 u16 CODE_OP_FOR_NODE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("CODE_OP_FOR_NODE", OUT(R_AX), args, 1); }
 i16 COLLECT_MACRO_ARGUMENTS(void) { const StandInArg *args = 0; return (i16)stand_in("COLLECT_MACRO_ARGUMENTS", OUT(R_AX), args, 0); }
@@ -445,9 +370,6 @@ void COMMENT_LINE(void) { const StandInArg *args = 0; stand_in("COMMENT_LINE", 0
 u16 COMPARE_CONVERSIONS(u16 a0, u16 a1, u16 a2, u8 a3) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}, {2, 2, 1, (u32)a3}}; return (u16)stand_in("COMPARE_CONVERSIONS", OUT(R_AX), args, 4); }
 u16 COMPARE_MEMBER_POINTERS(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("COMPARE_MEMBER_POINTERS", OUT(R_AX), args, 1); }
 i16 COMPARE_OP_TO_JUMP(u16 a0, i16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (i16)stand_in("COMPARE_OP_TO_JUMP", OUT(R_AX), args, 2); }
-i16 COMPARE_SIGNED_LONG(i32 a0, i32 a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (i16)stand_in("COMPARE_SIGNED_LONG", OUT(R_AX), args, 2); }
-i16 COMPARE_TEN_BYTES(farptr a0, farptr a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {2, 4, 4, (u32)a1}}; return (i16)stand_in("COMPARE_TEN_BYTES", OUT(R_AX), args, 2); }
-i16 COMPARE_UNSIGNED_LONG(u32 a0, u32 a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (i16)stand_in("COMPARE_UNSIGNED_LONG", OUT(R_AX), args, 2); }
 void COMPILER_MAIN_ENTRY(i16 a0, farptr a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {6, 4, 4, (u32)a1}}; stand_in("COMPILER_MAIN_ENTRY", 0, args, 2); }
 void COMPILE_CONSTRUCTOR(void) { const StandInArg *args = 0; stand_in("COMPILE_CONSTRUCTOR", 0, args, 0); }
 void COMPILE_C_SOURCE(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("COMPILE_C_SOURCE", 0, args, 1); }
@@ -474,15 +396,11 @@ i16 CONVERT_NUMBER_TOKEN(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}
 u16 CONVERT_TO_RVALUE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("CONVERT_TO_RVALUE", OUT(R_AX), args, 1); }
 u16 CONV_FIND_FREE_NODE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("CONV_FIND_FREE_NODE", OUT(R_AX), args, 1); }
 u16 COPY_EXPR_TREE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("COPY_EXPR_TREE", OUT(R_AX), args, 1); }
-u16 COPY_MEMBER_RECORD(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; return (u16)stand_in("COPY_MEMBER_RECORD", OUT(R_AX), args, 4); }
 farptr COPY_NAME_TO_BANK(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (farptr)stand_in("COPY_NAME_TO_BANK", OUT(R_DX) | OUT(R_AX), args, 1); }
-u16 COPY_NODE_LIST(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("COPY_NODE_LIST", OUT(R_AX), args, 1); }
 u16 COPY_PARAM_QUALIFIERS(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("COPY_PARAM_QUALIFIERS", OUT(R_AX), args, 2); }
 i16 COPY_STRING_LITERAL(i8 a0, farptr a1, u16 a2) { const StandInArg args[] = {{10, 2, 1, (u32)a0}, {6, 4, 4, (u32)a1}, {4, 2, 2, (u32)a2}}; return (i16)stand_in("COPY_STRING_LITERAL", OUT(R_AX), args, 3); }
 u16 COPY_STRUCT_RETURN(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("COPY_STRUCT_RETURN", OUT(R_AX), args, 1); }
 farptr COPY_TO_END(farptr a0, farptr a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (farptr)stand_in("COPY_TO_END", OUT(R_DX) | OUT(R_AX), args, 2); }
-u16 COPY_TREE_SKIP_ASSIGNS(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("COPY_TREE_SKIP_ASSIGNS", OUT(R_AX), args, 1); }
-u16 COPY_TREE_SKIP_POSTINC(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("COPY_TREE_SKIP_POSTINC", OUT(R_AX), args, 1); }
 u16 COPY_TYPE_RECORD(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("COPY_TYPE_RECORD", OUT(R_AX), args, 1); }
 u16 COPY_VECTOR_ELEMENTS(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}, {2, 2, 2, (u32)a3}}; return (u16)stand_in("COPY_VECTOR_ELEMENTS", OUT(R_AX), args, 4); }
 void COUNT_BASE_PATHS(u16 a0, u16 a1, farptr a2, farptr a3) { const StandInArg args[] = {{12, 2, 2, (u32)a0}, {10, 2, 2, (u32)a1}, {6, 4, 4, (u32)a2}, {2, 4, 4, (u32)a3}}; stand_in("COUNT_BASE_PATHS", 0, args, 4); }
@@ -496,12 +414,9 @@ void CPP_REGION_START_MARK(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a
 void CREATE_ASM_OUTPUT(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("CREATE_ASM_OUTPUT", 0, args, 1); }
 void CREATE_ASM_OUTPUT_FAR(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("CREATE_ASM_OUTPUT_FAR", 0, args, 1); }
 u16 CREATE_LOCAL_TEMP(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("CREATE_LOCAL_TEMP", OUT(R_AX), args, 1); }
-i16 CREATE_OUTPUT_FILE(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (i16)stand_in("CREATE_OUTPUT_FILE", OUT(R_AX), args, 1); }
 u16 CREATE_PARAM_RECORD(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (u16)stand_in("CREATE_PARAM_RECORD", OUT(R_AX), args, 3); }
-u16 CREATE_SCOPE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("CREATE_SCOPE", OUT(R_AX), args, 1); }
 u16 CREATE_TEMP_SYMBOL(u16 a0, u8 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 1, (u32)a1}}; return (u16)stand_in("CREATE_TEMP_SYMBOL", OUT(R_AX), args, 2); }
 u16 CREATE_TYPE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("CREATE_TYPE", OUT(R_AX), args, 1); }
-void CROSS_JUMP_PASS(void) { const StandInArg *args = 0; stand_in("CROSS_JUMP_PASS", 0, args, 0); }
 void CROSS_JUMP_PASS_STUB(void) { const StandInArg *args = 0; stand_in("CROSS_JUMP_PASS_STUB", 0, args, 0); }
 u16 CTORBODY(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("CTORBODY", OUT(R_AX), args, 2); }
 i32 CURRENT_SEGMENT_SIZE(void) { const StandInArg *args = 0; return (i32)stand_in("CURRENT_SEGMENT_SIZE", OUT(R_DX) | OUT(R_AX), args, 0); }
@@ -521,18 +436,13 @@ u16 DECLARE_SYMBOL(u16 a0, u16 a1, u8 a2, u16 a3, u16 a4, u16 a5, u16 a6) { cons
 u16 DECLARE_TAG(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("DECLARE_TAG", OUT(R_AX), args, 1); }
 u16 DECLARE_TAG_SYMBOL(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("DECLARE_TAG_SYMBOL", OUT(R_AX), args, 2); }
 void DECLARE_TYPEDEF(u16 a0, u8 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 1, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; stand_in("DECLARE_TYPEDEF", 0, args, 4); }
-u16 DECLARE_UNNAMED_SYMBOL(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("DECLARE_UNNAMED_SYMBOL", OUT(R_AX), args, 1); }
 u16 DECLARE_VARIABLE(u16 a0, u16 a1, u16 a2, u8 a3, u8 a4, u16 a5) { const StandInArg args[] = {{14, 2, 2, (u32)a0}, {12, 2, 2, (u32)a1}, {10, 2, 2, (u32)a2}, {8, 2, 1, (u32)a3}, {6, 2, 1, (u32)a4}, {4, 2, 2, (u32)a5}}; return (u16)stand_in("DECLARE_VARIABLE", OUT(R_AX), args, 6); }
 i16 DECODE_ESCAPE_CHAR(i8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; return (i16)stand_in("DECODE_ESCAPE_CHAR", OUT(R_AX), args, 1); }
-u16 DEFAULT_ARGUMENT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("DEFAULT_ARGUMENT", OUT(R_AX), args, 1); }
 u16 DEFAULT_SEGMENT_NODE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("DEFAULT_SEGMENT_NODE", OUT(R_AX), args, 1); }
-void DEFINE_ASM_LABEL(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("DEFINE_ASM_LABEL", 0, args, 1); }
 void DEFINE_COMMAND_LINE_MACROS(void) { const StandInArg *args = 0; stand_in("DEFINE_COMMAND_LINE_MACROS", 0, args, 0); }
 u16 DEFINE_FAR_SEGMENT(void) { const StandInArg *args = 0; return (u16)stand_in("DEFINE_FAR_SEGMENT", OUT(R_AX), args, 0); }
 u16 DEFINE_HUGE_DATA_SEGMENTS(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("DEFINE_HUGE_DATA_SEGMENTS", OUT(R_AX), args, 1); }
 void DEFINE_LABEL(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("DEFINE_LABEL", 0, args, 1); }
-void DEFINE_LABEL_ASM(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("DEFINE_LABEL_ASM", 0, args, 1); }
-void DEFINE_LABEL_ENTRY(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("DEFINE_LABEL_ENTRY", 0, args, 1); }
 i16 DEFINE_MACROS_OPTION(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; return (i16)stand_in("DEFINE_MACROS_OPTION", OUT(R_AX), args, 2); }
 void DEFINE_SCALAR_INITIALIZER(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; stand_in("DEFINE_SCALAR_INITIALIZER", 0, args, 3); }
 u16 DEFINE_SEGMENT(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; return (u16)stand_in("DEFINE_SEGMENT", OUT(R_AX), args, 4); }
@@ -545,9 +455,7 @@ u16 DETECT_EMS(void) { const StandInArg *args = 0; return (u16)stand_in("DETECT_
 u32 DETECT_EXTENDED_MEMORY(void) { const StandInArg *args = 0; return (u32)stand_in("DETECT_EXTENDED_MEMORY", OUT(R_DX) | OUT(R_AX), args, 0); }
 void DIRECTIVE_INCLUDE(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("DIRECTIVE_INCLUDE", 0, args, 1); }
 void DIRECTIVE_START(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("DIRECTIVE_START", 0, args, 1); }
-void DISCARD_OUTPUT_FILE(void) { const StandInArg *args = 0; stand_in("DISCARD_OUTPUT_FILE", 0, args, 0); }
 void DISCARD_SWAP_BANK(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("DISCARD_SWAP_BANK", 0, args, 1); }
-i16 DISPATCH_OPTION_TABLE(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; return (i16)stand_in("DISPATCH_OPTION_TABLE", OUT(R_AX), args, 2); }
 i16 DOS_CALL_AH(i16 a0, i16 a1, i16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (i16)stand_in("DOS_CALL_AH", OUT(R_AX), args, 3); }
 void DROP_TARGET_REF(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("DROP_TARGET_REF", 0, args, 1); }
 void DUMP_ALL(void) { const StandInArg *args = 0; stand_in("DUMP_ALL", 0, args, 0); }
@@ -555,10 +463,7 @@ void DUMP_FINISH(void) { const StandInArg *args = 0; stand_in("DUMP_FINISH", 0, 
 void DUMP_NODE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("DUMP_NODE", 0, args, 1); }
 void DUMP_ONE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("DUMP_ONE", 0, args, 1); }
 void DUMP_SOURCE_LINES(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("DUMP_SOURCE_LINES", 0, args, 1); }
-u16 DUPLICATE_EXPR_NODE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("DUPLICATE_EXPR_NODE", OUT(R_AX), args, 1); }
-u8 ELIDE_COPY_ASSIGN(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (u8)stand_in("ELIDE_COPY_ASSIGN", OUT_AL, args, 1); }
 void ELIMINATE_REDUNDANT_LOADS(void) { const StandInArg *args = 0; stand_in("ELIMINATE_REDUNDANT_LOADS", 0, args, 0); }
-void EMIT_ARGS(farptr a0, farptr a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; stand_in("EMIT_ARGS", 0, args, 2); }
 void EMIT_ASM_EXTERNALS(void) { const StandInArg *args = 0; stand_in("EMIT_ASM_EXTERNALS", 0, args, 0); }
 void EMIT_ASM_FUNCTION_DEBUG(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("EMIT_ASM_FUNCTION_DEBUG", 0, args, 1); }
 void EMIT_ASM_HEADER(void) { const StandInArg *args = 0; stand_in("EMIT_ASM_HEADER", 0, args, 0); }
@@ -571,7 +476,6 @@ void EMIT_ASM_SYMBOL_NAME(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0
 void EMIT_ASM_TRAILER(void) { const StandInArg *args = 0; stand_in("EMIT_ASM_TRAILER", 0, args, 0); }
 void EMIT_BLOCK_INSTRUCTIONS(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("EMIT_BLOCK_INSTRUCTIONS", 0, args, 1); }
 void EMIT_BLOCK_INSTRUCTIONS_ENTRY(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("EMIT_BLOCK_INSTRUCTIONS_ENTRY", 0, args, 1); }
-void EMIT_BYTE_IF_ENABLED(u8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("EMIT_BYTE_IF_ENABLED", 0, args, 1); }
 u16 EMIT_CALL_INSTRUCTION(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("EMIT_CALL_INSTRUCTION", OUT(R_AX), args, 2); }
 void EMIT_CODE_BYTE(u8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("EMIT_CODE_BYTE", 0, args, 1); }
 void EMIT_CODE_WORD(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("EMIT_CODE_WORD", 0, args, 1); }
@@ -579,7 +483,6 @@ void EMIT_COMPARE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0
 u16 EMIT_COND_JUMP_FALSE(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("EMIT_COND_JUMP_FALSE", OUT(R_AX), args, 2); }
 u16 EMIT_COND_JUMP_TRUE(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("EMIT_COND_JUMP_TRUE", OUT(R_AX), args, 2); }
 void EMIT_CONST_INIT_VALUE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("EMIT_CONST_INIT_VALUE", 0, args, 1); }
-void EMIT_CS_JMP_BX_DISP(i16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("EMIT_CS_JMP_BX_DISP", 0, args, 1); }
 void EMIT_CS_JMP_BX_DISP_ASM(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("EMIT_CS_JMP_BX_DISP_ASM", 0, args, 1); }
 void EMIT_DATA_BYTE(u8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("EMIT_DATA_BYTE", 0, args, 1); }
 void EMIT_DATA_SPANS(i32 a0, u8 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 1, (u32)a1}}; stand_in("EMIT_DATA_SPANS", 0, args, 2); }
@@ -604,7 +507,6 @@ void EMIT_DEBUG_TREE_LOCALS(void) { const StandInArg *args = 0; stand_in("EMIT_D
 void EMIT_DEBUG_TYPE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("EMIT_DEBUG_TYPE", 0, args, 2); }
 void EMIT_DECIMAL(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("EMIT_DECIMAL", 0, args, 1); }
 void EMIT_DEPENDENCY_RECORD(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("EMIT_DEPENDENCY_RECORD", 0, args, 1); }
-void EMIT_DWORD_RELOC(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("EMIT_DWORD_RELOC", 0, args, 2); }
 void EMIT_DW_ADDRESS(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("EMIT_DW_ADDRESS", 0, args, 2); }
 void EMIT_ENUM_DEBUG_INFO(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("EMIT_ENUM_DEBUG_INFO", 0, args, 1); }
 void EMIT_EPILOGUE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("EMIT_EPILOGUE", 0, args, 2); }
@@ -642,7 +544,6 @@ void EMIT_INSN_REG_NODE(u16 a0, u8 a1, u16 a2) { const StandInArg args[] = {{8, 
 void EMIT_INSN_REG_REG(u16 a0, i8 a1, i8 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 1, (u32)a1}, {4, 2, 1, (u32)a2}}; stand_in("EMIT_INSN_REG_REG", 0, args, 3); }
 void EMIT_INSN_STACK_REG(u16 a0, u16 a1, u8 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 1, (u32)a2}}; stand_in("EMIT_INSN_STACK_REG", 0, args, 3); }
 void EMIT_INSN_VAR_REG(u16 a0, u16 a1, u8 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 1, (u32)a2}}; stand_in("EMIT_INSN_VAR_REG", 0, args, 3); }
-void EMIT_JUMP(u16 a0, u16 a1, u16 a2, u16 a3, u16 a4) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}, {2, 2, 2, (u32)a4}}; stand_in("EMIT_JUMP", 0, args, 5); }
 void EMIT_LOAD_DATA_SEGMENT(u8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("EMIT_LOAD_DATA_SEGMENT", 0, args, 1); }
 void EMIT_LOAD_DATA_SEGMENT_ASM(u8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("EMIT_LOAD_DATA_SEGMENT_ASM", 0, args, 1); }
 void EMIT_LOCALS_DEBUG_INFO(void) { const StandInArg *args = 0; stand_in("EMIT_LOCALS_DEBUG_INFO", 0, args, 0); }
@@ -667,23 +568,18 @@ void EMIT_SAVED_REG_POPS(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}
 void EMIT_SAVED_REG_PUSHES(void) { const StandInArg *args = 0; stand_in("EMIT_SAVED_REG_PUSHES", 0, args, 0); }
 void EMIT_SCOPE_DEBUG_INFO(i16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("EMIT_SCOPE_DEBUG_INFO", 0, args, 1); }
 void EMIT_SEGMENT_END(void) { const StandInArg *args = 0; stand_in("EMIT_SEGMENT_END", 0, args, 0); }
-void EMIT_SIGNED_DECIMAL(i16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("EMIT_SIGNED_DECIMAL", 0, args, 1); }
 void EMIT_STACK_CHECK(void) { const StandInArg *args = 0; stand_in("EMIT_STACK_CHECK", 0, args, 0); }
 void EMIT_STARTUP_EXIT_RECORD(u16 a0, u8 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 1, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; stand_in("EMIT_STARTUP_EXIT_RECORD", 0, args, 4); }
 void EMIT_STRUCT_DEBUG_INFO(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("EMIT_STRUCT_DEBUG_INFO", 0, args, 2); }
-void EMIT_SWITCH_JUMP(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("EMIT_SWITCH_JUMP", 0, args, 1); }
 void EMIT_SWITCH_JUMP_ASM(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("EMIT_SWITCH_JUMP_ASM", 0, args, 1); }
 void EMIT_SWITCH_JUMP_TABLE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("EMIT_SWITCH_JUMP_TABLE", 0, args, 1); }
 void EMIT_SWITCH_TABLES(void) { const StandInArg *args = 0; stand_in("EMIT_SWITCH_TABLES", 0, args, 0); }
-void EMIT_SWITCH_TABLE_LOAD(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("EMIT_SWITCH_TABLE_LOAD", 0, args, 1); }
 void EMIT_SWITCH_TABLE_LOAD_ASM(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("EMIT_SWITCH_TABLE_LOAD_ASM", 0, args, 1); }
 void EMIT_SWITCH_VALUE_TABLE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("EMIT_SWITCH_VALUE_TABLE", 0, args, 1); }
 void EMIT_TEST_ZERO(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("EMIT_TEST_ZERO", 0, args, 1); }
 void EMIT_THIS_ADJUST_THUNK(u16 a0, i16 a1, i16 a2, i16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; stand_in("EMIT_THIS_ADJUST_THUNK", 0, args, 4); }
 void EMIT_THIS_ADJUST_THUNK_ASM(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; stand_in("EMIT_THIS_ADJUST_THUNK_ASM", 0, args, 4); }
 void EMIT_TYPE_DEBUG_INFO(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("EMIT_TYPE_DEBUG_INFO", 0, args, 1); }
-void EMIT_VALUE(i8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("EMIT_VALUE", 0, args, 1); }
-void EMIT_WORD_RELOC(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("EMIT_WORD_RELOC", 0, args, 2); }
 void EMIT_ZERO_BYTES(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("EMIT_ZERO_BYTES", 0, args, 1); }
 u16 EMS_FIND_FREE_NODE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("EMS_FIND_FREE_NODE", OUT(R_AX), args, 1); }
 void EMS_MOVE_NODE(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("EMS_MOVE_NODE", 0, args, 2); }
@@ -694,31 +590,23 @@ void ENCODE_ASM_SYMBOL(void) { const StandInArg *args = 0; stand_in("ENCODE_ASM_
 void ENCODE_ASM_SYMBOL_ALT(void) { const StandInArg *args = 0; stand_in("ENCODE_ASM_SYMBOL_ALT", 0, args, 0); }
 i16 ENCODE_IMMEDIATE_FORM(i16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; return (i16)stand_in("ENCODE_IMMEDIATE_FORM", OUT(R_AX), args, 2); }
 void END_BRACE_INIT(void) { const StandInArg *args = 0; stand_in("END_BRACE_INIT", 0, args, 0); }
-u8 END_EXPR_PARSER(void) { const StandInArg *args = 0; return (u8)stand_in("END_EXPR_PARSER", OUT_AL, args, 0); }
 void END_FUNCTION_BODY(void) { const StandInArg *args = 0; stand_in("END_FUNCTION_BODY", 0, args, 0); }
 void END_SESSION(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("END_SESSION", 0, args, 1); }
 void ENSURE_REGISTERS_FREE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("ENSURE_REGISTERS_FREE", 0, args, 1); }
-void ENTER_LOOP_WEIGHT(void) { const StandInArg *args = 0; stand_in("ENTER_LOOP_WEIGHT", 0, args, 0); }
 u16 ENUM_BUILD(farptr a0, u8 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 1, (u32)a1}}; return (u16)stand_in("ENUM_BUILD", OUT(R_AX), args, 2); }
 u16 ENUM_UNDERLYING_TYPE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("ENUM_UNDERLYING_TYPE", OUT(R_AX), args, 1); }
 i16 EVAL_CONSTANT_CONDITION(void) { const StandInArg *args = 0; return (i16)stand_in("EVAL_CONSTANT_CONDITION", OUT(R_AX), args, 0); }
 void EXIT(i16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("EXIT", 0, args, 1); }
-u16 EXPAND_COMPOUND_ASSIGN(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("EXPAND_COMPOUND_ASSIGN", OUT(R_AX), args, 1); }
-u16 EXPAND_COMPOUND_ASSIGN_ALT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("EXPAND_COMPOUND_ASSIGN_ALT", OUT(R_AX), args, 1); }
 u16 EXPAND_CONSTRUCTOR_BODY(u16 a0, farptr a1) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {4, 4, 4, (u32)a1}}; return (u16)stand_in("EXPAND_CONSTRUCTOR_BODY", OUT(R_AX), args, 2); }
 u16 EXPAND_DESTRUCTOR_BODY(u16 a0, farptr a1) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {4, 4, 4, (u32)a1}}; return (u16)stand_in("EXPAND_DESTRUCTOR_BODY", OUT(R_AX), args, 2); }
 u16 EXPAND_FUNCTION_BODY(u16 a0, farptr a1) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {4, 4, 4, (u32)a1}}; return (u16)stand_in("EXPAND_FUNCTION_BODY", OUT(R_AX), args, 2); }
 u16 EXPAND_INLINE_CALL(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("EXPAND_INLINE_CALL", OUT(R_AX), args, 1); }
-u16 EXPAND_POST_INC_DEC(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("EXPAND_POST_INC_DEC", OUT(R_AX), args, 1); }
 void EXPAND_RESPONSE_FILES(farptr a0, farptr a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; stand_in("EXPAND_RESPONSE_FILES", 0, args, 2); }
 u16 EXPAND_SPECIAL_MEMBER_BODY(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("EXPAND_SPECIAL_MEMBER_BODY", OUT(R_AX), args, 1); }
 i16 EXPAND_WILDCARDS(farptr a0, u16 a1) { const StandInArg args[] = {{4, 4, 4, (u32)a0}, {2, 2, 2, (u32)a1}}; return (i16)stand_in("EXPAND_WILDCARDS", OUT(R_AX), args, 2); }
+void EXPECT_TOKEN_ELSE_REPORT(u16 a0, u16 a1, farptr a2) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {4, 4, 4, (u32)a2}}; stand_in("EXPECT_TOKEN_ELSE_REPORT", 0, args, 3); }
 u8 EXPRESSIONS_EQUAL(u16 a0, u16 a1, u8 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 1, (u32)a2}}; return (u8)stand_in("EXPRESSIONS_EQUAL", OUT_AL, args, 3); }
-u16 EXPR_BANK_MARK(void) { const StandInArg *args = 0; return (u16)stand_in("EXPR_BANK_MARK", OUT(R_AX), args, 0); }
-void EXPR_BANK_RESET(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("EXPR_BANK_RESET", 0, args, 1); }
-i16 EXPR_CONTAINS_CALL(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("EXPR_CONTAINS_CALL", OUT(R_AX), args, 1); }
 u8 EXPR_HAS_ERROR(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u8)stand_in("EXPR_HAS_ERROR", OUT_AL, args, 1); }
-i16 EXPR_POOL_IS_RESET(void) { const StandInArg *args = 0; return (i16)stand_in("EXPR_POOL_IS_RESET", OUT(R_AX), args, 0); }
 i16 EXPR_REGISTER_NEED(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("EXPR_REGISTER_NEED", OUT(R_AX), args, 1); }
 u16 EXTEND_HEAP(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("EXTEND_HEAP", OUT(R_AX), args, 1); }
 u16 EXT_FIND_FREE_NODE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("EXT_FIND_FREE_NODE", OUT(R_AX), args, 1); }
@@ -726,76 +614,45 @@ void EXT_MOVE_NODE(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a
 void EXT_READ_NODE(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("EXT_READ_NODE", 0, args, 2); }
 void EXT_WRITE_NODE(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("EXT_WRITE_NODE", 0, args, 2); }
 i16 FAR_POINTER_NARROW_MASK(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("FAR_POINTER_NARROW_MASK", OUT(R_AX), args, 1); }
-void FATAL_EXIT(i16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("FATAL_EXIT", 0, args, 1); }
 i16 FILE_APPEND_CALLBACK(farptr a0) { const StandInArg args[] = {{2, 4, 4, (u32)a0}}; return (i16)stand_in("FILE_APPEND_CALLBACK", OUT(R_AX), args, 1); }
 void FILE_FATAL(farptr a0, farptr a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {2, 4, 4, (u32)a1}}; stand_in("FILE_FATAL", 0, args, 2); }
-i32 FILE_TIME(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (i32)stand_in("FILE_TIME", OUT(R_DX) | OUT(R_AX), args, 1); }
+i16 FILE_TEST(farptr a0) { const StandInArg args[] = {{2, 4, 4, (u32)a0}}; return (i16)stand_in("FILE_TEST", OUT(R_AX), args, 1); }
 i16 FINDFIRST(farptr a0, farptr a1, i16 a2) { const StandInArg args[] = {{10, 4, 4, (u32)a0}, {6, 4, 4, (u32)a1}, {4, 2, 2, (u32)a2}}; return (i16)stand_in("FINDFIRST", OUT(R_AX), args, 3); }
 i16 FINDNEXT(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (i16)stand_in("FINDNEXT", OUT(R_AX), args, 1); }
 u16 FIND_ASM_MEMBER(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("FIND_ASM_MEMBER", OUT(R_AX), args, 1); }
 u8 FIND_ASSIGNED_REGISTER(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u8)stand_in("FIND_ASSIGNED_REGISTER", OUT_AL, args, 1); }
-u16 FIND_BASE_SYMBOL(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("FIND_BASE_SYMBOL", OUT(R_AX), args, 1); }
 void FIND_BEST_REGISTER_VARIABLE(u16 a0, farptr a1, farptr a2, farptr a3, farptr a4) { const StandInArg args[] = {{18, 2, 2, (u32)a0}, {14, 4, 4, (u32)a1}, {10, 4, 4, (u32)a2}, {6, 4, 4, (u32)a3}, {2, 4, 4, (u32)a4}}; stand_in("FIND_BEST_REGISTER_VARIABLE", 0, args, 5); }
-u16 FIND_CALL_OPERATOR(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("FIND_CALL_OPERATOR", OUT(R_AX), args, 1); }
 u16 FIND_CONVERSION_FUNCTION(u16 a0, u16 a1, u8 a2, u16 a3, u16 a4, u16 a5, farptr a6) { const StandInArg args[] = {{16, 2, 2, (u32)a0}, {14, 2, 2, (u32)a1}, {12, 2, 1, (u32)a2}, {10, 2, 2, (u32)a3}, {8, 2, 2, (u32)a4}, {6, 2, 2, (u32)a5}, {2, 4, 4, (u32)a6}}; return (u16)stand_in("FIND_CONVERSION_FUNCTION", OUT(R_AX), args, 7); }
-u16 FIND_COPY_ASSIGN(u16 a0, u8 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 1, (u32)a1}}; return (u16)stand_in("FIND_COPY_ASSIGN", OUT(R_AX), args, 2); }
-u16 FIND_COPY_CTOR(u16 a0, u8 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 1, (u32)a1}}; return (u16)stand_in("FIND_COPY_CTOR", OUT(R_AX), args, 2); }
 u16 FIND_COPY_MEMBER(u16 a0, u16 a1, u8 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 1, (u32)a2}}; return (u16)stand_in("FIND_COPY_MEMBER", OUT(R_AX), args, 3); }
 u16 FIND_DEFAULT_CTOR(u16 a0, u8 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 1, (u32)a1}}; return (u16)stand_in("FIND_DEFAULT_CTOR", OUT(R_AX), args, 2); }
 u16 FIND_DELETE_OPERATOR(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("FIND_DELETE_OPERATOR", OUT(R_AX), args, 1); }
 void FIND_FILE(farptr a0, i16 a1) { const StandInArg args[] = {{4, 4, 4, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("FIND_FILE", 0, args, 2); }
-u16 FIND_INIT_BY_BASE(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("FIND_INIT_BY_BASE", OUT(R_AX), args, 2); }
-u16 FIND_INIT_BY_MEMBER(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("FIND_INIT_BY_MEMBER", OUT(R_AX), args, 2); }
-u16 FIND_LVALUE_SYMBOL(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("FIND_LVALUE_SYMBOL", OUT(R_AX), args, 1); }
 u16 FIND_MATCHING_OVERLOAD(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("FIND_MATCHING_OVERLOAD", OUT(R_AX), args, 2); }
 u16 FIND_MEMBER_BY_NAME(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("FIND_MEMBER_BY_NAME", OUT(R_AX), args, 2); }
 void FIND_MEMBER_IN_BASES(u16 a0, u16 a1, farptr a2, farptr a3, farptr a4) { const StandInArg args[] = {{18, 2, 2, (u32)a0}, {16, 2, 2, (u32)a1}, {12, 4, 4, (u32)a2}, {8, 4, 4, (u32)a3}, {4, 4, 4, (u32)a4}}; stand_in("FIND_MEMBER_IN_BASES", 0, args, 5); }
-i16 FIND_MEMBER_IN_SCOPE(u16 a0, u16 a1, farptr a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {2, 4, 4, (u32)a2}}; return (i16)stand_in("FIND_MEMBER_IN_SCOPE", OUT(R_AX), args, 3); }
 i16 FIND_MEMBER_IN_STRUCT(u16 a0, u16 a1, farptr a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {2, 4, 4, (u32)a2}}; return (i16)stand_in("FIND_MEMBER_IN_STRUCT", OUT(R_AX), args, 3); }
 u16 FIND_MEMBER_QUIET(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("FIND_MEMBER_QUIET", OUT(R_AX), args, 2); }
 u16 FIND_MEMBER_REPORT(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("FIND_MEMBER_REPORT", OUT(R_AX), args, 2); }
 u16 FIND_NAMED_FUNCTION(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("FIND_NAMED_FUNCTION", OUT(R_AX), args, 1); }
 u16 FIND_NAMED_FUNCTION_PREPARED(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("FIND_NAMED_FUNCTION_PREPARED", OUT(R_AX), args, 1); }
-u16 FIND_NAME_IN_LIST(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("FIND_NAME_IN_LIST", OUT(R_AX), args, 2); }
-u16 FIND_NODE_BY_SERIAL(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("FIND_NODE_BY_SERIAL", OUT(R_AX), args, 1); }
 u16 FIND_OR_ADD_VARIABLE(u16 a0, u8 a1, u8 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 1, (u32)a1}, {4, 2, 1, (u32)a2}}; return (u16)stand_in("FIND_OR_ADD_VARIABLE", OUT(R_AX), args, 3); }
 u16 FIND_REAL_TARGET(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("FIND_REAL_TARGET", OUT(R_AX), args, 1); }
 u16 FIND_SEGMENT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("FIND_SEGMENT", OUT(R_AX), args, 1); }
-i16 FIND_SYMBOL_IN_SCOPES(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("FIND_SYMBOL_IN_SCOPES", OUT(R_AX), args, 1); }
 u16 FIND_USER_CONVERSION(u16 a0, u16 a1, u8 a2, u16 a3, u16 a4) { const StandInArg args[] = {{12, 2, 2, (u32)a0}, {10, 2, 2, (u32)a1}, {8, 2, 1, (u32)a2}, {6, 2, 2, (u32)a3}, {4, 2, 2, (u32)a4}}; return (u16)stand_in("FIND_USER_CONVERSION", OUT(R_AX), args, 5); }
 u8 FIND_VALUE_REGISTER(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u8)stand_in("FIND_VALUE_REGISTER", OUT_AL, args, 1); }
 void FINISH_COMPILATION(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("FINISH_COMPILATION", 0, args, 1); }
-void FINISH_CONSTRUCTOR_BODY(u8 a0, farptr a1, farptr a2) { const StandInArg args[] = {{12, 2, 1, (u32)a0}, {8, 4, 4, (u32)a1}, {4, 4, 4, (u32)a2}}; stand_in("FINISH_CONSTRUCTOR_BODY", 0, args, 3); }
 void FINISH_FUNCTION_BLOCKS(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; stand_in("FINISH_FUNCTION_BLOCKS", 0, args, 3); }
-void FINISH_FUNCTION_STATE(void) { const StandInArg *args = 0; stand_in("FINISH_FUNCTION_STATE", 0, args, 0); }
 u16 FIX_HEAP_NODE_LOW(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (u16)stand_in("FIX_HEAP_NODE_LOW", OUT(R_AX), args, 1); }
 u16 FLAGS_BIT_TEST_JUMP_KIND(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("FLAGS_BIT_TEST_JUMP_KIND", OUT(R_AX), args, 2); }
 u16 FLOAT_TEMP_NODE(i16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("FLOAT_TEMP_NODE", OUT(R_AX), args, 2); }
 void FLUSH_PENDING_INITIALIZERS(u8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("FLUSH_PENDING_INITIALIZERS", 0, args, 1); }
 void FLUSH_PENDING_MARKER(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("FLUSH_PENDING_MARKER", 0, args, 1); }
 u16 FLUSH_PENDING_POOL(void) { const StandInArg *args = 0; return (u16)stand_in("FLUSH_PENDING_POOL", OUT(R_AX), args, 0); }
-void FNMERGE(farptr a0, farptr a1, farptr a2, farptr a3, farptr a4) { const StandInArg args[] = {{20, 4, 4, (u32)a0}, {16, 4, 4, (u32)a1}, {12, 4, 4, (u32)a2}, {8, 4, 4, (u32)a3}, {4, 4, 4, (u32)a4}}; stand_in("FNMERGE", 0, args, 5); }
-i16 FNSPLIT(farptr a0, farptr a1, farptr a2, farptr a3, farptr a4) { const StandInArg args[] = {{20, 4, 4, (u32)a0}, {16, 4, 4, (u32)a1}, {12, 4, 4, (u32)a2}, {8, 4, 4, (u32)a3}, {4, 4, 4, (u32)a4}}; return (i16)stand_in("FNSPLIT", OUT(R_AX), args, 5); }
 void FOLD_ADDRESS_OFFSET(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("FOLD_ADDRESS_OFFSET", 0, args, 2); }
-u32 FOLD_ADD_UNSIGNED(u32 a0, u32 a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (u32)stand_in("FOLD_ADD_UNSIGNED", OUT(R_DX) | OUT(R_AX), args, 2); }
-i32 FOLD_AND_LONG(i32 a0, i32 a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (i32)stand_in("FOLD_AND_LONG", OUT(R_DX) | OUT(R_AX), args, 2); }
 u16 FOLD_CONSTANT_NODE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("FOLD_CONSTANT_NODE", OUT(R_AX), args, 1); }
 u16 FOLD_CONSTANT_OPERANDS(u16 a0, farptr a1, farptr a2, farptr a3) { const StandInArg args[] = {{14, 2, 2, (u32)a0}, {10, 4, 4, (u32)a1}, {6, 4, 4, (u32)a2}, {2, 4, 4, (u32)a3}}; return (u16)stand_in("FOLD_CONSTANT_OPERANDS", OUT(R_AX), args, 4); }
-i32 FOLD_DIV_SIGNED(i32 a0, i32 a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (i32)stand_in("FOLD_DIV_SIGNED", OUT(R_DX) | OUT(R_AX), args, 2); }
-u32 FOLD_DIV_UNSIGNED(u32 a0, u32 a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (u32)stand_in("FOLD_DIV_UNSIGNED", OUT(R_DX) | OUT(R_AX), args, 2); }
 u16 FOLD_EXPRESSION(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("FOLD_EXPRESSION", OUT(R_AX), args, 1); }
-u16 FOLD_FAR_POINTER_CONSTANT(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("FOLD_FAR_POINTER_CONSTANT", OUT(R_AX), args, 1); }
-i32 FOLD_MOD_SIGNED(i32 a0, i32 a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (i32)stand_in("FOLD_MOD_SIGNED", OUT(R_DX) | OUT(R_AX), args, 2); }
-u32 FOLD_MOD_UNSIGNED(u32 a0, u32 a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (u32)stand_in("FOLD_MOD_UNSIGNED", OUT(R_DX) | OUT(R_AX), args, 2); }
-i32 FOLD_MUL_SIGNED(i32 a0, i32 a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (i32)stand_in("FOLD_MUL_SIGNED", OUT(R_DX) | OUT(R_AX), args, 2); }
-u32 FOLD_MUL_UNSIGNED(u32 a0, u32 a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (u32)stand_in("FOLD_MUL_UNSIGNED", OUT(R_DX) | OUT(R_AX), args, 2); }
-i32 FOLD_OR_LONG(i32 a0, i32 a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (i32)stand_in("FOLD_OR_LONG", OUT(R_DX) | OUT(R_AX), args, 2); }
-i32 FOLD_SHIFT_SIGNED(i32 a0, i32 a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (i32)stand_in("FOLD_SHIFT_SIGNED", OUT(R_DX) | OUT(R_AX), args, 2); }
-u32 FOLD_SHIFT_UNSIGNED(u32 a0, i32 a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (u32)stand_in("FOLD_SHIFT_UNSIGNED", OUT(R_DX) | OUT(R_AX), args, 2); }
 u16 FOLD_STATEMENT_EXPR(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("FOLD_STATEMENT_EXPR", OUT(R_AX), args, 1); }
-i32 FOLD_SUB_SIGNED(i32 a0, i32 a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (i32)stand_in("FOLD_SUB_SIGNED", OUT(R_DX) | OUT(R_AX), args, 2); }
-u32 FOLD_SUB_UNSIGNED(u32 a0, u32 a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (u32)stand_in("FOLD_SUB_UNSIGNED", OUT(R_DX) | OUT(R_AX), args, 2); }
-i32 FOLD_XOR_LONG(i32 a0, i32 a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (i32)stand_in("FOLD_XOR_LONG", OUT(R_DX) | OUT(R_AX), args, 2); }
 farptr FORMAT_CALL_SIGNATURE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (farptr)stand_in("FORMAT_CALL_SIGNATURE", OUT(R_DX) | OUT(R_AX), args, 2); }
 i32 FORMAT_MEMBER(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i32)stand_in("FORMAT_MEMBER", OUT(R_DX) | OUT(R_AX), args, 1); }
 farptr FORMAT_MEMBER_NAME(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; return (farptr)stand_in("FORMAT_MEMBER_NAME", OUT(R_DX) | OUT(R_AX), args, 4); }
@@ -811,12 +668,9 @@ void FREE_EXPR_TREE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; st
 u16 FREE_HANDLE_BLOCK(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (u16)stand_in("FREE_HANDLE_BLOCK", OUT(R_AX), args, 1); }
 void FREE_INIT_LIST(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("FREE_INIT_LIST", 0, args, 1); }
 void FREE_OWNER_TAG(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("FREE_OWNER_TAG", 0, args, 1); }
-void FREE_PARAM_ITEM(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("FREE_PARAM_ITEM", 0, args, 1); }
 void FREE_PARAM_LIST(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("FREE_PARAM_LIST", 0, args, 1); }
 u8 FREE_REGISTER_FROM(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u8)stand_in("FREE_REGISTER_FROM", OUT_AL, args, 1); }
-u16 FREE_REGISTER_MASK(void) { const StandInArg *args = 0; return (u16)stand_in("FREE_REGISTER_MASK", OUT(R_AX), args, 0); }
 void FREE_TAG_NODES(u8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("FREE_TAG_NODES", 0, args, 1); }
-void FREE_TEMP_ENTRY(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("FREE_TEMP_ENTRY", 0, args, 1); }
 u16 GATHER_ALL_FREE_SPACE(void) { const StandInArg *args = 0; return (u16)stand_in("GATHER_ALL_FREE_SPACE", OUT(R_AX), args, 0); }
 u16 GATHER_FREE_AT_HIGH_END(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}, {2, 2, 2, (u32)a2}}; return (u16)stand_in("GATHER_FREE_AT_HIGH_END", OUT(R_AX), args, 3); }
 u16 GATHER_FREE_AT_LOW_END(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}, {2, 2, 2, (u32)a2}}; return (u16)stand_in("GATHER_FREE_AT_LOW_END", OUT(R_AX), args, 3); }
@@ -824,7 +678,6 @@ u32 GENERATE_ADDRESS_OF(u16 a0, u8 a1) { const StandInArg args[] = {{4, 2, 2, (u
 void GENERATE_ARGUMENTS_BY_WEIGHT(i16 a0, farptr a1, farptr a2) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {6, 4, 4, (u32)a1}, {2, 4, 4, (u32)a2}}; stand_in("GENERATE_ARGUMENTS_BY_WEIGHT", 0, args, 3); }
 u32 GENERATE_BITFIELD_INC_DEC(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u32)stand_in("GENERATE_BITFIELD_INC_DEC", OUT(R_DX) | OUT(R_AX), args, 2); }
 i32 GENERATE_BITFIELD_LOAD(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i32)stand_in("GENERATE_BITFIELD_LOAD", OUT(R_DX) | OUT(R_AX), args, 1); }
-u32 GENERATE_BITFIELD_OP_ASSIGN(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u32)stand_in("GENERATE_BITFIELD_OP_ASSIGN", OUT(R_DX) | OUT(R_AX), args, 2); }
 u32 GENERATE_BITFIELD_STORE(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (u32)stand_in("GENERATE_BITFIELD_STORE", OUT(R_DX) | OUT(R_AX), args, 3); }
 i32 GENERATE_CALL(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (i32)stand_in("GENERATE_CALL", OUT(R_DX) | OUT(R_AX), args, 2); }
 u32 GENERATE_CONVERSION(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u32)stand_in("GENERATE_CONVERSION", OUT(R_DX) | OUT(R_AX), args, 1); }
@@ -850,7 +703,6 @@ u8 GET_DEFAULT_OWNER_TAG(void) { const StandInArg *args = 0; return (u8)stand_in
 u16 GET_HEAP_NODE_FLAGS(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (u16)stand_in("GET_HEAP_NODE_FLAGS", OUT(R_AX), args, 1); }
 u16 GET_PREPARED_FLAGS(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("GET_PREPARED_FLAGS", OUT(R_AX), args, 1); }
 u16 GET_PREPARED_SYMBOL(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("GET_PREPARED_SYMBOL", OUT(R_AX), args, 1); }
-u16 GET_STRING_LITERAL_SYMBOL(void) { const StandInArg *args = 0; return (u16)stand_in("GET_STRING_LITERAL_SYMBOL", OUT(R_AX), args, 0); }
 u16 GET_SYMBOL_KIND(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("GET_SYMBOL_KIND", OUT(R_AX), args, 1); }
 u16 GET_SYMBOL_OFFSET(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("GET_SYMBOL_OFFSET", OUT(R_AX), args, 1); }
 u16 GET_SYMBOL_SEGMENT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("GET_SYMBOL_SEGMENT", OUT(R_AX), args, 1); }
@@ -882,10 +734,8 @@ i32 HEAP_SPACE_BELOW_LIMIT(void) { const StandInArg *args = 0; return (i32)stand
 u16 HIGHEST_SET_BIT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("HIGHEST_SET_BIT", OUT(R_AX), args, 1); }
 u16 HOIST_LVALUE_ADDR_TO_TEMP(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("HOIST_LVALUE_ADDR_TO_TEMP", OUT(R_AX), args, 1); }
 void HOIST_SIDE_EFFECTS(farptr a0, farptr a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 4, 4, (u32)a0}, {6, 4, 4, (u32)a1}, {4, 2, 2, (u32)a2}, {2, 2, 2, (u32)a3}}; stand_in("HOIST_SIDE_EFFECTS", 0, args, 4); }
-i16 IGNORE_OPTION(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; return (i16)stand_in("IGNORE_OPTION", OUT(R_AX), args, 2); }
 u8 IMPLMEMB(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u8)stand_in("IMPLMEMB", OUT_AL, args, 2); }
 void INITTYPE(void) { const StandInArg *args = 0; stand_in("INITTYPE", 0, args, 0); }
-void INIT_BACKEND(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("INIT_BACKEND", 0, args, 1); }
 void INIT_BANK(u16 a0, u16 a1, i16 a2, u16 a3, u16 a4) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}, {2, 2, 2, (u32)a4}}; stand_in("INIT_BANK", 0, args, 5); }
 void INIT_CLASS_OBJECT(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("INIT_CLASS_OBJECT", 0, args, 2); }
 void INIT_CODEGEN_POOLS(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("INIT_CODEGEN_POOLS", 0, args, 1); }
@@ -893,7 +743,6 @@ void INIT_COMPILER_TABLES(void) { const StandInArg *args = 0; stand_in("INIT_COM
 void INIT_DECLARATOR(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("INIT_DECLARATOR", 0, args, 2); }
 i32 INIT_EMS_BANK(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (i32)stand_in("INIT_EMS_BANK", OUT(R_DX) | OUT(R_AX), args, 3); }
 void INIT_EMS_EXT_BANKS(void) { const StandInArg *args = 0; stand_in("INIT_EMS_EXT_BANKS", 0, args, 0); }
-void INIT_EXPR_PARSER(void) { const StandInArg *args = 0; stand_in("INIT_EXPR_PARSER", 0, args, 0); }
 i32 INIT_EXT_BANK(u32 a0, u32 a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (i32)stand_in("INIT_EXT_BANK", OUT(R_DX) | OUT(R_AX), args, 2); }
 u16 INIT_FUNCTION_STATE(u16 a0, u16 a1, u16 a2, u8 a3, u8 a4, u16 a5, u16 a6, u16 a7, u16 a8, u16 a9) { const StandInArg args[] = {{22, 2, 2, (u32)a0}, {20, 2, 2, (u32)a1}, {18, 2, 2, (u32)a2}, {16, 2, 1, (u32)a3}, {14, 2, 1, (u32)a4}, {12, 2, 2, (u32)a5}, {10, 2, 2, (u32)a6}, {8, 2, 2, (u32)a7}, {6, 2, 2, (u32)a8}, {4, 2, 2, (u32)a9}}; return (u16)stand_in("INIT_FUNCTION_STATE", OUT(R_AX), args, 10); }
 u16 INIT_HEAP(u16 a0, u16 a1, u16 a2, farptr a3, farptr a4) { const StandInArg args[] = {{16, 2, 2, (u32)a0}, {14, 2, 2, (u32)a1}, {12, 2, 2, (u32)a2}, {8, 4, 4, (u32)a3}, {4, 4, 4, (u32)a4}}; return (u16)stand_in("INIT_HEAP", OUT(R_AX), args, 5); }
@@ -916,7 +765,6 @@ void INIT_UNSIZED_ARRAY(u16 a0, u16 a1, u8 a2, farptr a3, i32 a4, farptr a5) { c
 u16 INIT_VECTOR_ELEMENTS(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("INIT_VECTOR_ELEMENTS", OUT(R_AX), args, 2); }
 u32 INPUT_POSITION(void) { const StandInArg *args = 0; return (u32)stand_in("INPUT_POSITION", OUT(R_DX) | OUT(R_AX), args, 0); }
 u8 INPUT_REFILL(void) { const StandInArg *args = 0; return (u8)stand_in("INPUT_REFILL", OUT_AL, args, 0); }
-void INPUT_UNGET(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("INPUT_UNGET", 0, args, 1); }
 void INSERT_NODE_MARK_FRAGMENT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("INSERT_NODE_MARK_FRAGMENT", 0, args, 1); }
 void INSERT_OFFSET_MARK_FRAGMENT(void) { const StandInArg *args = 0; stand_in("INSERT_OFFSET_MARK_FRAGMENT", 0, args, 0); }
 i16 INSN_OPERAND_FORMAT(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("INSN_OPERAND_FORMAT", OUT(R_AX), args, 1); }
@@ -924,17 +772,14 @@ i16 INSTRUCTION_SIZE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; r
 i16 INVERT_JUMP_CONDITION(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("INVERT_JUMP_CONDITION", OUT(R_AX), args, 1); }
 u16 INVERT_JUMP_KIND(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("INVERT_JUMP_KIND", OUT(R_AX), args, 1); }
 i16 IS_ADDRESSABLE_EXPR(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("IS_ADDRESSABLE_EXPR", OUT(R_AX), args, 1); }
-i16 IS_ADDRESSABLE_NODE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("IS_ADDRESSABLE_NODE", OUT(R_AX), args, 1); }
 i16 IS_BARE_DECLARATOR(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("IS_BARE_DECLARATOR", OUT(R_AX), args, 1); }
 i16 IS_BASED_NEAR_PTR(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("IS_BASED_NEAR_PTR", OUT(R_AX), args, 1); }
 i16 IS_BASED_POINTER(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("IS_BASED_POINTER", OUT(R_AX), args, 1); }
 u8 IS_BASE_CLASS(u16 a0, u16 a1, u8 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 1, (u32)a2}}; return (u8)stand_in("IS_BASE_CLASS", OUT_AL, args, 3); }
-u8 IS_BIT_FIELD_NODE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u8)stand_in("IS_BIT_FIELD_NODE", OUT_AL, args, 1); }
 i16 IS_BLOCK_EMPTY(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("IS_BLOCK_EMPTY", OUT(R_AX), args, 1); }
 u8 IS_CAST_AHEAD(void) { const StandInArg *args = 0; return (u8)stand_in("IS_CAST_AHEAD", OUT_AL, args, 0); }
 i8 IS_CONSTANT_EXPR(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i8)stand_in("IS_CONSTANT_EXPR", OUT_AL, args, 1); }
 u8 IS_CONSTANT_INITIALIZER(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u8)stand_in("IS_CONSTANT_INITIALIZER", OUT_AL, args, 1); }
-u8 IS_CONSTRUCTOR_CALL_AHEAD(void) { const StandInArg *args = 0; return (u8)stand_in("IS_CONSTRUCTOR_CALL_AHEAD", OUT_AL, args, 0); }
 u8 IS_DECLARATION_AHEAD(void) { const StandInArg *args = 0; return (u8)stand_in("IS_DECLARATION_AHEAD", OUT_AL, args, 0); }
 i16 IS_FRAME_VARIABLE_NODE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("IS_FRAME_VARIABLE_NODE", OUT(R_AX), args, 1); }
 u8 IS_FRIEND(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u8)stand_in("IS_FRIEND", OUT_AL, args, 1); }
@@ -946,7 +791,6 @@ u8 IS_LVALUE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u
 u16 IS_MARKED_MEM_OPERAND(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("IS_MARKED_MEM_OPERAND", OUT(R_AX), args, 2); }
 u8 IS_MODIFIABLE_NODE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u8)stand_in("IS_MODIFIABLE_NODE", OUT_AL, args, 1); }
 u8 IS_NAMED_OBJECT_EXPR(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u8)stand_in("IS_NAMED_OBJECT_EXPR", OUT_AL, args, 1); }
-u8 IS_NULL_MEMBER_PTR(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u8)stand_in("IS_NULL_MEMBER_PTR", OUT_AL, args, 1); }
 u8 IS_OBJECT_RVALUE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u8)stand_in("IS_OBJECT_RVALUE", OUT_AL, args, 1); }
 u16 IS_OP_97_98_OR_LONG_PAIR(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("IS_OP_97_98_OR_LONG_PAIR", OUT(R_AX), args, 1); }
 u8 IS_PAREN_TYPE_NAME(void) { const StandInArg *args = 0; return (u8)stand_in("IS_PAREN_TYPE_NAME", OUT_AL, args, 0); }
@@ -954,22 +798,18 @@ u8 IS_PROMOTION(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0},
 u8 IS_SIDE_EFFECT_FREE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u8)stand_in("IS_SIDE_EFFECT_FREE", OUT_AL, args, 1); }
 i16 IS_SKIPPABLE_JUMP_TARGET(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("IS_SKIPPABLE_JUMP_TARGET", OUT(R_AX), args, 1); }
 u8 IS_STANDARD_CONVERSION(u16 a0, u16 a1, u8 a2, u8 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 1, (u32)a2}, {4, 2, 1, (u32)a3}}; return (u8)stand_in("IS_STANDARD_CONVERSION", OUT_AL, args, 4); }
-i16 IS_STRING_LITERAL_STORAGE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("IS_STRING_LITERAL_STORAGE", OUT(R_AX), args, 1); }
 u8 IS_TRIVIAL_ARGUMENT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u8)stand_in("IS_TRIVIAL_ARGUMENT", OUT_AL, args, 1); }
 u8 IS_UNIQUE_BASE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u8)stand_in("IS_UNIQUE_BASE", OUT_AL, args, 2); }
 u8 IS_UNIQUE_NONVIRTUAL_BASE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u8)stand_in("IS_UNIQUE_NONVIRTUAL_BASE", OUT_AL, args, 2); }
 u8 IS_VOID_PARAM_LIST(void) { const StandInArg *args = 0; return (u8)stand_in("IS_VOID_PARAM_LIST", OUT_AL, args, 0); }
 i16 IS_WORD_REGISTER(i8 a0) { const StandInArg args[] = {{2, 2, 1, (u32)a0}}; return (i16)stand_in("IS_WORD_REGISTER", OUT(R_AX), args, 1); }
-void JOIN_BLOCK_CHAINS(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("JOIN_BLOCK_CHAINS", 0, args, 2); }
 u16 JOIN_COMMA_EXPR(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("JOIN_COMMA_EXPR", OUT(R_AX), args, 2); }
 i16 KIND_TIMES_10(u8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; return (i16)stand_in("KIND_TIMES_10", OUT(R_AX), args, 1); }
 u16 LABEL_REGISTER_NEED(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("LABEL_REGISTER_NEED", OUT(R_AX), args, 1); }
-void LEAVE_LOOP_WEIGHT(void) { const StandInArg *args = 0; stand_in("LEAVE_LOOP_WEIGHT", 0, args, 0); }
 i16 LEX_CHARACTER(void) { const StandInArg *args = 0; return (i16)stand_in("LEX_CHARACTER", OUT(R_AX), args, 0); }
 i16 LEX_COMPARE(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (i16)stand_in("LEX_COMPARE", OUT(R_AX), args, 1); }
 i16 LEX_DEFINED(void) { const StandInArg *args = 0; return (i16)stand_in("LEX_DEFINED", OUT(R_AX), args, 0); }
 void LEX_ERROR(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("LEX_ERROR", 0, args, 1); }
-void LEX_HASH(i8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("LEX_HASH", 0, args, 1); }
 void LEX_IDENTIFIER(i16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("LEX_IDENTIFIER", 0, args, 1); }
 void LEX_NEWLINE(i8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("LEX_NEWLINE", 0, args, 1); }
 void LEX_NEWLINE_BODY(i8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("LEX_NEWLINE_BODY", 0, args, 1); }
@@ -979,22 +819,16 @@ i8 LEX_STRING_ESCAPE(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}
 void LEX_WARNING(void) { const StandInArg *args = 0; stand_in("LEX_WARNING", 0, args, 0); }
 void LEX_WHITESPACE(u8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("LEX_WHITESPACE", 0, args, 1); }
 i16 LG0A1(farptr a0) { const StandInArg args[] = {{2, 4, 4, (u32)a0}}; return (i16)stand_in("LG0A1", OUT(R_AX), args, 1); }
-void LINE_HOOK(void) { const StandInArg *args = 0; stand_in("LINE_HOOK", 0, args, 0); }
 i32 LINKAGE_NAME(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i32)stand_in("LINKAGE_NAME", OUT(R_DX) | OUT(R_AX), args, 1); }
 void LINK_NODE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("LINK_NODE", 0, args, 1); }
-void LIST_CELL_FREE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("LIST_CELL_FREE", 0, args, 1); }
-u16 LIST_CONS(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("LIST_CONS", OUT(R_AX), args, 2); }
-u16 LIST_CONS_ALT(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("LIST_CONS_ALT", OUT(R_AX), args, 2); }
 u8 LIST_CONTAINS_VALUE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u8)stand_in("LIST_CONTAINS_VALUE", OUT_AL, args, 2); }
 i16 LIST_FIND(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (i16)stand_in("LIST_FIND", OUT(R_AX), args, 2); }
 void LIST_FINISH(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("LIST_FINISH", 0, args, 1); }
 u16 LIST_PARSE(void) { const StandInArg *args = 0; return (u16)stand_in("LIST_PARSE", OUT(R_AX), args, 0); }
-i32 LMUL_WITH_OVERFLOW(i32 a0, i32 a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (i32)stand_in("LMUL_WITH_OVERFLOW", OUT(R_DX) | OUT(R_AX), args, 2); }
 void LOAD_REGISTER_ARGUMENT(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("LOAD_REGISTER_ARGUMENT", 0, args, 1); }
 void LOCK_HEAP_NODE(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("LOCK_HEAP_NODE", 0, args, 1); }
 i16 LOG2_POWER_OF_TWO(u32 a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (i16)stand_in("LOG2_POWER_OF_TWO", OUT(R_AX), args, 1); }
 u16 LOOKUP_MEMBER(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (u16)stand_in("LOOKUP_MEMBER", OUT(R_AX), args, 3); }
-u16 LOOKUP_NAME(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("LOOKUP_NAME", OUT(R_AX), args, 1); }
 u16 LOOKUP_OR_DECLARE_TAG(u16 a0, u16 a1, u8 a2, farptr a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 1, (u32)a2}, {2, 4, 4, (u32)a3}}; return (u16)stand_in("LOOKUP_OR_DECLARE_TAG", OUT(R_AX), args, 4); }
 u16 LOOKUP_SYMBOL(u16 a0, u16 a1, u8 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 1, (u32)a2}}; return (u16)stand_in("LOOKUP_SYMBOL", OUT(R_AX), args, 3); }
 u16 LOWER_EXPRESSION(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("LOWER_EXPRESSION", OUT(R_AX), args, 1); }
@@ -1008,12 +842,8 @@ u16 LOWER_SWITCH_JUMP_TABLE(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg a
 void LOWER_SWITCH_TABLE_SCAN(u16 a0, i16 a1, u16 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}, {2, 2, 2, (u32)a2}}; stand_in("LOWER_SWITCH_TABLE_SCAN", 0, args, 3); }
 void LOWER_VIRTUAL_CALL(u16 a0, farptr a1) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {4, 4, 4, (u32)a1}}; stand_in("LOWER_VIRTUAL_CALL", 0, args, 2); }
 u16 LOWEST_SET_BIT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("LOWEST_SET_BIT", OUT(R_AX), args, 1); }
-i16 LOWEST_SET_BIT_INDEX(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("LOWEST_SET_BIT_INDEX", OUT(R_AX), args, 1); }
 u16 MACRO_DEFINE(farptr a0, farptr a1, i8 a2, u16 a3) { const StandInArg args[] = {{12, 4, 4, (u32)a0}, {8, 4, 4, (u32)a1}, {6, 2, 1, (u32)a2}, {4, 2, 2, (u32)a3}}; return (u16)stand_in("MACRO_DEFINE", OUT(R_AX), args, 4); }
 i16 MACRO_DEFINED(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (i16)stand_in("MACRO_DEFINED", OUT(R_AX), args, 1); }
-u16 MACRO_LOOKUP(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("MACRO_LOOKUP", OUT(R_AX), args, 1); }
-void MACRO_REMOVE(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("MACRO_REMOVE", 0, args, 1); }
-u16 MAKE_ADDRESS_OF(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("MAKE_ADDRESS_OF", OUT(R_AX), args, 1); }
 u16 MAKE_ADDRESS_OF_TYPED(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (u16)stand_in("MAKE_ADDRESS_OF_TYPED", OUT(R_AX), args, 3); }
 u16 MAKE_ADDR_OF_CONTEXT_NODE(void) { const StandInArg *args = 0; return (u16)stand_in("MAKE_ADDR_OF_CONTEXT_NODE", OUT(R_AX), args, 0); }
 u16 MAKE_BINARY_NODE(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (u16)stand_in("MAKE_BINARY_NODE", OUT(R_AX), args, 3); }
@@ -1029,16 +859,13 @@ u16 MAKE_INITIALIZED_TEMP(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0
 u16 MAKE_INT_CONSTANT(u16 a0, i32 a1) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {4, 4, 4, (u32)a1}}; return (u16)stand_in("MAKE_INT_CONSTANT", OUT(R_AX), args, 2); }
 u16 MAKE_JUMP_IF_TRUE_BLOCK(u16 a0, u16 a1, u16 a2, u16 a3, u16 a4) { const StandInArg args[] = {{12, 2, 2, (u32)a0}, {10, 2, 2, (u32)a1}, {8, 2, 2, (u32)a2}, {6, 2, 2, (u32)a3}, {4, 2, 2, (u32)a4}}; return (u16)stand_in("MAKE_JUMP_IF_TRUE_BLOCK", OUT(R_AX), args, 5); }
 u16 MAKE_LIST_NODE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("MAKE_LIST_NODE", OUT(R_AX), args, 2); }
-u16 MAKE_MEMBER_ACCESS(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("MAKE_MEMBER_ACCESS", OUT(R_AX), args, 2); }
 u16 MAKE_MEMBER_NAME_NODE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("MAKE_MEMBER_NAME_NODE", OUT(R_AX), args, 2); }
 u16 MAKE_MEMBER_NODE(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; return (u16)stand_in("MAKE_MEMBER_NODE", OUT(R_AX), args, 4); }
 u16 MAKE_MEMBER_POINTER(u16 a0, u8 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 1, (u32)a1}}; return (u16)stand_in("MAKE_MEMBER_POINTER", OUT(R_AX), args, 2); }
 u16 MAKE_POINTER_TYPE(u16 a0, u16 a1, u8 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 1, (u32)a2}}; return (u16)stand_in("MAKE_POINTER_TYPE", OUT(R_AX), args, 3); }
-u16 MAKE_REAL_CONSTANT(u16 a0, farptr a1) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {4, 4, 4, (u32)a1}}; return (u16)stand_in("MAKE_REAL_CONSTANT", OUT(R_AX), args, 2); }
 u16 MAKE_REFERENCE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("MAKE_REFERENCE", OUT(R_AX), args, 1); }
 u16 MAKE_RETURN_JUMP_BLOCK(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; return (u16)stand_in("MAKE_RETURN_JUMP_BLOCK", OUT(R_AX), args, 4); }
 u16 MAKE_RETURN_SLOT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("MAKE_RETURN_SLOT", OUT(R_AX), args, 1); }
-u16 MAKE_RVALUE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("MAKE_RVALUE", OUT(R_AX), args, 1); }
 u16 MAKE_STEP_CONSTANT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("MAKE_STEP_CONSTANT", OUT(R_AX), args, 1); }
 u16 MAKE_STRING_TYPE(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("MAKE_STRING_TYPE", OUT(R_AX), args, 1); }
 u16 MAKE_SYMBOL_NODE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("MAKE_SYMBOL_NODE", OUT(R_AX), args, 1); }
@@ -1048,8 +875,6 @@ u16 MAKE_VOID_ZERO_NODE(void) { const StandInArg *args = 0; return (u16)stand_in
 farptr MALLOC(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (farptr)stand_in("MALLOC", OUT(R_DX) | OUT(R_AX), args, 1); }
 void MANGLE_FUNCTION_PREFIX(u16 a0, u16 a1, farptr a2) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {4, 4, 4, (u32)a2}}; stand_in("MANGLE_FUNCTION_PREFIX", 0, args, 3); }
 farptr MANGLE_MEMBER_NAME(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (farptr)stand_in("MANGLE_MEMBER_NAME", OUT(R_DX) | OUT(R_AX), args, 1); }
-void MANGLE_PLAIN_NAME(u16 a0, u16 a1, farptr a2) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {4, 4, 4, (u32)a2}}; stand_in("MANGLE_PLAIN_NAME", 0, args, 3); }
-farptr MANGLE_SYMBOL_NAME(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (farptr)stand_in("MANGLE_SYMBOL_NAME", OUT(R_DX) | OUT(R_AX), args, 1); }
 void MAP_SEGMENTS_MARK_OPERANDS(void) { const StandInArg *args = 0; stand_in("MAP_SEGMENTS_MARK_OPERANDS", 0, args, 0); }
 void MARK_ADDRESS_REGISTERS(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("MARK_ADDRESS_REGISTERS", 0, args, 1); }
 void MARK_BLOCK_OPERANDS(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("MARK_BLOCK_OPERANDS", 0, args, 1); }
@@ -1062,13 +887,11 @@ void MARK_VARIABLE_ACCESS(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0
 u16 MATCH_RANK(u16 a0, u16 a1, u8 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}, {2, 2, 1, (u32)a2}}; return (u16)stand_in("MATCH_RANK", OUT(R_AX), args, 3); }
 u8 MEMBER_ACCESSIBLE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u8)stand_in("MEMBER_ACCESSIBLE", OUT_AL, args, 2); }
 farptr MEMBER_NAME_TEXT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (farptr)stand_in("MEMBER_NAME_TEXT", OUT(R_DX) | OUT(R_AX), args, 1); }
-u16 MEMBER_RESULT_TYPE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("MEMBER_RESULT_TYPE", OUT(R_AX), args, 1); }
 u16 MERGE_DECLARED_TYPES(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("MERGE_DECLARED_TYPES", OUT(R_AX), args, 2); }
 u16 MERGE_DUPLICATE_BYTES(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("MERGE_DUPLICATE_BYTES", OUT(R_AX), args, 1); }
 void MERGE_FUNCTION_DECLARATION(u16 a0, u16 a1, farptr a2, u16 a3, u16 a4, farptr a5) { const StandInArg args[] = {{18, 2, 2, (u32)a0}, {16, 2, 2, (u32)a1}, {12, 4, 4, (u32)a2}, {10, 2, 2, (u32)a3}, {8, 2, 2, (u32)a4}, {4, 4, 4, (u32)a5}}; stand_in("MERGE_FUNCTION_DECLARATION", 0, args, 6); }
 void MERGE_JUMP_OVER_JUMP(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("MERGE_JUMP_OVER_JUMP", 0, args, 2); }
 u16 MERGE_VBASE_LIST(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("MERGE_VBASE_LIST", OUT(R_AX), args, 2); }
-void MODE_FALLBACK(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("MODE_FALLBACK", 0, args, 1); }
 u8 MORE_TYPE_WORDS(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u8)stand_in("MORE_TYPE_WORDS", OUT_AL, args, 1); }
 void MOVE_EXTENDED_MEMORY(void) { const StandInArg *args = 0; stand_in("MOVE_EXTENDED_MEMORY", 0, args, 0); }
 void MOVE_NODE_TO_RING_HEAD(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("MOVE_NODE_TO_RING_HEAD", 0, args, 1); }
@@ -1077,21 +900,17 @@ farptr NAME_TEXT_COPY(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; 
 i16 NAME_VALIDATE(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (i16)stand_in("NAME_VALIDATE", OUT(R_AX), args, 1); }
 u8 NARROWEST_EXPR_KIND(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u8)stand_in("NARROWEST_EXPR_KIND", OUT_AL, args, 1); }
 u16 NARROW_FAR_POINTER(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("NARROW_FAR_POINTER", OUT(R_AX), args, 1); }
-u16 NARROW_INTEGER_EXPR(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("NARROW_INTEGER_EXPR", OUT(R_AX), args, 1); }
 void NARROW_REGISTER_HINT(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("NARROW_REGISTER_HINT", 0, args, 2); }
-void NARROW_STRUCT_TO_SCALAR(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("NARROW_STRUCT_TO_SCALAR", 0, args, 1); }
 u8 NEAR_PTR_BASES_MATCH(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u8)stand_in("NEAR_PTR_BASES_MATCH", OUT_AL, args, 2); }
 i16 NEAR_PTR_SUBKIND(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("NEAR_PTR_SUBKIND", OUT(R_AX), args, 1); }
 i16 NEEDS_CPP_MANGLING(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("NEEDS_CPP_MANGLING", OUT(R_AX), args, 1); }
 u8 NEEDS_REFERENCE_TEMP(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u8)stand_in("NEEDS_REFERENCE_TEMP", OUT_AL, args, 2); }
 void NEGATE_CONSTANT(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("NEGATE_CONSTANT", 0, args, 1); }
-void NESTING_CHECK(void) { const StandInArg *args = 0; stand_in("NESTING_CHECK", 0, args, 0); }
 u16 NEW_ARRAY_TYPE(i32 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (u16)stand_in("NEW_ARRAY_TYPE", OUT(R_AX), args, 3); }
 u16 NEW_ASM_STATEMENT_BLOCK(u16 a0, u16 a1, u16 a2, u16 a3, u16 a4) { const StandInArg args[] = {{12, 2, 2, (u32)a0}, {10, 2, 2, (u32)a1}, {8, 2, 2, (u32)a2}, {6, 2, 2, (u32)a3}, {4, 2, 2, (u32)a4}}; return (u16)stand_in("NEW_ASM_STATEMENT_BLOCK", OUT(R_AX), args, 5); }
 u16 NEW_BANK5_NODE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("NEW_BANK5_NODE", OUT(R_AX), args, 1); }
 u16 NEW_BITFIELD_NODE(u16 a0, u16 a1, u8 a2, u8 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 1, (u32)a2}, {4, 2, 1, (u32)a3}}; return (u16)stand_in("NEW_BITFIELD_NODE", OUT(R_AX), args, 4); }
 u16 NEW_BITFIELD_NODE_ALT(u16 a0, u16 a1, u8 a2, u8 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 1, (u32)a2}, {4, 2, 1, (u32)a3}}; return (u16)stand_in("NEW_BITFIELD_NODE_ALT", OUT(R_AX), args, 4); }
-u16 NEW_BLOCK(void) { const StandInArg *args = 0; return (u16)stand_in("NEW_BLOCK", OUT(R_AX), args, 0); }
 u16 NEW_BRANCH_BLOCK(u16 a0, u16 a1, u16 a2, u16 a3, u16 a4, u16 a5, u16 a6) { const StandInArg args[] = {{16, 2, 2, (u32)a0}, {14, 2, 2, (u32)a1}, {12, 2, 2, (u32)a2}, {10, 2, 2, (u32)a3}, {8, 2, 2, (u32)a4}, {6, 2, 2, (u32)a5}, {4, 2, 2, (u32)a6}}; return (u16)stand_in("NEW_BRANCH_BLOCK", OUT(R_AX), args, 7); }
 void NEW_CODE_FRAGMENT(void) { const StandInArg *args = 0; stand_in("NEW_CODE_FRAGMENT", 0, args, 0); }
 u16 NEW_CODE_NODE(u16 a0, u8 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 1, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; return (u16)stand_in("NEW_CODE_NODE", OUT(R_AX), args, 4); }
@@ -1099,50 +918,32 @@ u16 NEW_CONSTANT_EXPR(u16 a0, i32 a1) { const StandInArg args[] = {{8, 2, 2, (u3
 u16 NEW_CONSTANT_NODE(u8 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 1, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (u16)stand_in("NEW_CONSTANT_NODE", OUT(R_AX), args, 3); }
 u16 NEW_DECLARATOR_NODE(u16 a0, i32 a1, u16 a2, u16 a3, u8 a4, u8 a5, u16 a6) { const StandInArg args[] = {{16, 2, 2, (u32)a0}, {12, 4, 4, (u32)a1}, {10, 2, 2, (u32)a2}, {8, 2, 2, (u32)a3}, {6, 2, 1, (u32)a4}, {4, 2, 1, (u32)a5}, {2, 2, 2, (u32)a6}}; return (u16)stand_in("NEW_DECLARATOR_NODE", OUT(R_AX), args, 7); }
 u16 NEW_EXPRESSION_BLOCK(u16 a0, u16 a1, u16 a2, u16 a3, u16 a4) { const StandInArg args[] = {{12, 2, 2, (u32)a0}, {10, 2, 2, (u32)a1}, {8, 2, 2, (u32)a2}, {6, 2, 2, (u32)a3}, {4, 2, 2, (u32)a4}}; return (u16)stand_in("NEW_EXPRESSION_BLOCK", OUT(R_AX), args, 5); }
-u16 NEW_EXPR_LEAF(i8 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 1, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (u16)stand_in("NEW_EXPR_LEAF", OUT(R_AX), args, 3); }
-u16 NEW_EXPR_NODE(i8 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 1, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; return (u16)stand_in("NEW_EXPR_NODE", OUT(R_AX), args, 4); }
-u16 NEW_EXPR_NODE_MODE(i8 a0, u16 a1, u16 a2, u16 a3, i8 a4) { const StandInArg args[] = {{12, 2, 1, (u32)a0}, {10, 2, 2, (u32)a1}, {8, 2, 2, (u32)a2}, {6, 2, 2, (u32)a3}, {4, 2, 1, (u32)a4}}; return (u16)stand_in("NEW_EXPR_NODE_MODE", OUT(R_AX), args, 5); }
 u16 NEW_FUNCTION_TYPE(u16 a0, u16 a1, u8 a2, i16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 1, (u32)a2}, {4, 2, 2, (u32)a3}}; return (u16)stand_in("NEW_FUNCTION_TYPE", OUT(R_AX), args, 4); }
 u16 NEW_JUMP_BLOCK(u16 a0, u16 a1, u16 a2, u16 a3, u16 a4) { const StandInArg args[] = {{12, 2, 2, (u32)a0}, {10, 2, 2, (u32)a1}, {8, 2, 2, (u32)a2}, {6, 2, 2, (u32)a3}, {4, 2, 2, (u32)a4}}; return (u16)stand_in("NEW_JUMP_BLOCK", OUT(R_AX), args, 5); }
 u16 NEW_LABEL(void) { const StandInArg *args = 0; return (u16)stand_in("NEW_LABEL", OUT(R_AX), args, 0); }
-u16 NEW_LABEL_IF_ENABLED(void) { const StandInArg *args = 0; return (u16)stand_in("NEW_LABEL_IF_ENABLED", OUT(R_AX), args, 0); }
 u16 NEW_PLAIN_CODE_NODE(u8 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 1, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (u16)stand_in("NEW_PLAIN_CODE_NODE", OUT(R_AX), args, 3); }
 u16 NEW_POINTER_TYPE(u16 a0, u8 a1, i16 a2, u16 a3, i16 a4) { const StandInArg args[] = {{12, 2, 2, (u32)a0}, {10, 2, 1, (u32)a1}, {8, 2, 2, (u32)a2}, {6, 2, 2, (u32)a3}, {4, 2, 2, (u32)a4}}; return (u16)stand_in("NEW_POINTER_TYPE", OUT(R_AX), args, 5); }
 u16 NEW_REAL_CONSTANT_NODE(farptr a0, u16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("NEW_REAL_CONSTANT_NODE", OUT(R_AX), args, 2); }
 u16 NEW_RECORD_TYPE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("NEW_RECORD_TYPE", OUT(R_AX), args, 2); }
 u16 NEW_RETURN_JUMP_BLOCK(u16 a0, u16 a1, u16 a2, u16 a3, u16 a4) { const StandInArg args[] = {{12, 2, 2, (u32)a0}, {10, 2, 2, (u32)a1}, {8, 2, 2, (u32)a2}, {6, 2, 2, (u32)a3}, {4, 2, 2, (u32)a4}}; return (u16)stand_in("NEW_RETURN_JUMP_BLOCK", OUT(R_AX), args, 5); }
-u16 NEW_SCOPE_ENTER_BLOCK(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("NEW_SCOPE_ENTER_BLOCK", OUT(R_AX), args, 2); }
 u16 NEW_SCOPE_EXIT_BLOCK(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("NEW_SCOPE_EXIT_BLOCK", OUT(R_AX), args, 1); }
-u16 NEW_SERIAL_NODE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("NEW_SERIAL_NODE", OUT(R_AX), args, 1); }
 u16 NEW_SHIFT_NODE(u16 a0, u16 a1, i16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (u16)stand_in("NEW_SHIFT_NODE", OUT(R_AX), args, 3); }
 u16 NEW_STRUCT_TYPE(i8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; return (u16)stand_in("NEW_STRUCT_TYPE", OUT(R_AX), args, 1); }
 u16 NEW_SWITCH_BLOCK(u16 a0, u16 a1, u16 a2, u16 a3, u16 a4) { const StandInArg args[] = {{12, 2, 2, (u32)a0}, {10, 2, 2, (u32)a1}, {8, 2, 2, (u32)a2}, {6, 2, 2, (u32)a3}, {4, 2, 2, (u32)a4}}; return (u16)stand_in("NEW_SWITCH_BLOCK", OUT(R_AX), args, 5); }
 u16 NEW_VARIABLE_NODE(u8 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 1, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; return (u16)stand_in("NEW_VARIABLE_NODE", OUT(R_AX), args, 4); }
 u16 NEXT_CODE_NODE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("NEXT_CODE_NODE", OUT(R_AX), args, 1); }
 void NEXT_DATA_BANK(u8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("NEXT_DATA_BANK", 0, args, 1); }
-i16 NEXT_LITERAL_CHAR(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("NEXT_LITERAL_CHAR", OUT(R_AX), args, 1); }
 i16 NEXT_POOL_CHARACTER(i16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("NEXT_POOL_CHARACTER", OUT(R_AX), args, 1); }
 u16 NEXT_REGISTER_ARGUMENT(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("NEXT_REGISTER_ARGUMENT", OUT(R_AX), args, 1); }
 u16 NODE_ENUM_TO_INT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("NODE_ENUM_TO_INT", OUT(R_AX), args, 1); }
 u16 NODE_REGISTER_NUMBER(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("NODE_REGISTER_NUMBER", OUT(R_AX), args, 1); }
-void NO_REAL_FOLD(i32 a0, i32 a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; stand_in("NO_REAL_FOLD", 0, args, 2); }
 u16 NULL_CONSTANT_TO_POINTER(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("NULL_CONSTANT_TO_POINTER", OUT(R_AX), args, 2); }
-void OBJ_BEGIN_RECORD(u8 a0, u16 a1) { const StandInArg args[] = {{4, 2, 1, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("OBJ_BEGIN_RECORD", 0, args, 2); }
-void OBJ_END_RECORD(void) { const StandInArg *args = 0; stand_in("OBJ_END_RECORD", 0, args, 0); }
-void OBJ_NOP(void) { const StandInArg *args = 0; stand_in("OBJ_NOP", 0, args, 0); }
-void OBJ_OUT_BYTE(u8 a0) { const StandInArg args[] = {{2, 2, 1, (u32)a0}}; stand_in("OBJ_OUT_BYTE", 0, args, 1); }
 void OBJ_PATCH_FIXUP_WORD(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}, {2, 2, 2, (u32)a3}}; stand_in("OBJ_PATCH_FIXUP_WORD", 0, args, 4); }
-void OBJ_PUT_BYTE(u8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("OBJ_PUT_BYTE", 0, args, 1); }
-void OBJ_PUT_INDEX(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("OBJ_PUT_INDEX", 0, args, 1); }
-void OBJ_PUT_NAME(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("OBJ_PUT_NAME", 0, args, 1); }
 void OBJ_PUT_SYMBOL_NAME(u16 a0, i16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("OBJ_PUT_SYMBOL_NAME", 0, args, 2); }
 u16 OBJ_RECORD_BUFFER(void) { const StandInArg *args = 0; return (u16)stand_in("OBJ_RECORD_BUFFER", OUT(R_AX), args, 0); }
-i16 OBJ_RECORD_LENGTH(void) { const StandInArg *args = 0; return (i16)stand_in("OBJ_RECORD_LENGTH", OUT(R_AX), args, 0); }
-void OBJ_RESET_RECORD(void) { const StandInArg *args = 0; stand_in("OBJ_RESET_RECORD", 0, args, 0); }
 void OBJ_WRITE_FILE_ENTRY(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("OBJ_WRITE_FILE_ENTRY", 0, args, 1); }
 void OBJ_WRITE_FILE_STAMP(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("OBJ_WRITE_FILE_STAMP", 0, args, 1); }
 void OBJ_WRITE_FIXUP(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}, {2, 2, 2, (u32)a2}}; stand_in("OBJ_WRITE_FIXUP", 0, args, 3); }
-void OBJ_WRITE_LINE_NUMBERS(void) { const StandInArg *args = 0; stand_in("OBJ_WRITE_LINE_NUMBERS", 0, args, 0); }
 void OBJ_WRITE_MODULE(void) { const StandInArg *args = 0; stand_in("OBJ_WRITE_MODULE", 0, args, 0); }
 void OBJ_WRITE_MODULE_HEADER(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("OBJ_WRITE_MODULE_HEADER", 0, args, 1); }
 void OBJ_WRITE_RAW_RECORD(farptr a0) { const StandInArg args[] = {{2, 4, 4, (u32)a0}}; stand_in("OBJ_WRITE_RAW_RECORD", 0, args, 1); }
@@ -1155,11 +956,9 @@ void OPEN_SESSION_SOURCE(farptr a0) { const StandInArg args[] = {{2, 4, 4, (u32)
 u16 OPEN_SOURCE_FILE(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (u16)stand_in("OPEN_SOURCE_FILE", OUT(R_AX), args, 1); }
 void OPERAND_FROM_NODE(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("OPERAND_FROM_NODE", 0, args, 2); }
 i16 OPERAND_KIND_OPCODE_DELTA(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("OPERAND_KIND_OPCODE_DELTA", OUT(R_AX), args, 1); }
-i8 OPERAND_SEGMENT_OVERRIDE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i8)stand_in("OPERAND_SEGMENT_OVERRIDE", OUT_AL, args, 1); }
 i16 OPERAND_SIZE(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (i16)stand_in("OPERAND_SIZE", OUT(R_AX), args, 2); }
 i16 OPERAND_TREES_EQUAL(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (i16)stand_in("OPERAND_TREES_EQUAL", OUT(R_AX), args, 2); }
 void OPTIMIZE_JUMPS(void) { const StandInArg *args = 0; stand_in("OPTIMIZE_JUMPS", 0, args, 0); }
-void OUTPUT_CHAR(i8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("OUTPUT_CHAR", 0, args, 1); }
 void OUT_OF_MEMORY_HANDLER(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}}; stand_in("OUT_OF_MEMORY_HANDLER", 0, args, 2); }
 farptr OVR_ENSURE_IMAGE_LOADED(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (farptr)stand_in("OVR_ENSURE_IMAGE_LOADED", OUT(R_DX) | OUT(R_AX), args, 1); }
 u16 OVR_IMAGE_SIZE(farptr a0) { const StandInArg args[] = {{2, 4, 4, (u32)a0}}; return (u16)stand_in("OVR_IMAGE_SIZE", OUT(R_AX), args, 1); }
@@ -1172,7 +971,6 @@ void PAD_INIT_DATA(i32 a0, farptr a1) { const StandInArg args[] = {{6, 4, 4, (u3
 void PAD_TO_POSITION(i32 a0, farptr a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {2, 4, 4, (u32)a1}}; stand_in("PAD_TO_POSITION", 0, args, 2); }
 u16 PARAMETER_COUNT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("PARAMETER_COUNT", OUT(R_AX), args, 1); }
 i16 PARAMS_UNCHANGED_BY_PROMOTE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("PARAMS_UNCHANGED_BY_PROMOTE", OUT(R_AX), args, 1); }
-u16 PARSE_ABSTRACT_DECLARATOR(void) { const StandInArg *args = 0; return (u16)stand_in("PARSE_ABSTRACT_DECLARATOR", OUT(R_AX), args, 0); }
 u16 PARSE_ARGUMENT_LIST(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("PARSE_ARGUMENT_LIST", OUT(R_AX), args, 1); }
 u16 PARSE_ARRAY_DECLARATOR(u8 a0, u16 a1, u8 a2, u16 a3) { const StandInArg args[] = {{8, 2, 1, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 1, (u32)a2}, {2, 2, 2, (u32)a3}}; return (u16)stand_in("PARSE_ARRAY_DECLARATOR", OUT(R_AX), args, 4); }
 void PARSE_ASM_JUMP_LABEL(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("PARSE_ASM_JUMP_LABEL", 0, args, 1); }
@@ -1186,7 +984,6 @@ i16 PARSE_BLOCK_BODY(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32
 void PARSE_BREAK(void) { const StandInArg *args = 0; stand_in("PARSE_BREAK", 0, args, 0); }
 void PARSE_CASE(void) { const StandInArg *args = 0; stand_in("PARSE_CASE", 0, args, 0); }
 u16 PARSE_CAST_TYPE(void) { const StandInArg *args = 0; return (u16)stand_in("PARSE_CAST_TYPE", OUT(R_AX), args, 0); }
-u16 PARSE_COMMA_EXPRESSION(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("PARSE_COMMA_EXPRESSION", OUT(R_AX), args, 1); }
 void PARSE_COMPOUND_STATEMENT(void) { const StandInArg *args = 0; stand_in("PARSE_COMPOUND_STATEMENT", 0, args, 0); }
 void PARSE_CONDITIONAL(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("PARSE_CONDITIONAL", 0, args, 1); }
 u16 PARSE_CONSTANT_EXPR(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("PARSE_CONSTANT_EXPR", OUT(R_AX), args, 1); }
@@ -1205,8 +1002,6 @@ void PARSE_ELIF(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_
 void PARSE_ELSE(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("PARSE_ELSE", 0, args, 1); }
 void PARSE_ENDIF(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("PARSE_ENDIF", 0, args, 1); }
 u16 PARSE_ENUM_SPECIFIER(void) { const StandInArg *args = 0; return (u16)stand_in("PARSE_ENUM_SPECIFIER", OUT(R_AX), args, 0); }
-void PARSE_ERROR_DIRECTIVE(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("PARSE_ERROR_DIRECTIVE", 0, args, 1); }
-u16 PARSE_EXPRESSION(u16 a0, i16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("PARSE_EXPRESSION", OUT(R_AX), args, 2); }
 u16 PARSE_EXPRESSION_PREC(u8 a0, u16 a1) { const StandInArg args[] = {{4, 2, 1, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("PARSE_EXPRESSION_PREC", OUT(R_AX), args, 2); }
 void PARSE_EXPRESSION_STATEMENT(void) { const StandInArg *args = 0; stand_in("PARSE_EXPRESSION_STATEMENT", 0, args, 0); }
 void PARSE_EXTERNAL_DECLARATIONS(void) { const StandInArg *args = 0; stand_in("PARSE_EXTERNAL_DECLARATIONS", 0, args, 0); }
@@ -1235,10 +1030,8 @@ u16 PARSE_NEW_EXPRESSION(void) { const StandInArg *args = 0; return (u16)stand_i
 u16 PARSE_OBJECT_INIT(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("PARSE_OBJECT_INIT", OUT(R_AX), args, 2); }
 u16 PARSE_OLD_STYLE_PARAMS(void) { const StandInArg *args = 0; return (u16)stand_in("PARSE_OLD_STYLE_PARAMS", OUT(R_AX), args, 0); }
 u16 PARSE_PARAMETER_LIST(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("PARSE_PARAMETER_LIST", OUT(R_AX), args, 1); }
-u16 PARSE_PARAM_DECLARATOR(void) { const StandInArg *args = 0; return (u16)stand_in("PARSE_PARAM_DECLARATOR", OUT(R_AX), args, 0); }
 void PARSE_PARAM_LIST(farptr a0, farptr a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {2, 4, 4, (u32)a1}}; stand_in("PARSE_PARAM_LIST", 0, args, 2); }
 u16 PARSE_POINTER_DECLARATOR(u16 a0, u8 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 1, (u32)a1}, {4, 2, 2, (u32)a2}}; return (u16)stand_in("PARSE_POINTER_DECLARATOR", OUT(R_AX), args, 3); }
-i16 PARSE_PP_IF_EXPRESSION(void) { const StandInArg *args = 0; return (i16)stand_in("PARSE_PP_IF_EXPRESSION", OUT(R_AX), args, 0); }
 void PARSE_PRAGMA(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("PARSE_PRAGMA", 0, args, 1); }
 u16 PARSE_QUALIFIED_NAME(void) { const StandInArg *args = 0; return (u16)stand_in("PARSE_QUALIFIED_NAME", OUT(R_AX), args, 0); }
 u16 PARSE_RECORD_SPECIFIER(u16 a0, u8 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 1, (u32)a1}}; return (u16)stand_in("PARSE_RECORD_SPECIFIER", OUT(R_AX), args, 2); }
@@ -1268,23 +1061,16 @@ void PLACE_STRUCT_MEMBER(i32 a0, farptr a1, farptr a2, farptr a3) { const StandI
 i16 POINTER_KIND_COMPATIBLE(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (i16)stand_in("POINTER_KIND_COMPATIBLE", OUT(R_AX), args, 2); }
 i16 POINTER_TARGETS_COMPATIBLE(u16 a0, u16 a1, i16 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}, {2, 2, 2, (u32)a2}}; return (i16)stand_in("POINTER_TARGETS_COMPATIBLE", OUT(R_AX), args, 3); }
 u16 POOL_ALLOC(farptr a0, u16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("POOL_ALLOC", OUT(R_AX), args, 2); }
-u16 POOL_ALLOC_REUSE(farptr a0, u16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("POOL_ALLOC_REUSE", OUT(R_AX), args, 2); }
 u16 POOL_INIT(farptr a0, u16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("POOL_INIT", OUT(R_AX), args, 2); }
 void POOL_SET_USED(farptr a0, u16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("POOL_SET_USED", 0, args, 2); }
-void POOL_TRIM(farptr a0, u16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("POOL_TRIM", 0, args, 2); }
 void POP_EVAL_STACK_OPERANDS(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("POP_EVAL_STACK_OPERANDS", 0, args, 2); }
 u16 POP_INPUT_CONTEXT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("POP_INPUT_CONTEXT", OUT(R_AX), args, 1); }
 u16 POP_OPERAND(void) { const StandInArg *args = 0; return (u16)stand_in("POP_OPERAND", OUT(R_AX), args, 0); }
 u16 POP_OPERATOR(void) { const StandInArg *args = 0; return (u16)stand_in("POP_OPERATOR", OUT(R_AX), args, 0); }
 void POP_SCOPE(u8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("POP_SCOPE", 0, args, 1); }
 void POWER_OF_TWO_SHIFT(i32 a0, farptr a1, farptr a2) { const StandInArg args[] = {{10, 4, 4, (u32)a0}, {6, 4, 4, (u32)a1}, {2, 4, 4, (u32)a2}}; stand_in("POWER_OF_TWO_SHIFT", 0, args, 3); }
-i16 PRAGMA_ARGSUSED(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("PRAGMA_ARGSUSED", OUT(R_AX), args, 1); }
 i16 PRAGMA_CODESEG(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("PRAGMA_CODESEG", OUT(R_AX), args, 1); }
-i16 PRAGMA_EXIT(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("PRAGMA_EXIT", OUT(R_AX), args, 1); }
-i16 PRAGMA_NORETVAL(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("PRAGMA_NORETVAL", OUT(R_AX), args, 1); }
 i16 PRAGMA_OPTION(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("PRAGMA_OPTION", OUT(R_AX), args, 1); }
-i16 PRAGMA_SAVEREGS(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("PRAGMA_SAVEREGS", OUT(R_AX), args, 1); }
-i16 PRAGMA_STARTUP(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("PRAGMA_STARTUP", OUT(R_AX), args, 1); }
 i16 PRAGMA_WARN(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("PRAGMA_WARN", OUT(R_AX), args, 1); }
 u16 PREFER_CANDIDATE(u16 a0, u8 a1, u16 a2, u16 a3) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 1, (u32)a1}, {4, 2, 2, (u32)a2}, {2, 2, 2, (u32)a3}}; return (u16)stand_in("PREFER_CANDIDATE", OUT(R_AX), args, 4); }
 u8 PREPARE_BINARY_OPERANDS(farptr a0, u16 a1, u16 a2) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}, {2, 2, 2, (u32)a2}}; return (u8)stand_in("PREPARE_BINARY_OPERANDS", OUT_AL, args, 3); }
@@ -1303,17 +1089,13 @@ i16 PUSH_ARGUMENT_CHAIN(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}
 i16 PUSH_ARGUMENT_LIST(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("PUSH_ARGUMENT_LIST", OUT(R_AX), args, 1); }
 void PUSH_ARGUMENT_TEXT(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("PUSH_ARGUMENT_TEXT", 0, args, 1); }
 void PUSH_ARGUMENT_TOKENS(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("PUSH_ARGUMENT_TOKENS", 0, args, 1); }
-void PUSH_EVAL_STACK(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("PUSH_EVAL_STACK", 0, args, 1); }
 u16 PUSH_FLOAT_ARGUMENT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("PUSH_FLOAT_ARGUMENT", OUT(R_AX), args, 1); }
 void PUSH_MACRO_EXPANSION(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; stand_in("PUSH_MACRO_EXPANSION", 0, args, 3); }
 void PUSH_OPERATOR(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("PUSH_OPERATOR", 0, args, 1); }
-void PUSH_SCOPE(u8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("PUSH_SCOPE", 0, args, 1); }
 u16 PUSH_STRUCT_VALUE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("PUSH_STRUCT_VALUE", OUT(R_AX), args, 1); }
 void PUT_CODE_CHAR(i16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("PUT_CODE_CHAR", 0, args, 1); }
 void PUT_CODE_STRING(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("PUT_CODE_STRING", 0, args, 1); }
 void PUT_FAR_STRING(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("PUT_FAR_STRING", 0, args, 2); }
-void PUT_PATH(farptr a0) { const StandInArg args[] = {{2, 4, 4, (u32)a0}}; stand_in("PUT_PATH", 0, args, 1); }
-void PUT_STRING(farptr a0) { const StandInArg args[] = {{2, 4, 4, (u32)a0}}; stand_in("PUT_STRING", 0, args, 1); }
 void QUEUE_DEFERRED_SYMBOL(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("QUEUE_DEFERRED_SYMBOL", 0, args, 1); }
 void QUEUE_INIT_EXPR(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("QUEUE_INIT_EXPR", 0, args, 1); }
 u16 RANK_CONVERSION(u16 a0, u16 a1, u8 a2, u8 a3) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 1, (u32)a2}, {2, 2, 1, (u32)a3}}; return (u16)stand_in("RANK_CONVERSION", OUT(R_AX), args, 4); }
@@ -1339,11 +1121,8 @@ u16 REGISTER_TEMP_DESTRUCTOR(u16 a0, u16 a1, u16 a2) { const StandInArg args[] =
 u16 REGISTER_VARIABLE_SCORE(u16 a0, farptr a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {4, 4, 4, (u32)a1}, {2, 2, 2, (u32)a2}}; return (u16)stand_in("REGISTER_VARIABLE_SCORE", OUT(R_AX), args, 3); }
 i16 REG_MOVE_OPCODE(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("REG_MOVE_OPCODE", OUT(R_AX), args, 1); }
 void RELEASE_EMS_BANK(void) { const StandInArg *args = 0; stand_in("RELEASE_EMS_BANK", 0, args, 0); }
-void RELEASE_POOLED_NODE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("RELEASE_POOLED_NODE", 0, args, 1); }
-void RELEASE_SCOPE_OBJECTS(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("RELEASE_SCOPE_OBJECTS", 0, args, 1); }
 void RELEASE_VARIABLE_TABLE(void) { const StandInArg *args = 0; stand_in("RELEASE_VARIABLE_TABLE", 0, args, 0); }
 void RELOAD_SPILLED_EVAL_ENTRY(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("RELOAD_SPILLED_EVAL_ENTRY", 0, args, 2); }
-i16 REMAP_JUMP_KIND(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("REMAP_JUMP_KIND", OUT(R_AX), args, 1); }
 void REMOVE_COMMAND_LINE_MACRO(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("REMOVE_COMMAND_LINE_MACRO", 0, args, 1); }
 u16 REPLACE_WITH_INT_CONSTANT(i32 a0, u16 a1) { const StandInArg args[] = {{4, 4, 4, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("REPLACE_WITH_INT_CONSTANT", OUT(R_AX), args, 2); }
 u16 REPLACE_WITH_LEFT(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("REPLACE_WITH_LEFT", OUT(R_AX), args, 1); }
@@ -1353,34 +1132,25 @@ void REPLAY_PREAMBLE(void) { const StandInArg *args = 0; stand_in("REPLAY_PREAMB
 void REPORT_AND_SKIP(u16 a0, farptr a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {6, 4, 4, (u32)a1}}; stand_in("REPORT_AND_SKIP", 0, args, 2); }
 void REPORT_ARGUMENT_MISMATCH(u16 a0, u16 a1, u16 a2, i16 a3, u16 a4) { const StandInArg args[] = {{12, 2, 2, (u32)a0}, {10, 2, 2, (u32)a1}, {8, 2, 2, (u32)a2}, {6, 2, 2, (u32)a3}, {4, 2, 2, (u32)a4}}; stand_in("REPORT_ARGUMENT_MISMATCH", 0, args, 5); }
 void REPORT_CONSTANT_TOO_LARGE(void) { const StandInArg *args = 0; stand_in("REPORT_CONSTANT_TOO_LARGE", 0, args, 0); }
-void REPORT_CURRENT_TOKEN(i16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("REPORT_CURRENT_TOKEN", 0, args, 1); }
-void REPORT_DIAGNOSTIC(i16 a0, i32 a1, i32 a2) { const StandInArg args[] = {{12, 2, 2, (u32)a0}, {8, 4, 4, (u32)a1}, {4, 4, 4, (u32)a2}}; stand_in("REPORT_DIAGNOSTIC", 0, args, 3); }
 void REPORT_DIAGNOSTIC_AT(i16 a0, i32 a1, i32 a2, u16 a3, u16 a4) { const StandInArg args[] = {{16, 2, 2, (u32)a0}, {12, 4, 4, (u32)a1}, {8, 4, 4, (u32)a2}, {6, 2, 2, (u32)a3}, {4, 2, 2, (u32)a4}}; stand_in("REPORT_DIAGNOSTIC_AT", 0, args, 5); }
-void REPORT_DIAGNOSTIC_LINE(i16 a0, i32 a1, i32 a2) { const StandInArg args[] = {{12, 2, 2, (u32)a0}, {8, 4, 4, (u32)a1}, {4, 4, 4, (u32)a2}}; stand_in("REPORT_DIAGNOSTIC_LINE", 0, args, 3); }
 u16 REPORT_EXPR_ERROR(u16 a0, farptr a1, i32 a2, u16 a3) { const StandInArg args[] = {{14, 2, 2, (u32)a0}, {10, 4, 4, (u32)a1}, {6, 4, 4, (u32)a2}, {4, 2, 2, (u32)a3}}; return (u16)stand_in("REPORT_EXPR_ERROR", OUT(R_AX), args, 4); }
 u16 REPORT_EXPR_ERROR_PLAIN(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("REPORT_EXPR_ERROR_PLAIN", OUT(R_AX), args, 2); }
 void REPORT_INCOMPATIBLE_TYPE(void) { const StandInArg *args = 0; stand_in("REPORT_INCOMPATIBLE_TYPE", 0, args, 0); }
 void REPORT_MISPLACED_ELSE(void) { const StandInArg *args = 0; stand_in("REPORT_MISPLACED_ELSE", 0, args, 0); }
 void REPORT_MULTIPLE_DECLARATION(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("REPORT_MULTIPLE_DECLARATION", 0, args, 1); }
-void REPORT_NAME_DIAGNOSTIC(i16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("REPORT_NAME_DIAGNOSTIC", 0, args, 2); }
-void REPORT_PRAGMA_ERROR(u16 a0, farptr a1) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {4, 4, 4, (u32)a1}}; stand_in("REPORT_PRAGMA_ERROR", 0, args, 2); }
 void REPORT_TOKEN_DIAGNOSTIC(farptr a0, i16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("REPORT_TOKEN_DIAGNOSTIC", 0, args, 2); }
 void REPORT_TYPE_NOT_ALLOWED(void) { const StandInArg *args = 0; stand_in("REPORT_TYPE_NOT_ALLOWED", 0, args, 0); }
 void REPORT_UNREACHABLE_CODE(void) { const StandInArg *args = 0; stand_in("REPORT_UNREACHABLE_CODE", 0, args, 0); }
 farptr REQUIRED_TYPE_TEXT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (farptr)stand_in("REQUIRED_TYPE_TEXT", OUT(R_DX) | OUT(R_AX), args, 1); }
-void REQUIRE_TOKEN_BODY(u16 a0, i16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("REQUIRE_TOKEN_BODY", 0, args, 2); }
 u16 RESERVE_ALL_REGISTERS(void) { const StandInArg *args = 0; return (u16)stand_in("RESERVE_ALL_REGISTERS", OUT(R_AX), args, 0); }
 void RESERVE_ARRAY_REMAINDER(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("RESERVE_ARRAY_REMAINDER", 0, args, 2); }
 void RESERVE_ARRAY_STORAGE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("RESERVE_ARRAY_STORAGE", 0, args, 1); }
 void RESERVE_BYTES(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("RESERVE_BYTES", 0, args, 1); }
 void RESERVE_DATA_BYTES(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("RESERVE_DATA_BYTES", 0, args, 1); }
-void RESET_EXPR_PARSER(void) { const StandInArg *args = 0; stand_in("RESET_EXPR_PARSER", 0, args, 0); }
-void RESET_EXPR_POOL(void) { const StandInArg *args = 0; stand_in("RESET_EXPR_POOL", 0, args, 0); }
-void RESET_EXPR_POOL_ALT(void) { const StandInArg *args = 0; stand_in("RESET_EXPR_POOL_ALT", 0, args, 0); }
-void RESET_TEMP_POOL(void) { const StandInArg *args = 0; stand_in("RESET_TEMP_POOL", 0, args, 0); }
 void RESET_WARNINGS_TO_DEFAULT(void) { const StandInArg *args = 0; stand_in("RESET_WARNINGS_TO_DEFAULT", 0, args, 0); }
 void RESIZE_HANDLE_BLOCK(farptr a0, u16 a1) { const StandInArg args[] = {{4, 4, 4, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("RESIZE_HANDLE_BLOCK", 0, args, 2); }
 u16 RESIZE_NODE(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("RESIZE_NODE", OUT(R_AX), args, 2); }
+void RESIZE_POOL_BLOCK(farptr a0, u16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("RESIZE_POOL_BLOCK", 0, args, 2); }
 u16 RESOLVE_CONVERSION_MEMBER(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("RESOLVE_CONVERSION_MEMBER", OUT(R_AX), args, 1); }
 u16 RESOLVE_HANDLE_FAR(u16 a0, farptr a1) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {4, 4, 4, (u32)a1}}; return (u16)stand_in("RESOLVE_HANDLE_FAR", OUT(R_AX), args, 2); }
 u16 RESOLVE_IDENTIFIER(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("RESOLVE_IDENTIFIER", OUT(R_AX), args, 1); }
@@ -1393,17 +1163,14 @@ void RESOLVE_PENDING_REGISTERS(u16 a0, u16 a1) { const StandInArg args[] = {{4, 
 void RESOLVE_STACK_BALANCE(void) { const StandInArg *args = 0; stand_in("RESOLVE_STACK_BALANCE", 0, args, 0); }
 u16 RESOLVE_SYMBOL_NODE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("RESOLVE_SYMBOL_NODE", OUT(R_AX), args, 2); }
 u16 RESOLVE_SYMBOL_REFERENCE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("RESOLVE_SYMBOL_REFERENCE", OUT(R_AX), args, 2); }
-void RESTORE_ECHO_POSITION(void) { const StandInArg *args = 0; stand_in("RESTORE_ECHO_POSITION", 0, args, 0); }
 u16 RESTORE_MALLOC_POOL_MARK(void) { const StandInArg *args = 0; return (u16)stand_in("RESTORE_MALLOC_POOL_MARK", OUT(R_AX), args, 0); }
 void RESTORE_MEMORY_AFTER_EXEC(void) { const StandInArg *args = 0; stand_in("RESTORE_MEMORY_AFTER_EXEC", 0, args, 0); }
 i16 RESTORE_OPTION_DEFAULT(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; return (i16)stand_in("RESTORE_OPTION_DEFAULT", OUT(R_AX), args, 2); }
-void RESTORE_RESERVED_REGISTERS(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("RESTORE_RESERVED_REGISTERS", 0, args, 1); }
 u16 RESULT_SETS_FLAGS(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("RESULT_SETS_FLAGS", OUT(R_AX), args, 1); }
 void RETARGET_JUMP(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("RETARGET_JUMP", 0, args, 2); }
 i16 RETURN_MINUS_ONE_STUB(void) { const StandInArg *args = 0; return (i16)stand_in("RETURN_MINUS_ONE_STUB", OUT(R_AX), args, 0); }
 u16 RETYPE_EXPR_TREE(u16 a0, u8 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 1, (u32)a1}}; return (u16)stand_in("RETYPE_EXPR_TREE", OUT(R_AX), args, 2); }
 void RETYPE_POINTER_TREE(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("RETYPE_POINTER_TREE", 0, args, 2); }
-u16 REVERSE_LIST_TO_COMMA(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("REVERSE_LIST_TO_COMMA", OUT(R_AX), args, 1); }
 u16 REWRITE_FOR_REFERENCE_BIND(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("REWRITE_FOR_REFERENCE_BIND", OUT(R_AX), args, 1); }
 void REWRITE_MEMBER_CALL(u16 a0, farptr a1, farptr a2) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {6, 4, 4, (u32)a1}, {2, 4, 4, (u32)a2}}; stand_in("REWRITE_MEMBER_CALL", 0, args, 3); }
 void RHCYCLE(void) { const StandInArg *args = 0; stand_in("RHCYCLE", 0, args, 0); }
@@ -1456,33 +1223,21 @@ void RIRQ1B(void) { const StandInArg *args = 0; stand_in("RIRQ1B", 0, args, 0); 
 u16 RNEWNODE(void) { const StandInArg *args = 0; return (u16)stand_in("RNEWNODE", OUT(R_AX), args, 0); }
 void RRETNDES(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("RRETNDES", 0, args, 1); }
 i16 RTL_ATOI(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (i16)stand_in("RTL_ATOI", OUT(R_AX), args, 1); }
-i32 RTL_ATOL(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (i32)stand_in("RTL_ATOL", OUT(R_DX) | OUT(R_AX), args, 1); }
 i16 RTL_CLOSE(i16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("RTL_CLOSE", OUT(R_AX), args, 1); }
 i16 RTL_CREAT(farptr a0, i16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; return (i16)stand_in("RTL_CREAT", OUT(R_AX), args, 2); }
 i16 RTL_DOS_CALL_PTR(i16 a0, farptr a1, i16 a2) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {6, 4, 4, (u32)a1}, {4, 2, 2, (u32)a2}}; return (i16)stand_in("RTL_DOS_CALL_PTR", OUT(R_AX), args, 3); }
 void RTL_DVPRINTF(farptr a0, farptr a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; stand_in("RTL_DVPRINTF", 0, args, 2); }
 i16 RTL_EXEC(farptr a0, i8 a1, farptr a2) { const StandInArg args[] = {{10, 4, 4, (u32)a0}, {8, 2, 1, (u32)a1}, {4, 4, 4, (u32)a2}}; return (i16)stand_in("RTL_EXEC", OUT(R_AX), args, 3); }
 void RTL_GETDATE(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("RTL_GETDATE", 0, args, 1); }
-farptr RTL_GETENV(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (farptr)stand_in("RTL_GETENV", OUT(R_DX) | OUT(R_AX), args, 1); }
 void RTL_GETTIME(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("RTL_GETTIME", 0, args, 1); }
 farptr RTL_GETVECT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (farptr)stand_in("RTL_GETVECT", OUT(R_DX) | OUT(R_AX), args, 1); }
 void RTL_ITOA10(i16 a0, farptr a1) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {4, 4, 4, (u32)a1}}; stand_in("RTL_ITOA10", 0, args, 2); }
-void RTL_LDOUBLE_ADD(farptr a0, farptr a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; stand_in("RTL_LDOUBLE_ADD", 0, args, 2); }
-void RTL_LDOUBLE_DIV(farptr a0, farptr a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; stand_in("RTL_LDOUBLE_DIV", 0, args, 2); }
-void RTL_LDOUBLE_MUL(farptr a0, farptr a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; stand_in("RTL_LDOUBLE_MUL", 0, args, 2); }
-void RTL_LDOUBLE_SUB(farptr a0, farptr a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; stand_in("RTL_LDOUBLE_SUB", 0, args, 2); }
 i32 RTL_LSEEK(i16 a0, i32 a1, i16 a2) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {6, 4, 4, (u32)a1}, {4, 2, 2, (u32)a2}}; return (i32)stand_in("RTL_LSEEK", OUT(R_DX) | OUT(R_AX), args, 3); }
-void RTL_MEMMOVE(farptr a0, farptr a1, u16 a2) { const StandInArg args[] = {{10, 4, 4, (u32)a0}, {6, 4, 4, (u32)a1}, {4, 2, 2, (u32)a2}}; stand_in("RTL_MEMMOVE", 0, args, 3); }
-farptr RTL_MEMSET(farptr a0, i16 a1, u16 a2) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (farptr)stand_in("RTL_MEMSET", OUT(R_DX) | OUT(R_AX), args, 3); }
 i16 RTL_OPEN(farptr a0, i16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; return (i16)stand_in("RTL_OPEN", OUT(R_AX), args, 2); }
 i16 RTL_READ(i16 a0, farptr a1, u16 a2) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {6, 4, 4, (u32)a1}, {4, 2, 2, (u32)a2}}; return (i16)stand_in("RTL_READ", OUT(R_AX), args, 3); }
-void RTL_SCAN_LDOUBLE(farptr a0, farptr a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; stand_in("RTL_SCAN_LDOUBLE", 0, args, 2); }
 farptr RTL_SEARCHPATH(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (farptr)stand_in("RTL_SEARCHPATH", OUT(R_DX) | OUT(R_AX), args, 1); }
 void RTL_SETVECT(i16 a0, farptr a1) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {4, 4, 4, (u32)a1}}; stand_in("RTL_SETVECT", 0, args, 2); }
 farptr RTL_STRCHR(farptr a0, i8 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 1, (u32)a1}}; return (farptr)stand_in("RTL_STRCHR", OUT(R_DX) | OUT(R_AX), args, 2); }
-farptr RTL_STRNCPY(farptr a0, farptr a1, u16 a2) { const StandInArg args[] = {{10, 4, 4, (u32)a0}, {6, 4, 4, (u32)a1}, {4, 2, 2, (u32)a2}}; return (farptr)stand_in("RTL_STRNCPY", OUT(R_DX) | OUT(R_AX), args, 3); }
-void RTL_STRUPR(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("RTL_STRUPR", 0, args, 1); }
-u16 RTL_TOUPPER(i16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("RTL_TOUPPER", OUT(R_AX), args, 1); }
 i16 RTL_WRITE(i16 a0, farptr a1, u16 a2) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {6, 4, 4, (u32)a1}, {4, 2, 2, (u32)a2}}; return (i16)stand_in("RTL_WRITE", OUT(R_AX), args, 3); }
 void RUN_LINKER(i16 a0, farptr a1) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {4, 4, 4, (u32)a1}}; stand_in("RUN_LINKER", 0, args, 2); }
 i16 RUN_PROGRAM(farptr a0, farptr a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (i16)stand_in("RUN_PROGRAM", OUT(R_AX), args, 2); }
@@ -1492,18 +1247,15 @@ void SAVE_LINE_MARKER(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; 
 void SAVE_MALLOC_POOL_MARK(void) { const StandInArg *args = 0; stand_in("SAVE_MALLOC_POOL_MARK", 0, args, 0); }
 u16 SAVE_MALLOC_POOL_MARK_BODY(void) { const StandInArg *args = 0; return (u16)stand_in("SAVE_MALLOC_POOL_MARK_BODY", OUT(R_AX), args, 0); }
 void SAVE_OPTION_STRING(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("SAVE_OPTION_STRING", 0, args, 1); }
-u16 SAVE_THIS_ARG_IN_TEMP(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("SAVE_THIS_ARG_IN_TEMP", OUT(R_AX), args, 1); }
 void SAVE_WARNINGS_AS_DEFAULT(void) { const StandInArg *args = 0; stand_in("SAVE_WARNINGS_AS_DEFAULT", 0, args, 0); }
 void SAVE_WARNING_SWITCH(farptr a0, u8 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 1, (u32)a1}}; stand_in("SAVE_WARNING_SWITCH", 0, args, 2); }
 u16 SCALE_BY_ELEMENT_SIZE(u16 a0, i32 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {6, 4, 4, (u32)a1}, {4, 2, 2, (u32)a2}, {2, 2, 2, (u32)a3}}; return (u16)stand_in("SCALE_BY_ELEMENT_SIZE", OUT(R_AX), args, 4); }
 u16 SCALE_INDEX(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("SCALE_INDEX", OUT(R_AX), args, 2); }
 u16 SCALE_POINTER_OPERAND(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("SCALE_POINTER_OPERAND", OUT(R_AX), args, 1); }
-i16 SCAN_ALNUM(i16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("SCAN_ALNUM", OUT(R_AX), args, 1); }
 i16 SCAN_ASM_OPERANDS(void) { const StandInArg *args = 0; return (i16)stand_in("SCAN_ASM_OPERANDS", OUT(R_AX), args, 0); }
 i16 SCAN_ASM_TOKEN(void) { const StandInArg *args = 0; return (i16)stand_in("SCAN_ASM_TOKEN", OUT(R_AX), args, 0); }
 u8 SCAN_DECLARATOR(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u8)stand_in("SCAN_DECLARATOR", OUT_AL, args, 1); }
 void SCAN_EMIT_FAR(i8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("SCAN_EMIT_FAR", 0, args, 1); }
-void SCAN_EMPTY(i16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("SCAN_EMPTY", 0, args, 1); }
 void SCAN_FILE_SYMBOLS(void) { const StandInArg *args = 0; stand_in("SCAN_FILE_SYMBOLS", 0, args, 0); }
 void SCAN_FILE_SYMBOLS_C(void) { const StandInArg *args = 0; stand_in("SCAN_FILE_SYMBOLS_C", 0, args, 0); }
 void SCAN_FINISH(i16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("SCAN_FINISH", 0, args, 1); }
@@ -1511,11 +1263,8 @@ i16 SCAN_NEXT(i16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (
 i16 SCAN_NUMBER_TEXT(i8 a0) { const StandInArg args[] = {{2, 2, 1, (u32)a0}}; return (i16)stand_in("SCAN_NUMBER_TEXT", OUT(R_AX), args, 1); }
 i16 SCAN_TOKEN(i16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("SCAN_TOKEN", OUT(R_AX), args, 1); }
 u8 SCAN_TYPE_SPECIFIERS(void) { const StandInArg *args = 0; return (u8)stand_in("SCAN_TYPE_SPECIFIERS", OUT_AL, args, 0); }
-void SCAN_WRITE(i8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0}}; stand_in("SCAN_WRITE", 0, args, 1); }
 void SEEK_ECHO_FILE(u16 a0, u16 a1, i32 a2) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {4, 4, 4, (u32)a2}}; stand_in("SEEK_ECHO_FILE", 0, args, 3); }
-i16 SEGMENT_PREFIX_OFFSET(i8 a0) { const StandInArg args[] = {{2, 2, 1, (u32)a0}}; return (i16)stand_in("SEGMENT_PREFIX_OFFSET", OUT(R_AX), args, 1); }
 i8 SEGMENT_REGISTER_CODE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i8)stand_in("SEGMENT_REGISTER_CODE", OUT_AL, args, 1); }
-void SEG_PTR_FROM_FAR_ADJUST(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; stand_in("SEG_PTR_FROM_FAR_ADJUST", 0, args, 3); }
 u16 SELECT_OVERLOAD(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; return (u16)stand_in("SELECT_OVERLOAD", OUT(R_AX), args, 4); }
 u16 SELECT_SEGMENT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("SELECT_SEGMENT", OUT(R_AX), args, 1); }
 u16 SELECT_SYMBOL_STREAM(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("SELECT_SYMBOL_STREAM", OUT(R_AX), args, 1); }
@@ -1526,7 +1275,6 @@ void SET_DEFAULT_OWNER_TAG(u8 a0) { const StandInArg args[] = {{4, 2, 1, (u32)a0
 void SET_FUNCTION_SYMBOL_TYPE(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; stand_in("SET_FUNCTION_SYMBOL_TYPE", 0, args, 4); }
 u16 SET_NODE_INFO(farptr a0, farptr a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (u16)stand_in("SET_NODE_INFO", OUT(R_AX), args, 2); }
 u16 SET_NODE_REQUEST_SIZE(farptr a0, u16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("SET_NODE_REQUEST_SIZE", OUT(R_AX), args, 2); }
-i16 SET_OPTION_VALUE(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; return (i16)stand_in("SET_OPTION_VALUE", OUT(R_AX), args, 2); }
 void SET_PREPARED_FLAGS(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("SET_PREPARED_FLAGS", 0, args, 2); }
 void SET_PREPARED_SYMBOL_FLAGS(u16 a0, u8 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 1, (u32)a1}}; stand_in("SET_PREPARED_SYMBOL_FLAGS", 0, args, 2); }
 u16 SET_PROGRAM_TOP(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("SET_PROGRAM_TOP", OUT(R_AX), args, 1); }
@@ -1536,15 +1284,12 @@ void SET_STORAGE_FIRST_WORD(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 
 void SET_STORAGE_FLAG_20(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("SET_STORAGE_FLAG_20", 0, args, 1); }
 void SET_STORAGE_SEGMENT(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("SET_STORAGE_SEGMENT", 0, args, 2); }
 void SET_STORAGE_SEGMENT_FLAG_8(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("SET_STORAGE_SEGMENT_FLAG_8", 0, args, 2); }
-void SET_STREAM(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("SET_STREAM", 0, args, 1); }
 i16 SET_STRING_OPTION(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; return (i16)stand_in("SET_STRING_OPTION", OUT(R_AX), args, 2); }
 void SET_SWITCH_BLOCK_INFO(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; stand_in("SET_SWITCH_BLOCK_INFO", 0, args, 3); }
-void SET_SWITCH_INFO_IF_ENABLED(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; stand_in("SET_SWITCH_INFO_IF_ENABLED", 0, args, 3); }
 void SET_SYMBOL_AT_CURRENT_POS(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("SET_SYMBOL_AT_CURRENT_POS", 0, args, 1); }
 void SET_SYMBOL_FLAG_20(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("SET_SYMBOL_FLAG_20", 0, args, 1); }
 void SET_SYMBOL_OFFSET(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("SET_SYMBOL_OFFSET", 0, args, 2); }
 void SET_SYMBOL_SEGMENT(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("SET_SYMBOL_SEGMENT", 0, args, 2); }
-void SET_SYMBOL_SEGMENT_FLAGGED(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("SET_SYMBOL_SEGMENT_FLAGGED", 0, args, 2); }
 void SET_SYMBOL_WORD_10(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("SET_SYMBOL_WORD_10", 0, args, 2); }
 u16 SHRINK_HEAP_FULLY(void) { const StandInArg *args = 0; return (u16)stand_in("SHRINK_HEAP_FULLY", OUT(R_AX), args, 0); }
 u16 SHRINK_HEAP_TO(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("SHRINK_HEAP_TO", OUT(R_AX), args, 1); }
@@ -1552,42 +1297,32 @@ void SHRINK_JUMPS_AND_EMIT(void) { const StandInArg *args = 0; stand_in("SHRINK_
 void SHRINK_MEMORY_FOR_EXEC(void) { const StandInArg *args = 0; stand_in("SHRINK_MEMORY_FOR_EXEC", 0, args, 0); }
 void SHRINK_NODE(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("SHRINK_NODE", 0, args, 2); }
 void SHUTDOWN_HEAP_BANKS(void) { const StandInArg *args = 0; stand_in("SHUTDOWN_HEAP_BANKS", 0, args, 0); }
-void SHUT_DOWN_BACKEND(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("SHUT_DOWN_BACKEND", 0, args, 1); }
 u16 SIMPLIFY_ADD(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("SIMPLIFY_ADD", OUT(R_AX), args, 1); }
-u16 SIMPLIFY_AND(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("SIMPLIFY_AND", OUT(R_AX), args, 1); }
 u16 SIMPLIFY_ASSIGN(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("SIMPLIFY_ASSIGN", OUT(R_AX), args, 1); }
 u16 SIMPLIFY_BINARY(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}, {2, 2, 2, (u32)a2}}; return (u16)stand_in("SIMPLIFY_BINARY", OUT(R_AX), args, 3); }
 void SIMPLIFY_BLOCK_ZERO_CONSTS(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("SIMPLIFY_BLOCK_ZERO_CONSTS", 0, args, 1); }
 u16 SIMPLIFY_CALL(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("SIMPLIFY_CALL", OUT(R_AX), args, 1); }
 u16 SIMPLIFY_CAST(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}, {2, 2, 2, (u32)a2}}; return (u16)stand_in("SIMPLIFY_CAST", OUT(R_AX), args, 3); }
 u16 SIMPLIFY_COMPARISON(u16 a0, u8 a1, i16 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 1, (u32)a1}, {2, 2, 2, (u32)a2}}; return (u16)stand_in("SIMPLIFY_COMPARISON", OUT(R_AX), args, 3); }
-u16 SIMPLIFY_CONDITIONAL(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("SIMPLIFY_CONDITIONAL", OUT(R_AX), args, 2); }
 u16 SIMPLIFY_DIVIDE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("SIMPLIFY_DIVIDE", OUT(R_AX), args, 1); }
 u16 SIMPLIFY_EXPRESSION(u16 a0, u8 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 1, (u32)a1}}; return (u16)stand_in("SIMPLIFY_EXPRESSION", OUT(R_AX), args, 2); }
-u16 SIMPLIFY_LOGICAL_AND(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("SIMPLIFY_LOGICAL_AND", OUT(R_AX), args, 2); }
-u16 SIMPLIFY_LOGICAL_OR(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("SIMPLIFY_LOGICAL_OR", OUT(R_AX), args, 2); }
 u16 SIMPLIFY_MEMBER(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("SIMPLIFY_MEMBER", OUT(R_AX), args, 2); }
 u16 SIMPLIFY_MODULO(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("SIMPLIFY_MODULO", OUT(R_AX), args, 1); }
 u16 SIMPLIFY_MULTIPLY(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("SIMPLIFY_MULTIPLY", OUT(R_AX), args, 2); }
 u16 SIMPLIFY_NODE(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}, {2, 2, 2, (u32)a2}}; return (u16)stand_in("SIMPLIFY_NODE", OUT(R_AX), args, 3); }
 u16 SIMPLIFY_NOT(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("SIMPLIFY_NOT", OUT(R_AX), args, 1); }
-u16 SIMPLIFY_OR(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("SIMPLIFY_OR", OUT(R_AX), args, 1); }
 u16 SIMPLIFY_SHIFT(u16 a0, i16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("SIMPLIFY_SHIFT", OUT(R_AX), args, 2); }
 u16 SIMPLIFY_SUBTRACT(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("SIMPLIFY_SUBTRACT", OUT(R_AX), args, 1); }
 u16 SIMPLIFY_UNARY(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}, {2, 2, 2, (u32)a2}}; return (u16)stand_in("SIMPLIFY_UNARY", OUT(R_AX), args, 3); }
-u16 SIMPLIFY_XOR(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("SIMPLIFY_XOR", OUT(R_AX), args, 1); }
 void SIMPLIFY_ZERO_CONST_INSNS(void) { const StandInArg *args = 0; stand_in("SIMPLIFY_ZERO_CONST_INSNS", 0, args, 0); }
 i32 SIZE_OF_TYPE_CHECKED(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i32)stand_in("SIZE_OF_TYPE_CHECKED", OUT(R_DX) | OUT(R_AX), args, 1); }
 u8 SKIP_BALANCED_TOKENS(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (u8)stand_in("SKIP_BALANCED_TOKENS", OUT_AL, args, 3); }
 void SKIP_BRACE_GROUP(void) { const StandInArg *args = 0; stand_in("SKIP_BRACE_GROUP", 0, args, 0); }
 void SKIP_TO_SYNC_TOKEN(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("SKIP_TO_SYNC_TOKEN", 0, args, 1); }
-void SLASH_FIX(farptr a0) { const StandInArg args[] = {{2, 4, 4, (u32)a0}}; stand_in("SLASH_FIX", 0, args, 1); }
-void SLICE_TEXT(farptr a0, farptr a1, u16 a2) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}, {2, 2, 2, (u32)a2}}; stand_in("SLICE_TEXT", 0, args, 3); }
 i32 SPELL_SYMBOL_WITH_TYPE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (i32)stand_in("SPELL_SYMBOL_WITH_TYPE", OUT(R_DX) | OUT(R_AX), args, 2); }
 void SPILL_EVAL_STACK_TO_TEMPS(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("SPILL_EVAL_STACK_TO_TEMPS", 0, args, 1); }
 void SPILL_REGISTER(void) { const StandInArg *args = 0; stand_in("SPILL_REGISTER", 0, args, 0); }
 void SPLICE_BLOCK_CHAIN(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; stand_in("SPLICE_BLOCK_CHAIN", 0, args, 3); }
-void SPLICE_STATEMENT_CHAIN(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("SPLICE_STATEMENT_CHAIN", 0, args, 2); }
 u16 SPLIT_ARG_LIST_BY_COUNT(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("SPLIT_ARG_LIST_BY_COUNT", OUT(R_AX), args, 1); }
 u16 SPLIT_COMMON_TAIL(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("SPLIT_COMMON_TAIL", OUT(R_AX), args, 2); }
 u16 SPLIT_NODE_TAIL(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("SPLIT_NODE_TAIL", OUT(R_AX), args, 2); }
@@ -1595,59 +1330,37 @@ void START_FUNCTION_STATE(void) { const StandInArg *args = 0; stand_in("START_FU
 void START_NEXT_FRAGMENT(void) { const StandInArg *args = 0; stand_in("START_NEXT_FRAGMENT", 0, args, 0); }
 u16 START_SWAP_BANK(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (u16)stand_in("START_SWAP_BANK", OUT(R_AX), args, 1); }
 u16 STASSIGN(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("STASSIGN", OUT(R_AX), args, 2); }
-void STBEGIN(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("STBEGIN", 0, args, 1); }
-i16 STBIN10(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("STBIN10", OUT(R_AX), args, 1); }
-i16 STBIN2(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (i16)stand_in("STBIN2", OUT(R_AX), args, 1); }
 u16 STBIN3(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("STBIN3", OUT(R_AX), args, 1); }
 void STBIN4(i16 a0, u16 a1, i16 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}, {2, 2, 2, (u32)a2}}; stand_in("STBIN4", 0, args, 3); }
 u16 STBIN5(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("STBIN5", OUT(R_AX), args, 2); }
 i16 STBIN7(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (i16)stand_in("STBIN7", OUT(R_AX), args, 2); }
-i16 STBIN9(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("STBIN9", OUT(R_AX), args, 1); }
 u16 STCVT3(u8 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{8, 2, 1, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}, {2, 2, 2, (u32)a3}}; return (u16)stand_in("STCVT3", OUT(R_AX), args, 4); }
 u16 STCVT4(u8 a0, farptr a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 1, (u32)a0}, {6, 4, 4, (u32)a1}, {4, 2, 2, (u32)a2}, {2, 2, 2, (u32)a3}}; return (u16)stand_in("STCVT4", OUT(R_AX), args, 4); }
 u16 STCVT5(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("STCVT5", OUT(R_AX), args, 1); }
 u16 STCVT6(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("STCVT6", OUT(R_AX), args, 1); }
 i16 STCVT7(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (i16)stand_in("STCVT7", OUT(R_AX), args, 2); }
-u16 STCVT8(void) { const StandInArg *args = 0; return (u16)stand_in("STCVT8", OUT(R_AX), args, 0); }
 u16 STCVT9(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}, {2, 2, 2, (u32)a2}}; return (u16)stand_in("STCVT9", OUT(R_AX), args, 3); }
 u16 STCVTA(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("STCVTA", OUT(R_AX), args, 2); }
 i16 STCVTB(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (i16)stand_in("STCVTB", OUT(R_AX), args, 2); }
 u16 STCVTC(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("STCVTC", OUT(R_AX), args, 1); }
-u16 STCVTD(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (u16)stand_in("STCVTD", OUT(R_AX), args, 3); }
 void STDEFARG(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("STDEFARG", 0, args, 1); }
 u16 STEVALN(i16 a0, u16 a1, i16 a2, i16 a3, u16 a4) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}, {2, 2, 2, (u32)a4}}; return (u16)stand_in("STEVALN", OUT(R_AX), args, 5); }
 u16 STINIT(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (u16)stand_in("STINIT", OUT(R_AX), args, 3); }
 u16 STORAGE_FIRST_WORD(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("STORAGE_FIRST_WORD", OUT(R_AX), args, 1); }
-u16 STORAGE_IDENTITY(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("STORAGE_IDENTITY", OUT(R_AX), args, 1); }
 u16 STORAGE_INTRINSIC_NUMBER(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("STORAGE_INTRINSIC_NUMBER", OUT(R_AX), args, 1); }
 u16 STORAGE_SEGMENT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("STORAGE_SEGMENT", OUT(R_AX), args, 1); }
 u8 STORAGE_TYPE_CLASS(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u8)stand_in("STORAGE_TYPE_CLASS", OUT_AL, args, 1); }
-i32 STORAGE_TYPE_SIZE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i32)stand_in("STORAGE_TYPE_SIZE", OUT(R_DX) | OUT(R_AX), args, 1); }
-void STREAM_COPY_STATE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("STREAM_COPY_STATE", 0, args, 2); }
-void STREAM_CREATE(farptr a0, u16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("STREAM_CREATE", 0, args, 2); }
 void STREAM_DECODE_TOKEN(farptr a0, u16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("STREAM_DECODE_TOKEN", 0, args, 2); }
 void STREAM_ENCODE_TOKEN(farptr a0, u16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("STREAM_ENCODE_TOKEN", 0, args, 2); }
-u8 STREAM_GET_BYTE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u8)stand_in("STREAM_GET_BYTE", OUT_AL, args, 1); }
 i16 STREAM_GET_INT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("STREAM_GET_INT", OUT(R_AX), args, 1); }
 i32 STREAM_GET_LONG(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i32)stand_in("STREAM_GET_LONG", OUT(R_DX) | OUT(R_AX), args, 1); }
-void STREAM_GET_REAL(farptr a0, u16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("STREAM_GET_REAL", 0, args, 2); }
-void STREAM_GET_TOKEN(u16 a0, farptr a1) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {4, 4, 4, (u32)a1}}; stand_in("STREAM_GET_TOKEN", 0, args, 2); }
 void STREAM_PATCH_LITERAL(void) { const StandInArg *args = 0; stand_in("STREAM_PATCH_LITERAL", 0, args, 0); }
-void STREAM_PUT_BYTE(u8 a0, u16 a1) { const StandInArg args[] = {{6, 2, 1, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("STREAM_PUT_BYTE", 0, args, 2); }
 void STREAM_PUT_END(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("STREAM_PUT_END", 0, args, 1); }
 void STREAM_PUT_INT(i16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("STREAM_PUT_INT", 0, args, 2); }
 void STREAM_PUT_LONG(i32 a0, u16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("STREAM_PUT_LONG", 0, args, 2); }
 void STREAM_PUT_REAL(farptr a0, u16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("STREAM_PUT_REAL", 0, args, 2); }
-void STREAM_PUT_TOKEN(u16 a0, farptr a1) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {4, 4, 4, (u32)a1}}; stand_in("STREAM_PUT_TOKEN", 0, args, 2); }
-void STREAM_SEEK(u16 a0, i16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; stand_in("STREAM_SEEK", 0, args, 2); }
 i16 STREAM_TELL(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("STREAM_TELL", OUT(R_AX), args, 1); }
-farptr STRING_APPEND(farptr a0, farptr a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (farptr)stand_in("STRING_APPEND", OUT(R_DX) | OUT(R_AX), args, 2); }
 farptr STRING_APPEND_N(farptr a0, farptr a1, u16 a2) { const StandInArg args[] = {{10, 4, 4, (u32)a0}, {6, 4, 4, (u32)a1}, {4, 2, 2, (u32)a2}}; return (farptr)stand_in("STRING_APPEND_N", OUT(R_DX) | OUT(R_AX), args, 3); }
-i16 STRING_COMPARE(farptr a0, farptr a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (i16)stand_in("STRING_COMPARE", OUT(R_AX), args, 2); }
-farptr STRING_COPY(farptr a0, farptr a1) { const StandInArg args[] = {{8, 4, 4, (u32)a0}, {4, 4, 4, (u32)a1}}; return (farptr)stand_in("STRING_COPY", OUT(R_DX) | OUT(R_AX), args, 2); }
-farptr STRING_FIND_CHAR(farptr a0, i8 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 1, (u32)a1}}; return (farptr)stand_in("STRING_FIND_CHAR", OUT(R_DX) | OUT(R_AX), args, 2); }
-u16 STRING_LITERAL_STORAGE(void) { const StandInArg *args = 0; return (u16)stand_in("STRING_LITERAL_STORAGE", OUT(R_AX), args, 0); }
-void STRIP_EXTENSION(farptr a0) { const StandInArg args[] = {{2, 4, 4, (u32)a0}}; stand_in("STRIP_EXTENSION", 0, args, 1); }
 u16 STRIP_REFERENCE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("STRIP_REFERENCE", OUT(R_AX), args, 1); }
 u16 STUNARY(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("STUNARY", OUT(R_AX), args, 2); }
 u16 SUBSTITUTE_LVALUE_PARAM(u16 a0, farptr a1, u8 a2) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {6, 4, 4, (u32)a1}, {4, 2, 1, (u32)a2}}; return (u16)stand_in("SUBSTITUTE_LVALUE_PARAM", OUT(R_AX), args, 3); }
@@ -1657,41 +1370,32 @@ u16 SWAP_EXTEND_FILE(u32 a0) { const StandInArg args[] = {{2, 4, 4, (u32)a0}}; r
 u16 SWAP_MAKE_ROOM(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("SWAP_MAKE_ROOM", OUT(R_AX), args, 1); }
 void SWAP_MOVE_NODE(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("SWAP_MOVE_NODE", 0, args, 2); }
 u16 SWAP_OPERANDS(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("SWAP_OPERANDS", OUT(R_AX), args, 1); }
-i16 SWAP_OPERAND_OPCODE(i16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("SWAP_OPERAND_OPCODE", OUT(R_AX), args, 1); }
 void SWAP_READ_NODE(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("SWAP_READ_NODE", 0, args, 2); }
 void SWAP_WRITE_NODE(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; stand_in("SWAP_WRITE_NODE", 0, args, 2); }
 u8 SYMBOL_ACCESSIBLE(u16 a0, u16 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u8)stand_in("SYMBOL_ACCESSIBLE", OUT_AL, args, 2); }
-u16 SYMBOL_CATEGORY(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("SYMBOL_CATEGORY", OUT(R_AX), args, 1); }
 u8 SYMBOL_ELEMENT_KIND(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u8)stand_in("SYMBOL_ELEMENT_KIND", OUT_AL, args, 1); }
 farptr SYMBOL_NAME_TEXT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (farptr)stand_in("SYMBOL_NAME_TEXT", OUT(R_DX) | OUT(R_AX), args, 1); }
-u16 SYMBOL_TYPE_OF_STORAGE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("SYMBOL_TYPE_OF_STORAGE", OUT(R_AX), args, 1); }
 void TAG_NODE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("TAG_NODE", 0, args, 1); }
 void TALLY_WEIGHTED_USES(void) { const StandInArg *args = 0; stand_in("TALLY_WEIGHTED_USES", 0, args, 0); }
-u16 TEMP_STORAGE_FOR_TYPE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("TEMP_STORAGE_FOR_TYPE", OUT(R_AX), args, 1); }
 u16 TOKEN_FROM_NAME(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("TOKEN_FROM_NAME", OUT(R_AX), args, 1); }
 u8 TOKEN_IS_TYPE_START(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (u8)stand_in("TOKEN_IS_TYPE_START", OUT_AL, args, 1); }
 i16 TOKEN_IS_TYPE_START_BODY(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; return (i16)stand_in("TOKEN_IS_TYPE_START_BODY", OUT(R_AX), args, 1); }
 i16 TOKEN_STARTS_TYPE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("TOKEN_STARTS_TYPE", OUT(R_AX), args, 1); }
 u16 TOKEN_TO_OPERATOR(u16 a0, u8 a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {4, 2, 1, (u32)a1}}; return (u16)stand_in("TOKEN_TO_OPERATOR", OUT(R_AX), args, 2); }
 u16 TOKEN_TRIM(void) { const StandInArg *args = 0; return (u16)stand_in("TOKEN_TRIM", OUT(R_AX), args, 0); }
-u16 TOLOWER(i16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("TOLOWER", OUT(R_AX), args, 1); }
 void TREE_ASSERT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("TREE_ASSERT", 0, args, 1); }
 i16 TREE_HAS_SIDE_EFFECTS(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("TREE_HAS_SIDE_EFFECTS", OUT(R_AX), args, 1); }
-i16 TREE_HAS_SIDE_EFFECTS_ALT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("TREE_HAS_SIDE_EFFECTS_ALT", OUT(R_AX), args, 1); }
-void TREE_INVOKE(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; stand_in("TREE_INVOKE", 0, args, 4); }
 i16 TREE_USES_REGISTER_MASK(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (i16)stand_in("TREE_USES_REGISTER_MASK", OUT(R_AX), args, 2); }
 u8 TRY_BINARY_OPERATOR_CALL(farptr a0, u16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u8)stand_in("TRY_BINARY_OPERATOR_CALL", OUT_AL, args, 2); }
 u8 TRY_UNARY_OPERATOR_CALL(farptr a0, u16 a1) { const StandInArg args[] = {{6, 4, 4, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u8)stand_in("TRY_UNARY_OPERATOR_CALL", OUT_AL, args, 2); }
 u16 TYPECHECK_OPERATOR(i16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (u16)stand_in("TYPECHECK_OPERATOR", OUT(R_AX), args, 3); }
 u8 TYPES_COMPATIBLE(u16 a0, u16 a1, u16 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {4, 2, 2, (u32)a2}}; return (u8)stand_in("TYPES_COMPATIBLE", OUT_AL, args, 3); }
-u16 TYPE_ALIGNMENT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("TYPE_ALIGNMENT", OUT(R_AX), args, 1); }
 i16 TYPE_ALIGNMENT_OR_HUGE_PAD(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("TYPE_ALIGNMENT_OR_HUGE_PAD", OUT(R_AX), args, 1); }
 void TYPE_APPLY(void) { const StandInArg *args = 0; stand_in("TYPE_APPLY", 0, args, 0); }
 u8 TYPE_ARRAY(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u8)stand_in("TYPE_ARRAY", OUT_AL, args, 1); }
 void TYPE_ATTACH(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; stand_in("TYPE_ATTACH", 0, args, 4); }
 void TYPE_ATTACH_FAR(u16 a0, u16 a1, i32 a2) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {4, 4, 4, (u32)a2}}; stand_in("TYPE_ATTACH_FAR", 0, args, 3); }
 i16 TYPE_ATTR_BYTE_0B(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("TYPE_ATTR_BYTE_0B", OUT(R_AX), args, 1); }
-i16 TYPE_ATTR_BYTE_0C(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("TYPE_ATTR_BYTE_0C", OUT(R_AX), args, 1); }
 void TYPE_BASE(void) { const StandInArg *args = 0; stand_in("TYPE_BASE", 0, args, 0); }
 u16 TYPE_BUILD(u16 a0, u16 a1, u16 a2, u16 a3) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {6, 2, 2, (u32)a2}, {4, 2, 2, (u32)a3}}; return (u16)stand_in("TYPE_BUILD", OUT(R_AX), args, 4); }
 i16 TYPE_CHECK2(void) { const StandInArg *args = 0; return (i16)stand_in("TYPE_CHECK2", OUT(R_AX), args, 0); }
@@ -1713,7 +1417,6 @@ void TYPE_FINALIZE_FAR(void) { const StandInArg *args = 0; stand_in("TYPE_FINALI
 i16 TYPE_LOOKUP(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (i16)stand_in("TYPE_LOOKUP", OUT(R_AX), args, 1); }
 u16 TYPE_LOOKUP_FAR(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("TYPE_LOOKUP_FAR", OUT(R_AX), args, 1); }
 u8 TYPE_LOOP_FAR(void) { const StandInArg *args = 0; return (u8)stand_in("TYPE_LOOP_FAR", OUT_AL, args, 0); }
-void TYPE_MEMCHECK(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("TYPE_MEMCHECK", 0, args, 1); }
 u16 TYPE_OFFSET(u8 a0, u16 a1) { const StandInArg args[] = {{6, 2, 1, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("TYPE_OFFSET", OUT(R_AX), args, 2); }
 u16 TYPE_OFFSET_FAR(u8 a0, u16 a1) { const StandInArg args[] = {{6, 2, 1, (u32)a0}, {4, 2, 2, (u32)a1}}; return (u16)stand_in("TYPE_OFFSET_FAR", OUT(R_AX), args, 2); }
 u16 TYPE_OPERATOR(u16 a0, u16 a1, farptr a2, farptr a3) { const StandInArg args[] = {{14, 2, 2, (u32)a0}, {12, 2, 2, (u32)a1}, {8, 4, 4, (u32)a2}, {4, 4, 4, (u32)a3}}; return (u16)stand_in("TYPE_OPERATOR", OUT(R_AX), args, 4); }
@@ -1730,11 +1433,9 @@ i32 TYPE_SIZE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (
 void TYPE_SKIP2(void) { const StandInArg *args = 0; stand_in("TYPE_SKIP2", 0, args, 0); }
 void TYPE_VIRTUAL(void) { const StandInArg *args = 0; stand_in("TYPE_VIRTUAL", 0, args, 0); }
 void TYPE_WRAP(u16 a0, u16 a1, i32 a2) { const StandInArg args[] = {{8, 2, 2, (u32)a0}, {6, 2, 2, (u32)a1}, {2, 4, 4, (u32)a2}}; stand_in("TYPE_WRAP", 0, args, 3); }
-i16 UNDEFINE_MACRO_OPTION(u16 a0, farptr a1) { const StandInArg args[] = {{6, 2, 2, (u32)a0}, {2, 4, 4, (u32)a1}}; return (i16)stand_in("UNDEFINE_MACRO_OPTION", OUT(R_AX), args, 2); }
 u16 UNFIX_HIGH_NODE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("UNFIX_HIGH_NODE", OUT(R_AX), args, 1); }
 u16 UNFIX_LOW_NODE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; return (u16)stand_in("UNFIX_LOW_NODE", OUT(R_AX), args, 1); }
 void UNLINK_HEAP_NODE(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("UNLINK_HEAP_NODE", 0, args, 1); }
-void UNLINK_NODE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("UNLINK_NODE", 0, args, 1); }
 void UNLOCK_HEAP_NODE(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("UNLOCK_HEAP_NODE", 0, args, 1); }
 u16 UNPACK_EXPR_TREE(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; return (u16)stand_in("UNPACK_EXPR_TREE", OUT(R_AX), args, 1); }
 void UNPIN_SEGMENT(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("UNPIN_SEGMENT", 0, args, 1); }
@@ -1746,12 +1447,17 @@ void WARN_UNUSED_SYMBOLS(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}
 void WARN_USE_BEFORE_ASSIGN(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("WARN_USE_BEFORE_ASSIGN", 0, args, 1); }
 u16 WRAP_IN_UNARY_NODE(u16 a0, u16 a1) { const StandInArg args[] = {{4, 2, 2, (u32)a0}, {2, 2, 2, (u32)a1}}; return (u16)stand_in("WRAP_IN_UNARY_NODE", OUT(R_AX), args, 2); }
 void WRITE_ASM_LISTING(void) { const StandInArg *args = 0; stand_in("WRITE_ASM_LISTING", 0, args, 0); }
-void WRITE_DEBUG_NAME(u16 a0) { const StandInArg args[] = {{2, 2, 2, (u32)a0}}; stand_in("WRITE_DEBUG_NAME", 0, args, 1); }
 void WRITE_LINKER_NAME(u16 a0) { const StandInArg args[] = {{4, 2, 2, (u32)a0}}; stand_in("WRITE_LINKER_NAME", 0, args, 1); }
 void WRITE_OBJECT_CODE(void) { const StandInArg *args = 0; stand_in("WRITE_OBJECT_CODE", 0, args, 0); }
-void WRITE_STDOUT_STRING(farptr a0) { const StandInArg args[] = {{4, 4, 4, (u32)a0}}; stand_in("WRITE_STDOUT_STRING", 0, args, 1); }
 void _OvrPrepare(void) { const StandInArg *args = 0; stand_in("_OvrPrepare", 0, args, 0); }
 u16 __OVRINIT(u16 a0, u16 a1, farptr a2) { const StandInArg args[] = {{10, 2, 2, (u32)a0}, {8, 2, 2, (u32)a1}, {4, 4, 4, (u32)a2}}; return (u16)stand_in("__OVRINIT", OUT(R_AX), args, 3); }
+
+#include "variadic.h"
+void stand_in_variadic(const char *name, unsigned fixed_size, u32 fixed, const DosArg *args);
+void report_error_v(i16 a0, const DosArg *args) { stand_in_variadic("REPORT_ERROR", 2, (u32)(u16)a0, args); }
+void report_fatal_v(i16 a0, const DosArg *args) { stand_in_variadic("REPORT_FATAL", 2, (u32)(u16)a0, args); }
+void report_warning_v(u16 a0, const DosArg *args) { stand_in_variadic("REPORT_WARNING", 2, (u32)(u16)a0, args); }
+void rtl_dprintf_v(farptr a0, const DosArg *args) { stand_in_variadic("RTL_DPRINTF", 4, (u32)(u32)a0, args); }
 
 
 static void call_ACCEPT_TYPE_WORD(u16 *r) { r[R_AX] = (r[R_AX] & 0xFF00) | (u8)ACCEPT_TYPE_WORD((u16)arg16(r, 10), (farptr)arg32(r, 6), (farptr)arg32(r, 2)); }
@@ -2467,6 +2173,7 @@ static void call_EXPAND_POST_INC_DEC(u16 *r) { r[R_AX] = (u16)EXPAND_POST_INC_DE
 static void call_EXPAND_RESPONSE_FILES(u16 *r) { EXPAND_RESPONSE_FILES((farptr)arg32(r, 8), (farptr)arg32(r, 4)); }
 static void call_EXPAND_SPECIAL_MEMBER_BODY(u16 *r) { r[R_AX] = (u16)EXPAND_SPECIAL_MEMBER_BODY((u16)arg16(r, 4)); }
 static void call_EXPAND_WILDCARDS(u16 *r) { r[R_AX] = (u16)EXPAND_WILDCARDS((farptr)arg32(r, 4), (u16)arg16(r, 2)); }
+static void call_EXPECT_TOKEN_ELSE_REPORT(u16 *r) { EXPECT_TOKEN_ELSE_REPORT((u16)arg16(r, 10), (u16)arg16(r, 8), (farptr)arg32(r, 4)); }
 static void call_EXPRESSIONS_EQUAL(u16 *r) { r[R_AX] = (r[R_AX] & 0xFF00) | (u8)EXPRESSIONS_EQUAL((u16)arg16(r, 8), (u16)arg16(r, 6), (u8)arg16(r, 4)); }
 static void call_EXPR_BANK_MARK(u16 *r) { r[R_AX] = (u16)EXPR_BANK_MARK(); }
 static void call_EXPR_BANK_RESET(u16 *r) { EXPR_BANK_RESET((u16)arg16(r, 4)); }
@@ -2483,6 +2190,7 @@ static void call_FAR_POINTER_NARROW_MASK(u16 *r) { r[R_AX] = (u16)FAR_POINTER_NA
 static void call_FATAL_EXIT(u16 *r) { FATAL_EXIT((i16)arg16(r, 4)); }
 static void call_FILE_APPEND_CALLBACK(u16 *r) { r[R_AX] = (u16)FILE_APPEND_CALLBACK((farptr)arg32(r, 2)); }
 static void call_FILE_FATAL(u16 *r) { FILE_FATAL((farptr)arg32(r, 6), (farptr)arg32(r, 2)); }
+static void call_FILE_TEST(u16 *r) { r[R_AX] = (u16)FILE_TEST((farptr)arg32(r, 2)); }
 static void call_FILE_TIME(u16 *r) { ret32(r, (u32)FILE_TIME((farptr)arg32(r, 4))); }
 static void call_FINDFIRST(u16 *r) { r[R_AX] = (u16)FINDFIRST((farptr)arg32(r, 10), (farptr)arg32(r, 6), (i16)arg16(r, 4)); }
 static void call_FINDNEXT(u16 *r) { r[R_AX] = (u16)FINDNEXT((farptr)arg32(r, 4)); }
@@ -3141,6 +2849,7 @@ static void call_RESET_TEMP_POOL(u16 *r) { (void)r; RESET_TEMP_POOL(); }
 static void call_RESET_WARNINGS_TO_DEFAULT(u16 *r) { (void)r; RESET_WARNINGS_TO_DEFAULT(); }
 static void call_RESIZE_HANDLE_BLOCK(u16 *r) { RESIZE_HANDLE_BLOCK((farptr)arg32(r, 4), (u16)arg16(r, 2)); }
 static void call_RESIZE_NODE(u16 *r) { r[R_AX] = (u16)RESIZE_NODE((u16)arg16(r, 4), (u16)arg16(r, 2)); }
+static void call_RESIZE_POOL_BLOCK(u16 *r) { RESIZE_POOL_BLOCK((farptr)arg32(r, 6), (u16)arg16(r, 4)); }
 static void call_RESOLVE_CONVERSION_MEMBER(u16 *r) { r[R_AX] = (u16)RESOLVE_CONVERSION_MEMBER((u16)arg16(r, 4)); }
 static void call_RESOLVE_HANDLE_FAR(u16 *r) { r[R_AX] = (u16)RESOLVE_HANDLE_FAR((u16)arg16(r, 8), (farptr)arg32(r, 4)); }
 static void call_RESOLVE_IDENTIFIER(u16 *r) { r[R_AX] = (u16)RESOLVE_IDENTIFIER((u16)arg16(r, 2)); }
@@ -3228,9 +2937,17 @@ static void call_RTL_GETTIME(u16 *r) { RTL_GETTIME((farptr)arg32(r, 4)); }
 static void call_RTL_GETVECT(u16 *r) { ret32(r, (u32)RTL_GETVECT((u16)arg16(r, 4))); }
 static void call_RTL_ITOA10(u16 *r) { RTL_ITOA10((i16)arg16(r, 8), (farptr)arg32(r, 4)); }
 static void call_RTL_LDOUBLE_ADD(u16 *r) { RTL_LDOUBLE_ADD((farptr)arg32(r, 8), (farptr)arg32(r, 4)); }
+static void call_RTL_LDOUBLE_COMPARE(u16 *r) { r[R_AX] = (u16)RTL_LDOUBLE_COMPARE((farptr)arg32(r, 8), (farptr)arg32(r, 4)); }
 static void call_RTL_LDOUBLE_DIV(u16 *r) { RTL_LDOUBLE_DIV((farptr)arg32(r, 8), (farptr)arg32(r, 4)); }
 static void call_RTL_LDOUBLE_MUL(u16 *r) { RTL_LDOUBLE_MUL((farptr)arg32(r, 8), (farptr)arg32(r, 4)); }
+static void call_RTL_LDOUBLE_ROUND_TO_DOUBLE(u16 *r) { RTL_LDOUBLE_ROUND_TO_DOUBLE((farptr)arg32(r, 4)); }
+static void call_RTL_LDOUBLE_ROUND_TO_FLOAT(u16 *r) { RTL_LDOUBLE_ROUND_TO_FLOAT((farptr)arg32(r, 4)); }
 static void call_RTL_LDOUBLE_SUB(u16 *r) { RTL_LDOUBLE_SUB((farptr)arg32(r, 8), (farptr)arg32(r, 4)); }
+static void call_RTL_LDOUBLE_TO_DOUBLE(u16 *r) { RTL_LDOUBLE_TO_DOUBLE((farptr)arg32(r, 8), (farptr)arg32(r, 4)); }
+static void call_RTL_LDOUBLE_TO_FLOAT(u16 *r) { RTL_LDOUBLE_TO_FLOAT((farptr)arg32(r, 8), (farptr)arg32(r, 4)); }
+static void call_RTL_LDOUBLE_TO_LONG(u16 *r) { ret32(r, (u32)RTL_LDOUBLE_TO_LONG((farptr)arg32(r, 4))); }
+static void call_RTL_LDOUBLE_TO_ULONG(u16 *r) { ret32(r, (u32)RTL_LDOUBLE_TO_ULONG((farptr)arg32(r, 4))); }
+static void call_RTL_LONG_TO_LDOUBLE(u16 *r) { RTL_LONG_TO_LDOUBLE((i32)arg32(r, 8), (farptr)arg32(r, 4)); }
 static void call_RTL_LSEEK(u16 *r) { ret32(r, (u32)RTL_LSEEK((i16)arg16(r, 10), (i32)arg32(r, 6), (i16)arg16(r, 4))); }
 static void call_RTL_MEMMOVE(u16 *r) { RTL_MEMMOVE((farptr)arg32(r, 10), (farptr)arg32(r, 6), (u16)arg16(r, 4)); }
 static void call_RTL_MEMSET(u16 *r) { ret32(r, (u32)RTL_MEMSET((farptr)arg32(r, 8), (i16)arg16(r, 6), (u16)arg16(r, 4))); }
@@ -3243,6 +2960,7 @@ static void call_RTL_STRCHR(u16 *r) { ret32(r, (u32)RTL_STRCHR((farptr)arg32(r, 
 static void call_RTL_STRNCPY(u16 *r) { ret32(r, (u32)RTL_STRNCPY((farptr)arg32(r, 10), (farptr)arg32(r, 6), (u16)arg16(r, 4))); }
 static void call_RTL_STRUPR(u16 *r) { RTL_STRUPR((farptr)arg32(r, 4)); }
 static void call_RTL_TOUPPER(u16 *r) { r[R_AX] = (u16)RTL_TOUPPER((i16)arg16(r, 4)); }
+static void call_RTL_ULONG_TO_LDOUBLE(u16 *r) { RTL_ULONG_TO_LDOUBLE((u32)arg32(r, 8), (farptr)arg32(r, 4)); }
 static void call_RTL_WRITE(u16 *r) { r[R_AX] = (u16)RTL_WRITE((i16)arg16(r, 10), (farptr)arg32(r, 6), (u16)arg16(r, 4)); }
 static void call_RUN_LINKER(u16 *r) { RUN_LINKER((i16)arg16(r, 8), (farptr)arg32(r, 4)); }
 static void call_RUN_PROGRAM(u16 *r) { r[R_AX] = (u16)RUN_PROGRAM((farptr)arg32(r, 8), (farptr)arg32(r, 4)); }
@@ -3515,15 +3233,328 @@ static void call__OvrPrepare(u16 *r) { (void)r; _OvrPrepare(); }
 static void call___OVRINIT(u16 *r) { r[R_AX] = (u16)__OVRINIT((u16)arg16(r, 10), (u16)arg16(r, 8), (farptr)arg32(r, 4)); }
 
 const Function GENERATED_FUNCTIONS[] = {
+    {"ADD_ASM_JUMP", call_ADD_ASM_JUMP, 0, 0, 4},
+    {"ADD_FAR_CALL_FIXUP", call_ADD_FAR_CALL_FIXUP, 0, 0, 2},
+    {"ADD_FIXUP_KIND", call_ADD_FIXUP_KIND, 0, 0, 2},
+    {"ADD_FIXUP_KIND_3", call_ADD_FIXUP_KIND_3, 0, 0, 2},
+    {"ADD_HIDDEN_RETURN_ARG", call_ADD_HIDDEN_RETURN_ARG, OUT(R_AX), 0, 2},
+    {"ADD_JUMP_ASM", call_ADD_JUMP_ASM, 0, 0, 4},
+    {"ADD_LINENUM_ENTRY", call_ADD_LINENUM_ENTRY, 0, 0, 4},
+    {"ADD_NEAR_CALL_FIXUP", call_ADD_NEAR_CALL_FIXUP, 0, 0, 2},
+    {"ADD_OFFSET_FIXUP", call_ADD_OFFSET_FIXUP, 0, 0, 2},
+    {"ADD_RELOCATION", call_ADD_RELOCATION, 0, 0, 4},
+    {"ADD_TRAILING_BACKSLASH", call_ADD_TRAILING_BACKSLASH, 0, 0, 4},
+    {"ALLOC_EXPR_NODE", call_ALLOC_EXPR_NODE, OUT(R_AX), 0, 4},
+    {"ALLOC_FORMAL_RECORD", call_ALLOC_FORMAL_RECORD, OUT(R_AX), 0, 4},
+    {"ALLOC_INIT_ENTRY", call_ALLOC_INIT_ENTRY, OUT(R_AX), 0, 4},
+    {"ALLOC_JUMP_RECORD", call_ALLOC_JUMP_RECORD, OUT(R_AX), 0, 4},
+    {"ALL_REGISTERS_MASK", call_ALL_REGISTERS_MASK, OUT(R_AX), 0, 4},
+    {"APPEND_CHAR", call_APPEND_CHAR, 0, 0, 2},
+    {"APPEND_NAME_BYTE", call_APPEND_NAME_BYTE, 0, 0, 2},
+    {"APPEND_NAME_TEXT", call_APPEND_NAME_TEXT, 0, 0, 2},
+    {"APPEND_SCOPE_ENTER_BLOCK", call_APPEND_SCOPE_ENTER_BLOCK, 0, 0, 4},
+    {"APPEND_SCOPE_EXIT_BLOCK", call_APPEND_SCOPE_EXIT_BLOCK, 0, 0, 4},
+    {"APPEND_SWITCH_BLOCK", call_APPEND_SWITCH_BLOCK, OUT(R_AX), 0, 4},
+    {"APPEND_TEXT", call_APPEND_TEXT, 0, 0, 2},
+    {"BACKEND_NOOP_HOOK", call_BACKEND_NOOP_HOOK, 0, 0, 4},
+    {"BASIC_TYPE_FOR_KIND", call_BASIC_TYPE_FOR_KIND, OUT(R_AX), 0, 4},
+    {"BCC_BINARY_SEARCH", call_BCC_BINARY_SEARCH, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"BCC_DEBUG_VALUE_MARK", call_BCC_DEBUG_VALUE_MARK, 0, 0, 4},
+    {"BCC_EXTENDED_HAS_PAYLOAD", call_BCC_EXTENDED_HAS_PAYLOAD, OUT(R_AX), 0, 2},
+    {"BCC_INPUT_BYTE", call_BCC_INPUT_BYTE, OUT_AL, 0, 4},
+    {"BCC_INPUT_GET", call_BCC_INPUT_GET, OUT(R_AX), 0, 2},
+    {"BCC_INPUT_POP", call_BCC_INPUT_POP, 0, 0, 2},
+    {"BCC_INPUT_PUSH", call_BCC_INPUT_PUSH, 0, 0, 2},
+    {"BCC_INPUT_STRING", call_BCC_INPUT_STRING, 0, 0, 4},
+    {"BCC_INPUT_STRING_PTR", call_BCC_INPUT_STRING_PTR, 0, 0, 4},
+    {"BCC_LEX_ADVANCE", call_BCC_LEX_ADVANCE, 0, 0, 2},
+    {"BCC_LEX_SKIP", call_BCC_LEX_SKIP, 0, 0, 4},
+    {"BCC_LINE_READ", call_BCC_LINE_READ, OUT(R_AX), 0, 2},
+    {"BCC_NAME_COMPARE", call_BCC_NAME_COMPARE, OUT(R_AX), 0, 4},
+    {"BCC_NODE_BINARY", call_BCC_NODE_BINARY, OUT(R_AX), 0, 4},
+    {"BCC_NODE_CLONE", call_BCC_NODE_CLONE, OUT(R_AX), 0, 2},
+    {"BCC_NODE_CONVERT", call_BCC_NODE_CONVERT, OUT(R_AX), 0, 4},
+    {"BCC_NODE_COPY_NEAR", call_BCC_NODE_COPY_NEAR, OUT(R_AX), 0, 2},
+    {"BCC_NODE_MODE", call_BCC_NODE_MODE, OUT(R_AX), 0, 4},
+    {"BCC_NODE_REBUILD", call_BCC_NODE_REBUILD, OUT(R_AX), 0, 2},
+    {"BCC_NODE_RESET", call_BCC_NODE_RESET, 0, 0, 4},
+    {"BCC_NODE_TEST2", call_BCC_NODE_TEST2, OUT(R_AX), 0, 2},
+    {"BCC_OUTPUT_STRING", call_BCC_OUTPUT_STRING, 0, 0, 4},
+    {"BCC_PARSE_PUSH", call_BCC_PARSE_PUSH, 0, 0, 4},
+    {"BCC_SET_OPTION_LIBRARY_PATH", call_BCC_SET_OPTION_LIBRARY_PATH, OUT(R_AX), 0, 2},
+    {"BCC_STMT_DECL_NEW", call_BCC_STMT_DECL_NEW, OUT(R_AX), 0, 4},
+    {"BCC_STMT_DECL_PARSE", call_BCC_STMT_DECL_PARSE, 0, 0, 4},
+    {"BCC_STMT_OUTPUT_NEAR", call_BCC_STMT_OUTPUT_NEAR, 0, 0, 2},
+    {"BCC_SYMBOL_CURRENT_TEST", call_BCC_SYMBOL_CURRENT_TEST, OUT(R_AX), 0, 4},
+    {"BCC_SYMBOL_MATCH", call_BCC_SYMBOL_MATCH, OUT(R_AX), 0, 2},
+    {"BCC_TYPE_PRIMARY", call_BCC_TYPE_PRIMARY, OUT(R_AX), 0, 4},
+    {"BITFIELD_UNIT_SIZE", call_BITFIELD_UNIT_SIZE, OUT(R_AX), 0, 4},
+    {"BRANCH_IF_FALSE", call_BRANCH_IF_FALSE, OUT(R_AX), 0, 2},
+    {"BRANCH_IF_TRUE", call_BRANCH_IF_TRUE, OUT(R_AX), 0, 2},
+    {"BUILD_TEMP_DESTRUCTORS", call_BUILD_TEMP_DESTRUCTORS, OUT(R_AX), 0, 4},
     {"BYTE_POOL_LENGTH", call_BYTE_POOL_LENGTH, OUT(R_AX), 0, 4},
+    {"BYTE_REGISTERS_MASK", call_BYTE_REGISTERS_MASK, OUT(R_AX), 0, 4},
+    {"C0MARK", call_C0MARK, 0, 0, 4},
+    {"C11FLUSH", call_C11FLUSH, 0, 0, 2},
+    {"C12DEFAULT", call_C12DEFAULT, 0, 0, 2},
+    {"C14CHAR", call_C14CHAR, 0, 0, 2},
+    {"C14CONVERSION", call_C14CONVERSION, 0, 0, 2},
+    {"C14LENGTH", call_C14LENGTH, 0, 0, 2},
+    {"C14TEXT", call_C14TEXT, 0, 0, 2},
+    {"C56_NAME_FLAGS", call_C56_NAME_FLAGS, OUT(R_AX), 0, 4},
+    {"C9PARAMETER", call_C9PARAMETER, OUT(R_AX), 0, 2},
+    {"CHECK_FILE_SYMBOLS", call_CHECK_FILE_SYMBOLS, 0, 0, 4},
+    {"CHECK_NULL_CONSTANT", call_CHECK_NULL_CONSTANT, OUT(R_AX), 0, 4},
+    {"CLEAR_VARIABLE_TABLE", call_CLEAR_VARIABLE_TABLE, 0, 0, 4},
+    {"CLONE_NODE_KEEP_SERIAL", call_CLONE_NODE_KEEP_SERIAL, OUT(R_AX), 0, 4},
+    {"CLONE_NODE_NEW_SERIAL", call_CLONE_NODE_NEW_SERIAL, OUT(R_AX), 0, 4},
+    {"CLOSE_OUTPUT_FILE", call_CLOSE_OUTPUT_FILE, 0, 0, 4},
     {"COMPARE_NAME", call_COMPARE_NAME, OUT(R_AX), 0, 4},
+    {"COMPARE_SIGNED_LONG", call_COMPARE_SIGNED_LONG, OUT(R_AX), 0, 4},
+    {"COMPARE_TEN_BYTES", call_COMPARE_TEN_BYTES, OUT(R_AX), 0, 2},
+    {"COMPARE_UNSIGNED_LONG", call_COMPARE_UNSIGNED_LONG, OUT(R_AX), 0, 4},
+    {"COPY_MEMBER_RECORD", call_COPY_MEMBER_RECORD, OUT(R_AX), 0, 4},
+    {"COPY_NODE_LIST", call_COPY_NODE_LIST, OUT(R_AX), 0, 2},
+    {"COPY_TREE_SKIP_ASSIGNS", call_COPY_TREE_SKIP_ASSIGNS, OUT(R_AX), 0, 2},
+    {"COPY_TREE_SKIP_POSTINC", call_COPY_TREE_SKIP_POSTINC, OUT(R_AX), 0, 2},
+    {"CREATE_OUTPUT_FILE", call_CREATE_OUTPUT_FILE, OUT(R_AX), 0, 4},
+    {"CREATE_SCOPE", call_CREATE_SCOPE, OUT(R_AX), 0, 4},
+    {"CROSS_JUMP_PASS", call_CROSS_JUMP_PASS, 0, 0, 4},
+    {"DECLARE_UNNAMED_SYMBOL", call_DECLARE_UNNAMED_SYMBOL, OUT(R_AX), 0, 4},
+    {"DEFAULT_ARGUMENT", call_DEFAULT_ARGUMENT, OUT(R_AX), 0, 4},
+    {"DEFINE_ASM_LABEL", call_DEFINE_ASM_LABEL, 0, 0, 4},
+    {"DEFINE_LABEL_ASM", call_DEFINE_LABEL_ASM, 0, 0, 4},
+    {"DEFINE_LABEL_ENTRY", call_DEFINE_LABEL_ENTRY, 0, 0, 4},
+    {"DISCARD_OUTPUT_FILE", call_DISCARD_OUTPUT_FILE, 0, 0, 4},
+    {"DISPATCH_OPTION_TABLE", call_DISPATCH_OPTION_TABLE, OUT(R_AX), 0, 2},
+    {"DUPLICATE_EXPR_NODE", call_DUPLICATE_EXPR_NODE, OUT(R_AX), 0, 2},
+    {"ELIDE_COPY_ASSIGN", call_ELIDE_COPY_ASSIGN, OUT_AL, 0, 4},
+    {"EMIT_ARGS", call_EMIT_ARGS, 0, 0, 4},
+    {"EMIT_BYTE_IF_ENABLED", call_EMIT_BYTE_IF_ENABLED, 0, 0, 4},
+    {"EMIT_CS_JMP_BX_DISP", call_EMIT_CS_JMP_BX_DISP, 0, 0, 4},
+    {"EMIT_DWORD_RELOC", call_EMIT_DWORD_RELOC, 0, 0, 4},
+    {"EMIT_JUMP", call_EMIT_JUMP, 0, 0, 2},
+    {"EMIT_SIGNED_DECIMAL", call_EMIT_SIGNED_DECIMAL, 0, 0, 4},
+    {"EMIT_SWITCH_JUMP", call_EMIT_SWITCH_JUMP, 0, 0, 4},
+    {"EMIT_SWITCH_TABLE_LOAD", call_EMIT_SWITCH_TABLE_LOAD, 0, 0, 4},
+    {"EMIT_VALUE", call_EMIT_VALUE, 0, 0, 4},
+    {"EMIT_WORD_RELOC", call_EMIT_WORD_RELOC, 0, 0, 4},
+    {"END_EXPR_PARSER", call_END_EXPR_PARSER, OUT_AL, 0, 2},
+    {"ENTER_LOOP_WEIGHT", call_ENTER_LOOP_WEIGHT, 0, 0, 2},
+    {"EXPAND_COMPOUND_ASSIGN", call_EXPAND_COMPOUND_ASSIGN, OUT(R_AX), 0, 4},
+    {"EXPAND_COMPOUND_ASSIGN_ALT", call_EXPAND_COMPOUND_ASSIGN_ALT, OUT(R_AX), 0, 4},
+    {"EXPAND_POST_INC_DEC", call_EXPAND_POST_INC_DEC, OUT(R_AX), 0, 4},
+    {"EXPR_BANK_MARK", call_EXPR_BANK_MARK, OUT(R_AX), 0, 4},
+    {"EXPR_BANK_RESET", call_EXPR_BANK_RESET, 0, 0, 4},
+    {"EXPR_CONTAINS_CALL", call_EXPR_CONTAINS_CALL, OUT(R_AX), 0, 2},
+    {"EXPR_POOL_IS_RESET", call_EXPR_POOL_IS_RESET, OUT(R_AX), 0, 4},
+    {"FATAL_EXIT", call_FATAL_EXIT, 0, 0, 4},
+    {"FILE_TIME", call_FILE_TIME, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"FIND_BASE_SYMBOL", call_FIND_BASE_SYMBOL, OUT(R_AX), 0, 4},
+    {"FIND_CALL_OPERATOR", call_FIND_CALL_OPERATOR, OUT(R_AX), 0, 2},
+    {"FIND_COPY_ASSIGN", call_FIND_COPY_ASSIGN, OUT(R_AX), 0, 4},
+    {"FIND_COPY_CTOR", call_FIND_COPY_CTOR, OUT(R_AX), 0, 4},
+    {"FIND_INIT_BY_BASE", call_FIND_INIT_BY_BASE, OUT(R_AX), 0, 2},
+    {"FIND_INIT_BY_MEMBER", call_FIND_INIT_BY_MEMBER, OUT(R_AX), 0, 2},
+    {"FIND_LVALUE_SYMBOL", call_FIND_LVALUE_SYMBOL, OUT(R_AX), 0, 4},
+    {"FIND_MEMBER_IN_SCOPE", call_FIND_MEMBER_IN_SCOPE, OUT(R_AX), 0, 2},
+    {"FIND_NAME_IN_LIST", call_FIND_NAME_IN_LIST, OUT(R_AX), 0, 4},
+    {"FIND_NODE_BY_SERIAL", call_FIND_NODE_BY_SERIAL, OUT(R_AX), 0, 4},
+    {"FIND_SYMBOL_IN_SCOPES", call_FIND_SYMBOL_IN_SCOPES, OUT(R_AX), 0, 4},
+    {"FINISH_CONSTRUCTOR_BODY", call_FINISH_CONSTRUCTOR_BODY, 0, 0, 4},
+    {"FINISH_FUNCTION_STATE", call_FINISH_FUNCTION_STATE, 0, 0, 4},
+    {"FNMERGE", call_FNMERGE, 0, 0, 4},
+    {"FNSPLIT", call_FNSPLIT, OUT(R_AX), 0, 4},
     {"FOLD_ADD_SIGNED", call_FOLD_ADD_SIGNED, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"FOLD_ADD_UNSIGNED", call_FOLD_ADD_UNSIGNED, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"FOLD_AND_LONG", call_FOLD_AND_LONG, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"FOLD_DIV_SIGNED", call_FOLD_DIV_SIGNED, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"FOLD_DIV_UNSIGNED", call_FOLD_DIV_UNSIGNED, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"FOLD_FAR_POINTER_CONSTANT", call_FOLD_FAR_POINTER_CONSTANT, OUT(R_AX), 0, 2},
+    {"FOLD_MOD_SIGNED", call_FOLD_MOD_SIGNED, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"FOLD_MOD_UNSIGNED", call_FOLD_MOD_UNSIGNED, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"FOLD_MUL_SIGNED", call_FOLD_MUL_SIGNED, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"FOLD_MUL_UNSIGNED", call_FOLD_MUL_UNSIGNED, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"FOLD_OR_LONG", call_FOLD_OR_LONG, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"FOLD_SHIFT_SIGNED", call_FOLD_SHIFT_SIGNED, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"FOLD_SHIFT_UNSIGNED", call_FOLD_SHIFT_UNSIGNED, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"FOLD_SUB_SIGNED", call_FOLD_SUB_SIGNED, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"FOLD_SUB_UNSIGNED", call_FOLD_SUB_UNSIGNED, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"FOLD_XOR_LONG", call_FOLD_XOR_LONG, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"FREE_PARAM_ITEM", call_FREE_PARAM_ITEM, 0, 0, 4},
+    {"FREE_REGISTER_MASK", call_FREE_REGISTER_MASK, OUT(R_AX), 0, 4},
+    {"FREE_TEMP_ENTRY", call_FREE_TEMP_ENTRY, 0, 0, 4},
+    {"GENERATE_BITFIELD_OP_ASSIGN", call_GENERATE_BITFIELD_OP_ASSIGN, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"GET_STRING_LITERAL_SYMBOL", call_GET_STRING_LITERAL_SYMBOL, OUT(R_AX), 0, 4},
     {"HIGH_BIT_INDEX", call_HIGH_BIT_INDEX, OUT_AL, 0, 4},
+    {"IGNORE_OPTION", call_IGNORE_OPTION, OUT(R_AX), 0, 2},
+    {"INIT_BACKEND", call_INIT_BACKEND, 0, 0, 4},
+    {"INIT_EXPR_PARSER", call_INIT_EXPR_PARSER, 0, 0, 2},
+    {"INPUT_UNGET", call_INPUT_UNGET, 0, 0, 2},
     {"INVERT_COMPARE_OP", call_INVERT_COMPARE_OP, OUT(R_AX), 0, 4},
+    {"IS_ADDRESSABLE_NODE", call_IS_ADDRESSABLE_NODE, OUT(R_AX), 0, 4},
+    {"IS_BIT_FIELD_NODE", call_IS_BIT_FIELD_NODE, OUT_AL, 0, 4},
+    {"IS_CONSTRUCTOR_CALL_AHEAD", call_IS_CONSTRUCTOR_CALL_AHEAD, OUT_AL, 0, 2},
+    {"IS_NULL_MEMBER_PTR", call_IS_NULL_MEMBER_PTR, OUT_AL, 0, 2},
+    {"IS_STRING_LITERAL_STORAGE", call_IS_STRING_LITERAL_STORAGE, OUT(R_AX), 0, 4},
+    {"JOIN_BLOCK_CHAINS", call_JOIN_BLOCK_CHAINS, 0, 0, 4},
+    {"LEAVE_LOOP_WEIGHT", call_LEAVE_LOOP_WEIGHT, 0, 0, 2},
+    {"LEX_HASH", call_LEX_HASH, 0, 0, 4},
+    {"LINE_HOOK", call_LINE_HOOK, 0, 0, 4},
+    {"LIST_CELL_FREE", call_LIST_CELL_FREE, 0, 0, 4},
+    {"LIST_CONS", call_LIST_CONS, OUT(R_AX), 0, 4},
+    {"LIST_CONS_ALT", call_LIST_CONS_ALT, OUT(R_AX), 0, 4},
+    {"LMUL_WITH_OVERFLOW", call_LMUL_WITH_OVERFLOW, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"LOOKUP_NAME", call_LOOKUP_NAME, OUT(R_AX), 0, 4},
+    {"LOWEST_SET_BIT_INDEX", call_LOWEST_SET_BIT_INDEX, OUT(R_AX), 0, 2},
+    {"MACRO_LOOKUP", call_MACRO_LOOKUP, OUT(R_AX), 0, 4},
+    {"MACRO_REMOVE", call_MACRO_REMOVE, 0, 0, 4},
+    {"MAKE_ADDRESS_OF", call_MAKE_ADDRESS_OF, OUT(R_AX), 0, 4},
+    {"MAKE_MEMBER_ACCESS", call_MAKE_MEMBER_ACCESS, OUT(R_AX), 0, 2},
+    {"MAKE_REAL_CONSTANT", call_MAKE_REAL_CONSTANT, OUT(R_AX), 0, 4},
+    {"MAKE_RVALUE", call_MAKE_RVALUE, OUT(R_AX), 0, 4},
+    {"MANGLE_PLAIN_NAME", call_MANGLE_PLAIN_NAME, 0, 0, 4},
+    {"MANGLE_SYMBOL_NAME", call_MANGLE_SYMBOL_NAME, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"MEMBER_RESULT_TYPE", call_MEMBER_RESULT_TYPE, OUT(R_AX), 0, 2},
     {"MIRROR_COMPARE_OP", call_MIRROR_COMPARE_OP, OUT(R_AX), 0, 4},
+    {"MODE_FALLBACK", call_MODE_FALLBACK, 0, 0, 4},
+    {"NARROW_INTEGER_EXPR", call_NARROW_INTEGER_EXPR, OUT(R_AX), 0, 4},
+    {"NARROW_STRUCT_TO_SCALAR", call_NARROW_STRUCT_TO_SCALAR, 0, 0, 2},
+    {"NESTING_CHECK", call_NESTING_CHECK, 0, 0, 4},
+    {"NEW_BLOCK", call_NEW_BLOCK, OUT(R_AX), 0, 4},
+    {"NEW_EXPR_LEAF", call_NEW_EXPR_LEAF, OUT(R_AX), 0, 4},
+    {"NEW_EXPR_NODE", call_NEW_EXPR_NODE, OUT(R_AX), 0, 4},
+    {"NEW_EXPR_NODE_MODE", call_NEW_EXPR_NODE_MODE, OUT(R_AX), 0, 4},
+    {"NEW_LABEL_IF_ENABLED", call_NEW_LABEL_IF_ENABLED, OUT(R_AX), 0, 4},
+    {"NEW_SCOPE_ENTER_BLOCK", call_NEW_SCOPE_ENTER_BLOCK, OUT(R_AX), 0, 4},
+    {"NEW_SERIAL_NODE", call_NEW_SERIAL_NODE, OUT(R_AX), 0, 4},
+    {"NEXT_LITERAL_CHAR", call_NEXT_LITERAL_CHAR, OUT(R_AX), 0, 4},
+    {"NO_REAL_FOLD", call_NO_REAL_FOLD, 0, 0, 4},
+    {"OBJ_BEGIN_RECORD", call_OBJ_BEGIN_RECORD, 0, 0, 2},
+    {"OBJ_END_RECORD", call_OBJ_END_RECORD, 0, 0, 2},
+    {"OBJ_NOP", call_OBJ_NOP, 0, 0, 4},
+    {"OBJ_OUT_BYTE", call_OBJ_OUT_BYTE, 0, 0, 2},
+    {"OBJ_PUT_BYTE", call_OBJ_PUT_BYTE, 0, 0, 4},
+    {"OBJ_PUT_INDEX", call_OBJ_PUT_INDEX, 0, 0, 4},
+    {"OBJ_PUT_NAME", call_OBJ_PUT_NAME, 0, 0, 4},
     {"OBJ_PUT_WORD", call_OBJ_PUT_WORD, 0, 0, 4},
+    {"OBJ_RECORD_LENGTH", call_OBJ_RECORD_LENGTH, OUT(R_AX), 0, 4},
+    {"OBJ_RESET_RECORD", call_OBJ_RESET_RECORD, 0, 0, 4},
+    {"OBJ_WRITE_LINE_NUMBERS", call_OBJ_WRITE_LINE_NUMBERS, 0, 0, 2},
+    {"OPERAND_SEGMENT_OVERRIDE", call_OPERAND_SEGMENT_OVERRIDE, OUT_AL, 0, 2},
+    {"OUTPUT_CHAR", call_OUTPUT_CHAR, 0, 0, 4},
+    {"PARSE_ABSTRACT_DECLARATOR", call_PARSE_ABSTRACT_DECLARATOR, OUT(R_AX), 0, 4},
+    {"PARSE_COMMA_EXPRESSION", call_PARSE_COMMA_EXPRESSION, OUT(R_AX), 0, 4},
+    {"PARSE_ERROR_DIRECTIVE", call_PARSE_ERROR_DIRECTIVE, 0, 0, 2},
+    {"PARSE_EXPRESSION", call_PARSE_EXPRESSION, OUT(R_AX), 0, 4},
+    {"PARSE_PARAM_DECLARATOR", call_PARSE_PARAM_DECLARATOR, OUT(R_AX), 0, 4},
+    {"PARSE_PP_IF_EXPRESSION", call_PARSE_PP_IF_EXPRESSION, OUT(R_AX), 0, 4},
+    {"POOL_ALLOC_REUSE", call_POOL_ALLOC_REUSE, OUT(R_AX), 0, 4},
     {"POOL_FREE_ITEM", call_POOL_FREE_ITEM, 0, 0, 4},
+    {"POOL_TRIM", call_POOL_TRIM, 0, 0, 4},
+    {"PRAGMA_ARGSUSED", call_PRAGMA_ARGSUSED, OUT(R_AX), 0, 2},
+    {"PRAGMA_EXIT", call_PRAGMA_EXIT, OUT(R_AX), 0, 2},
+    {"PRAGMA_NORETVAL", call_PRAGMA_NORETVAL, OUT(R_AX), 0, 2},
+    {"PRAGMA_SAVEREGS", call_PRAGMA_SAVEREGS, OUT(R_AX), 0, 2},
+    {"PRAGMA_STARTUP", call_PRAGMA_STARTUP, OUT(R_AX), 0, 2},
+    {"PUSH_EVAL_STACK", call_PUSH_EVAL_STACK, 0, 0, 4},
+    {"PUSH_SCOPE", call_PUSH_SCOPE, 0, 0, 4},
+    {"PUT_PATH", call_PUT_PATH, 0, 0, 2},
+    {"PUT_STRING", call_PUT_STRING, 0, 0, 2},
+    {"RELEASE_POOLED_NODE", call_RELEASE_POOLED_NODE, 0, 0, 4},
+    {"RELEASE_SCOPE_OBJECTS", call_RELEASE_SCOPE_OBJECTS, 0, 0, 4},
+    {"REMAP_JUMP_KIND", call_REMAP_JUMP_KIND, OUT(R_AX), 0, 4},
+    {"REPORT_CURRENT_TOKEN", call_REPORT_CURRENT_TOKEN, 0, 0, 4},
+    {"REPORT_DIAGNOSTIC", call_REPORT_DIAGNOSTIC, 0, 0, 4},
+    {"REPORT_DIAGNOSTIC_LINE", call_REPORT_DIAGNOSTIC_LINE, 0, 0, 4},
+    {"REPORT_NAME_DIAGNOSTIC", call_REPORT_NAME_DIAGNOSTIC, 0, 0, 4},
+    {"REPORT_PRAGMA_ERROR", call_REPORT_PRAGMA_ERROR, 0, 0, 4},
+    {"REQUIRE_TOKEN_BODY", call_REQUIRE_TOKEN_BODY, 0, 0, 4},
+    {"RESET_EXPR_PARSER", call_RESET_EXPR_PARSER, 0, 0, 4},
+    {"RESET_EXPR_POOL", call_RESET_EXPR_POOL, 0, 0, 4},
+    {"RESET_EXPR_POOL_ALT", call_RESET_EXPR_POOL_ALT, 0, 0, 4},
+    {"RESET_TEMP_POOL", call_RESET_TEMP_POOL, 0, 0, 4},
+    {"RESTORE_ECHO_POSITION", call_RESTORE_ECHO_POSITION, 0, 0, 4},
+    {"RESTORE_RESERVED_REGISTERS", call_RESTORE_RESERVED_REGISTERS, 0, 0, 4},
+    {"REVERSE_LIST_TO_COMMA", call_REVERSE_LIST_TO_COMMA, OUT(R_AX), 0, 2},
+    {"RTL_ATOL", call_RTL_ATOL, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"RTL_GETENV", call_RTL_GETENV, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"RTL_LDOUBLE_ADD", call_RTL_LDOUBLE_ADD, 0, 0, 4},
+    {"RTL_LDOUBLE_COMPARE", call_RTL_LDOUBLE_COMPARE, OUT(R_AX), 0, 4},
+    {"RTL_LDOUBLE_DIV", call_RTL_LDOUBLE_DIV, 0, 0, 4},
+    {"RTL_LDOUBLE_MUL", call_RTL_LDOUBLE_MUL, 0, 0, 4},
+    {"RTL_LDOUBLE_ROUND_TO_DOUBLE", call_RTL_LDOUBLE_ROUND_TO_DOUBLE, 0, 0, 4},
+    {"RTL_LDOUBLE_ROUND_TO_FLOAT", call_RTL_LDOUBLE_ROUND_TO_FLOAT, 0, 0, 4},
+    {"RTL_LDOUBLE_SUB", call_RTL_LDOUBLE_SUB, 0, 0, 4},
+    {"RTL_LDOUBLE_TO_DOUBLE", call_RTL_LDOUBLE_TO_DOUBLE, 0, 0, 4},
+    {"RTL_LDOUBLE_TO_FLOAT", call_RTL_LDOUBLE_TO_FLOAT, 0, 0, 4},
+    {"RTL_LDOUBLE_TO_LONG", call_RTL_LDOUBLE_TO_LONG, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"RTL_LDOUBLE_TO_ULONG", call_RTL_LDOUBLE_TO_ULONG, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"RTL_LONG_TO_LDOUBLE", call_RTL_LONG_TO_LDOUBLE, 0, 0, 4},
+    {"RTL_MEMMOVE", call_RTL_MEMMOVE, 0, 0, 4},
+    {"RTL_MEMSET", call_RTL_MEMSET, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"RTL_SCAN_LDOUBLE", call_RTL_SCAN_LDOUBLE, 0, 0, 4},
+    {"RTL_STRNCPY", call_RTL_STRNCPY, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"RTL_STRUPR", call_RTL_STRUPR, 0, 0, 4},
+    {"RTL_TOUPPER", call_RTL_TOUPPER, OUT(R_AX), 0, 4},
+    {"RTL_ULONG_TO_LDOUBLE", call_RTL_ULONG_TO_LDOUBLE, 0, 0, 4},
+    {"SAVE_THIS_ARG_IN_TEMP", call_SAVE_THIS_ARG_IN_TEMP, OUT(R_AX), 0, 4},
+    {"SCAN_ALNUM", call_SCAN_ALNUM, OUT(R_AX), 0, 4},
+    {"SCAN_EMPTY", call_SCAN_EMPTY, 0, 0, 4},
+    {"SCAN_WRITE", call_SCAN_WRITE, 0, 0, 4},
+    {"SEGMENT_PREFIX_OFFSET", call_SEGMENT_PREFIX_OFFSET, OUT(R_AX), 0, 2},
+    {"SEG_PTR_FROM_FAR_ADJUST", call_SEG_PTR_FROM_FAR_ADJUST, 0, 0, 4},
+    {"SET_OPTION_VALUE", call_SET_OPTION_VALUE, OUT(R_AX), 0, 2},
+    {"SET_STREAM", call_SET_STREAM, 0, 0, 4},
+    {"SET_SWITCH_INFO_IF_ENABLED", call_SET_SWITCH_INFO_IF_ENABLED, 0, 0, 4},
+    {"SET_SYMBOL_SEGMENT_FLAGGED", call_SET_SYMBOL_SEGMENT_FLAGGED, 0, 0, 4},
+    {"SHUT_DOWN_BACKEND", call_SHUT_DOWN_BACKEND, 0, 0, 4},
+    {"SIMPLIFY_AND", call_SIMPLIFY_AND, OUT(R_AX), 0, 2},
+    {"SIMPLIFY_CONDITIONAL", call_SIMPLIFY_CONDITIONAL, OUT(R_AX), 0, 2},
+    {"SIMPLIFY_LOGICAL_AND", call_SIMPLIFY_LOGICAL_AND, OUT(R_AX), 0, 2},
+    {"SIMPLIFY_LOGICAL_OR", call_SIMPLIFY_LOGICAL_OR, OUT(R_AX), 0, 2},
+    {"SIMPLIFY_OR", call_SIMPLIFY_OR, OUT(R_AX), 0, 2},
+    {"SIMPLIFY_XOR", call_SIMPLIFY_XOR, OUT(R_AX), 0, 2},
+    {"SLASH_FIX", call_SLASH_FIX, 0, 0, 2},
+    {"SLICE_TEXT", call_SLICE_TEXT, 0, 0, 2},
+    {"SPLICE_STATEMENT_CHAIN", call_SPLICE_STATEMENT_CHAIN, 0, 0, 4},
+    {"STBEGIN", call_STBEGIN, 0, 0, 4},
+    {"STBIN10", call_STBIN10, OUT(R_AX), 0, 4},
+    {"STBIN2", call_STBIN2, OUT(R_AX), 0, 2},
+    {"STBIN9", call_STBIN9, OUT(R_AX), 0, 4},
+    {"STCVT8", call_STCVT8, OUT(R_AX), 0, 4},
+    {"STCVTD", call_STCVTD, OUT(R_AX), 0, 4},
+    {"STORAGE_IDENTITY", call_STORAGE_IDENTITY, OUT(R_AX), 0, 4},
+    {"STORAGE_TYPE_SIZE", call_STORAGE_TYPE_SIZE, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"STREAM_COPY_STATE", call_STREAM_COPY_STATE, 0, 0, 4},
+    {"STREAM_CREATE", call_STREAM_CREATE, 0, 0, 4},
+    {"STREAM_GET_BYTE", call_STREAM_GET_BYTE, OUT_AL, 0, 4},
+    {"STREAM_GET_REAL", call_STREAM_GET_REAL, 0, 0, 4},
+    {"STREAM_GET_TOKEN", call_STREAM_GET_TOKEN, 0, 0, 4},
+    {"STREAM_PUT_BYTE", call_STREAM_PUT_BYTE, 0, 0, 4},
+    {"STREAM_PUT_TOKEN", call_STREAM_PUT_TOKEN, 0, 0, 4},
+    {"STREAM_SEEK", call_STREAM_SEEK, 0, 0, 4},
+    {"STRING_APPEND", call_STRING_APPEND, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"STRING_COMPARE", call_STRING_COMPARE, OUT(R_AX), 0, 4},
+    {"STRING_COPY", call_STRING_COPY, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"STRING_FIND_CHAR", call_STRING_FIND_CHAR, OUT(R_DX) | OUT(R_AX), 0, 4},
     {"STRING_LENGTH", call_STRING_LENGTH, OUT(R_AX), 0, 4},
+    {"STRING_LITERAL_STORAGE", call_STRING_LITERAL_STORAGE, OUT(R_AX), 0, 4},
+    {"STRIP_EXTENSION", call_STRIP_EXTENSION, 0, 0, 2},
+    {"SWAP_OPERAND_OPCODE", call_SWAP_OPERAND_OPCODE, OUT(R_AX), 0, 4},
+    {"SYMBOL_CATEGORY", call_SYMBOL_CATEGORY, OUT(R_AX), 0, 4},
+    {"SYMBOL_TYPE_OF_STORAGE", call_SYMBOL_TYPE_OF_STORAGE, OUT(R_AX), 0, 4},
+    {"TEMP_STORAGE_FOR_TYPE", call_TEMP_STORAGE_FOR_TYPE, OUT(R_AX), 0, 4},
+    {"TOLOWER", call_TOLOWER, OUT(R_AX), 0, 4},
+    {"TREE_HAS_SIDE_EFFECTS_ALT", call_TREE_HAS_SIDE_EFFECTS_ALT, OUT(R_AX), 0, 4},
+    {"TREE_INVOKE", call_TREE_INVOKE, 0, 0, 4},
+    {"TYPE_ALIGNMENT", call_TYPE_ALIGNMENT, OUT(R_AX), 0, 4},
+    {"TYPE_ATTR_BYTE_0C", call_TYPE_ATTR_BYTE_0C, OUT(R_AX), 0, 4},
+    {"TYPE_MEMCHECK", call_TYPE_MEMCHECK, 0, 0, 4},
+    {"UNDEFINE_MACRO_OPTION", call_UNDEFINE_MACRO_OPTION, OUT(R_AX), 0, 2},
+    {"UNLINK_NODE", call_UNLINK_NODE, 0, 0, 4},
+    {"WRITE_DEBUG_NAME", call_WRITE_DEBUG_NAME, 0, 0, 2},
+    {"WRITE_STDOUT_STRING", call_WRITE_STDOUT_STRING, 0, 0, 4},
     {0, 0, 0, 0, 0},
 };
 
@@ -4241,6 +4272,7 @@ const Function ALL_FUNCTIONS[] = {
     {"EXPAND_RESPONSE_FILES", call_EXPAND_RESPONSE_FILES, 0, 0, 4},
     {"EXPAND_SPECIAL_MEMBER_BODY", call_EXPAND_SPECIAL_MEMBER_BODY, OUT(R_AX), 0, 4},
     {"EXPAND_WILDCARDS", call_EXPAND_WILDCARDS, OUT(R_AX), 0, 2},
+    {"EXPECT_TOKEN_ELSE_REPORT", call_EXPECT_TOKEN_ELSE_REPORT, 0, 0, 4},
     {"EXPRESSIONS_EQUAL", call_EXPRESSIONS_EQUAL, OUT_AL, 0, 4},
     {"EXPR_BANK_MARK", call_EXPR_BANK_MARK, OUT(R_AX), 0, 4},
     {"EXPR_BANK_RESET", call_EXPR_BANK_RESET, 0, 0, 4},
@@ -4257,6 +4289,7 @@ const Function ALL_FUNCTIONS[] = {
     {"FATAL_EXIT", call_FATAL_EXIT, 0, 0, 4},
     {"FILE_APPEND_CALLBACK", call_FILE_APPEND_CALLBACK, OUT(R_AX), 0, 2},
     {"FILE_FATAL", call_FILE_FATAL, 0, 0, 2},
+    {"FILE_TEST", call_FILE_TEST, OUT(R_AX), 0, 2},
     {"FILE_TIME", call_FILE_TIME, OUT(R_DX) | OUT(R_AX), 0, 4},
     {"FINDFIRST", call_FINDFIRST, OUT(R_AX), 0, 4},
     {"FINDNEXT", call_FINDNEXT, OUT(R_AX), 0, 4},
@@ -4915,6 +4948,7 @@ const Function ALL_FUNCTIONS[] = {
     {"RESET_WARNINGS_TO_DEFAULT", call_RESET_WARNINGS_TO_DEFAULT, 0, 0, 4},
     {"RESIZE_HANDLE_BLOCK", call_RESIZE_HANDLE_BLOCK, 0, 0, 2},
     {"RESIZE_NODE", call_RESIZE_NODE, OUT(R_AX), 0, 2},
+    {"RESIZE_POOL_BLOCK", call_RESIZE_POOL_BLOCK, 0, 0, 4},
     {"RESOLVE_CONVERSION_MEMBER", call_RESOLVE_CONVERSION_MEMBER, OUT(R_AX), 0, 4},
     {"RESOLVE_HANDLE_FAR", call_RESOLVE_HANDLE_FAR, OUT(R_AX), 0, 4},
     {"RESOLVE_IDENTIFIER", call_RESOLVE_IDENTIFIER, OUT(R_AX), 0, 2},
@@ -5002,9 +5036,17 @@ const Function ALL_FUNCTIONS[] = {
     {"RTL_GETVECT", call_RTL_GETVECT, OUT(R_DX) | OUT(R_AX), 0, 4},
     {"RTL_ITOA10", call_RTL_ITOA10, 0, 0, 4},
     {"RTL_LDOUBLE_ADD", call_RTL_LDOUBLE_ADD, 0, 0, 4},
+    {"RTL_LDOUBLE_COMPARE", call_RTL_LDOUBLE_COMPARE, OUT(R_AX), 0, 4},
     {"RTL_LDOUBLE_DIV", call_RTL_LDOUBLE_DIV, 0, 0, 4},
     {"RTL_LDOUBLE_MUL", call_RTL_LDOUBLE_MUL, 0, 0, 4},
+    {"RTL_LDOUBLE_ROUND_TO_DOUBLE", call_RTL_LDOUBLE_ROUND_TO_DOUBLE, 0, 0, 4},
+    {"RTL_LDOUBLE_ROUND_TO_FLOAT", call_RTL_LDOUBLE_ROUND_TO_FLOAT, 0, 0, 4},
     {"RTL_LDOUBLE_SUB", call_RTL_LDOUBLE_SUB, 0, 0, 4},
+    {"RTL_LDOUBLE_TO_DOUBLE", call_RTL_LDOUBLE_TO_DOUBLE, 0, 0, 4},
+    {"RTL_LDOUBLE_TO_FLOAT", call_RTL_LDOUBLE_TO_FLOAT, 0, 0, 4},
+    {"RTL_LDOUBLE_TO_LONG", call_RTL_LDOUBLE_TO_LONG, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"RTL_LDOUBLE_TO_ULONG", call_RTL_LDOUBLE_TO_ULONG, OUT(R_DX) | OUT(R_AX), 0, 4},
+    {"RTL_LONG_TO_LDOUBLE", call_RTL_LONG_TO_LDOUBLE, 0, 0, 4},
     {"RTL_LSEEK", call_RTL_LSEEK, OUT(R_DX) | OUT(R_AX), 0, 4},
     {"RTL_MEMMOVE", call_RTL_MEMMOVE, 0, 0, 4},
     {"RTL_MEMSET", call_RTL_MEMSET, OUT(R_DX) | OUT(R_AX), 0, 4},
@@ -5017,6 +5059,7 @@ const Function ALL_FUNCTIONS[] = {
     {"RTL_STRNCPY", call_RTL_STRNCPY, OUT(R_DX) | OUT(R_AX), 0, 4},
     {"RTL_STRUPR", call_RTL_STRUPR, 0, 0, 4},
     {"RTL_TOUPPER", call_RTL_TOUPPER, OUT(R_AX), 0, 4},
+    {"RTL_ULONG_TO_LDOUBLE", call_RTL_ULONG_TO_LDOUBLE, 0, 0, 4},
     {"RTL_WRITE", call_RTL_WRITE, OUT(R_AX), 0, 4},
     {"RUN_LINKER", call_RUN_LINKER, 0, 0, 4},
     {"RUN_PROGRAM", call_RUN_PROGRAM, OUT(R_AX), 0, 4},
@@ -5294,263 +5337,273 @@ typedef struct { u16 seg, off, function; } CodeName;
 const CodeName CODE_NAMES[] = {
     {0x0000, 0x00B3, 285},
     {0x003D, 0x003D, 702},
-    {0x003D, 0x005E, 982},
+    {0x003D, 0x005E, 984},
     {0x003D, 0x00E0, 448},
-    {0x003D, 0x0300, 1491},
-    {0x003D, 0x0457, 1756},
-    {0x003D, 0x0479, 1297},
-    {0x003D, 0x0490, 1487},
-    {0x0089, 0x0005, 1432},
-    {0x0089, 0x0125, 1440},
-    {0x0089, 0x021E, 1459},
-    {0x0089, 0x0251, 1740},
-    {0x0089, 0x0294, 1439},
-    {0x0089, 0x032A, 876},
-    {0x0089, 0x0395, 878},
-    {0x0089, 0x0433, 1416},
-    {0x0089, 0x046B, 1423},
+    {0x003D, 0x0300, 1503},
+    {0x003D, 0x0457, 1768},
+    {0x003D, 0x0479, 1299},
+    {0x003D, 0x0490, 1498},
+    {0x0089, 0x0005, 1435},
+    {0x0089, 0x0125, 1443},
+    {0x0089, 0x021E, 1462},
+    {0x0089, 0x0251, 1752},
+    {0x0089, 0x0294, 1442},
+    {0x0089, 0x032A, 878},
+    {0x0089, 0x0395, 880},
+    {0x0089, 0x0433, 1419},
+    {0x0089, 0x046B, 1426},
     {0x0089, 0x04B9, 19},
-    {0x0089, 0x04ED, 1417},
-    {0x0089, 0x0516, 1413},
-    {0x0089, 0x0539, 1414},
-    {0x0089, 0x0569, 1415},
-    {0x0089, 0x05F5, 1421},
-    {0x0089, 0x0651, 1436},
-    {0x0089, 0x0693, 1739},
-    {0x0089, 0x06D6, 1738},
-    {0x0089, 0x0714, 1444},
-    {0x0089, 0x0731, 1442},
-    {0x0089, 0x07C3, 1453},
-    {0x0089, 0x0923, 1454},
-    {0x0089, 0x0A75, 1420},
-    {0x0089, 0x0AA6, 1672},
-    {0x0089, 0x0AE4, 1745},
-    {0x0089, 0x0B22, 1457},
-    {0x0089, 0x0BB5, 1456},
-    {0x0089, 0x0BE4, 1418},
-    {0x0089, 0x0C18, 1441},
-    {0x0089, 0x0C5E, 1329},
-    {0x0089, 0x0D52, 819},
-    {0x0089, 0x0E14, 820},
-    {0x0089, 0x0ED6, 877},
+    {0x0089, 0x04ED, 1420},
+    {0x0089, 0x0516, 1416},
+    {0x0089, 0x0539, 1417},
+    {0x0089, 0x0569, 1418},
+    {0x0089, 0x05F5, 1424},
+    {0x0089, 0x0651, 1439},
+    {0x0089, 0x0693, 1751},
+    {0x0089, 0x06D6, 1750},
+    {0x0089, 0x0714, 1447},
+    {0x0089, 0x0731, 1445},
+    {0x0089, 0x07C3, 1456},
+    {0x0089, 0x0923, 1457},
+    {0x0089, 0x0A75, 1423},
+    {0x0089, 0x0AA6, 1684},
+    {0x0089, 0x0AE4, 1757},
+    {0x0089, 0x0B22, 1460},
+    {0x0089, 0x0BB5, 1459},
+    {0x0089, 0x0BE4, 1421},
+    {0x0089, 0x0C18, 1444},
+    {0x0089, 0x0C5E, 1331},
+    {0x0089, 0x0D52, 821},
+    {0x0089, 0x0E14, 822},
+    {0x0089, 0x0ED6, 879},
     {0x0089, 0x0FAF, 60},
     {0x0089, 0x1047, 59},
-    {0x0089, 0x10F1, 1556},
-    {0x0089, 0x11FB, 1386},
-    {0x0089, 0x1476, 720},
-    {0x0089, 0x14DB, 888},
-    {0x0089, 0x15E9, 1092},
+    {0x0089, 0x10F1, 1568},
+    {0x0089, 0x11FB, 1388},
+    {0x0089, 0x1476, 721},
+    {0x0089, 0x14DB, 890},
+    {0x0089, 0x15E9, 1094},
     {0x0089, 0x160F, 171},
-    {0x0089, 0x163D, 1552},
-    {0x0089, 0x1652, 1553},
-    {0x0089, 0x16FC, 862},
-    {0x0089, 0x1739, 1275},
-    {0x0089, 0x17B1, 875},
-    {0x0089, 0x184B, 809},
-    {0x0089, 0x18B9, 816},
-    {0x0089, 0x1958, 1530},
-    {0x0089, 0x19AF, 1434},
+    {0x0089, 0x163D, 1564},
+    {0x0089, 0x1652, 1565},
+    {0x0089, 0x16FC, 864},
+    {0x0089, 0x1739, 1277},
+    {0x0089, 0x17B1, 877},
+    {0x0089, 0x184B, 811},
+    {0x0089, 0x18B9, 818},
+    {0x0089, 0x1958, 1542},
+    {0x0089, 0x19AF, 1437},
     {0x0089, 0x1A02, 57},
     {0x0089, 0x1A6A, 338},
     {0x0089, 0x1AC0, 337},
-    {0x0089, 0x1AD5, 1531},
-    {0x0089, 0x1B1E, 994},
-    {0x0089, 0x1B52, 1742},
-    {0x0089, 0x1B86, 1433},
-    {0x0089, 0x1BE2, 848},
+    {0x0089, 0x1AD5, 1543},
+    {0x0089, 0x1B1E, 996},
+    {0x0089, 0x1B52, 1754},
+    {0x0089, 0x1B86, 1436},
+    {0x0089, 0x1BE2, 850},
     {0x0089, 0x1C14, 56},
     {0x0089, 0x1D5A, 379},
     {0x0089, 0x224C, 380},
-    {0x0089, 0x22E8, 1596},
+    {0x0089, 0x22E8, 1608},
     {0x0089, 0x232C, 45},
-    {0x0089, 0x25DB, 1075},
+    {0x0089, 0x25DB, 1077},
     {0x0089, 0x2619, 375},
-    {0x0089, 0x261E, 1528},
-    {0x0089, 0x2632, 847},
+    {0x0089, 0x261E, 1540},
+    {0x0089, 0x2632, 849},
     {0x0089, 0x2641, 53},
-    {0x0089, 0x2689, 811},
-    {0x0089, 0x2719, 898},
-    {0x0089, 0x27C8, 1557},
-    {0x0089, 0x2818, 879},
-    {0x0089, 0x283F, 1435},
-    {0x0089, 0x28E0, 1455},
+    {0x0089, 0x2689, 813},
+    {0x0089, 0x2719, 900},
+    {0x0089, 0x27C8, 1569},
+    {0x0089, 0x2818, 881},
+    {0x0089, 0x283F, 1438},
+    {0x0089, 0x28E0, 1458},
     {0x0089, 0x291A, 168},
-    {0x0089, 0x2962, 1388},
-    {0x0089, 0x297C, 869},
-    {0x0089, 0x29AE, 1267},
-    {0x0089, 0x2A96, 1744},
+    {0x0089, 0x2962, 1391},
+    {0x0089, 0x297C, 871},
+    {0x0089, 0x29AE, 1269},
+    {0x0089, 0x2A96, 1756},
     {0x0089, 0x2B3F, 472},
-    {0x0089, 0x2B78, 1445},
-    {0x0089, 0x2B8F, 1451},
-    {0x0089, 0x2B94, 1438},
-    {0x0089, 0x2C26, 1437},
-    {0x0089, 0x2CC7, 1422},
-    {0x0089, 0x2D12, 901},
-    {0x0089, 0x2E2B, 1452},
-    {0x0089, 0x2E30, 1660},
-    {0x0089, 0x2EBC, 1665},
-    {0x0089, 0x2F38, 1666},
-    {0x0089, 0x2FB4, 1662},
-    {0x0089, 0x2FE8, 1661},
-    {0x0089, 0x315F, 913},
-    {0x0089, 0x325F, 1599},
+    {0x0089, 0x2B78, 1448},
+    {0x0089, 0x2B8F, 1454},
+    {0x0089, 0x2B94, 1441},
+    {0x0089, 0x2C26, 1440},
+    {0x0089, 0x2CC7, 1425},
+    {0x0089, 0x2D12, 903},
+    {0x0089, 0x2E2B, 1455},
+    {0x0089, 0x2E30, 1672},
+    {0x0089, 0x2EBC, 1677},
+    {0x0089, 0x2F38, 1678},
+    {0x0089, 0x2FB4, 1674},
+    {0x0089, 0x2FE8, 1673},
+    {0x0089, 0x315F, 915},
+    {0x0089, 0x325F, 1611},
     {0x0089, 0x328C, 546},
     {0x0089, 0x32C2, 117},
     {0x0089, 0x32C9, 118},
-    {0x0089, 0x32D0, 903},
+    {0x0089, 0x32D0, 905},
     {0x0089, 0x330C, 376},
     {0x0089, 0x3311, 687},
     {0x0089, 0x33C1, 688},
     {0x0089, 0x33D8, 686},
     {0x0089, 0x34DC, 685},
-    {0x0089, 0x354A, 893},
-    {0x0089, 0x366A, 1344},
-    {0x0089, 0x3679, 723},
-    {0x0089, 0x36BF, 724},
-    {0x0089, 0x3709, 722},
-    {0x0089, 0x375E, 721},
-    {0x0089, 0x3797, 896},
-    {0x0089, 0x38E8, 1419},
+    {0x0089, 0x354A, 895},
+    {0x0089, 0x366A, 1346},
+    {0x0089, 0x3679, 724},
+    {0x0089, 0x36BF, 725},
+    {0x0089, 0x3709, 723},
+    {0x0089, 0x375E, 722},
+    {0x0089, 0x3797, 898},
+    {0x0089, 0x38E8, 1422},
     {0x0089, 0x38FB, 541},
     {0x0089, 0x39A8, 52},
-    {0x0089, 0x3A08, 806},
+    {0x0089, 0x3A08, 808},
     {0x0089, 0x3A32, 542},
     {0x0089, 0x3BE2, 417},
-    {0x0089, 0x3CBA, 1170},
-    {0x0089, 0x3D0E, 1074},
-    {0x0089, 0x3DC1, 1424},
-    {0x0089, 0x3DDC, 1336},
-    {0x0089, 0x3EF2, 768},
-    {0x0089, 0x3F46, 1758},
-    {0x0089, 0x40C3, 1171},
-    {0x0089, 0x4288, 1169},
-    {0x0089, 0x4314, 1757},
-    {0x0089, 0x453B, 1168},
+    {0x0089, 0x3CBA, 1172},
+    {0x0089, 0x3D0E, 1076},
+    {0x0089, 0x3DC1, 1427},
+    {0x0089, 0x3DDC, 1338},
+    {0x0089, 0x3ED6, 1389},
+    {0x0089, 0x3EF2, 770},
+    {0x0089, 0x3F46, 1770},
+    {0x0089, 0x40C3, 1173},
+    {0x0089, 0x4288, 1171},
+    {0x0089, 0x4314, 1769},
+    {0x0089, 0x453B, 1170},
     {0x0089, 0x4694, 340},
     {0x0089, 0x46C5, 339},
-    {0x0089, 0x48D2, 1167},
-    {0x0089, 0x4907, 1426},
-    {0x0089, 0x491E, 1429},
-    {0x0089, 0x4938, 1431},
-    {0x0089, 0x4952, 1430},
-    {0x0089, 0x496E, 1427},
-    {0x0089, 0x497E, 1425},
-    {0x0089, 0x498C, 1428},
-    {0x0522, 0x000E, 1166},
+    {0x0089, 0x48D2, 1169},
+    {0x0089, 0x4907, 1429},
+    {0x0089, 0x491E, 1432},
+    {0x0089, 0x4938, 1434},
+    {0x0089, 0x4952, 1433},
+    {0x0089, 0x496E, 1430},
+    {0x0089, 0x497E, 1428},
+    {0x0089, 0x498C, 1431},
+    {0x0522, 0x000E, 1168},
     {0x0530, 0x0030, 130},
-    {0x054F, 0x0000, 902},
-    {0x054F, 0x006B, 894},
-    {0x054F, 0x00A9, 1555},
-    {0x054F, 0x00B7, 1401},
-    {0x054F, 0x00D1, 1495},
-    {0x054F, 0x00DC, 1400},
-    {0x054F, 0x00ED, 1048},
-    {0x054F, 0x010D, 1165},
-    {0x054F, 0x0151, 1535},
+    {0x054F, 0x0000, 904},
+    {0x054F, 0x006B, 896},
+    {0x054F, 0x00A9, 1567},
+    {0x054F, 0x00B7, 1404},
+    {0x054F, 0x00D1, 1507},
+    {0x054F, 0x00DC, 1403},
+    {0x054F, 0x00ED, 1050},
+    {0x054F, 0x010D, 1167},
+    {0x054F, 0x0151, 1547},
     {0x0566, 0x0020, 129},
-    {0x0566, 0x022B, 1473},
-    {0x0566, 0x0245, 1476},
-    {0x0566, 0x025F, 1475},
-    {0x0566, 0x044A, 1474},
-    {0x0618, 0x0004, 1482},
-    {0x062A, 0x0005, 1462},
-    {0x062A, 0x009E, 1461},
+    {0x0566, 0x022B, 1476},
+    {0x0566, 0x0245, 1482},
+    {0x0566, 0x025F, 1479},
+    {0x0566, 0x044A, 1478},
+    {0x05D0, 0x0000, 1477},
+    {0x05D7, 0x0002, 1481},
+    {0x05D7, 0x005C, 1484},
+    {0x05D7, 0x00D1, 1480},
+    {0x05D7, 0x0127, 1483},
+    {0x05F4, 0x0109, 1485},
+    {0x05F4, 0x013D, 1486},
+    {0x05F4, 0x016B, 1487},
+    {0x05F4, 0x0199, 1500},
+    {0x0618, 0x0004, 1493},
+    {0x062A, 0x0005, 1465},
+    {0x062A, 0x009E, 1464},
     {0x0634, 0x000F, 41},
     {0x063A, 0x000B, 548},
-    {0x063B, 0x0007, 1465},
-    {0x063D, 0x0035, 775},
-    {0x063D, 0x01FE, 774},
+    {0x063B, 0x0007, 1468},
+    {0x063D, 0x0035, 777},
+    {0x063D, 0x01FE, 776},
     {0x0668, 0x0003, 121},
-    {0x0672, 0x0000, 1463},
-    {0x0673, 0x000E, 1464},
-    {0x0675, 0x000D, 1467},
-    {0x067B, 0x000E, 730},
-    {0x067B, 0x003F, 731},
-    {0x0681, 0x0008, 1468},
-    {0x0681, 0x001D, 1470},
-    {0x0684, 0x0002, 1469},
-    {0x068D, 0x0005, 1471},
-    {0x068D, 0x0017, 1484},
-    {0x068F, 0x000A, 1477},
-    {0x0691, 0x000D, 1480},
-    {0x0693, 0x000C, 1481},
-    {0x0695, 0x000C, 1485},
-    {0x0695, 0x003B, 1651},
+    {0x0672, 0x0000, 1466},
+    {0x0673, 0x000E, 1467},
+    {0x0675, 0x000D, 1470},
+    {0x067B, 0x000E, 732},
+    {0x067B, 0x003F, 733},
+    {0x0681, 0x0008, 1471},
+    {0x0681, 0x001D, 1473},
+    {0x0684, 0x0002, 1472},
+    {0x068D, 0x0005, 1474},
+    {0x068D, 0x0017, 1495},
+    {0x068F, 0x000A, 1488},
+    {0x0691, 0x000D, 1491},
+    {0x0693, 0x000C, 1492},
+    {0x0695, 0x000C, 1496},
+    {0x0695, 0x003B, 1663},
     {0x069E, 0x0003, 443},
-    {0x06A0, 0x0004, 1649},
-    {0x06A6, 0x000E, 1652},
-    {0x06A8, 0x0009, 1681},
-    {0x06A8, 0x002D, 1488},
+    {0x06A0, 0x0004, 1661},
+    {0x06A6, 0x000E, 1664},
+    {0x06A8, 0x0009, 1693},
+    {0x06A8, 0x002D, 1499},
     {0x06AD, 0x0001, 538},
-    {0x06AF, 0x0007, 1489},
-    {0x06B1, 0x002D, 1466},
-    {0x06D9, 0x00D8, 1472},
-    {0x06E7, 0x000F, 1479},
-    {0x06EA, 0x000D, 1483},
-    {0x06FC, 0x000E, 1650},
-    {0x06FC, 0x0039, 1486},
-    {0x0704, 0x000D, 1478},
-    {0x070A, 0x0002, 1647},
-    {0x070A, 0x003C, 1648},
-    {0x078C, 0x0020, 1529},
-    {0x078C, 0x0025, 1214},
-    {0x078C, 0x002A, 1202},
-    {0x078C, 0x002F, 1068},
+    {0x06AF, 0x0007, 1501},
+    {0x06B1, 0x002D, 1469},
+    {0x06D9, 0x00D8, 1475},
+    {0x06E7, 0x000F, 1490},
+    {0x06EA, 0x000D, 1494},
+    {0x06FC, 0x000E, 1662},
+    {0x06FC, 0x0039, 1497},
+    {0x0704, 0x000D, 1489},
+    {0x070A, 0x0002, 1659},
+    {0x070A, 0x003C, 1660},
+    {0x078C, 0x0020, 1541},
+    {0x078C, 0x0025, 1216},
+    {0x078C, 0x002A, 1204},
+    {0x078C, 0x002F, 1070},
     {0x078C, 0x0034, 520},
     {0x078C, 0x0039, 522},
     {0x078C, 0x003E, 507},
-    {0x0791, 0x0020, 1626},
-    {0x0791, 0x0025, 1627},
+    {0x0791, 0x0020, 1638},
+    {0x0791, 0x0025, 1639},
     {0x0791, 0x002A, 516},
     {0x0791, 0x002F, 119},
-    {0x0791, 0x0034, 1674},
-    {0x0791, 0x0039, 1624},
-    {0x0791, 0x003E, 1539},
-    {0x0791, 0x0043, 1704},
-    {0x0791, 0x0048, 1623},
-    {0x0791, 0x004D, 1698},
-    {0x0791, 0x0052, 1537},
-    {0x0791, 0x0057, 1085},
-    {0x0791, 0x005C, 1697},
-    {0x0791, 0x0061, 1175},
-    {0x0791, 0x0066, 957},
-    {0x0791, 0x006B, 1540},
-    {0x0791, 0x0070, 1538},
-    {0x0791, 0x0075, 1668},
-    {0x0791, 0x007A, 1671},
-    {0x0791, 0x007F, 1628},
-    {0x0791, 0x0084, 1017},
-    {0x0791, 0x0089, 929},
-    {0x0791, 0x008E, 1653},
-    {0x0791, 0x0093, 1625},
-    {0x0791, 0x0098, 1541},
-    {0x079B, 0x0020, 1542},
+    {0x0791, 0x0034, 1686},
+    {0x0791, 0x0039, 1636},
+    {0x0791, 0x003E, 1551},
+    {0x0791, 0x0043, 1716},
+    {0x0791, 0x0048, 1635},
+    {0x0791, 0x004D, 1710},
+    {0x0791, 0x0052, 1549},
+    {0x0791, 0x0057, 1087},
+    {0x0791, 0x005C, 1709},
+    {0x0791, 0x0061, 1177},
+    {0x0791, 0x0066, 959},
+    {0x0791, 0x006B, 1552},
+    {0x0791, 0x0070, 1550},
+    {0x0791, 0x0075, 1680},
+    {0x0791, 0x007A, 1683},
+    {0x0791, 0x007F, 1640},
+    {0x0791, 0x0084, 1019},
+    {0x0791, 0x0089, 931},
+    {0x0791, 0x008E, 1665},
+    {0x0791, 0x0093, 1637},
+    {0x0791, 0x0098, 1553},
+    {0x079B, 0x0020, 1554},
     {0x079B, 0x0025, 85},
-    {0x079B, 0x002A, 1026},
+    {0x079B, 0x002A, 1028},
     {0x079B, 0x002F, 95},
-    {0x079B, 0x0034, 1597},
-    {0x079B, 0x0039, 1593},
+    {0x079B, 0x0034, 1609},
+    {0x079B, 0x0039, 1605},
     {0x079B, 0x003E, 94},
-    {0x079B, 0x0043, 1340},
+    {0x079B, 0x0043, 1342},
     {0x079B, 0x0048, 684},
     {0x079B, 0x004D, 82},
-    {0x079B, 0x0052, 1109},
-    {0x079B, 0x0057, 1545},
+    {0x079B, 0x0052, 1111},
+    {0x079B, 0x0057, 1557},
     {0x079B, 0x005C, 96},
     {0x079B, 0x0061, 87},
     {0x079B, 0x0066, 578},
     {0x079B, 0x006B, 88},
     {0x079B, 0x0070, 89},
-    {0x079B, 0x0075, 1030},
+    {0x079B, 0x0075, 1032},
     {0x079B, 0x007A, 571},
     {0x079B, 0x007F, 93},
-    {0x079B, 0x0084, 1524},
-    {0x079B, 0x0089, 1039},
+    {0x079B, 0x0084, 1536},
+    {0x079B, 0x0089, 1041},
     {0x079B, 0x008E, 79},
     {0x079B, 0x0093, 80},
-    {0x079B, 0x0098, 767},
+    {0x079B, 0x0098, 769},
     {0x07A5, 0x0020, 70},
-    {0x07A5, 0x0025, 1398},
+    {0x07A5, 0x0025, 1401},
     {0x07A5, 0x002A, 75},
     {0x07A8, 0x0020, 381},
     {0x07A8, 0x0025, 382},
@@ -5568,7 +5621,7 @@ const CodeName CODE_NAMES[] = {
     {0x07A8, 0x0061, 412},
     {0x07A8, 0x0066, 388},
     {0x07AF, 0x0020, 71},
-    {0x07AF, 0x0025, 1357},
+    {0x07AF, 0x0025, 1359},
     {0x07AF, 0x002A, 384},
     {0x07B2, 0x0020, 269},
     {0x07B2, 0x0025, 233},
@@ -5577,67 +5630,67 @@ const CodeName CODE_NAMES[] = {
     {0x07B2, 0x0034, 241},
     {0x07B2, 0x0039, 252},
     {0x07B6, 0x0020, 386},
-    {0x07B6, 0x0025, 1016},
-    {0x07B6, 0x002A, 1746},
-    {0x07B6, 0x002F, 947},
-    {0x07B6, 0x0034, 932},
-    {0x07B6, 0x0039, 1023},
+    {0x07B6, 0x0025, 1018},
+    {0x07B6, 0x002A, 1758},
+    {0x07B6, 0x002F, 949},
+    {0x07B6, 0x0034, 934},
+    {0x07B6, 0x0039, 1025},
     {0x07B6, 0x003E, 116},
     {0x07B6, 0x0043, 471},
     {0x07B6, 0x0048, 101},
     {0x07B6, 0x004D, 506},
     {0x07B6, 0x0052, 700},
-    {0x07B6, 0x0057, 1127},
-    {0x07B6, 0x005C, 1024},
+    {0x07B6, 0x0057, 1129},
+    {0x07B6, 0x005C, 1026},
     {0x07B6, 0x0061, 469},
-    {0x07BD, 0x0020, 1253},
+    {0x07BD, 0x0020, 1255},
     {0x07BD, 0x0025, 416},
-    {0x07BD, 0x002A, 1199},
-    {0x07BD, 0x002F, 1216},
-    {0x07BD, 0x0034, 1346},
-    {0x07C1, 0x0020, 905},
-    {0x07C4, 0x0020, 1690},
-    {0x07C4, 0x0025, 1036},
-    {0x07C4, 0x002A, 1691},
-    {0x07C4, 0x002F, 1733},
+    {0x07BD, 0x002A, 1201},
+    {0x07BD, 0x002F, 1218},
+    {0x07BD, 0x0034, 1348},
+    {0x07C1, 0x0020, 907},
+    {0x07C4, 0x0020, 1702},
+    {0x07C4, 0x0025, 1038},
+    {0x07C4, 0x002A, 1703},
+    {0x07C4, 0x002F, 1745},
     {0x07C8, 0x0020, 449},
     {0x07C8, 0x0025, 451},
-    {0x07C8, 0x002A, 1233},
+    {0x07C8, 0x002A, 1235},
     {0x07CB, 0x0020, 511},
-    {0x07CE, 0x0020, 771},
-    {0x07CE, 0x0025, 1298},
+    {0x07CE, 0x0020, 773},
+    {0x07CE, 0x0025, 1300},
     {0x07D1, 0x0020, 84},
-    {0x07D1, 0x0025, 1052},
-    {0x07D1, 0x002A, 1049},
-    {0x07D1, 0x002F, 1051},
-    {0x07D1, 0x0034, 1050},
+    {0x07D1, 0x0025, 1054},
+    {0x07D1, 0x002A, 1051},
+    {0x07D1, 0x002F, 1053},
+    {0x07D1, 0x0034, 1052},
     {0x07D5, 0x0020, 239},
     {0x07D5, 0x0025, 246},
     {0x07D5, 0x002A, 62},
-    {0x07D5, 0x002F, 739},
+    {0x07D5, 0x002F, 741},
     {0x07D5, 0x0034, 272},
-    {0x07D5, 0x0039, 1492},
+    {0x07D5, 0x0039, 1504},
     {0x07D5, 0x003E, 540},
-    {0x07D5, 0x0043, 1320},
+    {0x07D5, 0x0043, 1322},
     {0x07D5, 0x0048, 247},
     {0x07D5, 0x004D, 242},
     {0x07D5, 0x0052, 265},
-    {0x07D5, 0x0057, 959},
+    {0x07D5, 0x0057, 961},
     {0x07D5, 0x005C, 271},
-    {0x07D5, 0x0061, 738},
+    {0x07D5, 0x0061, 740},
     {0x07D5, 0x0066, 474},
     {0x07D5, 0x006B, 267},
-    {0x07D5, 0x0070, 988},
-    {0x07D5, 0x0075, 1341},
+    {0x07D5, 0x0070, 990},
+    {0x07D5, 0x0075, 1343},
     {0x07D5, 0x007A, 215},
     {0x07D5, 0x007F, 40},
     {0x07D5, 0x0084, 266},
     {0x07D5, 0x0089, 260},
-    {0x07D5, 0x008E, 741},
-    {0x07D5, 0x0093, 931},
-    {0x07D5, 0x0098, 960},
+    {0x07D5, 0x008E, 743},
+    {0x07D5, 0x0093, 933},
+    {0x07D5, 0x0098, 962},
     {0x07D5, 0x009D, 238},
-    {0x07D5, 0x00A2, 813},
+    {0x07D5, 0x00A2, 815},
     {0x07D5, 0x00A7, 236},
     {0x07D5, 0x00AC, 268},
     {0x07D5, 0x00B1, 253},
@@ -5646,43 +5699,43 @@ const CodeName CODE_NAMES[] = {
     {0x07D5, 0x00C0, 497},
     {0x07D5, 0x00C5, 20},
     {0x07D5, 0x00CA, 42},
-    {0x07D5, 0x00CF, 812},
+    {0x07D5, 0x00CF, 814},
     {0x07D5, 0x00D4, 377},
     {0x07D5, 0x00D9, 67},
     {0x07D5, 0x00DE, 274},
-    {0x07D5, 0x00E3, 817},
+    {0x07D5, 0x00E3, 819},
     {0x07D5, 0x00E8, 145},
     {0x07D5, 0x00ED, 270},
     {0x07D5, 0x00F2, 477},
-    {0x07E5, 0x0020, 1113},
-    {0x07E5, 0x0025, 1203},
+    {0x07E5, 0x0020, 1115},
+    {0x07E5, 0x0025, 1205},
     {0x07E5, 0x002A, 10},
-    {0x07E5, 0x002F, 1200},
-    {0x07E5, 0x0034, 1257},
-    {0x07E5, 0x0039, 1217},
-    {0x07E5, 0x003E, 1242},
+    {0x07E5, 0x002F, 1202},
+    {0x07E5, 0x0034, 1259},
+    {0x07E5, 0x0039, 1219},
+    {0x07E5, 0x003E, 1244},
     {0x07EA, 0x0020, 625},
-    {0x07EA, 0x0025, 1123},
+    {0x07EA, 0x0025, 1125},
     {0x07EA, 0x002A, 582},
     {0x07EA, 0x002F, 220},
     {0x07EA, 0x0034, 529},
-    {0x07EE, 0x0020, 1747},
+    {0x07EE, 0x0020, 1759},
     {0x07EE, 0x0025, 463},
-    {0x07EE, 0x002A, 1294},
-    {0x07EE, 0x002F, 1009},
-    {0x07EE, 0x0034, 1688},
+    {0x07EE, 0x002A, 1296},
+    {0x07EE, 0x002F, 1011},
+    {0x07EE, 0x0034, 1700},
     {0x07EE, 0x0039, 524},
-    {0x07EE, 0x003E, 1392},
-    {0x07EE, 0x0043, 1687},
-    {0x07F3, 0x0020, 1236},
-    {0x07F3, 0x0025, 1256},
-    {0x07F3, 0x002A, 1245},
-    {0x07F3, 0x002F, 1235},
+    {0x07EE, 0x003E, 1395},
+    {0x07EE, 0x0043, 1699},
+    {0x07F3, 0x0020, 1238},
+    {0x07F3, 0x0025, 1258},
+    {0x07F3, 0x002A, 1247},
+    {0x07F3, 0x002F, 1237},
     {0x07F7, 0x0020, 78},
     {0x07F7, 0x0025, 465},
     {0x07F7, 0x002A, 466},
     {0x07F7, 0x002F, 378},
-    {0x07F7, 0x0034, 1397},
+    {0x07F7, 0x0034, 1400},
     {0x07FB, 0x0020, 73},
     {0x07FB, 0x0025, 442},
     {0x07FB, 0x002A, 394},
@@ -5692,22 +5745,22 @@ const CodeName CODE_NAMES[] = {
     {0x07FB, 0x003E, 393},
     {0x07FB, 0x0043, 77},
     {0x0800, 0x0020, 401},
-    {0x0803, 0x0020, 1028},
-    {0x0803, 0x0025, 1035},
-    {0x0806, 0x0020, 755},
+    {0x0803, 0x0020, 1030},
+    {0x0803, 0x0025, 1037},
+    {0x0806, 0x0020, 757},
     {0x0806, 0x0025, 701},
-    {0x0809, 0x0020, 1586},
-    {0x0809, 0x0025, 1585},
-    {0x0809, 0x002A, 1077},
-    {0x0809, 0x002F, 1368},
-    {0x0809, 0x0034, 1370},
-    {0x0809, 0x0039, 1359},
-    {0x0809, 0x003E, 1360},
-    {0x0809, 0x0043, 1362},
-    {0x0809, 0x0048, 1064},
-    {0x0809, 0x004D, 1670},
-    {0x0809, 0x0052, 1361},
-    {0x080F, 0x0020, 1330},
+    {0x0809, 0x0020, 1598},
+    {0x0809, 0x0025, 1597},
+    {0x0809, 0x002A, 1079},
+    {0x0809, 0x002F, 1370},
+    {0x0809, 0x0034, 1372},
+    {0x0809, 0x0039, 1361},
+    {0x0809, 0x003E, 1362},
+    {0x0809, 0x0043, 1364},
+    {0x0809, 0x0048, 1066},
+    {0x0809, 0x004D, 1682},
+    {0x0809, 0x0052, 1363},
+    {0x080F, 0x0020, 1332},
     {0x080F, 0x0025, 454},
     {0x0812, 0x0020, 224},
     {0x0812, 0x0025, 695},
@@ -5715,296 +5768,296 @@ const CodeName CODE_NAMES[] = {
     {0x0812, 0x002F, 510},
     {0x0812, 0x0034, 453},
     {0x0816, 0x0020, 166},
-    {0x0816, 0x0025, 1629},
+    {0x0816, 0x0025, 1641},
     {0x0816, 0x002A, 165},
-    {0x0816, 0x002F, 1640},
-    {0x0816, 0x0034, 1630},
+    {0x0816, 0x002F, 1652},
+    {0x0816, 0x0034, 1642},
     {0x0816, 0x0039, 161},
-    {0x0816, 0x003E, 1638},
-    {0x0816, 0x0043, 1644},
-    {0x0816, 0x0048, 1646},
-    {0x0816, 0x004D, 1645},
-    {0x0816, 0x0052, 1637},
-    {0x0816, 0x0057, 1327},
-    {0x081C, 0x0020, 1196},
-    {0x081C, 0x0025, 889},
-    {0x081C, 0x002A, 1237},
+    {0x0816, 0x003E, 1650},
+    {0x0816, 0x0043, 1656},
+    {0x0816, 0x0048, 1658},
+    {0x0816, 0x004D, 1657},
+    {0x0816, 0x0052, 1649},
+    {0x0816, 0x0057, 1329},
+    {0x081C, 0x0020, 1198},
+    {0x081C, 0x0025, 891},
+    {0x081C, 0x002A, 1239},
     {0x081C, 0x002F, 534},
-    {0x081C, 0x0034, 1321},
+    {0x081C, 0x0034, 1323},
     {0x081C, 0x0039, 459},
-    {0x081C, 0x003E, 907},
-    {0x0821, 0x0020, 1516},
-    {0x0821, 0x0025, 1584},
-    {0x0821, 0x002A, 1507},
+    {0x081C, 0x003E, 909},
+    {0x0821, 0x0020, 1528},
+    {0x0821, 0x0025, 1596},
+    {0x0821, 0x002A, 1519},
     {0x0821, 0x002F, 167},
-    {0x0821, 0x0034, 952},
+    {0x0821, 0x0034, 954},
     {0x0825, 0x0020, 225},
     {0x0825, 0x0025, 222},
     {0x0825, 0x002A, 696},
-    {0x0828, 0x0020, 1182},
-    {0x0828, 0x0025, 1180},
-    {0x0828, 0x002A, 732},
+    {0x0828, 0x0020, 1184},
+    {0x0828, 0x0025, 1182},
+    {0x0828, 0x002A, 734},
     {0x0828, 0x002F, 691},
-    {0x082C, 0x0020, 800},
-    {0x082C, 0x0025, 983},
-    {0x082C, 0x002A, 1373},
-    {0x082C, 0x002F, 799},
-    {0x082C, 0x0034, 797},
-    {0x082C, 0x0039, 801},
-    {0x082C, 0x003E, 798},
-    {0x082C, 0x0043, 802},
+    {0x082C, 0x0020, 802},
+    {0x082C, 0x0025, 985},
+    {0x082C, 0x002A, 1375},
+    {0x082C, 0x002F, 801},
+    {0x082C, 0x0034, 799},
+    {0x082C, 0x0039, 803},
+    {0x082C, 0x003E, 800},
+    {0x082C, 0x0043, 804},
     {0x082C, 0x0048, 422},
-    {0x082C, 0x004D, 1589},
-    {0x0832, 0x0020, 1191},
-    {0x0832, 0x0025, 1186},
-    {0x0832, 0x002A, 1178},
-    {0x0832, 0x002F, 1380},
+    {0x082C, 0x004D, 1601},
+    {0x0832, 0x0020, 1193},
+    {0x0832, 0x0025, 1188},
+    {0x0832, 0x002A, 1180},
+    {0x0832, 0x002F, 1382},
     {0x0832, 0x0034, 250},
-    {0x0832, 0x0039, 1258},
+    {0x0832, 0x0039, 1260},
     {0x0836, 0x0020, 360},
-    {0x0836, 0x0025, 1045},
+    {0x0836, 0x0025, 1047},
     {0x0836, 0x002A, 499},
-    {0x0836, 0x002F, 1022},
-    {0x0836, 0x0034, 1363},
-    {0x0836, 0x0039, 808},
-    {0x0836, 0x003E, 1663},
-    {0x0836, 0x0043, 943},
-    {0x0836, 0x0048, 1034},
-    {0x0836, 0x004D, 935},
+    {0x0836, 0x002F, 1024},
+    {0x0836, 0x0034, 1365},
+    {0x0836, 0x0039, 810},
+    {0x0836, 0x003E, 1675},
+    {0x0836, 0x0043, 945},
+    {0x0836, 0x0048, 1036},
+    {0x0836, 0x004D, 937},
     {0x0836, 0x0052, 98},
-    {0x0836, 0x0057, 1493},
+    {0x0836, 0x0057, 1505},
     {0x0836, 0x005C, 473},
-    {0x0836, 0x0061, 807},
-    {0x0836, 0x0066, 1382},
+    {0x0836, 0x0061, 809},
+    {0x0836, 0x0066, 1384},
     {0x0836, 0x006B, 408},
-    {0x0836, 0x0070, 1033},
-    {0x0836, 0x0075, 1027},
-    {0x0836, 0x007A, 1021},
-    {0x0836, 0x007F, 1018},
-    {0x0836, 0x0084, 1020},
-    {0x0836, 0x0089, 1044},
-    {0x0836, 0x008E, 1037},
+    {0x0836, 0x0070, 1035},
+    {0x0836, 0x0075, 1029},
+    {0x0836, 0x007A, 1023},
+    {0x0836, 0x007F, 1020},
+    {0x0836, 0x0084, 1022},
+    {0x0836, 0x0089, 1046},
+    {0x0836, 0x008E, 1039},
     {0x0836, 0x0093, 263},
     {0x0836, 0x0098, 58},
-    {0x0836, 0x009D, 948},
-    {0x0836, 0x00A2, 954},
-    {0x0836, 0x00A7, 713},
-    {0x0836, 0x00AC, 1031},
-    {0x0836, 0x00B1, 1019},
+    {0x0836, 0x009D, 950},
+    {0x0836, 0x00A2, 956},
+    {0x0836, 0x00A7, 714},
+    {0x0836, 0x00AC, 1033},
+    {0x0836, 0x00B1, 1021},
     {0x0836, 0x00B6, 495},
-    {0x0836, 0x00BB, 1029},
-    {0x0836, 0x00C0, 945},
-    {0x0836, 0x00C5, 1364},
-    {0x0836, 0x00CA, 1130},
-    {0x0836, 0x00CF, 1266},
-    {0x0836, 0x00D4, 964},
-    {0x0844, 0x0020, 936},
-    {0x0844, 0x0025, 1248},
-    {0x0844, 0x002A, 909},
-    {0x0844, 0x002F, 904},
-    {0x0844, 0x0034, 892},
-    {0x0848, 0x0020, 1225},
-    {0x0848, 0x0025, 1227},
-    {0x0848, 0x002A, 1657},
+    {0x0836, 0x00BB, 1031},
+    {0x0836, 0x00C0, 947},
+    {0x0836, 0x00C5, 1366},
+    {0x0836, 0x00CA, 1132},
+    {0x0836, 0x00CF, 1268},
+    {0x0836, 0x00D4, 966},
+    {0x0844, 0x0020, 938},
+    {0x0844, 0x0025, 1250},
+    {0x0844, 0x002A, 911},
+    {0x0844, 0x002F, 906},
+    {0x0844, 0x0034, 894},
+    {0x0848, 0x0020, 1227},
+    {0x0848, 0x0025, 1229},
+    {0x0848, 0x002A, 1669},
     {0x0848, 0x002F, 708},
-    {0x0848, 0x0034, 1659},
-    {0x0850, 0x0020, 1269},
-    {0x0850, 0x0025, 1268},
-    {0x0850, 0x002A, 1040},
+    {0x0848, 0x0034, 1671},
+    {0x0850, 0x0020, 1271},
+    {0x0850, 0x0025, 1270},
+    {0x0850, 0x002A, 1042},
     {0x0853, 0x0020, 104},
-    {0x0853, 0x0025, 762},
-    {0x0853, 0x002A, 747},
-    {0x0853, 0x002F, 1522},
-    {0x0857, 0x0020, 1000},
-    {0x085A, 0x0020, 790},
-    {0x085A, 0x0025, 777},
-    {0x085A, 0x002A, 779},
-    {0x085A, 0x002F, 796},
-    {0x085A, 0x0034, 783},
-    {0x085A, 0x0039, 795},
-    {0x085A, 0x003E, 789},
-    {0x085A, 0x0043, 787},
-    {0x085A, 0x0048, 792},
-    {0x085A, 0x004D, 1129},
-    {0x085A, 0x0052, 791},
-    {0x085A, 0x0057, 782},
-    {0x085A, 0x005C, 1569},
-    {0x085A, 0x0061, 794},
-    {0x085A, 0x0066, 788},
-    {0x085A, 0x006B, 786},
+    {0x0853, 0x0025, 764},
+    {0x0853, 0x002A, 749},
+    {0x0853, 0x002F, 1534},
+    {0x0857, 0x0020, 1002},
+    {0x085A, 0x0020, 792},
+    {0x085A, 0x0025, 779},
+    {0x085A, 0x002A, 781},
+    {0x085A, 0x002F, 798},
+    {0x085A, 0x0034, 785},
+    {0x085A, 0x0039, 797},
+    {0x085A, 0x003E, 791},
+    {0x085A, 0x0043, 789},
+    {0x085A, 0x0048, 794},
+    {0x085A, 0x004D, 1131},
+    {0x085A, 0x0052, 793},
+    {0x085A, 0x0057, 784},
+    {0x085A, 0x005C, 1581},
+    {0x085A, 0x0061, 796},
+    {0x085A, 0x0066, 790},
+    {0x085A, 0x006B, 788},
     {0x085A, 0x0070, 458},
-    {0x085A, 0x0075, 778},
-    {0x0862, 0x0020, 714},
-    {0x0862, 0x0025, 715},
-    {0x0862, 0x002A, 1743},
-    {0x0862, 0x002F, 1172},
-    {0x0866, 0x0020, 748},
+    {0x085A, 0x0075, 780},
+    {0x0862, 0x0020, 715},
+    {0x0862, 0x0025, 716},
+    {0x0862, 0x002A, 1755},
+    {0x0862, 0x002F, 1174},
+    {0x0866, 0x0020, 750},
     {0x0866, 0x0025, 64},
     {0x0866, 0x002A, 500},
     {0x0866, 0x002F, 61},
     {0x0866, 0x0034, 373},
     {0x0866, 0x0039, 343},
-    {0x0866, 0x003E, 1313},
-    {0x0866, 0x0043, 985},
+    {0x0866, 0x003E, 1315},
+    {0x0866, 0x0043, 987},
     {0x0866, 0x0048, 483},
-    {0x0866, 0x004D, 1282},
-    {0x0866, 0x0052, 1534},
+    {0x0866, 0x004D, 1284},
+    {0x0866, 0x0052, 1546},
     {0x0866, 0x0057, 513},
-    {0x0866, 0x005C, 1675},
-    {0x0866, 0x0061, 997},
+    {0x0866, 0x005C, 1687},
+    {0x0866, 0x0061, 999},
     {0x0866, 0x0066, 216},
     {0x0866, 0x006B, 63},
     {0x0866, 0x0070, 65},
-    {0x0866, 0x0075, 849},
+    {0x0866, 0x0075, 851},
     {0x0866, 0x007A, 66},
-    {0x0866, 0x007F, 1533},
-    {0x0866, 0x0084, 1295},
-    {0x0866, 0x0089, 850},
+    {0x0866, 0x007F, 1545},
+    {0x0866, 0x0084, 1297},
+    {0x0866, 0x0089, 852},
     {0x0866, 0x008E, 281},
-    {0x0866, 0x0093, 761},
+    {0x0866, 0x0093, 763},
     {0x0866, 0x0098, 508},
     {0x0866, 0x009D, 207},
     {0x0866, 0x00A2, 518},
-    {0x0866, 0x00A7, 986},
-    {0x0866, 0x00AC, 987},
+    {0x0866, 0x00A7, 988},
+    {0x0866, 0x00AC, 989},
     {0x0866, 0x00B1, 279},
     {0x0866, 0x00B6, 512},
     {0x0866, 0x00BB, 424},
-    {0x0866, 0x00C0, 756},
-    {0x0873, 0x0020, 1263},
+    {0x0866, 0x00C0, 758},
+    {0x0873, 0x0020, 1265},
     {0x0873, 0x0025, 47},
-    {0x0873, 0x002A, 1124},
+    {0x0873, 0x002A, 1126},
     {0x0876, 0x0020, 172},
     {0x0876, 0x0025, 455},
-    {0x0876, 0x002A, 1072},
-    {0x0876, 0x002F, 1350},
-    {0x0876, 0x0034, 1499},
-    {0x0876, 0x0039, 1384},
-    {0x0876, 0x003E, 1332},
-    {0x0876, 0x0043, 1154},
+    {0x0876, 0x002A, 1074},
+    {0x0876, 0x002F, 1352},
+    {0x0876, 0x0034, 1511},
+    {0x0876, 0x0039, 1386},
+    {0x0876, 0x003E, 1334},
+    {0x0876, 0x0043, 1156},
     {0x0876, 0x0048, 105},
     {0x0876, 0x004D, 9},
     {0x0876, 0x0052, 527},
     {0x087C, 0x0020, 201},
     {0x087C, 0x0025, 475},
-    {0x087F, 0x0020, 1369},
-    {0x087F, 0x0025, 1513},
+    {0x087F, 0x0020, 1371},
+    {0x087F, 0x0025, 1525},
     {0x087F, 0x002A, 544},
     {0x087F, 0x002F, 439},
     {0x087F, 0x0034, 440},
-    {0x087F, 0x0039, 1508},
-    {0x087F, 0x003E, 1509},
-    {0x087F, 0x0043, 1517},
-    {0x087F, 0x0048, 1515},
-    {0x0884, 0x0020, 980},
-    {0x0884, 0x0025, 974},
-    {0x0884, 0x002A, 899},
-    {0x0884, 0x002F, 972},
+    {0x087F, 0x0039, 1520},
+    {0x087F, 0x003E, 1521},
+    {0x087F, 0x0043, 1529},
+    {0x087F, 0x0048, 1527},
+    {0x0884, 0x0020, 982},
+    {0x0884, 0x0025, 976},
+    {0x0884, 0x002A, 901},
+    {0x0884, 0x002F, 974},
     {0x0884, 0x0034, 420},
-    {0x0884, 0x0039, 773},
-    {0x0884, 0x003E, 973},
-    {0x0884, 0x0043, 1078},
-    {0x0884, 0x0048, 969},
+    {0x0884, 0x0039, 775},
+    {0x0884, 0x003E, 975},
+    {0x0884, 0x0043, 1080},
+    {0x0884, 0x0048, 971},
     {0x0884, 0x004D, 523},
-    {0x0884, 0x0052, 1125},
-    {0x0884, 0x0057, 977},
+    {0x0884, 0x0052, 1127},
+    {0x0884, 0x0057, 979},
     {0x0884, 0x005C, 140},
-    {0x0884, 0x0061, 976},
-    {0x0884, 0x0066, 900},
+    {0x0884, 0x0061, 978},
+    {0x0884, 0x0066, 902},
     {0x088B, 0x0020, 131},
-    {0x088B, 0x0025, 916},
+    {0x088B, 0x0025, 918},
     {0x088B, 0x002A, 478},
-    {0x088B, 0x002F, 1518},
-    {0x088B, 0x0034, 1279},
+    {0x088B, 0x002F, 1530},
+    {0x088B, 0x0034, 1281},
     {0x088B, 0x0039, 554},
-    {0x088B, 0x003E, 917},
-    {0x088B, 0x0043, 1157},
-    {0x088B, 0x0048, 1311},
+    {0x088B, 0x003E, 919},
+    {0x088B, 0x0043, 1159},
+    {0x088B, 0x0048, 1313},
     {0x088B, 0x004D, 136},
-    {0x088B, 0x0052, 1399},
+    {0x088B, 0x0052, 1402},
     {0x088B, 0x0057, 135},
-    {0x0891, 0x0020, 1015},
-    {0x0891, 0x0025, 1012},
+    {0x0891, 0x0020, 1017},
+    {0x0891, 0x0025, 1014},
     {0x0891, 0x002A, 202},
-    {0x0891, 0x002F, 1014},
-    {0x0891, 0x0034, 1013},
-    {0x0895, 0x0020, 1262},
-    {0x0895, 0x0025, 1490},
+    {0x0891, 0x002F, 1016},
+    {0x0891, 0x0034, 1015},
+    {0x0895, 0x0020, 1264},
+    {0x0895, 0x0025, 1502},
     {0x0895, 0x002A, 710},
     {0x0895, 0x002F, 12},
-    {0x0895, 0x0034, 1299},
+    {0x0895, 0x0034, 1301},
     {0x0895, 0x0039, 200},
-    {0x0895, 0x003E, 726},
-    {0x0895, 0x0043, 1089},
+    {0x0895, 0x003E, 727},
+    {0x0895, 0x0043, 1091},
     {0x089A, 0x0020, 528},
-    {0x089A, 0x0025, 1301},
+    {0x089A, 0x0025, 1303},
     {0x089A, 0x002A, 205},
-    {0x089A, 0x002F, 910},
+    {0x089A, 0x002F, 912},
     {0x089A, 0x0034, 13},
     {0x089A, 0x0039, 138},
     {0x089A, 0x003E, 669},
     {0x089A, 0x0043, 37},
-    {0x089A, 0x0048, 1339},
-    {0x089F, 0x0020, 1325},
-    {0x08A2, 0x0020, 729},
+    {0x089A, 0x0048, 1341},
+    {0x089F, 0x0020, 1327},
+    {0x08A2, 0x0020, 731},
     {0x08A5, 0x0020, 432},
     {0x08A8, 0x0020, 505},
     {0x08A8, 0x0025, 342},
     {0x08A8, 0x002A, 550},
     {0x08AB, 0x0020, 610},
-    {0x08AB, 0x0025, 1139},
-    {0x08AE, 0x0020, 1094},
+    {0x08AB, 0x0025, 1141},
+    {0x08AE, 0x0020, 1096},
     {0x08AE, 0x0025, 154},
-    {0x08AE, 0x002A, 1684},
+    {0x08AE, 0x002A, 1696},
     {0x08AE, 0x002F, 150},
     {0x08AE, 0x0034, 148},
     {0x08AE, 0x0039, 704},
     {0x08AE, 0x003E, 157},
     {0x08AE, 0x0043, 153},
-    {0x08B3, 0x0020, 1506},
+    {0x08B3, 0x0020, 1518},
     {0x08B3, 0x0025, 141},
-    {0x08B3, 0x002A, 1185},
+    {0x08B3, 0x002A, 1187},
     {0x08B3, 0x002F, 142},
     {0x08B3, 0x0034, 147},
     {0x08B7, 0x0020, 292},
-    {0x08B7, 0x0025, 1676},
-    {0x08B7, 0x002A, 1718},
-    {0x08B7, 0x002F, 1195},
-    {0x08B7, 0x0034, 1685},
+    {0x08B7, 0x0025, 1688},
+    {0x08B7, 0x002A, 1730},
+    {0x08B7, 0x002F, 1197},
+    {0x08B7, 0x0034, 713},
     {0x08B7, 0x0039, 436},
-    {0x08B7, 0x003E, 1374},
+    {0x08B7, 0x003E, 1376},
     {0x08BC, 0x0020, 211},
     {0x08BC, 0x0025, 206},
     {0x08BC, 0x002A, 537},
     {0x08BC, 0x002F, 212},
-    {0x08BC, 0x0034, 1700},
+    {0x08BC, 0x0034, 1712},
     {0x08BC, 0x0039, 217},
     {0x08BC, 0x003E, 219},
     {0x08BC, 0x0043, 213},
-    {0x08C1, 0x0020, 1716},
-    {0x08C1, 0x0025, 1728},
+    {0x08C1, 0x0020, 1728},
+    {0x08C1, 0x0025, 1740},
     {0x08C1, 0x002A, 127},
-    {0x08C1, 0x002F, 1732},
+    {0x08C1, 0x002F, 1744},
     {0x08C1, 0x0034, 126},
-    {0x08C1, 0x0039, 1724},
-    {0x08C1, 0x003E, 1254},
+    {0x08C1, 0x0039, 1736},
+    {0x08C1, 0x003E, 1256},
     {0x08C1, 0x0043, 210},
-    {0x08C1, 0x0048, 1723},
+    {0x08C1, 0x0048, 1735},
     {0x08C1, 0x004D, 128},
     {0x08C1, 0x0052, 218},
-    {0x08C1, 0x0057, 1722},
-    {0x08C1, 0x005C, 1710},
-    {0x08C1, 0x0061, 1708},
-    {0x08C1, 0x0066, 1699},
-    {0x08C1, 0x006B, 1703},
-    {0x08C1, 0x0070, 1711},
+    {0x08C1, 0x0057, 1734},
+    {0x08C1, 0x005C, 1722},
+    {0x08C1, 0x0061, 1720},
+    {0x08C1, 0x0066, 1711},
+    {0x08C1, 0x006B, 1715},
+    {0x08C1, 0x0070, 1723},
     {0x08C1, 0x0075, 125},
-    {0x08C1, 0x007A, 1696},
-    {0x08C1, 0x007F, 1714},
+    {0x08C1, 0x007A, 1708},
+    {0x08C1, 0x007F, 1726},
     {0x08CA, 0x0020, 11},
-    {0x08CA, 0x0025, 1719},
-    {0x08CA, 0x002A, 1701},
-    {0x08CA, 0x002F, 1705},
+    {0x08CA, 0x0025, 1731},
+    {0x08CA, 0x002A, 1713},
+    {0x08CA, 0x002F, 1717},
     {0x08CA, 0x0034, 699},
     {0x08CE, 0x0020, 586},
     {0x08CE, 0x0025, 592},
@@ -6014,127 +6067,127 @@ const CodeName CODE_NAMES[] = {
     {0x08CE, 0x0039, 600},
     {0x08CE, 0x003E, 204},
     {0x08CE, 0x0043, 596},
-    {0x08D6, 0x0020, 1276},
-    {0x08D6, 0x0025, 1273},
-    {0x08D6, 0x002A, 1277},
-    {0x08D6, 0x002F, 1272},
-    {0x08D6, 0x0034, 1274},
+    {0x08D6, 0x0020, 1278},
+    {0x08D6, 0x0025, 1275},
+    {0x08D6, 0x002A, 1279},
+    {0x08D6, 0x002F, 1274},
+    {0x08D6, 0x0034, 1276},
     {0x08DD, 0x0020, 450},
-    {0x08DD, 0x0025, 764},
+    {0x08DD, 0x0025, 766},
     {0x08DD, 0x002A, 221},
-    {0x08E0, 0x0020, 1678},
+    {0x08E0, 0x0020, 1690},
     {0x08E0, 0x0025, 194},
     {0x08E0, 0x002A, 189},
     {0x08E0, 0x002F, 187},
     {0x08E0, 0x0034, 183},
-    {0x08E0, 0x0039, 1601},
-    {0x08E0, 0x003E, 1622},
+    {0x08E0, 0x0039, 1613},
+    {0x08E0, 0x003E, 1634},
     {0x08E0, 0x0043, 176},
-    {0x08E0, 0x0048, 1356},
+    {0x08E0, 0x0048, 1358},
     {0x08E0, 0x004D, 177},
     {0x08E0, 0x0052, 180},
-    {0x08E6, 0x0020, 1194},
-    {0x08E6, 0x0025, 1211},
-    {0x08E6, 0x002A, 1608},
-    {0x08E6, 0x002F, 1602},
-    {0x08E6, 0x0034, 1259},
-    {0x08E6, 0x0039, 926},
-    {0x08E6, 0x003E, 1619},
-    {0x08E6, 0x0043, 1616},
+    {0x08E6, 0x0020, 1196},
+    {0x08E6, 0x0025, 1213},
+    {0x08E6, 0x002A, 1620},
+    {0x08E6, 0x002F, 1614},
+    {0x08E6, 0x0034, 1261},
+    {0x08E6, 0x0039, 928},
+    {0x08E6, 0x003E, 1631},
+    {0x08E6, 0x0043, 1628},
     {0x08E6, 0x0048, 102},
-    {0x08E6, 0x004D, 1600},
-    {0x08E6, 0x0052, 1614},
-    {0x08E6, 0x0057, 1604},
-    {0x08E6, 0x005C, 1618},
-    {0x08E6, 0x0061, 1689},
-    {0x08ED, 0x0020, 1243},
-    {0x08ED, 0x0025, 754},
-    {0x08F0, 0x0020, 1080},
-    {0x08F0, 0x0025, 780},
-    {0x08F0, 0x002A, 784},
-    {0x08F0, 0x002F, 793},
-    {0x08F0, 0x0034, 995},
+    {0x08E6, 0x004D, 1612},
+    {0x08E6, 0x0052, 1626},
+    {0x08E6, 0x0057, 1616},
+    {0x08E6, 0x005C, 1630},
+    {0x08E6, 0x0061, 1701},
+    {0x08ED, 0x0020, 1245},
+    {0x08ED, 0x0025, 756},
+    {0x08F0, 0x0020, 1082},
+    {0x08F0, 0x0025, 782},
+    {0x08F0, 0x002A, 786},
+    {0x08F0, 0x002F, 795},
+    {0x08F0, 0x0034, 997},
     {0x08F4, 0x0020, 264},
-    {0x08F4, 0x0025, 999},
-    {0x08F4, 0x002A, 856},
-    {0x08F4, 0x002F, 996},
-    {0x08F4, 0x0034, 1548},
-    {0x08F4, 0x0039, 1749},
-    {0x08F4, 0x003E, 1549},
-    {0x08F4, 0x0043, 1551},
-    {0x08F4, 0x0048, 852},
-    {0x08F4, 0x004D, 855},
-    {0x08F4, 0x0052, 851},
-    {0x08F4, 0x0057, 853},
-    {0x08F4, 0x005C, 1550},
+    {0x08F4, 0x0025, 1001},
+    {0x08F4, 0x002A, 858},
+    {0x08F4, 0x002F, 998},
+    {0x08F4, 0x0034, 1560},
+    {0x08F4, 0x0039, 1761},
+    {0x08F4, 0x003E, 1561},
+    {0x08F4, 0x0043, 1563},
+    {0x08F4, 0x0048, 854},
+    {0x08F4, 0x004D, 857},
+    {0x08F4, 0x0052, 853},
+    {0x08F4, 0x0057, 855},
+    {0x08F4, 0x005C, 1562},
     {0x08F4, 0x0061, 191},
     {0x08F4, 0x0066, 514},
-    {0x08F4, 0x006B, 1669},
-    {0x08F4, 0x0070, 854},
+    {0x08F4, 0x006B, 1681},
+    {0x08F4, 0x0070, 856},
     {0x08F4, 0x0075, 517},
     {0x08F4, 0x007A, 38},
     {0x08F4, 0x007F, 498},
-    {0x08F4, 0x0084, 1750},
+    {0x08F4, 0x0084, 1762},
     {0x08F4, 0x0089, 521},
-    {0x08F4, 0x008E, 1547},
-    {0x08FE, 0x0020, 1187},
+    {0x08F4, 0x008E, 1559},
+    {0x08FE, 0x0020, 1189},
     {0x08FE, 0x0025, 400},
-    {0x08FE, 0x002A, 1060},
-    {0x0901, 0x0020, 1112},
-    {0x0901, 0x0025, 1103},
-    {0x0901, 0x002A, 1104},
+    {0x08FE, 0x002A, 1062},
+    {0x0901, 0x0020, 1114},
+    {0x0901, 0x0025, 1105},
+    {0x0901, 0x002A, 1106},
     {0x0901, 0x002F, 703},
-    {0x0901, 0x0034, 1081},
-    {0x0901, 0x0039, 1521},
-    {0x0901, 0x003E, 927},
-    {0x0901, 0x0043, 718},
-    {0x0901, 0x0048, 1381},
-    {0x0901, 0x004D, 1099},
-    {0x0901, 0x0052, 1093},
-    {0x0901, 0x0057, 1105},
-    {0x0901, 0x005C, 1683},
+    {0x0901, 0x0034, 1083},
+    {0x0901, 0x0039, 1533},
+    {0x0901, 0x003E, 929},
+    {0x0901, 0x0043, 719},
+    {0x0901, 0x0048, 1383},
+    {0x0901, 0x004D, 1101},
+    {0x0901, 0x0052, 1095},
+    {0x0901, 0x0057, 1107},
+    {0x0901, 0x005C, 1695},
     {0x0901, 0x0061, 468},
     {0x0901, 0x0066, 709},
     {0x0908, 0x0020, 179},
     {0x0908, 0x0025, 181},
-    {0x0908, 0x002A, 1239},
-    {0x0908, 0x002F, 1240},
-    {0x0908, 0x0034, 1177},
-    {0x0908, 0x0039, 1302},
+    {0x0908, 0x002A, 1241},
+    {0x0908, 0x002F, 1242},
+    {0x0908, 0x0034, 1179},
+    {0x0908, 0x0039, 1304},
     {0x0908, 0x003E, 249},
-    {0x0908, 0x0043, 928},
+    {0x0908, 0x0043, 930},
     {0x0908, 0x0048, 188},
-    {0x090D, 0x0020, 992},
-    {0x0910, 0x0020, 1119},
-    {0x0910, 0x0025, 1111},
-    {0x0910, 0x002A, 1377},
-    {0x0910, 0x002F, 860},
+    {0x090D, 0x0020, 994},
+    {0x0910, 0x0020, 1121},
+    {0x0910, 0x0025, 1113},
+    {0x0910, 0x002A, 1379},
+    {0x0910, 0x002F, 862},
     {0x0910, 0x0034, 55},
-    {0x0910, 0x0039, 1106},
-    {0x0910, 0x003E, 861},
-    {0x0910, 0x0043, 1692},
-    {0x0910, 0x0048, 858},
-    {0x0910, 0x004D, 859},
+    {0x0910, 0x0039, 1108},
+    {0x0910, 0x003E, 863},
+    {0x0910, 0x0043, 1704},
+    {0x0910, 0x0048, 860},
+    {0x0910, 0x004D, 861},
     {0x0910, 0x0052, 488},
-    {0x0910, 0x0057, 1583},
-    {0x0910, 0x005C, 930},
-    {0x0910, 0x0061, 1726},
+    {0x0910, 0x0057, 1595},
+    {0x0910, 0x005C, 932},
+    {0x0910, 0x0061, 1738},
     {0x0910, 0x0066, 137},
-    {0x0910, 0x006B, 1376},
+    {0x0910, 0x006B, 1378},
     {0x0910, 0x0070, 46},
-    {0x0910, 0x0075, 965},
-    {0x0910, 0x007A, 1025},
-    {0x0910, 0x007F, 1090},
+    {0x0910, 0x0075, 967},
+    {0x0910, 0x007A, 1027},
+    {0x0910, 0x007F, 1092},
     {0x0919, 0x0020, 648},
     {0x0919, 0x0025, 645},
-    {0x0919, 0x002A, 1754},
+    {0x0919, 0x002A, 1766},
     {0x0919, 0x002F, 665},
     {0x0919, 0x0034, 124},
     {0x0919, 0x0039, 617},
     {0x0920, 0x0020, 423},
-    {0x0920, 0x0025, 1558},
-    {0x0920, 0x002A, 887},
-    {0x0923, 0x0020, 890},
+    {0x0920, 0x0025, 1570},
+    {0x0920, 0x002A, 889},
+    {0x0923, 0x0020, 892},
     {0x0928, 0x0020, 671},
     {0x0928, 0x0025, 526},
     {0x0928, 0x002A, 7},
@@ -6146,138 +6199,138 @@ const CodeName CODE_NAMES[] = {
     {0x0928, 0x0048, 689},
     {0x0928, 0x004D, 574},
     {0x0928, 0x0052, 573},
-    {0x0928, 0x0057, 1155},
+    {0x0928, 0x0057, 1157},
     {0x092E, 0x0020, 496},
     {0x092E, 0x0025, 545},
-    {0x092E, 0x002A, 1164},
+    {0x092E, 0x002A, 1166},
     {0x092E, 0x002F, 431},
     {0x092E, 0x0034, 159},
-    {0x0932, 0x0020, 1148},
-    {0x0932, 0x0025, 1138},
-    {0x0932, 0x002A, 1143},
-    {0x0932, 0x002F, 1136},
-    {0x0932, 0x0034, 1142},
-    {0x0932, 0x0039, 1151},
-    {0x0932, 0x003E, 1145},
-    {0x0932, 0x0043, 1137},
-    {0x0932, 0x0048, 1141},
-    {0x0932, 0x004D, 1133},
-    {0x0932, 0x0052, 1149},
-    {0x0932, 0x0057, 1144},
-    {0x0932, 0x005C, 1140},
+    {0x0932, 0x0020, 1150},
+    {0x0932, 0x0025, 1140},
+    {0x0932, 0x002A, 1145},
+    {0x0932, 0x002F, 1138},
+    {0x0932, 0x0034, 1144},
+    {0x0932, 0x0039, 1153},
+    {0x0932, 0x003E, 1147},
+    {0x0932, 0x0043, 1139},
+    {0x0932, 0x0048, 1143},
+    {0x0932, 0x004D, 1135},
+    {0x0932, 0x0052, 1151},
+    {0x0932, 0x0057, 1146},
+    {0x0932, 0x005C, 1142},
     {0x0939, 0x0020, 536},
     {0x0939, 0x0025, 49},
     {0x0939, 0x002A, 581},
-    {0x0939, 0x002F, 1546},
-    {0x0939, 0x0034, 1523},
+    {0x0939, 0x002F, 1558},
+    {0x0939, 0x0034, 1535},
     {0x0939, 0x0039, 24},
     {0x0939, 0x003E, 683},
-    {0x0939, 0x0043, 1378},
+    {0x0939, 0x0043, 1380},
     {0x0939, 0x0048, 604},
     {0x0939, 0x004D, 26},
     {0x0939, 0x0052, 504},
-    {0x0939, 0x0057, 760},
+    {0x0939, 0x0057, 762},
     {0x0939, 0x005C, 535},
     {0x0939, 0x0061, 36},
-    {0x0940, 0x0020, 897},
-    {0x0940, 0x0025, 923},
-    {0x0940, 0x002A, 1071},
-    {0x0940, 0x002F, 1091},
-    {0x0940, 0x0034, 1107},
-    {0x0940, 0x0039, 1108},
-    {0x0940, 0x003E, 966},
+    {0x0940, 0x0020, 899},
+    {0x0940, 0x0025, 925},
+    {0x0940, 0x002A, 1073},
+    {0x0940, 0x002F, 1093},
+    {0x0940, 0x0034, 1109},
+    {0x0940, 0x0039, 1110},
+    {0x0940, 0x003E, 968},
     {0x0940, 0x0043, 81},
-    {0x0940, 0x0048, 1096},
-    {0x0940, 0x004D, 963},
-    {0x0940, 0x0052, 1525},
-    {0x0940, 0x0057, 1592},
-    {0x0940, 0x005C, 1114},
-    {0x0940, 0x0061, 1095},
-    {0x0940, 0x0066, 1544},
-    {0x0940, 0x006B, 1116},
-    {0x0940, 0x0070, 1120},
-    {0x0940, 0x0075, 1102},
-    {0x0940, 0x007A, 1115},
-    {0x0940, 0x007F, 766},
-    {0x0949, 0x0020, 1110},
-    {0x0949, 0x0025, 1098},
-    {0x0949, 0x002A, 1061},
-    {0x0949, 0x002F, 1121},
-    {0x0949, 0x0034, 1100},
+    {0x0940, 0x0048, 1098},
+    {0x0940, 0x004D, 965},
+    {0x0940, 0x0052, 1537},
+    {0x0940, 0x0057, 1604},
+    {0x0940, 0x005C, 1116},
+    {0x0940, 0x0061, 1097},
+    {0x0940, 0x0066, 1556},
+    {0x0940, 0x006B, 1118},
+    {0x0940, 0x0070, 1122},
+    {0x0940, 0x0075, 1104},
+    {0x0940, 0x007A, 1117},
+    {0x0940, 0x007F, 768},
+    {0x0949, 0x0020, 1112},
+    {0x0949, 0x0025, 1100},
+    {0x0949, 0x002A, 1063},
+    {0x0949, 0x002F, 1123},
+    {0x0949, 0x0034, 1102},
     {0x094D, 0x0020, 678},
     {0x094D, 0x0025, 662},
     {0x094D, 0x002A, 575},
     {0x094D, 0x002F, 649},
-    {0x094D, 0x0034, 830},
+    {0x094D, 0x0034, 832},
     {0x094D, 0x0039, 620},
-    {0x094D, 0x003E, 1520},
+    {0x094D, 0x003E, 1532},
     {0x094D, 0x0043, 525},
     {0x094D, 0x0048, 668},
-    {0x094D, 0x004D, 1314},
-    {0x094D, 0x0052, 839},
+    {0x094D, 0x004D, 1316},
+    {0x094D, 0x0052, 841},
     {0x0953, 0x0020, 682},
     {0x0953, 0x0025, 276},
-    {0x0953, 0x002A, 1067},
-    {0x0958, 0x0020, 1005},
+    {0x0953, 0x002A, 1069},
+    {0x0958, 0x0020, 1007},
     {0x0958, 0x0025, 115},
-    {0x0958, 0x002A, 831},
+    {0x0958, 0x002A, 833},
     {0x095B, 0x0020, 674},
-    {0x095B, 0x0025, 1004},
+    {0x095B, 0x0025, 1006},
     {0x095E, 0x0020, 22},
     {0x095E, 0x0025, 16},
-    {0x095E, 0x002A, 919},
-    {0x095E, 0x002F, 920},
+    {0x095E, 0x002A, 921},
+    {0x095E, 0x002F, 922},
     {0x095E, 0x0034, 566},
-    {0x095E, 0x0039, 1315},
+    {0x095E, 0x0039, 1317},
     {0x095E, 0x003E, 532},
     {0x095E, 0x0043, 530},
-    {0x095E, 0x0048, 1316},
-    {0x095E, 0x004D, 1554},
+    {0x095E, 0x0048, 1318},
+    {0x095E, 0x004D, 1566},
     {0x095E, 0x0052, 430},
-    {0x095E, 0x0057, 1097},
-    {0x095E, 0x005C, 1317},
-    {0x095E, 0x0061, 1598},
+    {0x095E, 0x0057, 1099},
+    {0x095E, 0x005C, 1319},
+    {0x095E, 0x0061, 1610},
     {0x095E, 0x0066, 223},
-    {0x0965, 0x0020, 1673},
-    {0x0968, 0x0020, 1403},
+    {0x0965, 0x0020, 1685},
+    {0x0968, 0x0020, 1406},
     {0x0968, 0x0025, 229},
-    {0x0968, 0x002A, 944},
-    {0x0968, 0x002F, 1337},
-    {0x0968, 0x0034, 1053},
-    {0x0968, 0x0039, 815},
-    {0x0968, 0x003E, 1153},
-    {0x0968, 0x0043, 951},
+    {0x0968, 0x002A, 946},
+    {0x0968, 0x002F, 1339},
+    {0x0968, 0x0034, 1055},
+    {0x0968, 0x0039, 817},
+    {0x0968, 0x003E, 1155},
+    {0x0968, 0x0043, 953},
     {0x0968, 0x0048, 69},
     {0x0968, 0x004D, 277},
-    {0x0968, 0x0052, 946},
-    {0x0968, 0x0057, 1582},
-    {0x0968, 0x005C, 1375},
+    {0x0968, 0x0052, 948},
+    {0x0968, 0x0057, 1594},
+    {0x0968, 0x005C, 1377},
     {0x096F, 0x0020, 113},
-    {0x096F, 0x0025, 1347},
-    {0x096F, 0x002A, 758},
-    {0x0972, 0x0020, 1265},
-    {0x0972, 0x0025, 845},
-    {0x0972, 0x002A, 881},
+    {0x096F, 0x0025, 1349},
+    {0x096F, 0x002A, 760},
+    {0x0972, 0x0020, 1267},
+    {0x0972, 0x0025, 847},
+    {0x0972, 0x002A, 883},
     {0x0972, 0x002F, 54},
-    {0x0976, 0x0020, 1345},
-    {0x0976, 0x0025, 1278},
-    {0x0976, 0x002A, 1396},
-    {0x0976, 0x002F, 1590},
+    {0x0976, 0x0020, 1347},
+    {0x0976, 0x0025, 1280},
+    {0x0976, 0x002A, 1399},
+    {0x0976, 0x002F, 1602},
     {0x0976, 0x0034, 663},
-    {0x0976, 0x0039, 1349},
-    {0x0976, 0x003E, 1309},
-    {0x0976, 0x0043, 842},
-    {0x0976, 0x0048, 1310},
-    {0x0976, 0x004D, 805},
+    {0x0976, 0x0039, 1351},
+    {0x0976, 0x003E, 1311},
+    {0x0976, 0x0043, 844},
+    {0x0976, 0x0048, 1312},
+    {0x0976, 0x004D, 807},
     {0x0976, 0x0052, 612},
-    {0x0976, 0x0057, 1664},
-    {0x0976, 0x005C, 1383},
+    {0x0976, 0x0057, 1676},
+    {0x0976, 0x005C, 1385},
     {0x0976, 0x0061, 611},
-    {0x0976, 0x0066, 843},
-    {0x0976, 0x006B, 804},
+    {0x0976, 0x0066, 845},
+    {0x0976, 0x006B, 806},
     {0x0976, 0x0070, 5},
-    {0x0976, 0x0075, 844},
-    {0x0976, 0x007A, 770},
+    {0x0976, 0x0075, 846},
+    {0x0976, 0x007A, 772},
     {0x0976, 0x007F, 664},
     {0x097F, 0x0020, 653},
     {0x097F, 0x0025, 607},
@@ -6286,8 +6339,8 @@ const CodeName CODE_NAMES[] = {
     {0x097F, 0x0034, 456},
     {0x0983, 0x0020, 428},
     {0x0983, 0x0025, 429},
-    {0x0983, 0x002A, 1117},
-    {0x0983, 0x002F, 757},
+    {0x0983, 0x002A, 1119},
+    {0x0983, 0x002F, 759},
     {0x0987, 0x0020, 640},
     {0x0987, 0x0025, 634},
     {0x0987, 0x002A, 630},
@@ -6299,53 +6352,53 @@ const CodeName CODE_NAMES[] = {
     {0x0987, 0x0048, 637},
     {0x0987, 0x004D, 638},
     {0x0987, 0x0052, 639},
-    {0x0987, 0x0057, 925},
+    {0x0987, 0x0057, 927},
     {0x0987, 0x005C, 641},
     {0x098E, 0x0020, 615},
-    {0x0997, 0x0020, 1410},
+    {0x0997, 0x0020, 1413},
     {0x0997, 0x0025, 467},
-    {0x0997, 0x002A, 846},
+    {0x0997, 0x002A, 848},
     {0x0997, 0x002F, 464},
     {0x0997, 0x0034, 460},
-    {0x0997, 0x0039, 1038},
+    {0x0997, 0x0039, 1040},
     {0x0997, 0x003E, 43},
     {0x0997, 0x0043, 539},
-    {0x0997, 0x0048, 950},
-    {0x099C, 0x0020, 915},
+    {0x0997, 0x0048, 952},
+    {0x099C, 0x0020, 917},
     {0x099C, 0x0025, 259},
-    {0x099F, 0x0020, 753},
-    {0x099F, 0x0025, 749},
-    {0x099F, 0x002A, 1667},
-    {0x099F, 0x002F, 1063},
-    {0x099F, 0x0034, 752},
+    {0x099F, 0x0020, 755},
+    {0x099F, 0x0025, 751},
+    {0x099F, 0x002A, 1679},
+    {0x099F, 0x002F, 1065},
+    {0x099F, 0x0034, 754},
     {0x099F, 0x0039, 3},
     {0x099F, 0x003E, 1},
-    {0x099F, 0x0043, 940},
+    {0x099F, 0x0043, 942},
     {0x09A4, 0x0020, 559},
     {0x09A4, 0x0025, 624},
     {0x09A4, 0x002A, 567},
     {0x09A7, 0x0020, 690},
-    {0x09A7, 0x0025, 1183},
-    {0x09A7, 0x002A, 1181},
-    {0x09AA, 0x0020, 933},
-    {0x09AA, 0x0025, 924},
-    {0x09AA, 0x002A, 1391},
-    {0x09AA, 0x002F, 1163},
-    {0x09AA, 0x0034, 1741},
+    {0x09A7, 0x0025, 1185},
+    {0x09A7, 0x002A, 1183},
+    {0x09AA, 0x0020, 935},
+    {0x09AA, 0x0025, 926},
+    {0x09AA, 0x002A, 1394},
+    {0x09AA, 0x002F, 1165},
+    {0x09AA, 0x0034, 1753},
     {0x09AE, 0x0020, 502},
     {0x09B1, 0x0020, 557},
     {0x09B6, 0x0020, 627},
-    {0x09B9, 0x0020, 835},
-    {0x09BC, 0x0020, 1010},
-    {0x09BC, 0x0025, 1334},
+    {0x09B9, 0x0020, 837},
+    {0x09BC, 0x0020, 1012},
+    {0x09BC, 0x0025, 1336},
     {0x09BC, 0x002A, 433},
-    {0x09BC, 0x002F, 880},
-    {0x09C0, 0x0020, 826},
-    {0x09C0, 0x0025, 1118},
-    {0x09C0, 0x002A, 825},
-    {0x09C0, 0x002F, 824},
-    {0x09C0, 0x0034, 823},
-    {0x09C4, 0x0020, 827},
+    {0x09BC, 0x002F, 882},
+    {0x09C0, 0x0020, 828},
+    {0x09C0, 0x0025, 1120},
+    {0x09C0, 0x002A, 827},
+    {0x09C0, 0x002F, 826},
+    {0x09C0, 0x0034, 825},
+    {0x09C4, 0x0020, 829},
     {0x09C7, 0x0020, 644},
     {0x09C7, 0x0025, 563},
     {0x09C7, 0x002A, 584},
@@ -6353,7 +6406,7 @@ const CodeName CODE_NAMES[] = {
     {0x09C7, 0x0034, 623},
     {0x09C7, 0x0039, 619},
     {0x09C7, 0x003E, 568},
-    {0x09C7, 0x0043, 922},
+    {0x09C7, 0x0043, 924},
     {0x09C7, 0x0048, 591},
     {0x09C7, 0x004D, 587},
     {0x09C7, 0x0052, 672},
@@ -6374,12 +6427,12 @@ const CodeName CODE_NAMES[] = {
     {0x09CF, 0x003E, 646},
     {0x09CF, 0x0043, 23},
     {0x09CF, 0x0048, 605},
-    {0x09CF, 0x004D, 1379},
+    {0x09CF, 0x004D, 1381},
     {0x09CF, 0x0052, 585},
     {0x09CF, 0x0057, 564},
     {0x09CF, 0x005C, 651},
     {0x09D6, 0x0020, 398},
-    {0x09D6, 0x0025, 834},
+    {0x09D6, 0x0025, 836},
     {0, 0, 0xFFFF},
 };
 
@@ -6672,225 +6725,236 @@ const ModuleBase MODULE_BASES[] = {
 typedef struct { u32 at; u16 function; } CodeAt;
 const CodeAt CODE_AT[] = {
     {0xCB3, 285},
-    {0xFD4, 1324},
+    {0xFD4, 1326},
     {0x100D, 702},
-    {0x102E, 982},
-    {0x103F, 1458},
-    {0x1064, 1323},
+    {0x102E, 984},
+    {0x103F, 1461},
+    {0x1064, 1325},
     {0x10B0, 448},
-    {0x12D0, 1491},
-    {0x1427, 1756},
-    {0x1449, 1297},
-    {0x1460, 1487},
-    {0x1490, 1412},
-    {0x1495, 1432},
-    {0x155A, 1443},
-    {0x15B5, 1440},
-    {0x16AE, 1459},
-    {0x16E1, 1740},
-    {0x1724, 1439},
-    {0x17BA, 876},
-    {0x1825, 878},
-    {0x18C3, 1416},
-    {0x18FB, 1423},
+    {0x12D0, 1503},
+    {0x1427, 1768},
+    {0x1449, 1299},
+    {0x1460, 1498},
+    {0x1490, 1415},
+    {0x1495, 1435},
+    {0x155A, 1446},
+    {0x15B5, 1443},
+    {0x16AE, 1462},
+    {0x16E1, 1752},
+    {0x1724, 1442},
+    {0x17BA, 878},
+    {0x1825, 880},
+    {0x18C3, 1419},
+    {0x18FB, 1426},
     {0x1949, 19},
-    {0x197D, 1417},
-    {0x19A6, 1413},
-    {0x19C9, 1414},
-    {0x19F9, 1415},
-    {0x1A85, 1421},
-    {0x1AE1, 1436},
-    {0x1B23, 1739},
-    {0x1B66, 1738},
-    {0x1BA4, 1444},
-    {0x1BC1, 1442},
-    {0x1C53, 1453},
-    {0x1DB3, 1454},
-    {0x1F05, 1420},
-    {0x1F36, 1672},
-    {0x1F74, 1745},
-    {0x1FB2, 1457},
-    {0x2045, 1456},
-    {0x2074, 1418},
-    {0x20A8, 1441},
-    {0x20EE, 1329},
-    {0x21E2, 819},
-    {0x22A4, 820},
-    {0x2366, 877},
+    {0x197D, 1420},
+    {0x19A6, 1416},
+    {0x19C9, 1417},
+    {0x19F9, 1418},
+    {0x1A85, 1424},
+    {0x1AE1, 1439},
+    {0x1B23, 1751},
+    {0x1B66, 1750},
+    {0x1BA4, 1447},
+    {0x1BC1, 1445},
+    {0x1C53, 1456},
+    {0x1DB3, 1457},
+    {0x1F05, 1423},
+    {0x1F36, 1684},
+    {0x1F74, 1757},
+    {0x1FB2, 1460},
+    {0x2045, 1459},
+    {0x2074, 1421},
+    {0x20A8, 1444},
+    {0x20EE, 1331},
+    {0x21E2, 821},
+    {0x22A4, 822},
+    {0x2366, 879},
     {0x243F, 60},
     {0x24D7, 59},
-    {0x2581, 1556},
-    {0x260B, 1385},
-    {0x268B, 1386},
-    {0x2906, 720},
-    {0x296B, 888},
-    {0x2A79, 1092},
+    {0x2581, 1568},
+    {0x260B, 1387},
+    {0x268B, 1388},
+    {0x2906, 721},
+    {0x296B, 890},
+    {0x2A79, 1094},
     {0x2A9F, 171},
-    {0x2AAE, 818},
-    {0x2ACD, 1552},
-    {0x2AE2, 1553},
-    {0x2B8C, 862},
-    {0x2BC9, 1275},
-    {0x2C41, 875},
-    {0x2CDB, 809},
-    {0x2D49, 816},
-    {0x2DE8, 1530},
-    {0x2E3F, 1434},
+    {0x2AAE, 820},
+    {0x2ACD, 1564},
+    {0x2AE2, 1565},
+    {0x2B8C, 864},
+    {0x2BC9, 1277},
+    {0x2C41, 877},
+    {0x2CDB, 811},
+    {0x2D49, 818},
+    {0x2DE8, 1542},
+    {0x2E3F, 1437},
     {0x2E92, 57},
     {0x2EFA, 338},
     {0x2F50, 337},
-    {0x2F65, 1531},
-    {0x2FAE, 994},
-    {0x2FE2, 1742},
-    {0x3016, 1433},
-    {0x3072, 848},
+    {0x2F65, 1543},
+    {0x2FAE, 996},
+    {0x2FE2, 1754},
+    {0x3016, 1436},
+    {0x3072, 850},
     {0x30A4, 56},
     {0x31EA, 379},
     {0x36DC, 380},
-    {0x3778, 1596},
+    {0x3778, 1608},
     {0x37BC, 45},
-    {0x3A6B, 1075},
+    {0x3A6B, 1077},
     {0x3AA9, 375},
-    {0x3AAE, 1528},
-    {0x3AC2, 847},
+    {0x3AAE, 1540},
+    {0x3AC2, 849},
     {0x3AD1, 53},
-    {0x3B19, 811},
-    {0x3B45, 864},
-    {0x3B77, 868},
-    {0x3BA4, 1450},
-    {0x3BA9, 898},
-    {0x3C58, 1557},
+    {0x3B19, 813},
+    {0x3B45, 866},
+    {0x3B77, 870},
+    {0x3BA4, 1453},
+    {0x3BA9, 900},
+    {0x3C58, 1569},
     {0x3C99, 170},
-    {0x3CA8, 879},
-    {0x3CCF, 1435},
-    {0x3D70, 1455},
+    {0x3CA8, 881},
+    {0x3CCF, 1438},
+    {0x3D70, 1458},
     {0x3DAA, 168},
-    {0x3DF2, 1388},
-    {0x3E0C, 869},
-    {0x3E3E, 1267},
-    {0x3F26, 1744},
+    {0x3DF2, 1391},
+    {0x3E0C, 871},
+    {0x3E3E, 1269},
+    {0x3F26, 1756},
     {0x3FCF, 472},
-    {0x4008, 1445},
-    {0x401F, 1451},
-    {0x4024, 1438},
-    {0x40B6, 1437},
-    {0x4157, 1422},
-    {0x41A2, 901},
-    {0x42BB, 1452},
-    {0x42C0, 1660},
-    {0x434C, 1665},
-    {0x43C8, 1666},
-    {0x4444, 1662},
-    {0x4478, 1661},
-    {0x45EF, 913},
-    {0x46EF, 1599},
+    {0x4008, 1448},
+    {0x401F, 1454},
+    {0x4024, 1441},
+    {0x40B6, 1440},
+    {0x4157, 1425},
+    {0x41A2, 903},
+    {0x42BB, 1455},
+    {0x42C0, 1672},
+    {0x434C, 1677},
+    {0x43C8, 1678},
+    {0x4444, 1674},
+    {0x4478, 1673},
+    {0x45EF, 915},
+    {0x46EF, 1611},
     {0x471C, 546},
-    {0x474D, 1448},
+    {0x474D, 1451},
     {0x4752, 117},
     {0x4759, 118},
-    {0x4760, 903},
+    {0x4760, 905},
     {0x479C, 376},
     {0x47A1, 687},
     {0x4851, 688},
     {0x4868, 686},
     {0x496C, 685},
-    {0x49DA, 893},
-    {0x4AFA, 1344},
-    {0x4B04, 1446},
-    {0x4B09, 723},
-    {0x4B4F, 724},
-    {0x4B99, 722},
-    {0x4BEE, 721},
-    {0x4C27, 896},
-    {0x4D78, 1419},
+    {0x49DA, 895},
+    {0x4AFA, 1346},
+    {0x4B04, 1449},
+    {0x4B09, 724},
+    {0x4B4F, 725},
+    {0x4B99, 723},
+    {0x4BEE, 722},
+    {0x4C27, 898},
+    {0x4D78, 1422},
     {0x4D8B, 541},
     {0x4E38, 52},
-    {0x4E98, 806},
+    {0x4E98, 808},
     {0x4EC2, 542},
     {0x5072, 417},
-    {0x514A, 1170},
-    {0x519E, 1074},
-    {0x5251, 1424},
-    {0x526C, 1336},
-    {0x5382, 768},
-    {0x53C6, 1447},
-    {0x53D6, 1758},
-    {0x5553, 1171},
-    {0x5718, 1169},
-    {0x59CB, 1168},
+    {0x514A, 1172},
+    {0x519E, 1076},
+    {0x5251, 1427},
+    {0x526C, 1338},
+    {0x5366, 1389},
+    {0x5382, 770},
+    {0x53C6, 1450},
+    {0x53D6, 1770},
+    {0x5553, 1173},
+    {0x5718, 1171},
+    {0x59CB, 1170},
     {0x5B24, 340},
     {0x5B55, 339},
-    {0x5D62, 1167},
-    {0x5D7B, 1449},
-    {0x5D97, 1426},
-    {0x5DAE, 1429},
-    {0x5DC8, 1431},
-    {0x5DE2, 1430},
-    {0x5DFE, 1427},
-    {0x5E0E, 1425},
-    {0x5E1C, 1428},
-    {0x5E2E, 1166},
+    {0x5D62, 1169},
+    {0x5D7B, 1452},
+    {0x5D97, 1429},
+    {0x5DAE, 1432},
+    {0x5DC8, 1434},
+    {0x5DE2, 1433},
+    {0x5DFE, 1430},
+    {0x5E0E, 1428},
+    {0x5E1C, 1431},
+    {0x5E2E, 1168},
     {0x5F04, 146},
     {0x5F30, 130},
-    {0x60F0, 902},
-    {0x615B, 894},
-    {0x6199, 1555},
-    {0x61A7, 1401},
-    {0x61C1, 1495},
-    {0x61CC, 1400},
-    {0x61DD, 1048},
-    {0x61FD, 1165},
-    {0x6241, 1535},
+    {0x60F0, 904},
+    {0x615B, 896},
+    {0x6199, 1567},
+    {0x61A7, 1404},
+    {0x61C1, 1507},
+    {0x61CC, 1403},
+    {0x61DD, 1050},
+    {0x61FD, 1167},
+    {0x6241, 1547},
     {0x6280, 129},
-    {0x648B, 1473},
-    {0x64A5, 1476},
-    {0x64BF, 1475},
-    {0x66AA, 1474},
-    {0x6D84, 1482},
-    {0x6EA5, 1462},
-    {0x6F3E, 1461},
+    {0x648B, 1476},
+    {0x64A5, 1482},
+    {0x64BF, 1479},
+    {0x66AA, 1478},
+    {0x6900, 1477},
+    {0x6972, 1481},
+    {0x69CC, 1484},
+    {0x6A41, 1480},
+    {0x6A97, 1483},
+    {0x6C49, 1485},
+    {0x6C7D, 1486},
+    {0x6CAB, 1487},
+    {0x6CD9, 1500},
+    {0x6D84, 1493},
+    {0x6EA5, 1465},
+    {0x6F3E, 1464},
     {0x6F4F, 41},
     {0x6FAB, 548},
-    {0x6FB7, 1465},
-    {0x6FD1, 1588},
-    {0x7005, 775},
-    {0x71CE, 774},
+    {0x6FB7, 1468},
+    {0x6FD1, 1600},
+    {0x7005, 777},
+    {0x71AA, 480},
+    {0x71CE, 776},
     {0x7283, 121},
-    {0x7320, 1463},
-    {0x733E, 1464},
-    {0x735D, 1467},
-    {0x73BE, 730},
-    {0x73EF, 731},
-    {0x7418, 1468},
-    {0x742D, 1470},
-    {0x7442, 1469},
-    {0x74D5, 1471},
-    {0x74E7, 1484},
-    {0x74FA, 1477},
-    {0x751D, 1480},
-    {0x753C, 1481},
-    {0x755C, 1485},
-    {0x758B, 1651},
+    {0x7320, 1466},
+    {0x733E, 1467},
+    {0x735D, 1470},
+    {0x73BE, 732},
+    {0x73EF, 733},
+    {0x7418, 1471},
+    {0x742D, 1473},
+    {0x7442, 1472},
+    {0x74D5, 1474},
+    {0x74E7, 1495},
+    {0x74FA, 1488},
+    {0x751D, 1491},
+    {0x753C, 1492},
+    {0x755C, 1496},
+    {0x758B, 1663},
     {0x75E3, 443},
-    {0x7604, 1649},
-    {0x766E, 1652},
-    {0x7689, 1681},
-    {0x76AD, 1488},
+    {0x7604, 1661},
+    {0x766E, 1664},
+    {0x7689, 1693},
+    {0x76AD, 1499},
     {0x76D1, 538},
-    {0x76F7, 1489},
-    {0x773D, 1466},
-    {0x7A68, 1472},
-    {0x7A7F, 1479},
-    {0x7AAD, 1483},
-    {0x7BCE, 1650},
-    {0x7BF9, 1486},
-    {0x7C4D, 1478},
-    {0x7CA2, 1647},
-    {0x7CDC, 1648},
-    {0x84E0, 1529},
-    {0x84E5, 1214},
-    {0x84EA, 1202},
-    {0x84EF, 1068},
+    {0x76F7, 1501},
+    {0x773D, 1469},
+    {0x7A68, 1475},
+    {0x7A7F, 1490},
+    {0x7AAD, 1494},
+    {0x7BCE, 1662},
+    {0x7BF9, 1497},
+    {0x7C4D, 1489},
+    {0x7CA2, 1659},
+    {0x7CDC, 1660},
+    {0x84E0, 1541},
+    {0x84E5, 1216},
+    {0x84EA, 1204},
+    {0x84EF, 1070},
     {0x84F4, 520},
     {0x84F9, 522},
     {0x84FE, 507},
@@ -6899,63 +6963,63 @@ const CodeAt CODE_AT[] = {
     {0x18829, 278},
     {0x18C83, 280},
     {0x18D3B, 284},
-    {0x18F50, 1625},
-    {0x18F7A, 1626},
-    {0x18FA4, 1668},
-    {0x18FC5, 1704},
-    {0x19021, 1627},
-    {0x19094, 1623},
-    {0x190BC, 1539},
-    {0x190EA, 1537},
-    {0x1911A, 1540},
-    {0x1914A, 1541},
-    {0x1918C, 1538},
-    {0x191BA, 929},
-    {0x191DF, 1085},
-    {0x191FF, 1697},
-    {0x19213, 1698},
-    {0x19227, 1628},
+    {0x18F50, 1637},
+    {0x18F7A, 1638},
+    {0x18FA4, 1680},
+    {0x18FC5, 1716},
+    {0x19021, 1639},
+    {0x19094, 1635},
+    {0x190BC, 1551},
+    {0x190EA, 1549},
+    {0x1911A, 1552},
+    {0x1914A, 1553},
+    {0x1918C, 1550},
+    {0x191BA, 931},
+    {0x191DF, 1087},
+    {0x191FF, 1709},
+    {0x19213, 1710},
+    {0x19227, 1640},
     {0x19236, 119},
-    {0x1924D, 1671},
+    {0x1924D, 1683},
     {0x19266, 516},
-    {0x192FB, 957},
-    {0x19317, 1653},
-    {0x19325, 1175},
-    {0x193BC, 1017},
-    {0x19471, 1674},
-    {0x19486, 1624},
-    {0x194B0, 1109},
-    {0x194C5, 1597},
-    {0x1956A, 767},
+    {0x192FB, 959},
+    {0x19317, 1665},
+    {0x19325, 1177},
+    {0x193BC, 1019},
+    {0x19471, 1686},
+    {0x19486, 1636},
+    {0x194B0, 1111},
+    {0x194C5, 1609},
+    {0x1956A, 769},
     {0x19587, 94},
     {0x195D8, 95},
     {0x19603, 96},
-    {0x1964A, 1545},
+    {0x1964A, 1557},
     {0x19666, 88},
-    {0x196AF, 1030},
+    {0x196AF, 1032},
     {0x19708, 89},
     {0x19752, 87},
-    {0x19786, 1026},
+    {0x19786, 1028},
     {0x197D7, 85},
-    {0x19820, 1593},
-    {0x1983D, 1039},
+    {0x19820, 1605},
+    {0x1983D, 1041},
     {0x1989B, 93},
     {0x198F6, 82},
     {0x1991A, 80},
     {0x19940, 79},
-    {0x199A1, 1340},
-    {0x199EE, 1524},
-    {0x19A4B, 1542},
+    {0x199A1, 1342},
+    {0x199EE, 1536},
+    {0x19A4B, 1554},
     {0x19A60, 684},
     {0x19A75, 578},
     {0x19AA1, 571},
-    {0x19B50, 1398},
+    {0x19B50, 1401},
     {0x1A168, 75},
     {0x1A4CC, 70},
-    {0x1A570, 1501},
+    {0x1A570, 1513},
     {0x1A5FA, 409},
-    {0x1A6E0, 1293},
-    {0x1A863, 1503},
+    {0x1A6E0, 1295},
+    {0x1A863, 1515},
     {0x1A926, 556},
     {0x1AA22, 382},
     {0x1AC44, 402},
@@ -6974,7 +7038,7 @@ const CodeAt CODE_AT[] = {
     {0x1BEB0, 72},
     {0x1C050, 347},
     {0x1C14F, 345},
-    {0x1C418, 1357},
+    {0x1C418, 1359},
     {0x1C4AC, 344},
     {0x1C53A, 346},
     {0x1C697, 384},
@@ -6988,57 +7052,57 @@ const CodeAt CODE_AT[] = {
     {0x1D5BD, 269},
     {0x1D69D, 241},
     {0x1D768, 254},
-    {0x1D8E0, 1024},
-    {0x1D938, 1023},
+    {0x1D8E0, 1026},
+    {0x1D938, 1025},
     {0x1D98D, 355},
-    {0x1DB4B, 1016},
+    {0x1DB4B, 1018},
     {0x1DB63, 469},
     {0x1DD6D, 506},
     {0x1DEAF, 471},
     {0x1DECF, 700},
-    {0x1DF0A, 1127},
+    {0x1DF0A, 1129},
     {0x1DF49, 357},
-    {0x1DFF0, 947},
-    {0x1E038, 932},
+    {0x1DFF0, 949},
+    {0x1E038, 934},
     {0x1E068, 356},
     {0x1E110, 359},
     {0x1E196, 386},
     {0x1E32E, 358},
-    {0x1E3AD, 1746},
+    {0x1E3AD, 1758},
     {0x1E5BF, 116},
     {0x1E929, 101},
-    {0x1EA20, 1346},
-    {0x1EAA3, 938},
+    {0x1EA20, 1348},
+    {0x1EAA3, 940},
     {0x1EB40, 415},
     {0x1EB94, 390},
-    {0x1EC16, 1409},
-    {0x1EC5E, 1224},
-    {0x1ED7F, 863},
-    {0x1EEB4, 1199},
+    {0x1EC16, 1412},
+    {0x1EC5E, 1226},
+    {0x1ED7F, 865},
+    {0x1EEB4, 1201},
     {0x1F5FF, 476},
-    {0x1F667, 1393},
+    {0x1F667, 1396},
     {0x1F7E9, 416},
-    {0x1F871, 1230},
+    {0x1F871, 1232},
     {0x1F940, 385},
-    {0x1F9AF, 1189},
-    {0x1FAFF, 1204},
-    {0x1FB43, 1231},
-    {0x1FBE1, 1218},
-    {0x1FD9A, 1213},
-    {0x1FE24, 1223},
-    {0x1FFB1, 1366},
-    {0x1FFCC, 1255},
-    {0x201EC, 1261},
-    {0x203BC, 1205},
-    {0x20588, 1215},
-    {0x20891, 1197},
-    {0x2090B, 1188},
-    {0x209F2, 1247},
-    {0x20C49, 1372},
-    {0x20C65, 1252},
-    {0x20E8E, 1253},
-    {0x20F1C, 1192},
-    {0x20F7A, 1216},
+    {0x1F9AF, 1191},
+    {0x1FAFF, 1206},
+    {0x1FB43, 1233},
+    {0x1FBE1, 1220},
+    {0x1FD9A, 1215},
+    {0x1FE24, 1225},
+    {0x1FFB1, 1368},
+    {0x1FFCC, 1257},
+    {0x201EC, 1263},
+    {0x203BC, 1207},
+    {0x20588, 1217},
+    {0x20891, 1199},
+    {0x2090B, 1190},
+    {0x209F2, 1249},
+    {0x20C49, 1374},
+    {0x20C65, 1254},
+    {0x20E8E, 1255},
+    {0x20F1C, 1194},
+    {0x20F7A, 1218},
     {0x2146A, 361},
     {0x216B3, 370},
     {0x216FE, 369},
@@ -7051,18 +7115,18 @@ const CodeAt CODE_AT[] = {
     {0x219B1, 371},
     {0x21A2A, 365},
     {0x21B30, 372},
-    {0x2207B, 905},
-    {0x222B0, 1036},
+    {0x2207B, 907},
+    {0x222B0, 1038},
     {0x2235A, 287},
     {0x223C4, 286},
-    {0x22412, 1690},
-    {0x227CE, 1691},
-    {0x227F7, 1733},
+    {0x22412, 1702},
+    {0x227CE, 1703},
+    {0x227F7, 1745},
     {0x228C0, 289},
     {0x2295F, 290},
     {0x22A1C, 288},
     {0x22B48, 291},
-    {0x22B91, 1233},
+    {0x22B91, 1235},
     {0x22D5E, 449},
     {0x22FE1, 451},
     {0x2325A, 301},
@@ -7082,7 +7146,7 @@ const CodeAt CODE_AT[] = {
     {0x23F1F, 319},
     {0x23F78, 312},
     {0x24075, 309},
-    {0x24101, 771},
+    {0x24101, 773},
     {0x241BC, 304},
     {0x2425E, 310},
     {0x2432E, 318},
@@ -7097,28 +7161,28 @@ const CodeAt CODE_AT[] = {
     {0x24919, 305},
     {0x249F0, 306},
     {0x24AC8, 307},
-    {0x24B56, 1298},
+    {0x24B56, 1300},
     {0x24C40, 324},
     {0x24C62, 334},
     {0x24C8E, 333},
     {0x24CE3, 84},
     {0x24D54, 326},
     {0x24DA1, 329},
-    {0x24DD4, 1051},
+    {0x24DD4, 1053},
     {0x24DFB, 335},
     {0x24F5C, 330},
     {0x24FAE, 323},
     {0x250BF, 328},
     {0x2531A, 332},
     {0x25410, 325},
-    {0x25449, 1049},
+    {0x25449, 1051},
     {0x25566, 327},
     {0x25649, 331},
-    {0x256D1, 1052},
-    {0x256FD, 1050},
-    {0x25790, 813},
-    {0x257B8, 988},
-    {0x257F8, 1320},
+    {0x256D1, 1054},
+    {0x256FD, 1052},
+    {0x25790, 815},
+    {0x257B8, 990},
+    {0x257F8, 1322},
     {0x258E3, 377},
     {0x25969, 236},
     {0x259C5, 270},
@@ -7126,8 +7190,8 @@ const CodeAt CODE_AT[] = {
     {0x25A81, 247},
     {0x25C7D, 261},
     {0x25D79, 67},
-    {0x25D90, 817},
-    {0x25DA4, 1341},
+    {0x25D90, 819},
+    {0x25DA4, 1343},
     {0x25E87, 265},
     {0x25F06, 540},
     {0x25F57, 266},
@@ -7142,77 +7206,77 @@ const CodeAt CODE_AT[] = {
     {0x26440, 238},
     {0x26498, 253},
     {0x26572, 485},
-    {0x26637, 931},
-    {0x26705, 960},
-    {0x2677A, 959},
-    {0x267E6, 741},
-    {0x26869, 740},
-    {0x2692D, 739},
-    {0x26943, 738},
+    {0x26637, 933},
+    {0x26705, 962},
+    {0x2677A, 961},
+    {0x267E6, 743},
+    {0x26869, 742},
+    {0x2692D, 741},
+    {0x26943, 740},
     {0x26959, 477},
     {0x269D7, 497},
     {0x26A88, 40},
     {0x26AD4, 215},
-    {0x26B70, 1492},
-    {0x26C5A, 1070},
+    {0x26B70, 1504},
+    {0x26C5A, 1072},
     {0x26CFB, 438},
     {0x26D89, 437},
-    {0x26DC5, 745},
+    {0x26DC5, 747},
     {0x26DF3, 256},
     {0x26F83, 62},
-    {0x26FB9, 810},
-    {0x26FE3, 744},
+    {0x26FB9, 812},
+    {0x26FE3, 746},
     {0x27011, 239},
     {0x27161, 273},
     {0x27273, 272},
     {0x273C2, 275},
     {0x274C6, 274},
     {0x275C6, 42},
-    {0x27641, 812},
+    {0x27641, 814},
     {0x27655, 20},
-    {0x27860, 1238},
-    {0x2795F, 961},
-    {0x27991, 1241},
-    {0x27D49, 1242},
-    {0x27F50, 1179},
-    {0x280D1, 1217},
+    {0x27860, 1240},
+    {0x2795F, 963},
+    {0x27991, 1243},
+    {0x27D49, 1244},
+    {0x27F50, 1181},
+    {0x280D1, 1219},
     {0x282CC, 114},
-    {0x2857A, 1257},
-    {0x286C6, 1200},
-    {0x28A01, 1113},
+    {0x2857A, 1259},
+    {0x286C6, 1202},
+    {0x28A01, 1115},
     {0x28A89, 519},
-    {0x28AFF, 998},
-    {0x28CBB, 1246},
-    {0x28E65, 1209},
+    {0x28AFF, 1000},
+    {0x28CBB, 1248},
+    {0x28E65, 1211},
     {0x28F30, 10},
     {0x29037, 0},
     {0x292C3, 240},
-    {0x293E2, 1073},
-    {0x29454, 1203},
+    {0x293E2, 1075},
+    {0x29454, 1205},
     {0x297D0, 336},
     {0x298CB, 529},
     {0x29911, 625},
     {0x29A00, 220},
-    {0x29A9A, 1123},
+    {0x29A9A, 1125},
     {0x29ACD, 582},
     {0x29B80, 44},
-    {0x29D52, 1392},
-    {0x29E8E, 1747},
-    {0x29EE9, 1009},
+    {0x29D52, 1395},
+    {0x29E8E, 1759},
+    {0x29EE9, 1011},
     {0x2A0AC, 391},
-    {0x2A136, 1688},
-    {0x2A2F0, 1687},
-    {0x2A562, 1002},
-    {0x2A7DA, 1411},
-    {0x2A9A3, 736},
-    {0x2AA09, 1294},
+    {0x2A136, 1700},
+    {0x2A2F0, 1699},
+    {0x2A562, 1004},
+    {0x2A7DA, 1414},
+    {0x2A9A3, 738},
+    {0x2AA09, 1296},
     {0x2AB7C, 463},
     {0x2B02D, 524},
-    {0x2B1E0, 1235},
-    {0x2B47F, 1245},
-    {0x2B9D0, 1256},
-    {0x2BAA6, 1236},
-    {0x2BC80, 1397},
+    {0x2B1E0, 1237},
+    {0x2B47F, 1247},
+    {0x2B9D0, 1258},
+    {0x2BAA6, 1238},
+    {0x2BC80, 1400},
     {0x2BE9A, 78},
     {0x2BEC6, 378},
     {0x2C490, 465},
@@ -7220,465 +7284,466 @@ const CodeAt CODE_AT[] = {
     {0x2C6E0, 393},
     {0x2C962, 394},
     {0x2CE1F, 395},
-    {0x2D25A, 1387},
+    {0x2D25A, 1390},
     {0x2D370, 76},
     {0x2D7AC, 74},
-    {0x2D9C7, 949},
+    {0x2D9C7, 951},
     {0x2D9FF, 442},
     {0x2DC6C, 234},
     {0x2DD1D, 77},
-    {0x2E12F, 742},
+    {0x2E12F, 744},
     {0x2E19D, 73},
-    {0x2E680, 1510},
+    {0x2E680, 1522},
     {0x2E909, 401},
-    {0x2E940, 1035},
-    {0x2EAA5, 1028},
+    {0x2E940, 1037},
+    {0x2EAA5, 1030},
     {0x2EB60, 701},
-    {0x2EC28, 755},
+    {0x2EC28, 757},
     {0x2ECB0, 90},
     {0x2ECD2, 91},
-    {0x2ECFE, 1361},
-    {0x2EDEA, 1360},
-    {0x2EE0C, 1362},
-    {0x2EE2D, 1368},
-    {0x2EE53, 1370},
-    {0x2EE95, 1359},
-    {0x2EEA8, 1586},
-    {0x2EECC, 1585},
-    {0x2EF16, 1077},
-    {0x2EF71, 1670},
-    {0x2EF9B, 1064},
-    {0x2EFE0, 1330},
+    {0x2ECFE, 1363},
+    {0x2EDEA, 1362},
+    {0x2EE0C, 1364},
+    {0x2EE2D, 1370},
+    {0x2EE53, 1372},
+    {0x2EE95, 1361},
+    {0x2EEA8, 1598},
+    {0x2EECC, 1597},
+    {0x2EF16, 1079},
+    {0x2EF71, 1682},
+    {0x2EF9B, 1066},
+    {0x2EFE0, 1332},
     {0x2F1A2, 454},
-    {0x2F3D0, 1229},
+    {0x2F3D0, 1231},
     {0x2F65B, 453},
     {0x2F8E9, 515},
     {0x2FA98, 510},
     {0x2FB43, 224},
     {0x2FCDD, 695},
-    {0x2FDD0, 1639},
-    {0x2FE52, 1641},
-    {0x2FE9D, 1642},
-    {0x2FEFF, 1643},
-    {0x2FF49, 1632},
-    {0x3005D, 1640},
-    {0x30073, 1633},
-    {0x300FE, 1634},
-    {0x30135, 1635},
-    {0x3017B, 1636},
-    {0x301B1, 1631},
-    {0x302AF, 1638},
-    {0x30325, 1327},
-    {0x3034B, 1630},
-    {0x303C9, 1629},
-    {0x303E6, 1645},
-    {0x3048D, 1646},
-    {0x3049F, 1644},
-    {0x304B3, 1637},
+    {0x2FDD0, 1651},
+    {0x2FE52, 1653},
+    {0x2FE9D, 1654},
+    {0x2FEFF, 1655},
+    {0x2FF49, 1644},
+    {0x3005D, 1652},
+    {0x30073, 1645},
+    {0x300FE, 1646},
+    {0x30135, 1647},
+    {0x3017B, 1648},
+    {0x301B1, 1643},
+    {0x302AF, 1650},
+    {0x30325, 1329},
+    {0x3034B, 1642},
+    {0x303C9, 1641},
+    {0x303E6, 1657},
+    {0x3048D, 1658},
+    {0x3049F, 1656},
+    {0x304B3, 1649},
     {0x304C7, 166},
     {0x30514, 165},
     {0x30591, 161},
-    {0x305E0, 1321},
-    {0x3062E, 1174},
-    {0x3066C, 907},
-    {0x3092A, 1237},
-    {0x30A1A, 889},
+    {0x305E0, 1323},
+    {0x3062E, 1176},
+    {0x3066C, 909},
+    {0x3092A, 1239},
+    {0x30A1A, 891},
     {0x30AF0, 534},
-    {0x30B81, 1196},
+    {0x30B81, 1198},
     {0x30C96, 459},
-    {0x30EF0, 1584},
-    {0x30F7D, 1516},
-    {0x31048, 1507},
+    {0x30EF0, 1596},
+    {0x30F7D, 1528},
+    {0x31048, 1519},
     {0x311E1, 167},
-    {0x312A6, 952},
+    {0x312A6, 954},
     {0x31340, 225},
     {0x313B0, 696},
-    {0x31415, 1156},
+    {0x31415, 1158},
     {0x31496, 222},
-    {0x31576, 906},
-    {0x317A0, 732},
+    {0x31576, 908},
+    {0x317A0, 734},
     {0x31868, 691},
-    {0x31AA7, 1182},
-    {0x31C16, 1180},
+    {0x31AA7, 1184},
+    {0x31C16, 1182},
     {0x31D30, 83},
     {0x31D52, 99},
     {0x31D7E, 97},
     {0x31DE3, 92},
     {0x31EB8, 100},
     {0x32259, 86},
-    {0x32371, 797},
-    {0x32453, 801},
-    {0x32535, 798},
-    {0x32603, 1589},
+    {0x32371, 799},
+    {0x32453, 803},
+    {0x32535, 800},
+    {0x32603, 1601},
     {0x3263B, 422},
-    {0x32652, 800},
-    {0x326FD, 802},
-    {0x32731, 1373},
-    {0x32784, 983},
-    {0x327B4, 799},
-    {0x328C0, 895},
+    {0x32652, 802},
+    {0x326FD, 804},
+    {0x32731, 1375},
+    {0x32784, 985},
+    {0x327B4, 801},
+    {0x328C0, 897},
     {0x328FC, 694},
-    {0x32938, 1280},
-    {0x32979, 1312},
-    {0x329B3, 1281},
-    {0x329EA, 1333},
-    {0x32F3B, 1234},
+    {0x32938, 1282},
+    {0x32979, 1314},
+    {0x329B3, 1283},
+    {0x329EA, 1335},
+    {0x32F3B, 1236},
     {0x32FA0, 250},
-    {0x3314A, 1219},
-    {0x331B8, 1043},
-    {0x331E7, 1232},
-    {0x332B5, 1258},
-    {0x33360, 937},
-    {0x33399, 934},
-    {0x333CE, 1190},
-    {0x333FC, 1249},
-    {0x33488, 1212},
-    {0x33B4B, 1186},
-    {0x33B5B, 1191},
-    {0x33B6B, 1178},
-    {0x33BF4, 1380},
-    {0x33D00, 1679},
+    {0x3314A, 1221},
+    {0x331B8, 1045},
+    {0x331E7, 1234},
+    {0x332B5, 1260},
+    {0x33360, 939},
+    {0x33399, 936},
+    {0x333CE, 1192},
+    {0x333FC, 1251},
+    {0x33488, 1214},
+    {0x33B4B, 1188},
+    {0x33B5B, 1193},
+    {0x33B6B, 1180},
+    {0x33BF4, 1382},
+    {0x33D00, 1691},
     {0x33D60, 58},
-    {0x33DA3, 1382},
-    {0x33DB4, 808},
-    {0x33E32, 807},
-    {0x33E46, 1031},
-    {0x33E75, 1029},
-    {0x33EA9, 1037},
-    {0x33EE8, 1044},
-    {0x33F15, 1033},
-    {0x33F49, 1027},
-    {0x33F70, 1034},
-    {0x34036, 1018},
-    {0x34094, 1045},
-    {0x340CC, 1019},
-    {0x34105, 1022},
-    {0x3412B, 1021},
-    {0x3417B, 1020},
+    {0x33DA3, 1384},
+    {0x33DB4, 810},
+    {0x33E32, 809},
+    {0x33E46, 1033},
+    {0x33E75, 1031},
+    {0x33EA9, 1039},
+    {0x33EE8, 1046},
+    {0x33F15, 1035},
+    {0x33F49, 1029},
+    {0x33F70, 1036},
+    {0x34036, 1020},
+    {0x34094, 1047},
+    {0x340CC, 1021},
+    {0x34105, 1024},
+    {0x3412B, 1023},
+    {0x3417B, 1022},
     {0x341F8, 263},
-    {0x3427D, 840},
+    {0x3427D, 842},
     {0x342E7, 499},
     {0x34377, 495},
-    {0x34405, 717},
-    {0x3445E, 1363},
-    {0x344D2, 1364},
-    {0x344EB, 1663},
-    {0x3450F, 964},
-    {0x3454E, 1084},
+    {0x34405, 718},
+    {0x3445E, 1365},
+    {0x344D2, 1366},
+    {0x344EB, 1675},
+    {0x3450F, 966},
+    {0x3454E, 1086},
     {0x34632, 360},
-    {0x3490D, 1266},
+    {0x3490D, 1268},
     {0x3493E, 408},
-    {0x34999, 1130},
-    {0x34A22, 945},
-    {0x34AB4, 954},
-    {0x34B43, 935},
-    {0x34C48, 943},
-    {0x34DF6, 948},
-    {0x34EC9, 713},
+    {0x34999, 1132},
+    {0x34A22, 947},
+    {0x34AB4, 956},
+    {0x34B43, 937},
+    {0x34C48, 945},
+    {0x34DF6, 950},
+    {0x34EC9, 714},
     {0x351AF, 473},
-    {0x35211, 734},
-    {0x35267, 1493},
+    {0x35211, 736},
+    {0x35267, 1505},
     {0x35372, 98},
     {0x35480, 693},
-    {0x354D1, 1173},
-    {0x3550F, 936},
-    {0x355DF, 909},
-    {0x358E8, 914},
-    {0x35A8A, 911},
+    {0x354D1, 1175},
+    {0x3550F, 938},
+    {0x355DF, 911},
+    {0x358E8, 916},
+    {0x35A8A, 913},
     {0x35D1E, 228},
-    {0x35D85, 912},
-    {0x36033, 904},
-    {0x3618C, 892},
-    {0x362DF, 1248},
-    {0x36440, 1228},
-    {0x366A9, 1227},
-    {0x36894, 1225},
-    {0x368EB, 719},
-    {0x36923, 1657},
-    {0x36A9E, 1658},
-    {0x36BAB, 1659},
-    {0x36C8C, 746},
-    {0x36CC0, 958},
+    {0x35D85, 914},
+    {0x36033, 906},
+    {0x3618C, 894},
+    {0x362DF, 1250},
+    {0x36440, 1230},
+    {0x366A9, 1229},
+    {0x36894, 1227},
+    {0x368EB, 720},
+    {0x36923, 1669},
+    {0x36A9E, 1670},
+    {0x36BAB, 1671},
+    {0x36C8C, 748},
+    {0x36CC0, 960},
     {0x36D88, 227},
     {0x36FC8, 707},
     {0x37021, 109},
-    {0x370B4, 1498},
-    {0x37156, 765},
+    {0x370B4, 1510},
+    {0x37156, 767},
     {0x37294, 705},
     {0x37355, 706},
-    {0x37433, 1041},
+    {0x37433, 1043},
     {0x37463, 411},
-    {0x3748F, 1354},
+    {0x3748F, 1356},
     {0x37606, 711},
     {0x37674, 708},
-    {0x37A40, 1269},
-    {0x37AC9, 1268},
-    {0x37B91, 1040},
-    {0x37C50, 956},
-    {0x37D4F, 953},
-    {0x37DC1, 1062},
-    {0x37ED3, 1087},
-    {0x37FC0, 747},
-    {0x38011, 1322},
+    {0x37A40, 1271},
+    {0x37AC9, 1270},
+    {0x37B91, 1042},
+    {0x37C50, 958},
+    {0x37D4F, 955},
+    {0x37DC1, 1064},
+    {0x37ED3, 1089},
+    {0x37FC0, 749},
+    {0x38011, 1324},
     {0x38140, 441},
-    {0x38394, 1292},
+    {0x38394, 1294},
     {0x38548, 106},
-    {0x3861A, 1264},
-    {0x38856, 1522},
-    {0x3888B, 737},
-    {0x38B66, 762},
+    {0x3861A, 1266},
+    {0x38856, 1534},
+    {0x3888B, 739},
+    {0x38B66, 764},
     {0x38CFC, 104},
-    {0x38E00, 1003},
-    {0x38FF2, 1042},
-    {0x39057, 1001},
-    {0x3945D, 1000},
-    {0x394B0, 777},
-    {0x394C3, 778},
-    {0x394D6, 794},
-    {0x394E9, 795},
-    {0x394FC, 788},
-    {0x39514, 789},
-    {0x3952C, 782},
-    {0x39554, 783},
-    {0x3957C, 786},
-    {0x39594, 787},
-    {0x395BA, 779},
-    {0x395CD, 790},
-    {0x395E0, 796},
-    {0x395F3, 791},
-    {0x39628, 792},
+    {0x38E00, 1005},
+    {0x38FF2, 1044},
+    {0x39057, 1003},
+    {0x3945D, 1002},
+    {0x394B0, 779},
+    {0x394C3, 780},
+    {0x394D6, 796},
+    {0x394E9, 797},
+    {0x394FC, 790},
+    {0x39514, 791},
+    {0x3952C, 784},
+    {0x39554, 785},
+    {0x3957C, 788},
+    {0x39594, 789},
+    {0x395BA, 781},
+    {0x395CD, 792},
+    {0x395E0, 798},
+    {0x395F3, 793},
+    {0x39628, 794},
     {0x3965D, 445},
     {0x39692, 447},
-    {0x396C7, 1129},
-    {0x396CE, 1283},
+    {0x396C7, 1131},
+    {0x396CE, 1285},
     {0x39726, 458},
-    {0x397AA, 1351},
-    {0x397D0, 1353},
-    {0x397FD, 1352},
-    {0x39826, 1088},
-    {0x398B5, 1751},
-    {0x398F4, 1564},
-    {0x3999F, 1565},
-    {0x39C49, 1576},
-    {0x39D07, 1580},
+    {0x397AA, 1353},
+    {0x397D0, 1355},
+    {0x397FD, 1354},
+    {0x39826, 1090},
+    {0x398B5, 1763},
+    {0x398F4, 1576},
+    {0x3999F, 1577},
+    {0x39C49, 1588},
+    {0x39D07, 1592},
     {0x39F6E, 103},
-    {0x3A054, 781},
-    {0x3A0AF, 1572},
-    {0x3A1EC, 1574},
-    {0x3A4D9, 1568},
-    {0x3A663, 1573},
+    {0x3A054, 783},
+    {0x3A0AF, 1584},
+    {0x3A1EC, 1586},
+    {0x3A4D9, 1580},
+    {0x3A663, 1585},
     {0x3A750, 230},
-    {0x3A784, 1559},
-    {0x3AC30, 785},
-    {0x3AC76, 1579},
-    {0x3B1B9, 1560},
-    {0x3B263, 1577},
-    {0x3B30F, 1581},
-    {0x3B3BB, 1578},
+    {0x3A784, 1571},
+    {0x3AC30, 787},
+    {0x3AC76, 1591},
+    {0x3B1B9, 1572},
+    {0x3B263, 1589},
+    {0x3B30F, 1593},
+    {0x3B3BB, 1590},
     {0x3B510, 387},
-    {0x3B6A3, 1566},
-    {0x3B805, 1570},
-    {0x3B944, 1571},
-    {0x3BA93, 1561},
-    {0x3BAD3, 1562},
-    {0x3BDA7, 1567},
-    {0x3C009, 1575},
-    {0x3C219, 1569},
-    {0x3C370, 1172},
-    {0x3C5FB, 1743},
-    {0x3C807, 714},
-    {0x3C80F, 715},
+    {0x3B6A3, 1578},
+    {0x3B805, 1582},
+    {0x3B944, 1583},
+    {0x3BA93, 1573},
+    {0x3BAD3, 1574},
+    {0x3BD85, 1049},
+    {0x3BDA7, 1579},
+    {0x3C009, 1587},
+    {0x3C219, 1581},
+    {0x3C370, 1174},
+    {0x3C5FB, 1755},
+    {0x3C807, 715},
+    {0x3C80F, 716},
     {0x3C840, 483},
     {0x3C885, 373},
-    {0x3C8BA, 1675},
+    {0x3C8BA, 1687},
     {0x3C938, 500},
     {0x3C956, 66},
     {0x3C9A9, 207},
     {0x3CA39, 518},
     {0x3CAC4, 513},
     {0x3CB0F, 279},
-    {0x3CB56, 756},
-    {0x3CBA2, 761},
-    {0x3CC07, 997},
-    {0x3CC43, 748},
+    {0x3CB56, 758},
+    {0x3CBA2, 763},
+    {0x3CC07, 999},
+    {0x3CC43, 750},
     {0x3CC7E, 216},
     {0x3CCEA, 512},
     {0x3CD77, 508},
     {0x3CE0A, 65},
-    {0x3CE6B, 1313},
-    {0x3CE9B, 1282},
+    {0x3CE6B, 1315},
+    {0x3CE9B, 1284},
     {0x3D125, 64},
     {0x3D163, 63},
-    {0x3D19B, 1295},
-    {0x3D368, 849},
-    {0x3D392, 1533},
-    {0x3D3C2, 850},
+    {0x3D19B, 1297},
+    {0x3D368, 851},
+    {0x3D392, 1545},
+    {0x3D3C2, 852},
     {0x3D3EC, 424},
-    {0x3D420, 1534},
+    {0x3D420, 1546},
     {0x3D450, 343},
-    {0x3D46A, 986},
-    {0x3D496, 985},
-    {0x3D4AA, 987},
+    {0x3D46A, 988},
+    {0x3D496, 987},
+    {0x3D4AA, 989},
     {0x3D4D6, 281},
     {0x3D50A, 61},
-    {0x3D580, 1124},
-    {0x3D5AD, 1263},
+    {0x3D580, 1126},
+    {0x3D5AD, 1265},
     {0x3D623, 47},
     {0x3D6B0, 455},
-    {0x3D8E5, 1072},
-    {0x3D8F9, 1332},
-    {0x3D987, 1384},
-    {0x3D9A6, 1499},
+    {0x3D8E5, 1074},
+    {0x3D8F9, 1334},
+    {0x3D987, 1386},
+    {0x3D9A6, 1511},
     {0x3D9C5, 105},
     {0x3D9FB, 547},
-    {0x3DA45, 867},
-    {0x3DAF4, 872},
-    {0x3DBDB, 1402},
-    {0x3DC0A, 871},
-    {0x3DC22, 1532},
-    {0x3DC3B, 884},
-    {0x3DC47, 1543},
-    {0x3DC92, 1527},
+    {0x3DA45, 869},
+    {0x3DAF4, 874},
+    {0x3DBDB, 1405},
+    {0x3DC0A, 873},
+    {0x3DC22, 1544},
+    {0x3DC3B, 886},
+    {0x3DC47, 1555},
+    {0x3DC92, 1539},
     {0x3DCE0, 29},
     {0x3DD82, 174},
     {0x3DE8A, 533},
-    {0x3DF47, 1737},
+    {0x3DF47, 1749},
     {0x3DF5E, 173},
     {0x3DF82, 175},
     {0x3DF9C, 120},
     {0x3E037, 9},
-    {0x3E1BE, 1350},
+    {0x3E1BE, 1352},
     {0x3E24B, 172},
     {0x3E30D, 122},
-    {0x3E3AA, 1154},
+    {0x3E3AA, 1156},
     {0x3E412, 527},
-    {0x3E4A4, 866},
+    {0x3E4A4, 868},
     {0x3E5D0, 475},
     {0x3E696, 201},
-    {0x3E800, 1369},
+    {0x3E800, 1371},
     {0x3E81F, 544},
-    {0x3E932, 1291},
+    {0x3E932, 1293},
     {0x3E9EE, 407},
-    {0x3EA0B, 1250},
-    {0x3EB03, 1290},
-    {0x3EB15, 1286},
-    {0x3EB28, 1289},
-    {0x3EB39, 1288},
-    {0x3EBF0, 1284},
-    {0x3EC01, 1287},
-    {0x3EC12, 1504},
-    {0x3EC5D, 1285},
-    {0x3EDF5, 1244},
-    {0x3EE5A, 1210},
+    {0x3EA0B, 1252},
+    {0x3EB03, 1292},
+    {0x3EB15, 1288},
+    {0x3EB28, 1291},
+    {0x3EB39, 1290},
+    {0x3EBF0, 1286},
+    {0x3EC01, 1289},
+    {0x3EC12, 1516},
+    {0x3EC5D, 1287},
+    {0x3EDF5, 1246},
+    {0x3EE5A, 1212},
     {0x3EF39, 543},
-    {0x3F0C8, 1680},
+    {0x3F0C8, 1692},
     {0x3F119, 164},
-    {0x3F36D, 1260},
-    {0x3F3C6, 1494},
-    {0x3F3FA, 1193},
-    {0x3F447, 1220},
-    {0x3F4BE, 1221},
-    {0x3F4D1, 1222},
-    {0x3F4E3, 1207},
-    {0x3F532, 1206},
-    {0x3F590, 1208},
+    {0x3F36D, 1262},
+    {0x3F3C6, 1506},
+    {0x3F3FA, 1195},
+    {0x3F447, 1222},
+    {0x3F4BE, 1223},
+    {0x3F4D1, 1224},
+    {0x3F4E3, 1209},
+    {0x3F532, 1208},
+    {0x3F590, 1210},
     {0x3F5C3, 163},
-    {0x3F6B9, 1515},
+    {0x3F6B9, 1527},
     {0x3F727, 457},
-    {0x3F892, 1517},
-    {0x3F8B5, 1508},
-    {0x3F8EF, 1513},
+    {0x3F892, 1529},
+    {0x3F8B5, 1520},
+    {0x3F8EF, 1525},
     {0x3F9CD, 396},
-    {0x3FAE8, 1512},
+    {0x3FAE8, 1524},
     {0x3FBFB, 439},
     {0x3FCEC, 440},
-    {0x3FD3D, 1509},
-    {0x3FE60, 899},
-    {0x3FF1A, 900},
-    {0x3FF61, 976},
-    {0x408B2, 972},
-    {0x408E3, 977},
+    {0x3FD3D, 1521},
+    {0x3FE60, 901},
+    {0x3FF1A, 902},
+    {0x3FF61, 978},
+    {0x408B2, 974},
+    {0x408E3, 979},
     {0x40975, 434},
-    {0x40B0A, 971},
-    {0x40B29, 1078},
-    {0x40BEB, 1326},
-    {0x40FC8, 974},
-    {0x41032, 980},
-    {0x410F3, 973},
+    {0x40B0A, 973},
+    {0x40B29, 1080},
+    {0x40BEB, 1328},
+    {0x40FC8, 976},
+    {0x41032, 982},
+    {0x410F3, 975},
     {0x411A2, 420},
-    {0x413D1, 970},
-    {0x41460, 1514},
-    {0x41892, 969},
+    {0x413D1, 972},
+    {0x41460, 1526},
+    {0x41892, 971},
     {0x418DD, 470},
-    {0x41ACC, 968},
+    {0x41ACC, 970},
     {0x41B77, 523},
-    {0x41E34, 979},
-    {0x41E45, 978},
+    {0x41E34, 981},
+    {0x41E45, 980},
     {0x42007, 140},
-    {0x4217C, 1125},
-    {0x42238, 773},
+    {0x4217C, 1127},
+    {0x42238, 775},
     {0x42490, 133},
     {0x424C6, 134},
-    {0x4251A, 1157},
-    {0x42602, 1406},
-    {0x4260C, 1279},
-    {0x42718, 1311},
+    {0x4251A, 1159},
+    {0x42602, 1409},
+    {0x4260C, 1281},
+    {0x42718, 1313},
     {0x427E8, 131},
-    {0x42807, 1307},
-    {0x428A6, 1308},
+    {0x42807, 1309},
+    {0x428A6, 1310},
     {0x42951, 135},
     {0x429A3, 136},
-    {0x429F1, 917},
+    {0x429F1, 919},
     {0x42D7F, 478},
-    {0x42EC4, 916},
-    {0x42F01, 1518},
+    {0x42EC4, 918},
+    {0x42F01, 1530},
     {0x42F5F, 132},
-    {0x42F9E, 918},
+    {0x42F9E, 920},
     {0x42FB3, 554},
-    {0x43068, 1399},
+    {0x43068, 1402},
     {0x430D0, 160},
     {0x43114, 123},
-    {0x4314C, 1012},
-    {0x432C4, 1015},
-    {0x432E5, 1013},
+    {0x4314C, 1014},
+    {0x432C4, 1017},
+    {0x432E5, 1015},
     {0x43333, 202},
-    {0x4335E, 1014},
+    {0x4335E, 1016},
     {0x433A6, 203},
-    {0x43410, 981},
+    {0x43410, 983},
     {0x43545, 12},
-    {0x435C8, 1299},
-    {0x4364F, 1262},
+    {0x435C8, 1301},
+    {0x4364F, 1264},
     {0x4387E, 452},
-    {0x438B8, 1319},
-    {0x438DB, 1587},
-    {0x438FF, 1318},
-    {0x4391A, 727},
+    {0x438B8, 1321},
+    {0x438DB, 1599},
+    {0x438FF, 1320},
+    {0x4391A, 728},
     {0x439A8, 200},
     {0x439F2, 341},
-    {0x43A0F, 1490},
-    {0x43DDA, 874},
+    {0x43A0F, 1502},
+    {0x43DDA, 876},
     {0x43E26, 712},
-    {0x43EDE, 1654},
-    {0x43F1A, 726},
-    {0x43F3B, 1089},
-    {0x43F5F, 743},
+    {0x43EDE, 1666},
+    {0x43F1A, 727},
+    {0x43F3B, 1091},
+    {0x43F5F, 745},
     {0x44011, 169},
     {0x44108, 710},
-    {0x443E0, 1339},
+    {0x443E0, 1341},
     {0x4444C, 205},
-    {0x44485, 910},
+    {0x44485, 912},
     {0x4499E, 138},
     {0x449D2, 528},
-    {0x44AD0, 1301},
+    {0x44AD0, 1303},
     {0x44AF2, 669},
     {0x44B67, 37},
     {0x44B9F, 13},
-    {0x44C70, 1325},
+    {0x44C70, 1327},
     {0x44FA4, 144},
-    {0x45057, 728},
-    {0x450C0, 729},
+    {0x45057, 729},
+    {0x450C0, 731},
     {0x45100, 432},
-    {0x45210, 1086},
+    {0x45210, 1088},
     {0x45251, 505},
     {0x452B4, 553},
     {0x455CF, 550},
@@ -7689,12 +7754,12 @@ const CodeAt CODE_AT[] = {
     {0x45BD9, 616},
     {0x45CCB, 14},
     {0x45EF1, 654},
-    {0x46094, 1139},
+    {0x46094, 1141},
     {0x46240, 157},
     {0x46251, 148},
     {0x462C1, 154},
     {0x46333, 153},
-    {0x463A1, 1094},
+    {0x463A1, 1096},
     {0x46402, 704},
     {0x4645A, 150},
     {0x464B0, 158},
@@ -7702,70 +7767,70 @@ const CodeAt CODE_AT[] = {
     {0x46592, 149},
     {0x46607, 151},
     {0x46638, 155},
-    {0x46709, 1684},
+    {0x46709, 1696},
     {0x467E0, 162},
     {0x46803, 152},
     {0x46826, 147},
-    {0x4683F, 1506},
-    {0x46BB3, 1185},
-    {0x46DC8, 1184},
-    {0x46EAF, 1505},
+    {0x4683F, 1518},
+    {0x46BB3, 1187},
+    {0x46DC8, 1186},
+    {0x46EAF, 1517},
     {0x46FAC, 143},
     {0x47066, 139},
     {0x47082, 142},
     {0x470AE, 141},
     {0x471D0, 292},
-    {0x471F6, 1676},
-    {0x4724B, 1717},
-    {0x472E6, 1374},
-    {0x47304, 1685},
+    {0x471F6, 1688},
+    {0x4724B, 1729},
+    {0x472E6, 1376},
+    {0x47304, 713},
     {0x47333, 436},
-    {0x473BA, 1195},
+    {0x473BA, 1197},
     {0x47460, 217},
     {0x4753B, 537},
     {0x476C7, 211},
     {0x4771D, 206},
     {0x4786F, 212},
     {0x47A31, 219},
-    {0x47EF5, 1700},
+    {0x47EF5, 1712},
     {0x4809C, 213},
-    {0x48200, 1254},
+    {0x48200, 1256},
     {0x4823E, 218},
-    {0x482D3, 1724},
-    {0x48449, 1723},
-    {0x4865E, 989},
-    {0x486B8, 991},
-    {0x4893D, 990},
+    {0x482D3, 1736},
+    {0x48449, 1735},
+    {0x4865E, 991},
+    {0x486B8, 993},
+    {0x4893D, 992},
     {0x48AF9, 374},
-    {0x48B69, 1716},
-    {0x48DE6, 1708},
-    {0x48F8E, 1706},
-    {0x49045, 1729},
-    {0x49192, 1722},
-    {0x49202, 1711},
+    {0x48B69, 1728},
+    {0x48DE6, 1720},
+    {0x48F8E, 1718},
+    {0x49045, 1741},
+    {0x49192, 1734},
+    {0x49202, 1723},
     {0x494D8, 128},
-    {0x495C4, 1728},
-    {0x49689, 1699},
-    {0x496FA, 1732},
-    {0x49754, 1714},
-    {0x497F0, 1710},
+    {0x495C4, 1740},
+    {0x49689, 1711},
+    {0x496FA, 1744},
+    {0x49754, 1726},
+    {0x497F0, 1722},
     {0x4986C, 125},
     {0x49898, 126},
     {0x49926, 127},
-    {0x49A8B, 1703},
+    {0x49A8B, 1715},
     {0x49C39, 210},
-    {0x49DDB, 1696},
+    {0x49DDB, 1708},
     {0x49FB0, 8},
     {0x4A1B7, 11},
-    {0x4A391, 1730},
+    {0x4A391, 1742},
     {0x4A3BB, 209},
-    {0x4A4AF, 1719},
-    {0x4A5D5, 1701},
-    {0x4A6A5, 1734},
-    {0x4A6CA, 1705},
-    {0x4A819, 1736},
+    {0x4A4AF, 1731},
+    {0x4A5D5, 1713},
+    {0x4A6A5, 1746},
+    {0x4A6CA, 1717},
+    {0x4A819, 1748},
     {0x4A874, 699},
-    {0x4ABF0, 1720},
+    {0x4ABF0, 1732},
     {0x4AC16, 204},
     {0x4B22C, 601},
     {0x4B6A5, 593},
@@ -7781,204 +7846,204 @@ const CodeAt CODE_AT[] = {
     {0x4C501, 600},
     {0x4C58C, 589},
     {0x4C5BD, 592},
-    {0x4CEA0, 1273},
-    {0x4CED6, 1274},
-    {0x4CEF6, 1272},
-    {0x4CF85, 1277},
-    {0x4CFB0, 1276},
+    {0x4CEA0, 1275},
+    {0x4CED6, 1276},
+    {0x4CEF6, 1274},
+    {0x4CF85, 1279},
+    {0x4CFB0, 1278},
     {0x4D010, 450},
-    {0x4D037, 764},
-    {0x4D0A9, 1511},
+    {0x4D037, 766},
+    {0x4D0A9, 1523},
     {0x4D37A, 221},
-    {0x4D4F6, 891},
+    {0x4D4F6, 893},
     {0x4D9A0, 176},
-    {0x4DA9F, 1678},
+    {0x4DA9F, 1690},
     {0x4DACE, 183},
     {0x4DEAE, 199},
     {0x4DF04, 178},
     {0x4E594, 195},
-    {0x4E83B, 1356},
+    {0x4E83B, 1358},
     {0x4E92A, 189},
     {0x4E95A, 198},
     {0x4EEF6, 196},
     {0x4F1FD, 190},
     {0x4F42E, 194},
     {0x4F486, 180},
-    {0x4F521, 1601},
+    {0x4F521, 1613},
     {0x4F54D, 177},
     {0x4F62C, 187},
     {0x4F747, 184},
     {0x4F76C, 193},
-    {0x4F7B8, 1622},
+    {0x4F7B8, 1634},
     {0x4FFF3, 182},
     {0x500EF, 197},
     {0x50108, 192},
     {0x50329, 186},
-    {0x50590, 1211},
-    {0x505A8, 1621},
-    {0x507E3, 1656},
-    {0x51233, 1620},
-    {0x512C5, 1259},
-    {0x51344, 1194},
-    {0x51513, 1389},
+    {0x50590, 1213},
+    {0x505A8, 1633},
+    {0x507E3, 1668},
+    {0x51233, 1632},
+    {0x512C5, 1261},
+    {0x51344, 1196},
+    {0x51513, 1392},
     {0x51591, 262},
-    {0x51631, 1502},
-    {0x5167A, 1300},
-    {0x51701, 1600},
-    {0x519BC, 1271},
-    {0x51A0E, 1270},
-    {0x51A88, 1365},
+    {0x51631, 1514},
+    {0x5167A, 1302},
+    {0x51701, 1612},
+    {0x519BC, 1273},
+    {0x51A0E, 1272},
+    {0x51A88, 1367},
     {0x51A94, 248},
     {0x51CB2, 21},
-    {0x51D59, 1609},
-    {0x51DA7, 1610},
-    {0x51F08, 1611},
-    {0x51F61, 1612},
-    {0x51FE7, 1613},
-    {0x5210F, 1614},
-    {0x5211E, 1615},
-    {0x5215A, 1616},
-    {0x52262, 1617},
-    {0x522A7, 1618},
-    {0x52310, 1619},
-    {0x523A3, 1689},
-    {0x52FCF, 1603},
-    {0x53009, 1604},
-    {0x5306C, 1605},
-    {0x53206, 1606},
-    {0x53268, 926},
-    {0x532FC, 1607},
+    {0x51D59, 1621},
+    {0x51DA7, 1622},
+    {0x51F08, 1623},
+    {0x51F61, 1624},
+    {0x51FE7, 1625},
+    {0x5210F, 1626},
+    {0x5211E, 1627},
+    {0x5215A, 1628},
+    {0x52262, 1629},
+    {0x522A7, 1630},
+    {0x52310, 1631},
+    {0x523A3, 1701},
+    {0x52FCF, 1615},
+    {0x53009, 1616},
+    {0x5306C, 1617},
+    {0x53206, 1618},
+    {0x53268, 928},
+    {0x532FC, 1619},
     {0x53339, 102},
-    {0x533E1, 1608},
-    {0x53406, 1602},
-    {0x535D0, 1243},
-    {0x535DE, 754},
-    {0x53660, 793},
-    {0x53699, 883},
-    {0x53942, 784},
-    {0x5408A, 780},
-    {0x54810, 1358},
-    {0x5481C, 1328},
-    {0x54B6A, 776},
-    {0x54CB4, 995},
-    {0x54D09, 1080},
-    {0x54D55, 1408},
-    {0x54E29, 725},
+    {0x533E1, 1620},
+    {0x53406, 1614},
+    {0x535D0, 1245},
+    {0x535DE, 756},
+    {0x53660, 795},
+    {0x53699, 885},
+    {0x53942, 786},
+    {0x5408A, 782},
+    {0x54810, 1360},
+    {0x5481C, 1330},
+    {0x54B6A, 778},
+    {0x54CB4, 997},
+    {0x54D09, 1082},
+    {0x54D55, 1411},
+    {0x54E29, 726},
     {0x55000, 498},
-    {0x55043, 999},
+    {0x55043, 1001},
     {0x550DD, 191},
     {0x5516A, 517},
     {0x555B7, 509},
-    {0x5574C, 1367},
-    {0x55771, 1749},
-    {0x5589F, 1066},
-    {0x558E2, 996},
-    {0x55960, 751},
-    {0x559E1, 750},
+    {0x5574C, 1369},
+    {0x55771, 1761},
+    {0x5589F, 1068},
+    {0x558E2, 998},
+    {0x55960, 753},
+    {0x559E1, 752},
     {0x55AE2, 38},
     {0x55B74, 264},
     {0x55C72, 514},
     {0x55CE7, 521},
-    {0x55D07, 1750},
-    {0x55D32, 1669},
-    {0x55D5D, 1547},
-    {0x55D71, 853},
-    {0x55D83, 854},
-    {0x55D95, 1548},
-    {0x55DAA, 1549},
-    {0x55DBF, 1551},
-    {0x55DD4, 852},
-    {0x55DE8, 855},
-    {0x55DFA, 856},
-    {0x55E0C, 1550},
-    {0x55E29, 851},
-    {0x55E80, 1187},
+    {0x55D07, 1762},
+    {0x55D32, 1681},
+    {0x55D5D, 1559},
+    {0x55D71, 855},
+    {0x55D83, 856},
+    {0x55D95, 1560},
+    {0x55DAA, 1561},
+    {0x55DBF, 1563},
+    {0x55DD4, 854},
+    {0x55DE8, 857},
+    {0x55DFA, 858},
+    {0x55E0C, 1562},
+    {0x55E29, 853},
+    {0x55E80, 1189},
     {0x55FCE, 698},
-    {0x55FE9, 967},
-    {0x55FFD, 1748},
-    {0x5601A, 1251},
+    {0x55FE9, 969},
+    {0x55FFD, 1760},
+    {0x5601A, 1253},
     {0x571B1, 419},
     {0x57219, 231},
     {0x57292, 232},
     {0x57306, 642},
     {0x57331, 400},
-    {0x5743A, 1060},
+    {0x5743A, 1062},
     {0x575F3, 479},
-    {0x57830, 718},
-    {0x57843, 1381},
-    {0x57854, 1104},
-    {0x578C4, 1103},
-    {0x57933, 1105},
-    {0x579A5, 1099},
-    {0x57A13, 1112},
-    {0x57A78, 1093},
+    {0x57830, 719},
+    {0x57843, 1383},
+    {0x57854, 1106},
+    {0x578C4, 1105},
+    {0x57933, 1107},
+    {0x579A5, 1101},
+    {0x57A13, 1114},
+    {0x57A78, 1095},
     {0x57AD9, 468},
-    {0x57F76, 1407},
-    {0x580AB, 1079},
-    {0x582D6, 1081},
-    {0x5832D, 927},
+    {0x57F76, 1410},
+    {0x580AB, 1081},
+    {0x582D6, 1083},
+    {0x5832D, 929},
     {0x58362, 703},
     {0x583BA, 709},
-    {0x58414, 716},
+    {0x58414, 717},
     {0x5847F, 482},
     {0x584F8, 481},
     {0x5856D, 555},
-    {0x5859E, 882},
-    {0x5866F, 1683},
-    {0x58731, 1521},
+    {0x5859E, 884},
+    {0x5866F, 1695},
+    {0x58731, 1533},
     {0x58800, 188},
-    {0x58831, 1240},
-    {0x58851, 1177},
+    {0x58831, 1242},
+    {0x58851, 1179},
     {0x58860, 179},
-    {0x589D2, 1201},
-    {0x58D7E, 1239},
-    {0x59041, 1198},
-    {0x5909F, 1101},
+    {0x589D2, 1203},
+    {0x58D7E, 1241},
+    {0x59041, 1200},
+    {0x5909F, 1103},
     {0x590F7, 181},
-    {0x59334, 1371},
-    {0x59340, 928},
+    {0x59334, 1373},
+    {0x59340, 930},
     {0x5935B, 249},
     {0x593F2, 257},
-    {0x59530, 992},
-    {0x59570, 965},
-    {0x59581, 1090},
-    {0x5963D, 1025},
-    {0x5967E, 1106},
-    {0x596CE, 1111},
-    {0x59720, 1119},
-    {0x5975B, 1583},
-    {0x59882, 1726},
+    {0x59530, 994},
+    {0x59570, 967},
+    {0x59581, 1092},
+    {0x5963D, 1027},
+    {0x5967E, 1108},
+    {0x596CE, 1113},
+    {0x59720, 1121},
+    {0x5975B, 1595},
+    {0x59882, 1738},
     {0x59B70, 137},
     {0x59D4C, 55},
-    {0x59D92, 1377},
+    {0x59D92, 1379},
     {0x59E62, 46},
-    {0x59E86, 1376},
-    {0x59F52, 1692},
-    {0x59FA4, 858},
-    {0x59FB7, 930},
-    {0x59FDB, 861},
-    {0x59FEE, 859},
-    {0x5A001, 860},
+    {0x59E86, 1378},
+    {0x59F52, 1704},
+    {0x59FA4, 860},
+    {0x59FB7, 932},
+    {0x59FDB, 863},
+    {0x59FEE, 861},
+    {0x5A001, 862},
     {0x5A012, 488},
     {0x5A0B0, 648},
     {0x5A65B, 681},
     {0x5A970, 606},
     {0x5A9F7, 670},
     {0x5AB69, 599},
-    {0x5AC35, 1754},
+    {0x5AC35, 1766},
     {0x5AD33, 124},
     {0x5AD61, 665},
     {0x5AFD3, 645},
     {0x5B0F5, 598},
     {0x5B120, 617},
-    {0x5B383, 1753},
+    {0x5B383, 1765},
     {0x5B550, 423},
-    {0x5B566, 887},
-    {0x5B6AB, 1558},
-    {0x5B720, 890},
+    {0x5B566, 889},
+    {0x5B6AB, 1570},
+    {0x5B720, 892},
     {0x5B940, 573},
     {0x5B990, 574},
-    {0x5B9E2, 1335},
+    {0x5B9E2, 1337},
     {0x5B9F6, 526},
     {0x5BA05, 7},
     {0x5BA1A, 33},
@@ -7987,7 +8052,7 @@ const CodeAt CODE_AT[] = {
     {0x5BA50, 18},
     {0x5BA62, 17},
     {0x5BA78, 679},
-    {0x5BB57, 1155},
+    {0x5BB57, 1157},
     {0x5BBDB, 671},
     {0x5BC07, 675},
     {0x5BC25, 643},
@@ -7995,205 +8060,205 @@ const CodeAt CODE_AT[] = {
     {0x5BCD1, 579},
     {0x5BD0C, 28},
     {0x5BD27, 689},
-    {0x5C75A, 1160},
-    {0x5C774, 1519},
+    {0x5C75A, 1162},
+    {0x5C774, 1531},
     {0x5C7AD, 692},
     {0x5C88A, 626},
     {0x5C8F4, 647},
     {0x5CA10, 496},
     {0x5CA5F, 159},
-    {0x5CA80, 1164},
+    {0x5CA80, 1166},
     {0x5CAD1, 431},
     {0x5CB35, 545},
-    {0x5CB90, 1143},
-    {0x5CB9B, 1136},
-    {0x5CBAF, 1137},
-    {0x5CBD9, 1142},
-    {0x5CBE4, 1138},
-    {0x5CC0F, 1140},
-    {0x5CC2A, 1151},
-    {0x5CC7F, 1144},
-    {0x5CD79, 1147},
-    {0x5CF18, 1149},
-    {0x5CF92, 1145},
-    {0x5D02A, 1148},
-    {0x5D38E, 1133},
-    {0x5D393, 1152},
-    {0x5D4A6, 1135},
-    {0x5D4DE, 1146},
-    {0x5D803, 1131},
-    {0x5D82D, 1134},
-    {0x5D848, 1132},
-    {0x5D865, 1150},
-    {0x5D8E8, 1141},
+    {0x5CB90, 1145},
+    {0x5CB9B, 1138},
+    {0x5CBAF, 1139},
+    {0x5CBD9, 1144},
+    {0x5CBE4, 1140},
+    {0x5CC0F, 1142},
+    {0x5CC2A, 1153},
+    {0x5CC7F, 1146},
+    {0x5CD79, 1149},
+    {0x5CF18, 1151},
+    {0x5CF92, 1147},
+    {0x5D02A, 1150},
+    {0x5D38E, 1135},
+    {0x5D393, 1154},
+    {0x5D4A6, 1137},
+    {0x5D4DE, 1148},
+    {0x5D803, 1133},
+    {0x5D82D, 1136},
+    {0x5D848, 1134},
+    {0x5D865, 1152},
+    {0x5D8E8, 1143},
     {0x5D910, 535},
     {0x5DA60, 536},
-    {0x5DAA3, 1523},
+    {0x5DAA3, 1535},
     {0x5DACD, 504},
-    {0x5DAE2, 760},
+    {0x5DAE2, 762},
     {0x5DB11, 51},
     {0x5DB82, 26},
     {0x5DCE1, 36},
-    {0x5DD92, 1378},
+    {0x5DD92, 1380},
     {0x5DE0A, 49},
     {0x5DE7A, 581},
-    {0x5DF79, 1546},
+    {0x5DF79, 1558},
     {0x5DFA4, 24},
     {0x5DFCB, 683},
     {0x5DFF1, 604},
-    {0x5E060, 1095},
-    {0x5E09B, 1091},
-    {0x5E160, 897},
-    {0x5E1D8, 1115},
-    {0x5E22E, 1120},
-    {0x5E333, 766},
-    {0x5E3C5, 1116},
-    {0x5E3EF, 1544},
-    {0x5E423, 1102},
-    {0x5E4BF, 1592},
-    {0x5E52C, 1107},
-    {0x5E5B0, 1108},
-    {0x5E5C6, 1525},
+    {0x5E060, 1097},
+    {0x5E09B, 1093},
+    {0x5E160, 899},
+    {0x5E1D8, 1117},
+    {0x5E22E, 1122},
+    {0x5E333, 768},
+    {0x5E3C5, 1118},
+    {0x5E3EF, 1556},
+    {0x5E423, 1104},
+    {0x5E4BF, 1604},
+    {0x5E52C, 1109},
+    {0x5E5B0, 1110},
+    {0x5E5C6, 1537},
     {0x5E5DA, 81},
-    {0x5E667, 1114},
-    {0x5E70F, 1096},
+    {0x5E667, 1116},
+    {0x5E70F, 1098},
     {0x5E7B0, 577},
     {0x5E966, 576},
-    {0x5EB4C, 966},
-    {0x5EE65, 963},
-    {0x5EF59, 923},
-    {0x5EF69, 1071},
-    {0x5EFD0, 1098},
-    {0x5F0D6, 1121},
-    {0x5F13A, 1110},
-    {0x5F18E, 1100},
-    {0x5F1E2, 1061},
-    {0x5F2C0, 830},
+    {0x5EB4C, 968},
+    {0x5EE65, 965},
+    {0x5EF59, 925},
+    {0x5EF69, 1073},
+    {0x5EFD0, 1100},
+    {0x5F0D6, 1123},
+    {0x5F13A, 1112},
+    {0x5F18E, 1102},
+    {0x5F1E2, 1063},
+    {0x5F2C0, 832},
     {0x5FCAC, 662},
     {0x5FD23, 678},
-    {0x5FF29, 1520},
+    {0x5FF29, 1532},
     {0x5FF5B, 575},
-    {0x603CB, 1526},
-    {0x603F8, 769},
-    {0x604C4, 1404},
-    {0x60579, 941},
+    {0x603CB, 1538},
+    {0x603F8, 771},
+    {0x604C4, 1407},
+    {0x60579, 943},
     {0x605C7, 444},
     {0x60602, 668},
-    {0x60808, 1314},
-    {0x608A6, 839},
-    {0x609A2, 1083},
+    {0x60808, 1316},
+    {0x608A6, 841},
+    {0x609A2, 1085},
     {0x60A25, 620},
     {0x60A95, 649},
-    {0x60AC0, 829},
-    {0x60C4D, 836},
-    {0x60E1D, 837},
-    {0x60FED, 821},
+    {0x60AC0, 831},
+    {0x60C4D, 838},
+    {0x60E1D, 839},
+    {0x60FED, 823},
     {0x610E8, 525},
-    {0x61165, 832},
-    {0x61282, 841},
+    {0x61165, 834},
+    {0x61282, 843},
     {0x614A0, 276},
     {0x614A8, 682},
-    {0x614CB, 1067},
-    {0x61570, 831},
+    {0x614CB, 1069},
+    {0x61570, 833},
     {0x61648, 115},
-    {0x6164D, 1005},
-    {0x616C0, 984},
-    {0x616DD, 1004},
-    {0x6182E, 1008},
-    {0x61BB6, 1006},
-    {0x61EBE, 1007},
+    {0x6164D, 1007},
+    {0x616C0, 986},
+    {0x616DD, 1006},
+    {0x6182E, 1010},
+    {0x61BB6, 1008},
+    {0x61EBE, 1009},
     {0x620FD, 677},
     {0x621E6, 673},
     {0x6229B, 674},
     {0x62380, 223},
-    {0x623B6, 1097},
+    {0x623B6, 1099},
     {0x62415, 430},
-    {0x62457, 1598},
+    {0x62457, 1610},
     {0x624A5, 16},
-    {0x624EB, 920},
-    {0x6250C, 919},
+    {0x624EB, 922},
+    {0x6250C, 921},
     {0x62540, 532},
     {0x6254F, 22},
     {0x625EC, 530},
-    {0x62624, 1752},
-    {0x628AF, 1755},
-    {0x62AE0, 1554},
-    {0x62C35, 1315},
+    {0x62624, 1764},
+    {0x628AF, 1767},
+    {0x62AE0, 1566},
+    {0x62C35, 1317},
     {0x62C98, 566},
-    {0x62DFF, 1316},
-    {0x62E47, 1317},
-    {0x62F10, 1673},
-    {0x631D0, 1582},
-    {0x63432, 1375},
-    {0x63445, 1403},
-    {0x63459, 815},
+    {0x62DFF, 1318},
+    {0x62E47, 1319},
+    {0x62F10, 1685},
+    {0x631D0, 1594},
+    {0x63432, 1377},
+    {0x63445, 1406},
+    {0x63459, 817},
     {0x6347C, 229},
     {0x63497, 69},
     {0x6349F, 277},
-    {0x634A7, 1337},
-    {0x634C2, 1153},
-    {0x634E6, 946},
-    {0x6351D, 951},
-    {0x635AB, 944},
-    {0x63605, 1053},
-    {0x636E6, 1055},
-    {0x63CDF, 1057},
-    {0x63F82, 1128},
-    {0x63FE5, 873},
-    {0x6403F, 939},
-    {0x64084, 1059},
-    {0x640BE, 1054},
+    {0x634A7, 1339},
+    {0x634C2, 1155},
+    {0x634E6, 948},
+    {0x6351D, 953},
+    {0x635AB, 946},
+    {0x63605, 1055},
+    {0x636E6, 1057},
+    {0x63CDF, 1059},
+    {0x63F82, 1130},
+    {0x63FE5, 875},
+    {0x6403F, 941},
+    {0x64084, 1061},
+    {0x640BE, 1056},
     {0x64320, 113},
-    {0x643DF, 735},
-    {0x6448D, 1056},
-    {0x644C2, 1011},
-    {0x644E4, 1342},
-    {0x646CD, 803},
-    {0x6477C, 758},
-    {0x648B0, 1347},
+    {0x643DF, 737},
+    {0x6448D, 1058},
+    {0x644C2, 1013},
+    {0x644E4, 1344},
+    {0x646CD, 805},
+    {0x6477C, 760},
+    {0x648B0, 1349},
     {0x64900, 54},
-    {0x649D0, 1686},
+    {0x649D0, 1698},
     {0x64A80, 435},
-    {0x64D09, 1082},
+    {0x64D09, 1084},
     {0x64D69, 50},
     {0x651CC, 697},
-    {0x651FF, 845},
-    {0x65232, 1395},
+    {0x651FF, 847},
+    {0x65232, 1398},
     {0x65513, 31},
     {0x65600, 34},
-    {0x65653, 1265},
-    {0x656B2, 1591},
-    {0x657C5, 1331},
+    {0x65653, 1267},
+    {0x656B2, 1603},
+    {0x657C5, 1333},
     {0x6580D, 35},
     {0x65939, 6},
-    {0x65AD7, 814},
-    {0x65D0E, 763},
-    {0x65D77, 1394},
+    {0x65AD7, 816},
+    {0x65D0E, 765},
+    {0x65D77, 1397},
     {0x65DB5, 418},
     {0x65DEB, 27},
-    {0x65E2A, 881},
+    {0x65E2A, 883},
     {0x65E67, 490},
-    {0x65F20, 1159},
-    {0x65F58, 1664},
-    {0x65F9C, 843},
-    {0x65FF2, 844},
-    {0x660B6, 805},
-    {0x660EA, 1310},
-    {0x66174, 842},
+    {0x65F20, 1161},
+    {0x65F58, 1676},
+    {0x65F9C, 845},
+    {0x65FF2, 846},
+    {0x660B6, 807},
+    {0x660EA, 1312},
+    {0x66174, 844},
     {0x66234, 446},
     {0x66262, 611},
-    {0x663FC, 1396},
-    {0x66535, 1383},
+    {0x663FC, 1399},
+    {0x66535, 1385},
     {0x6654C, 5},
-    {0x66590, 1345},
-    {0x665AF, 770},
-    {0x66619, 1590},
-    {0x66688, 804},
-    {0x666EC, 1348},
-    {0x66756, 1278},
-    {0x667DE, 1309},
+    {0x66590, 1347},
+    {0x665AF, 772},
+    {0x66619, 1602},
+    {0x66688, 806},
+    {0x666EC, 1350},
+    {0x66756, 1280},
+    {0x667DE, 1311},
     {0x66804, 612},
-    {0x66886, 1349},
+    {0x66886, 1351},
     {0x66899, 664},
     {0x668BB, 663},
     {0x66990, 653},
@@ -8205,10 +8270,10 @@ const CodeAt CODE_AT[] = {
     {0x671DA, 456},
     {0x6722E, 112},
     {0x67318, 659},
-    {0x67560, 1117},
+    {0x67560, 1119},
     {0x675B7, 428},
     {0x67625, 429},
-    {0x676AB, 757},
+    {0x676AB, 759},
     {0x676F0, 634},
     {0x67709, 640},
     {0x6774E, 641},
@@ -8222,109 +8287,109 @@ const CodeAt CODE_AT[] = {
     {0x678D8, 631},
     {0x678FB, 629},
     {0x67942, 635},
-    {0x67BE4, 772},
-    {0x67C81, 1158},
+    {0x67BE4, 774},
+    {0x67C81, 1160},
     {0x67F37, 111},
     {0x67F98, 32},
-    {0x680BF, 1536},
-    {0x680D1, 925},
-    {0x680E1, 962},
+    {0x680BF, 1548},
+    {0x680D1, 927},
+    {0x680E1, 964},
     {0x68130, 615},
     {0x682C3, 570},
     {0x68EE4, 622},
     {0x68F73, 661},
     {0x690D1, 609},
-    {0x6919E, 1343},
+    {0x6919E, 1345},
     {0x691C0, 658},
-    {0x693D0, 1655},
-    {0x6943A, 1038},
+    {0x693D0, 1667},
+    {0x6943A, 1040},
     {0x694C8, 539},
-    {0x69557, 1046},
+    {0x69557, 1048},
     {0x6958F, 237},
     {0x695FF, 4},
     {0x696DD, 467},
     {0x69837, 464},
     {0x69931, 43},
-    {0x69A5D, 846},
+    {0x69A5D, 848},
     {0x69AEF, 460},
-    {0x69BBE, 950},
-    {0x69CC0, 1410},
+    {0x69BBE, 952},
+    {0x69CC0, 1413},
     {0x69EA0, 405},
     {0x69F3D, 392},
     {0x69FCA, 383},
-    {0x6A057, 1032},
-    {0x6A07B, 915},
+    {0x6A057, 1034},
+    {0x6A07B, 917},
     {0x6A1DD, 484},
     {0x6A3C9, 235},
     {0x6A671, 243},
     {0x6A8A8, 244},
     {0x6A99D, 251},
     {0x6AA00, 259},
-    {0x6AB70, 1065},
-    {0x6ABB5, 749},
-    {0x6ACF9, 753},
-    {0x6AD4C, 752},
+    {0x6AB70, 1067},
+    {0x6ABB5, 751},
+    {0x6ACF9, 755},
+    {0x6AD4C, 754},
     {0x6AD7C, 3},
-    {0x6AE54, 940},
+    {0x6AE54, 942},
     {0x6AEB4, 1},
-    {0x6AFA7, 1063},
-    {0x6B01B, 1667},
+    {0x6AFA7, 1065},
+    {0x6B01B, 1679},
     {0x6B080, 624},
     {0x6B0E3, 559},
     {0x6B296, 560},
     {0x6B3A6, 567},
     {0x6B500, 690},
-    {0x6B70D, 1183},
-    {0x6B880, 1181},
-    {0x6B970, 1391},
-    {0x6BA94, 1163},
-    {0x6BD8C, 942},
-    {0x6BDCA, 933},
-    {0x6BE6E, 955},
-    {0x6BED2, 759},
+    {0x6B70D, 1185},
+    {0x6B880, 1183},
+    {0x6B970, 1394},
+    {0x6BA94, 1165},
+    {0x6BD8C, 944},
+    {0x6BDCA, 935},
+    {0x6BE6E, 957},
+    {0x6BED2, 761},
     {0x6BF36, 39},
     {0x6BF50, 549},
-    {0x6BF68, 1076},
-    {0x6C06A, 1069},
-    {0x6C0C4, 924},
-    {0x6C0D3, 1405},
-    {0x6C0FA, 1741},
-    {0x6C168, 1122},
-    {0x6C199, 1296},
-    {0x6C1E0, 1162},
+    {0x6BF68, 1078},
+    {0x6C06A, 1071},
+    {0x6C0C4, 926},
+    {0x6C0D3, 1408},
+    {0x6C0FA, 1753},
+    {0x6C168, 1124},
+    {0x6C199, 1298},
+    {0x6C1E0, 1164},
     {0x6C330, 486},
-    {0x6C377, 1595},
+    {0x6C377, 1607},
     {0x6C767, 502},
     {0x6C960, 425},
     {0x6C981, 426},
-    {0x6C9A9, 1338},
-    {0x6CADB, 733},
-    {0x6CB44, 1058},
+    {0x6C9A9, 1340},
+    {0x6CADB, 735},
+    {0x6CB44, 1060},
     {0x6CBC0, 557},
     {0x6D000, 627},
-    {0x6D290, 835},
-    {0x6E235, 828},
+    {0x6D290, 837},
+    {0x6E235, 830},
     {0x6EAE0, 433},
-    {0x6EB1D, 1334},
-    {0x6EBDA, 880},
-    {0x6EBFF, 1010},
-    {0x6EC30, 824},
-    {0x6ED39, 826},
-    {0x6EF81, 825},
-    {0x6EF98, 823},
-    {0x6F1E9, 1118},
-    {0x6F280, 827},
-    {0x6F542, 1594},
+    {0x6EB1D, 1336},
+    {0x6EBDA, 882},
+    {0x6EBFF, 1012},
+    {0x6EC30, 826},
+    {0x6ED39, 828},
+    {0x6EF81, 827},
+    {0x6EF98, 825},
+    {0x6F1E9, 1120},
+    {0x6F280, 829},
+    {0x6F542, 1606},
     {0x6F578, 489},
-    {0x6F61B, 1306},
-    {0x6F668, 1126},
-    {0x6F6D8, 1305},
+    {0x6F61B, 1308},
+    {0x6F668, 1128},
+    {0x6F6D8, 1307},
     {0x6F734, 572},
     {0x6F866, 107},
-    {0x6F882, 1304},
-    {0x6FA8E, 838},
-    {0x6FAD1, 993},
-    {0x6FB2D, 1303},
+    {0x6F882, 1306},
+    {0x6FA8E, 840},
+    {0x6FAD1, 995},
+    {0x6FB2D, 1305},
     {0x6FC60, 623},
     {0x6FCA7, 587},
     {0x6FCB6, 591},
@@ -8341,15 +8406,15 @@ const CodeAt CODE_AT[] = {
     {0x70210, 580},
     {0x70245, 656},
     {0x70261, 603},
-    {0x70328, 922},
-    {0x703C3, 1161},
+    {0x70328, 924},
+    {0x703C3, 1163},
     {0x70476, 563},
-    {0x707E9, 921},
+    {0x707E9, 923},
     {0x70809, 565},
     {0x70B15, 619},
     {0x70B5C, 584},
     {0x70CC0, 650},
-    {0x70DED, 1379},
+    {0x70DED, 1381},
     {0x70E77, 48},
     {0x70EA2, 583},
     {0x70F0E, 652},
@@ -8362,8 +8427,8 @@ const CodeAt CODE_AT[] = {
     {0x711CA, 666},
     {0x7123E, 667},
     {0x71263, 602},
-    {0x71320, 822},
-    {0x71412, 834},
+    {0x71320, 824},
+    {0x71412, 836},
     {0x71808, 628},
     {0x71A25, 398},
     {0x71A4F, 399},

@@ -17,9 +17,9 @@ code is BCC.EXE's: 1534 of bc20/port's 1653 translated function names are define
 | | |
 |---|---|
 | Checking machinery | recorder, replay harness, generated adapters and headers, all on TCC.EXE. **Works** |
-| Translation | 9 functions carried from bc20/port (rtl, codegen, expr, heap, output) |
-| Checked call by call | 8 of the 9, every recorded call matching (1600 calls); HIGH_BIT_INDEX is never run by the corpus |
-| Proof the check fails | 7 planted errors in 6 carried functions: 6 caught, 1 not, a sign difference no recorded call reaches ([docs/CHECKING.md](docs/CHECKING.md#the-check-can-fail)) |
+| Translation | 325 functions carried from bc20/port in 14 subsystems, all whose TCC.EXE code is BCC.EXE's (`../tcc/map/carry.tsv`: same) and whose source is 2.0's but for names and constants (`tools/carrylist.py`), less one; 4 needed a change for 1.01 ([docs/FROM-BC20.md](docs/FROM-BC20.md#translations)) |
+| Checked call by call | 321 functions, every recorded call matching (48357 calls): 300 reached by the corpus, 21 only by injected calls (`tools/inject.py`); PARSE_ERROR_DIRECTIVE has no record; 3 TASM routines with no C declaration are checked inside their callers |
+| Proof the check fails | 15 planted errors in 14 carried functions: 14 caught, 1 not, a sign difference no recorded call reaches ([docs/CHECKING.md](docs/CHECKING.md#the-check-can-fail)) |
 | Native build, library | not started (bc20/port's `native/` is not carried yet); `native/image.c` is generated |
 
 ## Use
@@ -30,8 +30,14 @@ Exhume's tracing emu2 (`sh ../../exhume/tools/setup-emu2-trace.sh`).
 ```sh
 make                                            # build/replay (and generated/adapters.c)
 python3 tools/record.py --all --max 200         # records/*.rec from TCC.EXE over the corpus
-make check                                      # every function against its recorded calls
+make check > build/check.txt                    # every function against its recorded calls
+python3 tools/coverage.py                       # of those not reached: does TCC.EXE run them?
+python3 tools/inject.py --variants 120          # calls made for those it never calls
+make check
 ```
+
+`python3 tools/carrylist.py` lists bc20/port's translations by whether TCC.EXE's code and
+source are 2.0's (the work queue of carrying).
 
 `python3 tools/genheaders.py` and `python3 tools/genadapters.py protos` remake the headers
 from `../tcc/src/include` and the sources; `python3 tools/genimage.py` remakes
@@ -40,8 +46,8 @@ never committed: make them from your own TCC.EXE.
 
 ## Documentation
 
-- [docs/CHECKING.md](docs/CHECKING.md): recording and replaying calls, the corpus, the
-  planted-error control.
+- [docs/CHECKING.md](docs/CHECKING.md): recording and replaying calls, injected calls, the
+  corpus, the planted-error control.
 - [docs/FROM-BC20.md](docs/FROM-BC20.md): what was carried from bc20/port, what changed for
   TCC.EXE, and what does not fit yet.
 - bc20/port's [docs/TRANSLATING.md](../../bc20/port/docs/TRANSLATING.md) holds for the

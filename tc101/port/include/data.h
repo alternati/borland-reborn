@@ -37,4 +37,13 @@ extern u16 DGROUP;
 
 #include "globals.h"
 
+/* names DATA.H gives as #defines over another item (genglobals.py reads only its extern
+   lines).  In 1.01 two of 2.0's globals share storage with others: BCC_TREE_LINK is
+   STMT_SCOPE_BLOCK's word (DS:5CE0), CODE_UNREACHABLE the low byte of STRUCT_RETURN_PARAM
+   (DS:5CE2); 2.0 has them at DS:5EE2 and 5EE4 of their own */
+#define BCC_TREE_LINK_P STMT_SCOPE_BLOCK_P
+#define BCC_TREE_LINK STMT_SCOPE_BLOCK
+#define CODE_UNREACHABLE_P STRUCT_RETURN_PARAM_P
+#define CODE_UNREACHABLE B(CODE_UNREACHABLE_P)
+
 #endif

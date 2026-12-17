@@ -23,30 +23,39 @@ checking each call's arguments and the memory it read. OBJ_PUT_WORD is checked t
 its two calls of OBJ_PUT_BYTE are answered from the recording.
 
 ```sh
-python3 tools/record.py --all --max 200         # 9 functions over 1759 compiles
+python3 tools/record.py --all --max 200       # every translated function, one pass
+make check > build/check.txt                  # lists the functions with no recorded call
+python3 tools/record.py NAME ... --max 200    # those, each on its own (calls deeper than 32)
+python3 tools/coverage.py NAME ...            # does TCC.EXE run them at all?
+python3 tools/inject.py NAME ... --variants 120   # those TCC.EXE never calls: made calls
 make check
 ```
 
-Measured on 12 cores: `record.py --all --max 200` for the 9 functions took 1 min 53 s
-(21 min of CPU) over all 1759 compile steps of the corpus; replaying the 1600 recorded
-calls takes 4 s (each call clears and compares the whole 1 MB address space). `make check` also runs `tools/aliascheck.py` and
-`tools/segorder.py`; both find nothing in what is carried.
+Measured on 12 cores with the 325 carried functions: `record.py --all --max 200` took about
+8 min over all 1759 compile steps; `inject.py` for 22 functions with 120 variants (7920
+compiles) 13 min. `make check` replays 48357 calls of 321 functions, every one matching:
+300 reached by the corpus, 21 only by injected calls. `make check` also runs
+`tools/aliascheck.py` and `tools/segorder.py`; both find nothing.
 
-```
-BYTE_POOL_LENGTH: 200 calls, 200 match
-COMPARE_NAME: 200 calls, 200 match
-FOLD_ADD_SIGNED: 200 calls, 200 match
-INVERT_COMPARE_OP: 200 calls, 200 match
-MIRROR_COMPARE_OP: 200 calls, 200 match
-OBJ_PUT_WORD: 200 calls, 200 match (200 with calls to functions not yet translated)
-POOL_FREE_ITEM: 200 calls, 200 match
-STRING_LENGTH: 200 calls, 200 match
-not reached by the corpus, so not checked: HIGH_BIT_INDEX
-```
+Not checked: PARSE_ERROR_DIRECTIVE. TCC.EXE runs it (`#error`, in a gcc test), but no call
+is recorded, neither over the corpus, on its own, nor injected: it ends in REPORT_FATAL,
+which stops the compile, and the recorder writes no record of it (to look into). Three
+carried TASM routines no C header declares (RTL_INT64_TO_LDOUBLE, RTL_LDOUBLE_TO_INT64,
+RTL_LDOUBLE_SCALE_POW10) have no adapter, as in bc20/port, and are checked inside their
+translated callers' calls.
 
-HIGH_BIT_INDEX is never run by the corpus (`../tcc/build-source/MODTRACE/coverage.tsv`: 0
-of its 61 bytes). bc20/port checks such functions with calls it makes itself
-(`tools/inject.py`), which is not carried yet.
+### Functions TCC.EXE never calls
+
+As in bc20/port ([its CHECKING.md](../../../bc20/port/docs/CHECKING.md#functions-bccexe-never-calls)):
+`tools/coverage.py` says which functions TCC.EXE never runs over the corpus, and
+`tools/inject.py` calls them from a function of the same code segment (link.py's segment
+table index) that it does run, or through their far entry from anywhere, with the trigger's
+own arguments, small constants and random words. Calls TCC.EXE does not finish sanely are
+left out (cut short, through a null pointer, or with the stack below TCC's STACK_LIMIT,
+892Ch). Over the corpus 22 carried functions are never run; inject recorded calls for 21
+(30 to 196 different calls each), among them HIGH_BIT_INDEX (61 calls; a planted error
+below fails 34 of an earlier 42), the FOLD_* arithmetic SIMPLIFY never reaches with those
+operators, FATAL_EXIT and LINE_HOOK (calls that end the program, recorded up to their exit).
 
 ## The corpus
 
@@ -74,8 +83,16 @@ replayed against its records, then the error removed (`make check` passes again)
 | POOL_FREE_ITEM | the free list head stored in word 2 | 0 of 200: `byte 123A8 is 00, TCC.EXE left 1E` |
 | FOLD_ADD_SIGNED | `+ 1` | 0 of 200: `AX is 0006, TCC.EXE left 0005` |
 | COMPARE_NAME | the difference in 16 bits instead of TCC's 8-bit `sub al` and `cbw` | 200 of 200 match |
+| HIGH_BIT_INDEX (injected calls) | loop while `value > 1` | 8 of 42: `AL is 03, TCC.EXE left 04` |
+| RTL_TOUPPER | the upper-case class bit (4) for the lower-case one (8) | 29 of 200: `AX is 0074, TCC.EXE left 0054` |
+| LOWEST_SET_BIT_INDEX | count from 1 | 0 of 200: `AX is 0009, TCC.EXE left 0008` |
+| FIND_NAME_IN_LIST | the sentinel name not stored in symbol 0 | call 18 `did not return within 2 seconds` |
+| MACRO_LOOKUP | the ordinal stepped by 2 | 188 of 200: `AX is 0003, TCC.EXE left 0002` |
+| STREAM_PUT_BYTE | the cursor advanced by 2 | 0 of 200: `byte 32918 is 02, TCC.EXE left 01` |
+| REPORT_DIAGNOSTIC | the token's line at 2.0's offset 5 | 0 of 200: `calls REPORT_DIAGNOSTIC_AT with argument 4 = 40F4, TCC.EXE passed 40` |
+| RTL_LDOUBLE_SCALE_POW10 (through RTL_SCAN_LDOUBLE) | POW10_SMALL at 2.0's offset (bc20/port's as carried) | 24 of 200: bytes of the result differ |
 
-The last is not caught: no recorded call compares two bytes that differ by more than 127,
+COMPARE_NAME's is not caught: no recorded call compares two bytes that differ by more than 127,
 where the two forms part. A check is as good as the calls the corpus makes; the translation
 keeps the original's form anyway, as bc20/port does.
 
