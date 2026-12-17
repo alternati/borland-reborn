@@ -52,15 +52,13 @@
 #include "POOL.H"
 #include "FIELDS.H"
 
-/* CO031: the preprocessor lexer (token scanner, number, character and
-   string scanning, macro-argument reading and the pool replay helpers).
-   1.01: no asm in this file (2.0's hand-written LEX_WHITESPACE is plain C
-   here), so it is compiled directly, without 2.0's -B -TjNOSMART. */
+/* 1.01: no asm in this file (2.0's hand-written LEX_WHITESPACE is plain C here), so it is
+   compiled directly, without 2.0's -B -TjNOSMART. */
 
 extern char  INIT_OPTION;
 extern void far POOL_INIT(unsigned int far *pool, unsigned int unit);
 
-/* ---- INIT_LEXER_POOLS: lexer pool initialisation (0000) ---- */
+/* ---- INIT_LEXER_POOLS (ovr103:0000) ---- */
 /* Sets up the lexer's six pools (the POOL_A list of macro arguments, the
    line pool, the input context pool, TOKEN_POOL for macro and string
    text, and the scratch pools POOL_E and POOL_F) for a new compile, under
@@ -100,10 +98,10 @@ extern char *TOKEN_PTR;
 extern unsigned int  TOKEN_TYPE;
 extern unsigned int  CURRENT_TOKEN_RECORD;
 
-/* ---- INIT_LEXER_STATE: lexer state initialisation (00BA) ---- */
-/* Resets the lexer for a new source file: no open input, the normal
-   character class table, an empty token text buffer and empty current and
-   lookahead tokens (0x81 means "none yet"; 2.0 0x82). */
+/* ---- INIT_LEXER_STATE (ovr103:00BA) ---- */
+/* Resets the lexer for a new source file: no open input, the normal character class table,
+   an empty token text buffer and empty current and lookahead tokens (0x81 means "none
+   yet"). */
 void far pascal INIT_LEXER_STATE(void)
 {
     CONTEXT_PTR = 0;
@@ -115,14 +113,14 @@ void far pascal INIT_LEXER_STATE(void)
     LINE_RECORD = 0;
     PENDING_STRING_TEXT = 0;
     TOKEN_TYPE = TOK_NONE;             /* 1.01: 2.0 0x82 (mov word [7D7Ch],81h at 00ED) */
-    CURRENT_TOKEN_RECORD = TOK_NONE;   /* 1.01: 2.0 0x82 */
-    CURRENT_TOKEN = TOK_NONE;          /* 1.01: 2.0 0x82 */
+    CURRENT_TOKEN_RECORD = TOK_NONE;
+    CURRENT_TOKEN = TOK_NONE;
 }
 
 static int near pascal SCAN_NUMBER_TEXT(char c);
 static int near pascal CONVERT_NUMBER_TOKEN(int base);
 
-/* ---- LEX_NEXT_TOKEN: the token scanner (0101) ---- */
+/* ---- LEX_NEXT_TOKEN (ovr103:0101) ---- */
 extern unsigned char far pascal INPUT_REFILL(void);
 extern void far pascal SCAN_EMIT_FAR(char);
 extern void far pascal COMMENT_BLOCK(void);
@@ -132,10 +130,7 @@ extern void far cdecl REPORT_ERROR();
 extern unsigned int far pascal POP_INPUT_CONTEXT(unsigned int);
 extern int far pascal COPY_STRING_LITERAL(signed char, void (far pascal *)(signed char), unsigned int);
 
-/* unit functions.  A call written with a stub name (LEX_NEWLINE,
-   CLASSIFY_IDENTIFIER) went through the overlay stub in the original; one written
-   with the body name (LEX_NEWLINE_BODY = OVL:006A:118C, CLASSIFY_IDENTIFIER_BODY =
-   OVL:006A:1333, the body of CLASSIFY_IDENTIFIER) jumped straight to the body. */
+/* functions defined later in this file */
 extern int far pascal CLASSIFY_IDENTIFIER_BODY(void);
 void far pascal LEX_NEWLINE(char value);
 void far pascal LEX_WHITESPACE(unsigned char value);
@@ -216,9 +211,9 @@ reclass:
         default:
             MARK_TOKEN();
             return TOKEN_TYPE = cls;
-        /* Followed by a line end this character is a line splice; followed
-           by '?' it gives token 0x20 (probably the ?: operator); otherwise it
-           is an illegal character. */
+        /* Followed by a line end this character is a line splice; followed by '?' it gives
+           token 0x20 (TOK_QUESTION, the ?: operator); otherwise it is an illegal
+           character. */
         case -22:
             c2 = GETBYTE;
             if (c2 == 10 || c2 == 13) {
@@ -239,9 +234,8 @@ reclass:
             if (POP_INPUT_CONTEXT(0))
                 break;
             return TOKEN_TYPE = TOK_EOF;
-        /* A line end.  LEX_HASH counts it and starts a directive if the
-           next line begins with '#'.  In a text mode it ends the read
-           instead (token 10). */
+        /* A line end.  LEX_HASH counts it and starts a directive if the next line begins
+           with '#'.  In a text mode it ends the read instead (TOK_EOL). */
         case -20:
             if (MACRO_MODE)
                 return TOKEN_TYPE = TOK_EOL;
@@ -256,9 +250,8 @@ reclass:
         /* '/': a block or line comment (line comments only when not in
            strict ANSI mode), or the / /= operators. */
         case -5:
-            /* Documented exception (dead store): the original negates cls
-               here (neg at 0369) although this case then indexes the tables
-               with the constant 5. */
+            /* match: a dead store: TCC.EXE negates cls here although this case then indexes
+               the tables with the constant 5. */
             cls = -cls;
             MARK_TOKEN();
             c2 = GETBYTE;
@@ -443,7 +436,7 @@ reclass:
 extern void far LEX_NEWLINE_BODY(char value);
 extern void far DIRECTIVE_START(int mode);
 
-/* ---- LEX_HASH (0A52) ---- */
+/* ---- LEX_HASH (ovr103:0A52) ---- */
 /* Called for a line end (value is its first character, CR or LF): counts
    the line, skips blanks at the start of the next line and, if the first
    other character is '#', processes the directive (DIRECTIVE_START,
@@ -458,7 +451,7 @@ void far pascal LEX_HASH(char value)
         INPUT_INDEX--;
 }
 
-/* ---- LEX_READ (0A83) ---- */
+/* ---- LEX_READ (ovr103:0A83) ---- */
 #pragma option -G- -y-   /* LEX_READ: compiled without -G and without line numbers */
 
 extern int far MACRO_LOOKUP(int context);
@@ -511,9 +504,9 @@ finish:
 
 static int near pascal READ_MACRO_ARGUMENT(unsigned int far *offset);
 
-/* ---- COLLECT_MACRO_ARGUMENTS (0B15) ---- */
-/* CO031 0x0B15: collect the parenthesised arguments of a function-like
-   macro call into POOL_A and push the expansion context. */
+/* ---- COLLECT_MACRO_ARGUMENTS (ovr103:0B15) ---- */
+/* Collects the parenthesised arguments of a function-like macro call into POOL_A and pushes
+   the expansion context. */
 
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *, unsigned int);
 extern char far * far pascal STRING_COPY(char far *, char far *);
@@ -573,8 +566,8 @@ no_arguments:
             LEX_ERROR(symbol);
             goto no_arguments;
         }
-        /* Documented exception (dummy statement): keeps the original's je 0BBD
-           to its own jmp 0B45 (0BB5); without it the je goes straight to 0B45. */
+        /* match: the empty statement keeps a je to a jmp of its own; without it the je goes
+           straight to the jmp's target. */
         (void)0;
         goto no_arguments;
     } else {
@@ -617,7 +610,7 @@ no_arguments:
 
 extern char far *far NAME_TEXT_COPY();
 
-/* ---- LEX_ERROR (0CC0) ---- */
+/* ---- LEX_ERROR (ovr103:0CAA) ---- */
 /* Reports "wrong number of arguments" for the macro whose name node is
    value. */
 static void near pascal LEX_ERROR(int value)
@@ -628,7 +621,7 @@ static void near pascal LEX_ERROR(int value)
 extern int far COMPARE_NAME(char far *first, char far *second);
 extern char  OPTION_FLAGS;
 
-/* ---- NAME_VALIDATE (0CDF) ---- */
+/* ---- NAME_VALIDATE (ovr103:0CC9) ---- */
 /* Recognises the predefined macro names.  Returns 0 for any other name,
    1 for __STDC__ (only in strict ANSI mode, LANGUAGE_MODE 1) or __cplusplus
    (only in C++ mode, OPTION_FLAGS bit 0), 2 for __FILE__, 3 for __LINE__,
@@ -647,9 +640,8 @@ return_one:
     }
     if (COMPARE_NAME(text, (char far *)PRED_NAME_2) == 0) {
         if (OPTION_FLAGS & 1) {
-            /* Documented exception (dummy statement): keeps the original's
-               je 0D37 over its own jmp 0D14 (0D33 -> 0D35).  Without it BC
-               folds the goto into a jne 0D14. */
+            /* match: the empty statement keeps a je over a jmp; without it the compiler
+               folds the goto into a jne. */
             (void)0;
             goto return_one;
         }
@@ -665,9 +657,9 @@ return_one:
     return 0;
 }
 
-/* ---- READ_MACRO_ARGUMENT (0DA1) ---- */
-/* CO031 0x0DA1: read one macro argument (up to ',' or ')' at depth 0),
-   store its text in TOKEN_POOL and its pre-expanded form in POOL_F. */
+/* ---- READ_MACRO_ARGUMENT (ovr103:0D8B) ---- */
+/* Reads one macro argument (up to ',' or ')' at depth 0), stores its text in TOKEN_POOL and
+   its pre-expanded form in POOL_F. */
 /* More exactly: the raw text is copied to TOKEN_POOL (its offset goes to
    *offset); a temporary copy in POOL_F is then pushed as input and lexed
    again with the macro-expanding class table, which leaves the expanded
@@ -853,16 +845,15 @@ finish:
 
 #undef GETBYTE
 
-/* ---- LEX_NEWLINE (118C) ---- */
+/* ---- LEX_NEWLINE (ovr103:1168) ---- */
 
 extern void far LINE_HOOK(void);
 
-/* Consumes a line end whose first character value has been read: a CR LF
-   or LF CR pair counts as one.  Advances CURRENT_LINE and LOGICAL_LINE,
-   and records the position where the new line starts.  CTRL_BREAK_SEEN is
-   set by the Ctrl-Break handler (rtl/RIRQ1B.C), so once per line the
-   compiler checks for a break and, if there was one, LINE_HOOK
-   (rtl/RINIT.C) ends the program. */
+/* Consumes a line end whose first character value has been read: a CR LF or LF CR pair
+   counts as one.  Advances CURRENT_LINE and LOGICAL_LINE, and records the position where
+   the new line starts.  CTRL_BREAK_SEEN is set by the Ctrl-Break handler (RIRQ1B in
+   driver/RMAIN13C.C), so once per line the compiler checks for a break and, if there was
+   one, LINE_HOOK (same file) ends the program. */
 void far pascal LEX_NEWLINE(char value)
 {
     int c;
@@ -884,7 +875,7 @@ void far pascal LEX_NEWLINE(char value)
 
 extern char  NAME_LIMIT;
 
-/* ---- LEX_WHITESPACE (11F6) ---- */
+/* ---- LEX_WHITESPACE (ovr103:11D2) ---- */
 /* Despite its name it scans an identifier: copy the identifier that starts
    with value - characters of class 0xF6 (letter) or 0xF5 (digit) - from
    the input buffer into the token buffer, at most as many characters as
@@ -922,7 +913,7 @@ void far pascal LEX_WHITESPACE(unsigned char value)
     INPUT_INDEX--;
 }
 
-/* ---- LEX_IDENTIFIER (1284) ---- */
+/* ---- LEX_IDENTIFIER (ovr103:1293) ---- */
 
 /* Plain C version of the identifier copy: copies the identifier that
    starts with value into the token text buffer, at most NAME_LIMIT
@@ -951,9 +942,8 @@ void far pascal LEX_IDENTIFIER(int value)
     INPUT_INDEX--;
 }
 
-/* ---- CLASSIFY_IDENTIFIER (1333) ---- */
-/* CO031 0x1333 CLASSIFY_IDENTIFIER_BODY (stub 0C94:005C = CLASSIFY_IDENTIFIER): classify an
-   identifier just scanned - predefined macros __FILE__/__LINE__/__DATE__/
+/* ---- CLASSIFY_IDENTIFIER (ovr103:1342) ---- */
+/* Classifies an identifier just scanned: predefined macros __FILE__/__LINE__/__DATE__/
    __TIME__/__STDC__, defined(), or a macro call. */
 
 extern void far pascal RTL_ITOA10(int, char far *);
@@ -1048,7 +1038,7 @@ store:
 
 #undef GETBYTE
 
-/* ---- LEX_DEFINED (1562) ---- */
+/* ---- LEX_DEFINED (ovr103:1571) ---- */
 #pragma option -G-   /* LEX_DEFINED: compiled without -G.  1.01: no -y- here (2.0 had -G- -y-): the line numbers keep REPORT_ERROR; INPUT_INDEX-- apart from the else INPUT_INDEX-- (15DB) */
 
 extern int far pascal MACRO_DEFINED(char far *name);
@@ -1075,9 +1065,8 @@ syntax_error:
     } else
         parentheses = 0;
     if (CHAR_CLASS[value + 1] != (char)0xF6) {
-        /* Documented exception (dummy statement): keeps the original's
-           je 15A9 over its own jmp 1578 (15A5 -> 15A7).  Without it BC
-           folds the goto into a jne 1578. */
+        /* match: the empty statement keeps a je over a jmp; without it the compiler folds
+           the goto into a jne. */
         (void)0;
         goto syntax_error;
     }
@@ -1097,10 +1086,9 @@ not_defined:
 }
 #pragma option -G -y
 
-/* ---- SCAN_NUMBER_TEXT (15F1) ---- */
-/* CO031 0x15F1: scan the rest of a numeric literal into the token buffer;
-   returns the radix (10/8/16) for an integer, 0 for a floating constant,
-   and sets TOKEN_AUX to the literal's type. */
+/* ---- SCAN_NUMBER_TEXT (ovr103:1600) ---- */
+/* Scans the rest of a numeric literal into the token buffer; returns the radix (10/8/16)
+   for an integer, 0 for a floating constant, and sets TOKEN_AUX to the literal's type. */
 
 extern int far pascal TOLOWER(int value);
 
@@ -1181,8 +1169,8 @@ emit:
                     SCAN_EMIT_FAR(c);
                     c = GETBYTE;
                 }
-                /* the original shares the emit in case 8/9 here; under -y the
-                   compiler does not merge a then-block tail, so jump to it */
+                /* match: TCC.EXE shares the emit of the '8' and '9' case here; under -y the
+                   compiler does not merge a then-block's tail, so jump to it */
                 if (CHAR_CLASS[c + 1] == (char)0xF5)
                     goto emit;
                 if (ANSI_CLASS)
@@ -1264,7 +1252,7 @@ int_end:
 #undef GETBYTE
 #undef ANSI_CLASS
 
-/* ---- LEX_COMPARE (1A24) ---- */
+/* ---- LEX_COMPARE (ovr103:1A32) ---- */
 
 /* Compare the 10-byte value at text with PREDEFINED_1. */
 /* Returns nonzero if the 10 bytes are equal.  PREDEFINED_1 is probably the
@@ -1287,9 +1275,9 @@ int far pascal LEX_COMPARE(char far *text)
     return entry >= PREDEFINED_1 + 10;
 }
 
-/* ---- CONVERT_NUMBER_TOKEN (1A6F) ---- */
-/* CO031 0x1A6F: convert the numeric literal in TOKEN_TEXT_BUFFER (radix from
-   SCAN_NUMBER_TEXT, 0 = floating) into TOKEN_CONST_VALUE and pick its type. */
+/* ---- CONVERT_NUMBER_TOKEN (ovr103:1A7D) ---- */
+/* Converts the numeric literal in TOKEN_TEXT_BUFFER (radix from SCAN_NUMBER_TEXT, 0 =
+   floating) into TOKEN_CONST_VALUE and picks its type. */
 
 extern void far pascal RTL_SCAN_LDOUBLE(char far *text, void far *value);
 extern void far * far pascal RTL_MEMSET(void far *, int, unsigned int);
@@ -1301,13 +1289,12 @@ extern unsigned long  BCC_ENUM_LIMIT_LO;
 /* Built without -G from here to the end of the file: the original pops
    cdecl arguments with pop cx (-G gives inc sp; inc sp). */
 #pragma option -G-
-/* Returns token 0x33 for a floating constant (rounded to float or double
-   by its suffix; out of range is an error in strict ANSI mode) or 0x32 for
-   an integer.  An integer without a suffix that does not fit its type is
-   widened as C requires: decimal to long then unsigned long, octal and hex
-   to unsigned, long, unsigned long.  BCC_ENUM_LIMIT_LO, MASK_C and
-   LONG_MAX_VALUE are probably 0x7FFF, 0xFFFF and 0x7FFFFFFF.  Widening to
-   long gives the warning "constant is long". */
+/* Returns TOK_FLOAT_CONST for a floating constant (rounded to float or double by its
+   suffix; out of range is an error in strict ANSI mode) or TOK_INT_CONST for an integer.
+   An integer without a suffix that does not fit its type is widened as C requires: decimal
+   to long then unsigned long, octal and hex to unsigned, long, unsigned long.
+   BCC_ENUM_LIMIT_LO, MASK_C and LONG_MAX_VALUE are probably 0x7FFF, 0xFFFF and 0x7FFFFFFF.
+   Widening to long gives the warning "constant is long". */
 static int near pascal CONVERT_NUMBER_TOKEN(int base)
 {
     register int c;
@@ -1371,17 +1358,16 @@ static int near pascal CONVERT_NUMBER_TOKEN(int base)
     return TOK_INT_CONST;
 }
 
-/* ---- LEX_CHARACTER (1C5E) ---- */
+/* ---- LEX_CHARACTER (ovr103:1C6C) ---- */
 
 int far pascal DECODE_ESCAPE_CHAR(char quote);
 extern char  UNSIGNED_CHAR;
 extern long (far pascal *TOKEN_CONVERT)(long value, int type);
 
-/* Scans a character constant after the opening quote.  One character
-   gives token 0x65 with the value sign- or zero-extended as plain char is
-   (UNSIGNED_CHAR, the -K option); two characters give an int constant
-   (0x32) holding both bytes; more than two is an error.  The value goes
-   to TOKEN_CONST_VALUE through TOKEN_CONVERT with type TK_INT. */
+/* Scans a character constant after the opening quote.  One character gives TOK_CHAR_CONST
+   with the value sign- or zero-extended as plain char is (UNSIGNED_CHAR, the -K option);
+   two characters give an int constant (TOK_INT_CONST) holding both bytes; more than two is
+   an error. The value goes to TOKEN_CONST_VALUE through TOKEN_CONVERT with type TK_INT. */
 static int near pascal LEX_CHARACTER(void)
 {
     int c;
@@ -1405,10 +1391,9 @@ static int near pascal LEX_CHARACTER(void)
         else
             constant.value = (signed char)constant.value;
     }
-    /* 1.01: the value is cut to an int (mov ax,[bp-6]; cwd) unless
-       cmp byte [355Dh],4 at 1CD9 finds 4 there: DS:355D is
-       KIND_SIZE_TABLE+14h, probably int's size if the table has 4 bytes
-       per kind (TK_INT * 4); 2.0 always passes (int)value */
+    /* 1.01: the value is cut to an int (mov ax,[bp-6]; cwd) unless KIND_SIZE_TABLE[20] is
+       4: that is probably int's size if the table has 4 bytes per kind (TK_INT * 4); 2.0
+       always passes (int)value */
     if (KIND_SIZE_TABLE[20] != 4)
         constant.value = (int)constant.value;
     TOKEN_CONST_VALUE = TOKEN_CONVERT(constant.value, TK_INT);
@@ -1416,7 +1401,7 @@ static int near pascal LEX_CHARACTER(void)
     return count == 1 ? TOK_CHAR_CONST : TOK_INT_CONST;
 }
 
-/* ---- DECODE_ESCAPE_CHAR: escape decoding (1CF0) ---- */
+/* ---- DECODE_ESCAPE_CHAR (ovr103:1D17) ---- */
 
 static void near LEX_WARNING(void);
 extern char  _CTYPE[];
@@ -1522,7 +1507,7 @@ restart:
     return c;
 }
 
-/* ---- LEX_WARNING (1FAC) ---- */
+/* ---- LEX_WARNING (ovr103:1FD4) ---- */
 
 /* Despite its name this reports an error: "unterminated string or
    character constant". */
@@ -1531,7 +1516,7 @@ static void near pascal LEX_WARNING(void)
     REPORT_ERROR(MSG_UNTERMINATED_STRING);
 }
 
-/* ---- LEX_STRING_ESCAPE (1FBD) ---- */
+/* ---- LEX_STRING_ESCAPE (ovr103:1FE5) ---- */
 
 /* The same escape decoding as DECODE_ESCAPE_CHAR, but for text already in
    TOKEN_POOL (a string produced by macro expansion).  *position is the
@@ -1609,7 +1594,7 @@ static char far pascal LEX_STRING_ESCAPE(unsigned int far *position)
     }
 }
 
-/* ---- BCC_LEX_RESTORE: pool replay (217F) ---- */
+/* ---- BCC_LEX_RESTORE (ovr103:21A7) ---- */
 
 extern void far EMIT_VALUE(char value);
 extern void (far *BYTE_HOOK)(char value);
@@ -1677,13 +1662,13 @@ advance:
 
 #undef POOL
 
-/* ---- NEXT_POOL_CHARACTER: next pool character (22F4) ---- */
+/* ---- NEXT_POOL_CHARACTER (ovr103:231C) ---- */
 
 #define POOL ((unsigned char far *)MK_FP(TOKEN_POOL, 0))
 
 /* Return the next character of the pending pool text (or of a fresh
    string literal), or -1 at its end. */
-/* Documented exception (undefined behaviour): quote is a register local
+/* match: undefined behaviour: quote is a register local
    that is cleared only when reset == 0 (22F4..); otherwise it is read
    uninitialised, holding whatever the caller left in the register.  The
    original does the same. */
@@ -1725,7 +1710,7 @@ int far pascal NEXT_POOL_CHARACTER(int reset)
 
 extern char far *PENDING_POOL;
 
-/* ---- FLUSH_PENDING_POOL: pool flush (23B0) ---- */
+/* ---- FLUSH_PENDING_POOL (ovr103:23D8) ---- */
 /* Copies a string into STRING_POOL_SEG (1.01; 2.0 POOL_HASH) and returns its offset: the pending text
    at PENDING_POOL (0xFC marks dropped) if there is one, else a string
    literal read from the input; the copy ends with ';'.  Used by the C
@@ -1742,8 +1727,7 @@ unsigned int far pascal FLUSH_PENDING_POOL(void)
     register int count = 0;
     register char *position;
 
-    /* Documented exception (duplicate statement): the original clears SI
-       twice (xor si,si at 23B8 and 23BA). */
+    /* match: TCC.EXE clears SI twice. */
     count = 0;
     position = TOKEN_PTR;
     if (PENDING_POOL != 0) {
@@ -1762,7 +1746,7 @@ unsigned int far pascal FLUSH_PENDING_POOL(void)
             SCAN_EMIT_FAR((unsigned char)value);
         }
     SCAN_EMIT_FAR(';');
-    /* 1.01: STRING_POOL_SEG (DS:7372); 2.0 has a separate POOL_HASH bank */
+    /* 1.01: the string pool; 2.0 has a separate pool for this */
     result = POOL_ALLOC(&STRING_POOL_SEG, STRING_LENGTH((char far *)position) + 1);
     STRING_COPY((char far *)MK_FP(STRING_POOL_SEG, result), (char far *)position);
     TOKEN_PTR = position;

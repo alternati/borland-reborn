@@ -15,19 +15,17 @@
      @name$q<arguments>                  ordinary function
      @Class@$b<op>$q... / @Class@$o<type>$q...   operators / conversion functions
      @Class@name                         static data member, ordinary data
-   with 'x' and 'w' before the 'q' for const and volatile member functions (1.01 has
-   no '0' marker after "@Class@": 2.0 adds one for a huge class or with OPTION_FLAG).
-   Argument types: one or two letters per type from
-   C14_TYPE_ENCODINGS (qualifiers 'x' const, 'w' volatile first), 'p'/'r' near
-   pointer/reference, 'n'/'m' far pointer/reference, 'a<count>$' arrays, 'q...$'
-   functions, length-prefixed names for classes and enums, 'v' for no arguments, 'e'
-   for an ellipsis, and 't<code>' to repeat an earlier argument's type (codes from
-   C14_ARGUMENT_CODES; only for types longer than two letters).
-   All output goes into a C14Buffer (length plus text, at most 0x1FF characters);
-   MANGLE_SYMBOL_NAME and MANGLE_MEMBER_NAME use the shared C14_NAME_BUFFER and
-   shorten the result to 63 characters, replacing the last two with a checksum of the
-   cut-off part. The operator names come from TOKEN_FROM_NAME of the function name
-   (token codes, see TOKEN.H). */
+   with 'x' and 'w' before the 'q' for const and volatile member functions (2.0 can also put
+   a '0' marker after "@Class@"; 1.01 does not). Argument types: one or two letters per type
+   from C14_TYPE_ENCODINGS (qualifiers 'x' const, 'w' volatile first), 'p'/'r' near
+   pointer/reference, 'n'/'m' far pointer/reference, 'a<count>$' arrays, 'q...$' functions,
+   length-prefixed names for classes and enums, 'v' for no arguments, 'e' for an ellipsis,
+   and 't<code>' to repeat an earlier argument's type (codes from C14_ARGUMENT_CODES; only
+   for types longer than two letters). All output goes into a C14Buffer (length plus text,
+   at most 0x1FF characters); MANGLE_SYMBOL_NAME and MANGLE_MEMBER_NAME use the shared
+   C14_NAME_BUFFER and shorten the result to 63 characters, replacing the last two with a
+   checksum of the cut-off part. The operator names come from TOKEN_FROM_NAME of the
+   function name (token codes, see TOKEN.H). */
 #include <dos.h>
 #include "MANGLE.H"
 #include "POOL.H"
@@ -67,7 +65,7 @@ static void near pascal C14SYMBOL(register unsigned int symbol,
     }
 }
 
-/* 00A0: unsigned decimal output, genuine exported RETF8. */
+/* ---- APPEND_DECIMAL (ovr067:00A3) ---- */
 /* APPEND_DECIMAL: appends value in decimal. */
 void far pascal APPEND_DECIMAL(unsigned long value,struct C14Buffer far *out)
 {
@@ -101,9 +99,8 @@ static void near pascal C14LENGTH(unsigned int symbol,
     }
 }
 
-/* C14PREFIX: appends '@' and, for a member, the class name and '@'. owner is the
-   class's tag symbol or 0. 1.01: no '0' marker (no huge classes, no OPTION_FLAG test),
-   and owner stays on the stack. */
+/* C14PREFIX: appends '@' and, for a member, the class name and '@'. owner is the class's
+   tag symbol or 0. 1.01: 2.0 can add a '0' marker here; owner stays on the stack. */
 static void near pascal C14PREFIX(unsigned int owner,
     struct C14Buffer far *out)
 {
@@ -114,7 +111,7 @@ static void near pascal C14PREFIX(unsigned int owner,
     }
 }
 
-/* Actual native PUBLIC MANGLE_PLAIN_NAME at original stub0BDE:0034. */
+/* ---- MANGLE_PLAIN_NAME (ovr067:0194) ---- */
 /* MANGLE_PLAIN_NAME: out = @[Class@]name, the mangled name of a data symbol, or the
    start of a function's name. */
 void far pascal MANGLE_PLAIN_NAME(unsigned int owner,unsigned int symbol,
@@ -125,7 +122,6 @@ void far pascal MANGLE_PLAIN_NAME(unsigned int owner,unsigned int symbol,
     C14SYMBOL(symbol,out);
 }
 
-/* Its genuine CS switch table follows at0339..034B. */
 /* C14TYPE: appends the encoding of type (see the overview); '?' for a missing type.
    Pointers, arrays and functions continue with the encoding of their target type. */
 static void near pascal C14TYPE(register unsigned int type,
@@ -239,7 +235,7 @@ static void near pascal C14ARGUMENTS(unsigned int type,unsigned char first,
         C14CHAR('e',out);
 }
 
-/* 04B1, with its genuine compiler-generated CS switch table. */
+/* ---- C14OPERATOR (ovr067:047F) ---- */
 /* C14OPERATOR: @[Class@]$b<name> for a binary operator function; operation is the
    operator's token code and selects the short name (add, sub, asg, ...; '?' if unknown;
    r-prefixed names for compound assignments). */
@@ -371,7 +367,7 @@ static void near pascal C14OPERATOR(unsigned int owner,unsigned int operation,
         C14CHAR(*text++,out);
 }
 
-/* 0781, with its genuine compiler-generated CS switch table. */
+/* ---- C14SPECIAL (ovr067:06DA) ---- */
 /* C14SPECIAL: the same for the one-operand forms: unary operators (unary + and -,
    ind for *, adr for &, not, inc, dec, cmp for ~), constructors (ctr, operation 5),
    destructors (dtr, 6), new and delete. */
@@ -438,12 +434,11 @@ static void near pascal C14CONVERSION(unsigned int owner,unsigned int type,
     C14TYPE(type,out);
 }
 
-/* 08DA, with the genuine five-WORD CS table at09EC..09F6. */
-/* MANGLE_FUNCTION_PREFIX: out = the part of a function's mangled name before its
-   argument types, ending in $q (with x/w for const/volatile functions). The form
-   depends on SYM_FUNC_KIND: 0 plain name, 1 operator function (unary when it has a
-   single parameter, counting this), 2 conversion function, 3 constructor, 4 destructor.
-   (So kind 1 is an operator function here, not an ordinary one.) owner is the class's
+/* ---- MANGLE_FUNCTION_PREFIX (ovr067:0809) ---- */
+/* MANGLE_FUNCTION_PREFIX: out = the part of a function's mangled name before its argument
+   types, ending in $q (with x/w for const/volatile functions). The form depends on
+   SYM_FUNC_KIND: 0 plain name, 1 operator function (unary when it has a single parameter,
+   counting this), 2 conversion function, 3 constructor, 4 destructor. owner is the class's
    tag symbol or 0. */
 void far pascal MANGLE_FUNCTION_PREFIX(register unsigned int owner,
     register unsigned int symbol,struct C14Buffer far *out)
@@ -550,7 +545,7 @@ char far * far pascal MANGLE_MEMBER_NAME(register unsigned int member)
     char far *text;
 
     C14_NAME_BUFFER.length=0;
-    C14PREFIX(TYPE_W(MEMBER_W(member,MEMB_CLASS),TAG_SYMBOL),&C14_NAME_BUFFER);   /* 1.01: no +0Ch hop */
+    C14PREFIX(TYPE_W(MEMBER_W(member,MEMB_CLASS),TAG_SYMBOL),&C14_NAME_BUFFER);
     reference.raw=NAME_REF(MEMBER_W(member,MEMB_NAME));
     text=MK_FP(*reference.parts.segment,reference.parts.offset);
     C14TEXT(text,&C14_NAME_BUFFER);

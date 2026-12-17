@@ -23,7 +23,6 @@
    retf 4 for BUILD_DEREF, BUILD_ADDRESS_OF, BUILD_UNARY_ARITH and BUILD_COMPLEMENT,
    retf 2 for BUILD_INCDEC and BUILD_LOGICAL_NOT, ret 8 for C6PRE), and
    TRY_UNARY_OPERATOR_CALL takes two arguments, as in expr/EXPRCHK.C. */
-/* Complete authentic context original0000..0902, including two accepted bodies. */
 #include <dos.h>
 #include "BUILD6.H"
 #include "MSG.H"
@@ -244,7 +243,6 @@ unsigned int far pascal BUILD_ADDRESS_OF(unsigned int expression,unsigned int po
     return expression;
 }
 
-/* Complete authentic remaining original0902..0CC6. Earlier PRE is real context. */
 #include "TAIL6.H"
 
 /* BUILD_INCDEC: analyses ++x / --x / x++ / x--: the operand must be a modifiable lvalue

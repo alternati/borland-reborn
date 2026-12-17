@@ -5,31 +5,31 @@
    NEW_STRUCT_TYPE, SIZE_OF_TYPE_CHECKED, TYPE_RECORDS_COMPATIBLE (+12 more). Map of all
    sources: docs/SOURCE-MAP.md. */
 /* Overview: the C-mode type records and the storage of huge arrays. In C mode (not C++)
-   types are 10-byte TYPE_POOL records in the "C layout" (FIELDS.H fields TYPE_C_*), a
+   types are 12-byte TYPE_POOL records in the "C layout" (FIELDS.H fields TYPE_C_*), a
    different shape from the C++ records that types/TYPESIZE.C works on (see
-   docs/FINDINGS.md, "Two record layouts for types"). Byte 0 is always the kind (TK_*).
-   By kind the other words mean:
-     array (0x11):   +3 element count (long), +7 element type (TYPE_C_ELEMENT), +9 huge flag;
-     pointer (0x0D-0x10): +3 pointed-to type, +5 based-pointer base name (0 if none),
-                     +7 qualifier byte, +8 near-pointer segment mode;
-     function (0x12): +3 return type, +5 parameter list (C_PARAM_POOL_SEG records,
-                     CPARM_*), +7 calling convention, +8 flags (1 far, 8 no prototype);
-     struct/union (0x13/0x14): +3 size in bytes, +5 members, +7 tag symbol, +9 kind byte;
-     enum (0x15):    +3 size (2), +5 a word set by the caller (0 when created).
+   docs/FINDINGS.md, "Two record layouts for types"). Byte 0 is always the kind (TK_*). By
+   kind the other words mean:
+     array: +4 element count (long), +8 element type (TYPE_C_ELEMENT), +0Ah huge flag;
+     pointer: +4 pointed-to type, +6 based-pointer base name (0 if none), +8 qualifier byte,
+     +9 near-pointer segment mode;
+     function: +4 return type, +6 parameter list (C_PARAM_POOL_SEG records, CPARM_*), +8
+     calling convention, +9 flags (1 far, 8 no prototype);
+     struct/union (both TK_STRUCT): +4 size in bytes, +6 members, +8 tag symbol, +0Ah kind
+     byte (1 struct, 2 union);
+     enum: +4 size (2), +6 a word set by the caller (0 when created).
    The constructors are called by the C declaration parser (parser/CDECL.C, CDECLR.C) and
    the expression parser (string literal arrays). The rest of the file sizes types
    (SIZE_OF_TYPE_CHECKED, reached through SIZE_OF_TYPE_CHECKED_HOOK), compares them
-   (TYPE_RECORDS_COMPATIBLE), and reserves storage for arrays larger than 64K, which must
-   be split over several far segments (ARRAY_DATA_LENGTH and the RESERVE_* functions,
-   which emit through the back-end hooks STREAM_HOOK, RESERVE_BYTES_HOOK and
-   DEFINE_SYMBOL_HERE_HOOK). KIND_INFO_TABLE (DS:3928) has a 4-byte row per kind: byte 2
-   is the alignment, byte 3 the size (the same byte TYPESIZE.C reads as KIND_SIZE_TABLE,
-   DS:392B). BCC_INTEGER_COERCE is a copy of CODE_MASK in expr/TRUNCVAL.C. */
-/* Original CO04F (ovr_1d22_9b84) as one source. */
+   (TYPE_RECORDS_COMPATIBLE), and reserves storage for arrays larger than 64K, which must be
+   split over several far segments (ARRAY_DATA_LENGTH and the RESERVE_* functions, which
+   emit through the back-end hooks STREAM_HOOK, RESERVE_BYTES_HOOK and
+   DEFINE_SYMBOL_HERE_HOOK). KIND_INFO_TABLE has a 4-byte row per kind: byte 2 is the
+   alignment, byte 3 the size (the same byte TYPESIZE.C reads as KIND_SIZE_TABLE).
+   BCC_INTEGER_COERCE is a copy of CODE_MASK in expr/TRUNCVAL.C. */
+/* The whole of overlay ovr133 (2818 bytes). */
 /* opts: -mm -G -O -Z -p -Y -a -y */
-/* 1.01: built with -a, so the C type record's words are word-aligned (FIELDS.H's TYPE_C_
-   offsets: kind 0, size/target 4, parameters 6, element 8, flags 9, byte 0x0A) and the
-   record is 12 bytes (TCC.EXE allocates and clears 0Ch); the kind byte is TYPE_C_KIND. */
+/* 1.01: built with -a, so the record's words are word-aligned; 2.0's record is packed into
+   10 bytes. */
 #include <dos.h>
 #include "RTL.H"
 #include "DATA.H"
@@ -40,21 +40,21 @@
 #include "POOL.H"
 #include "FIELDS.H"
 
-/* KIND_TIMES_10: probably the byte offset of a kind's 10-byte entry in some per-kind
-   table; it has no other logic. */
-/* ---- STOVR98 (listing ovr_1d22_9b84:B840) ---- */
+/* KIND_TIMES_10: kind times 12 in 1.01, 10 in 2.0: the C type record's size, so probably
+   the offset of a kind's basic type record. */
+/* ---- KIND_TIMES_10 (ovr133:0000) ---- */
 int far pascal KIND_TIMES_10(unsigned char kind)
 {
-    return kind*12;   /* 1.01: mov dx,0Ch; imul dx (the 12-byte record of 1.01) */
+    return kind*12;   /* 1.01: the 12-byte record */
 }
 
-/* NEW_ARRAY_TYPE: makes a new (unshared) C array type of "extent" elements of "type".
-   flag nonzero marks a huge array (byte 9), which may be up to 16M bytes; others must
-   fit in 64K, else MSG_ARRAY_SIZE_TOO_LARGE is reported (the type is still built). */
+/* NEW_ARRAY_TYPE: makes a new (unshared) C array type of "extent" elements of "type". flag
+   nonzero marks a huge array, which may be up to 16M bytes; others must fit in 64K, else
+   MSG_ARRAY_SIZE_TOO_LARGE is reported (the type is still built). */
 extern unsigned int (far pascal *SIZE_OF_TYPE_CHECKED_HOOK)(unsigned int);
 extern unsigned int far pascal POOL_ALLOC_REUSE(unsigned int far *,unsigned int);
 
-/* ---- STOVR99 (listing ovr_1d22_9b84:B851) ---- */
+/* ---- NEW_ARRAY_TYPE (ovr133:0011) ---- */
 unsigned int far pascal NEW_ARRAY_TYPE(long extent,unsigned int type,unsigned int flag)   /* new array type of extent elements */
 {
     long size;
@@ -79,11 +79,11 @@ unsigned int far pascal NEW_ARRAY_TYPE(long extent,unsigned int type,unsigned in
     return node;
 }
 
-/* MAKE_ENUM_TYPE: makes a new enum type record (kind 0x15, size 2) with
-   "value" in the word at +5; parser/CDECL.C calls it with 0 for each new enum tag. */
+/* MAKE_ENUM_TYPE: makes a new enum type record (TK_ENUM, size 2) with "value" in the word
+   at +6; parser/CDECL.C calls it with 0 for each new enum tag. */
 extern unsigned int far pascal POOL_ALLOC_REUSE(unsigned int far *,unsigned int);
 
-/* ---- STOVR100 (listing ovr_1d22_9b84:B90D) ---- */
+/* ---- MAKE_ENUM_TYPE (ovr133:00CD) ---- */
 struct Cell10 { unsigned char kind,reserved1[2]; unsigned int flags,value; unsigned char reserved7[3]; };
 unsigned int far pascal MAKE_ENUM_TYPE(unsigned int value)   /* new enum type record */
 {
@@ -96,11 +96,11 @@ unsigned int far pascal MAKE_ENUM_TYPE(unsigned int value)   /* new enum type re
     return node;
 }
 
-/* NEW_FUNCTION_TYPE: makes a C function type: first = return type (+3), second =
-   parameter list (+5), third = calling convention (+7), fourth = flags (+8). */
+/* NEW_FUNCTION_TYPE: makes a C function type: first = return type (+4), second = parameter
+   list (+6), third = calling convention (+8), fourth = flags (+9). */
 extern unsigned int far pascal POOL_ALLOC_REUSE(unsigned int far *,unsigned int);
 
-/* ---- STOVR101 (listing ovr_1d22_9b84:B94E) ---- */
+/* ---- NEW_FUNCTION_TYPE (ovr133:010E) ---- */
 struct Cell10_STOVR101 { unsigned char kind,reserved1[2]; unsigned int first,second; unsigned char third,fourth,reserved9; };
 unsigned int far pascal NEW_FUNCTION_TYPE(unsigned int first,unsigned int second,unsigned char third,int fourth)   /* new function type record */
 {
@@ -115,11 +115,11 @@ unsigned int far pascal NEW_FUNCTION_TYPE(unsigned int first,unsigned int second
     return node;
 }
 
-/* NEW_POINTER_TYPE: makes a C pointer type. owner = pointed-to type (stored at +3,
-   through the name TYPE_C_SIZE), kind = TK_NEAR_PTR..TK_HUGE_PTR, qualifier = const and
-   volatile bits (+7), value = based-pointer base name (TYPE_C_PTR_BASE), flags = near-pointer segment mode (+8). Called by
+/* NEW_POINTER_TYPE: makes a C pointer type. owner = pointed-to type (TYPE_C_TARGET), kind =
+   TK_NEAR_PTR..TK_HUGE_PTR, qualifier = const and volatile bits, value = based-pointer base
+   name (TYPE_C_PTR_BASE), flags = near-pointer segment mode. Called by
    PTR_TYPE_FOR_MODIFIER (types/PTRMOD.C). */
-/* ---- STOVR102 (listing ovr_1d22_9b84:B99E) ---- */
+/* ---- NEW_POINTER_TYPE (ovr133:015E) ---- */
 unsigned int far pascal NEW_POINTER_TYPE(unsigned int owner,unsigned char kind,
                                   int qualifier,unsigned int value,int flags)
 {
@@ -133,11 +133,11 @@ unsigned int far pascal NEW_POINTER_TYPE(unsigned int owner,unsigned char kind,
     return node;
 }
 
-/* NEW_STRUCT_TYPE: makes an empty struct record (kind 0x13, size 0 until the body is
-   declared); value, the kind the caller in parser/CDECL.C passes (1 struct,
-   2 union), is kept in TYPE_C_STRUCT_KIND. */
-/* ---- STOVR103 (listing ovr_1d22_9b84:B9F0) ---- */
-/* -Z: ES is kept across far stores into the same segment (user-accepted, batch290-admission/policy-Z-extension.json). */
+/* NEW_STRUCT_TYPE: makes an empty struct record (TK_STRUCT, size 0 until the body is
+   declared); value, the kind the caller in parser/CDECL.C passes (1 struct, 2 union), is
+   kept in TYPE_C_STRUCT_KIND. */
+/* ---- NEW_STRUCT_TYPE (ovr133:01B0) ---- */
+/* match: -Z keeps ES across far stores into the same segment. */
 unsigned int far pascal NEW_STRUCT_TYPE(signed char value)
 {
     register unsigned int node=POOL_ALLOC_REUSE((char far *)&TYPE_POOL,TYPE_C_RECSIZE);   /* 1.01: 12 bytes */
@@ -156,7 +156,7 @@ extern unsigned int DIAG_NAME_BUFFER;
 extern signed char KIND_INFO_TABLE[];
 extern char far * far pascal NAME_TEXT_COPY(unsigned int);
 
-/* ---- STOVR104 (listing ovr_1d22_9b84:BA2B) ---- */
+/* ---- SIZE_OF_TYPE_CHECKED (ovr133:01EB) ---- */
 long far pascal SIZE_OF_TYPE_CHECKED(unsigned int node)   /* size in bytes; reports undefined structs */
 {
     long length;
@@ -191,7 +191,7 @@ long far pascal SIZE_OF_TYPE_CHECKED(unsigned int node)   /* size in bytes; repo
    (kind < TK_INT) fail only when LANGUAGE_MODE is 1 (probably strict ANSI mode, -A). */
 extern unsigned char LANGUAGE_MODE;
 
-/* ---- STOVR105 (listing ovr_1d22_9b84:BB07) ---- */
+/* ---- PARAMS_UNCHANGED_BY_PROMOTE (ovr133:02B8) ---- */
 #define KIND(n) (TYPE_B(CPARM_W(n,CPARM_TYPE),TYPE_C_KIND))
 static int near pascal PARAMS_UNCHANGED_BY_PROMOTE(unsigned int node)   /* 1 if no parameter changes under promotion */
 {
@@ -222,7 +222,7 @@ static int near pascal PARAMS_UNCHANGED_BY_PROMOTE(unsigned int node)   /* 1 if 
    mode 3: qualifiers must be equal, but void * matches char * / unsigned char *; passed
            on to parameters as well.
    Struct, union and enum records are only compatible when they are the same record. */
-/* ---- STOVR106 (listing ovr_1d22_9b84:BB61) ---- */
+/* ---- TYPE_RECORDS_COMPATIBLE (ovr133:0312) ---- */
 #define K(n) (TYPE_B(n,TYPE_C_KIND))
 int far pascal TYPE_RECORDS_COMPATIBLE(register unsigned int left,unsigned int right,signed char mode)   /* C type compatibility test */
 {
@@ -272,7 +272,7 @@ parameters_done:
    } else {
     if(!TYPE_W(right,TYPE_C_PTR_BASE)) return 0;
     _ES=TYPE_POOL;
-    /* 1.01: the base names are in STRING_POOL_SEG (no POOL_HASH bank) */
+    /* 1.01: the base names are in STRING_POOL_SEG; 2.0 has a separate pool for them */
     if(COMPARE_NAME(MK_FP(STRING_POOL_SEG,ES_W(left,TYPE_C_PTR_BASE)),MK_FP(STRING_POOL_SEG,ES_W(right,TYPE_C_PTR_BASE)))) return 0;
    }
   case TK_SEG_PTR:case TK_FAR_PTR:case TK_HUGE_PTR:
@@ -301,7 +301,7 @@ children:
    5/6 long). */
 extern long MASK_C;
 
-/* ---- STOVR108 (listing ovr_1d22_9b84:BE4F) ---- */
+/* ---- BCC_INTEGER_COERCE (ovr133:0600) ---- */
 long far pascal BCC_INTEGER_COERCE(long value, unsigned char mode)   /* truncates value to the width of mode */
 {
     switch (mode) {
@@ -345,7 +345,7 @@ long far pascal BCC_INTEGER_COERCE(long value, unsigned char mode)   /* truncate
 extern unsigned int (far pascal *SIZE_OF_TYPE_CHECKED_HOOK)(unsigned int);
 extern int far pascal LOG2_POWER_OF_TWO(unsigned long);
 
-/* ---- STOVR110 (listing ovr_1d22_9b84:BF4B) ---- */
+/* ---- ARRAY_DATA_LENGTH (ovr133:06F0) ---- */
 static long far pascal ARRAY_DATA_LENGTH(unsigned int node,unsigned int far *adjustment)   /* array bytes, with huge-array padding */
 {
     unsigned int alignment;
@@ -375,7 +375,7 @@ static long far pascal ARRAY_DATA_LENGTH(unsigned int node,unsigned int far *adj
    node and returns the first one. *result is used only as scratch for the padding. */
 extern unsigned int far pascal DEFINE_FAR_SEGMENT(void);
 
-/* ---- STOVR111 (listing ovr_1d22_9b84:C02A) ---- */
+/* ---- ALLOC_ARRAY_SEGMENTS (ovr133:07DC) ---- */
 unsigned int far pascal ALLOC_ARRAY_SEGMENTS(unsigned int node)   /* defines the far segments of a huge array */
 {
     long length;
@@ -398,7 +398,7 @@ extern void (far pascal *DEFINE_SYMBOL_HERE_HOOK)(unsigned int);
 extern int (far pascal *STREAM_HOOK)(unsigned int);
 extern void (far pascal *RESERVE_BYTES_HOOK)(unsigned int);
 
-/* ---- STOVR112 (listing ovr_1d22_9b84:C070) ---- */
+/* ---- RESERVE_ARRAY_STORAGE (ovr133:0822) ---- */
 void far pascal RESERVE_ARRAY_STORAGE(unsigned int node)   /* emits uninitialised huge-array storage */
 {
     long remaining;
@@ -427,7 +427,7 @@ void far pascal RESERVE_ARRAY_STORAGE(unsigned int node)   /* emits uninitialise
     }
 }
 
-/* ---- STOVR113 (listing ovr_1d22_9b84:C140) ---- */
+/* ---- ADVANCE_IF_SEGMENT_FULL (ovr133:08F2) ---- */
 /* ADVANCE_IF_SEGMENT_FULL: when the current output segment holds exactly 64K, switches
    output to the next segment (STREAM_HOOK(0) probably returns the current one). */
 void far pascal ADVANCE_IF_SEGMENT_FULL(void)   /* moves output on when the segment holds 64K */
@@ -444,7 +444,7 @@ void far pascal ADVANCE_IF_SEGMENT_FULL(void)   /* moves output on when the segm
    current segment first and moving on segment by segment. */
 extern void (far pascal *RESERVE_BYTES_HOOK)(unsigned int);
 
-/* ---- STOVR114 (listing ovr_1d22_9b84:C167) ---- */
+/* ---- RESERVE_ARRAY_REMAINDER (ovr133:0916) ---- */
 void far pascal RESERVE_ARRAY_REMAINDER(unsigned int node,unsigned int offset)   /* reserves the uninitialised tail of a huge array */
 {
     long chunk;
@@ -473,7 +473,7 @@ void far pascal RESERVE_ARRAY_REMAINDER(unsigned int node,unsigned int offset)  
    KIND_INFO_TABLE. */
 extern signed char KIND_INFO_TABLE[];
 
-/* ---- STOVR115 (listing ovr_1d22_9b84:C233) ---- */
+/* ---- TYPE_ALIGNMENT_OR_HUGE_PAD (ovr133:09E2) ---- */
 int far pascal TYPE_ALIGNMENT_OR_HUGE_PAD(register unsigned int node)   /* huge-array padding, else element alignment */
 {
     unsigned int result;
@@ -487,35 +487,36 @@ int far pascal TYPE_ALIGNMENT_OR_HUGE_PAD(register unsigned int node)   /* huge-
 
 /* GET_TYPE_FLAGS, GET_TYPE_FLAGS_ALT (identical), IS_BASED_POINTER, GET_TYPE_QUALIFIERS,
    GET_TYPE_KIND: small accessors of the C layout, probably for code that cannot use the
-   field macros; the _BX loads are kept for byte matching. */
-/* ---- STOVR116 (listing ovr_1d22_9b84:C285) ---- */
+   field macros. match: the _BX loads. */
+/* ---- GET_TYPE_FLAGS (ovr133:0A34) ---- */
 int far pascal GET_TYPE_FLAGS(unsigned int node)
 {
     _BX=node;
     return TYPE_SC(_BX,TYPE_C_FUNC_FLAGS);
 }
-/* IS_BASED_POINTER: 1 when node is a near pointer with a based-pointer base name (+5). */
-/* ---- STOVR117 (listing ovr_1d22_9b84:C298) ---- */
+/* IS_BASED_POINTER: 1 when node is a near pointer with a based-pointer base name. */
+/* ---- IS_BASED_POINTER (ovr133:0A47) ---- */
 int far pascal IS_BASED_POINTER(register unsigned int node)
 {
     return TYPE_B(node,TYPE_C_KIND)==TK_NEAR_PTR && TYPE_W(node,TYPE_C_PTR_BASE)!=0;
 }
-/* GET_TYPE_QUALIFIERS: returns the pointer qualifier byte (+7, const and volatile bits) of node. */
-/* ---- STOVR118 (listing ovr_1d22_9b84:C2BC) ---- */
+/* GET_TYPE_QUALIFIERS: returns the pointer qualifier byte (const and volatile bits) of
+   node. */
+/* ---- GET_TYPE_QUALIFIERS (ovr133:0A6B) ---- */
 int far pascal GET_TYPE_QUALIFIERS(unsigned int node)
 {
     _BX=node;
     return TYPE_SC(_BX,TYPE_C_PTR_QUALS);
 }
-/* GET_TYPE_FLAGS_ALT: same as GET_TYPE_FLAGS, returns the signed flags byte at +8 of node. */
-/* ---- STOVR119 (listing ovr_1d22_9b84:C2CF) ---- */
+/* GET_TYPE_FLAGS_ALT: same as GET_TYPE_FLAGS, returns the signed flags byte of node. */
+/* ---- GET_TYPE_FLAGS_ALT (ovr133:0A7E) ---- */
 int far pascal GET_TYPE_FLAGS_ALT(unsigned int node)
 {
     _BX=node;
     return TYPE_SC(_BX,TYPE_C_FUNC_FLAGS);
 }
 /* GET_TYPE_KIND: returns the kind byte (TK_*) of node. */
-/* ---- STOVR120 (listing ovr_1d22_9b84:C2E2) ---- */
+/* ---- GET_TYPE_KIND (ovr133:0A91) ---- */
 /* 1.01: node is not a register parameter (TCC.EXE: mov es,[TYPE_POOL]; mov bx,[bp+6]). */
 unsigned char far pascal GET_TYPE_KIND(unsigned int node)
 {
@@ -525,7 +526,7 @@ unsigned char far pascal GET_TYPE_KIND(unsigned int node)
 /* COUNT_PARAMETERS: number of parameters of the C function type input, or 0x7FFF for a
    function without a prototype (any count accepted). One is added for the hidden
    return-slot pointer when the function returns a struct that is not 1, 2 or 4 bytes. */
-/* ---- STOVR121 (listing ovr_1d22_9b84:C2F5) ---- */
+/* ---- COUNT_PARAMETERS (ovr133:0AA2) ---- */
 int far pascal COUNT_PARAMETERS(unsigned int node)
 {
     /* 1.01: no register copy of the parameter: count and item are the register

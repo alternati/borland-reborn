@@ -1,5 +1,5 @@
-/* TOKEN.H: the parser's token codes.  Names and texts come from BCC's keyword
-   table (C31_KEYWORD_GROUPS, DS:16CA: the text BCC registers for each code, which
+/* TOKEN.H: the parser's token codes.  Names and texts come from the keyword table
+   (C31_KEYWORD_GROUPS, DS:165A: the text the compiler registers for each code, which
    follows on each line); TOK_IDENT is inferred from use.  The current token is
    CURRENT_TOKEN.  Generated during the readability pass. */
 /* Turbo C++ 1.01: the numbers are 1.01's, written by tools/codes101.py --write from

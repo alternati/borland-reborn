@@ -2,21 +2,18 @@
 /* opts: -mm -G -O -Z -p */
 /* Role: run-time library. Entry points: CREATE_OUTPUT_FILE, BCC_OUTPUT_STRING, OUTPUT_CHAR,
    CLOSE_OUTPUT_FILE, DISCARD_OUTPUT_FILE. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: BCC's one buffered output file.  It is used for the assembler
-   output written by output/ASMTEXT.C and inlasm/ASMCODE.C and for the
-   linker response file written by DRVLINK.  Only one such file is open at
-   a time: OUTPUT_FILE_HANDLE is its DOS handle (-1 when none),
-   OUTPUT_BUFFER_SEG the segment of a 4096-byte buffer taken from the far
-   heap, and OUTPUT_BUFFER_FILL the number of bytes in the buffer.
-   CREATE_OUTPUT_FILE creates the file and the buffer, OUTPUT_CHAR and
-   BCC_OUTPUT_STRING add text and write each full buffer, CLOSE_OUTPUT_FILE
-   writes the rest and closes, and DISCARD_OUTPUT_FILE (used by the Ctrl-C
-   cleanup in RCTRL23.C) closes without writing and deletes the file.
-   Things to know: a write error is fatal (REPORT_FATAL with
-   MSG_ERROR_WRITING_OUTPUT); DISCARD_OUTPUT_FILE always deletes the file
-   named by ASM_OUTPUT_PATH, whichever file is open; and SET_DEFAULT_OWNER_TAG
-   stores HEAP_DEFAULT_OWNER_TAG (heap/OWNERTAG.C).  This is a
-   tiny stand-in for stdio's fopen, fputc, fputs and fclose. */
+/* Overview: TCC's one buffered output file.  It is used for the assembler output written by
+   output/ASMTEXT.C and inlasm/ASMCODE.C and for the linker response file written by
+   DRVLINK.  Only one such file is open at a time: OUTPUT_FILE_HANDLE is its DOS handle (-1
+   when none), OUTPUT_BUFFER_SEG the segment of a 4096-byte buffer taken from the far heap,
+   and OUTPUT_BUFFER_FILL the number of bytes in the buffer. CREATE_OUTPUT_FILE creates the
+   file and the buffer, OUTPUT_CHAR and BCC_OUTPUT_STRING add text and write each full
+   buffer, CLOSE_OUTPUT_FILE writes the rest and closes, and DISCARD_OUTPUT_FILE (used by
+   the Ctrl-C cleanup in RMAIN13C.C) closes without writing and deletes the file. Things to
+   know: a write error is fatal (REPORT_FATAL with MSG_ERROR_WRITING_OUTPUT);
+   DISCARD_OUTPUT_FILE always deletes the file named by ASM_OUTPUT_PATH, whichever file is
+   open; and SET_DEFAULT_OWNER_TAG stores HEAP_DEFAULT_OWNER_TAG (heap/OWNERTAG.C).  This is
+   a tiny stand-in for stdio's fopen, fputc, fputs and fclose. */
 #include <dos.h>
 #include "DATA.H"
 #include "HEAP.H"

@@ -11,15 +11,13 @@
    used to adjust SI and DI around the word moves.  The return type is
    void here although the C library's memmove returns the destination.
    It is used all over the compiler to move records and text. */
-/* CODE_44:0001..0056, Borland run-time library memmove with pascal calling
-   (RTL_MEMMOVE): copies backward when the source is below the
-   destination, by words after aligning the destination.  The forward
-   jump is written short: TASM would leave a nop after a near one.
-   Written the way Borland wrote these run-time functions (.CAS files): C
-   with inline assembly, compiled by Turbo C 2.01.  Turbo C saves SI and DI
-   because the inline assembly uses them; the result is left in AX (DX:AX)
-   by the assembly and the function falls off its end (documented
-   fall-off-end) unless it returns a C value. */
+/* seg042:000D, 0x55 bytes, Borland run-time library memmove with pascal calling
+   (RTL_MEMMOVE): copies backward when the source is below the destination, by words after
+   aligning the destination.  The forward jump is written short: TASM would leave a nop
+   after a near one. Written the way Borland wrote these run-time functions (.CAS files): C
+   with inline assembly, compiled by Turbo C 2.01.  Turbo C saves SI and DI because the
+   inline assembly uses them; the result is left in AX (DX:AX) by the assembly and the
+   function falls off its end (match) unless it returns a C value. */
 #pragma inline
 void far pascal RTL_MEMMOVE(void far *destination,void far *source,unsigned count)   /* memmove: copies count bytes, safe for overlapping blocks. */
 {

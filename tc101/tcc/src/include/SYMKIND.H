@@ -48,8 +48,8 @@
 #define SYF_COMPILER_MADE 0x20  /* temporary or implicit member (inferred) */
 #define SYF_PASCAL 0x40         /* name in capitals, no underscore */
 #define SYF_FAR 0x80
-/* SYM_FUNC_KIND and EXPR_NAME_KIND (MANGLE.C, TYPESPEL.C); SYM_SPECIAL_KIND, which body
-   BUILD_SPECIAL_MEMBER_BODY makes. */
+/* SYM_FUNC_KIND and EXPR_NAME_KIND (MANGLE.C, TYPESPEL.C, CPPEXPCK.C); SYM_SPECIAL_KIND,
+   which body BUILD_SPECIAL_MEMBER_BODY makes. */
 #define FK_ORDINARY 0
 #define FK_OPERATOR 1
 #define FK_CONVERSION 2

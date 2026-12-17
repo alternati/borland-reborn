@@ -1,30 +1,28 @@
 /* target: ovr060_C7UNIT */
 /* opts: -mm -G- -O -Z -p -Y -a -y */
-/* 1.01: bc20's -B -TjNOSMART -Tm2 dropped (no asm). -y (line numbers) is needed: without it
-   TCC 1.01 cross-jumps the REPORT_CURRENT_TOKEN tails of CONVERT_EXPR_TO_TYPE (032A, 03B2)
-   and the selected_type store of USUAL_ARITHMETIC_CONVERSIONS (0C0B) that TCC.EXE keeps
-   apart; -G instead of -G- breaks C7COMPAT and C7RANK. */
+/* match: -y (line numbers) is needed: without it the compiler cross-jumps the
+   REPORT_CURRENT_TOKEN tails of CONVERT_EXPR_TO_TYPE and the selected_type store of
+   USUAL_ARITHMETIC_CONVERSIONS that TCC.EXE keeps apart; -G instead of -G- breaks C7COMPAT
+   and C7RANK. */
 /* Role: expressions: conversions; dereference, address-of, array/function decay, rvalue,
    casts, enum to int, usual arithmetic conversions, with pointer-conversion warnings. Entry
    points: MAKE_DEREF_NODE, MAKE_DEREFERENCE, MAKE_ADDRESS_OF, CONVERT_EXPR_TO_TYPE,
    DECAY_TO_POINTER, CONVERT_TO_RVALUE, ENUM_UNDERLYING_TYPE, NODE_ENUM_TO_INT (+6 more).
    Map of all sources: docs/SOURCE-MAP.md. */
-/* Complete authentic original0000..109E: fourteen exports and five private bodies. */
 /* Overview: the conversions of the C++-mode front end, used by every checker: building
    * and & nodes, decaying arrays and functions to pointers, reading a value out of a
-   reference (CONVERT_TO_RVALUE), the implicit conversion of a value to a target type
-   with its portability warnings (CONVERT_EXPR_TO_TYPE), the check of an explicit cast
+   reference (CONVERT_TO_RVALUE), the implicit conversion of a value to a target type with
+   its portability warnings (CONVERT_EXPR_TO_TYPE), the check of an explicit cast
    (CHECK_CAST), and bringing the two operands of a binary operator to a common type
-   (USUAL_ARITHMETIC_CONVERSIONS, BALANCE_BINARY_OPERANDS). Conversions are expressed
-   by cast nodes (MAKE_CAST_NODE, operator 0x35) that ANALYZE_EXPRESSION then checks;
-   where a conversion changes nothing the operand is simply retyped.
-   MAKE_UNARY_NODE takes token codes: 0x18 is TOK_STAR (dereference), 0x1B TOK_AMPERSAND
-   (address-of), 0x16 TOK_PLUS; 0x1D is another unary token used for plain functions.
-   EXPR_FLAGS bits: 1 integral, 2 floating, 0x14 pointer kinds, 0x40 struct/union, 0x20
-   unsigned (as used here). RANK(k) is byte 0 of the kind's KIND_SIZE_TABLE row, which
-   is its size in bytes. INT_TYPE is the int type. A pointer type with TYPE_ATTRS
-   bit 0x20 is a C++ reference. The node payload at offset 20 (PAYLOAD) is the source
-   position, copied to nodes made here. */
+   (USUAL_ARITHMETIC_CONVERSIONS, BALANCE_BINARY_OPERANDS). Conversions are expressed by
+   cast nodes (MAKE_CAST_NODE, operator 0x35) that ANALYZE_EXPRESSION then checks; where a
+   conversion changes nothing the operand is simply retyped. MAKE_UNARY_NODE takes token
+   codes: 0x18 is TOK_STAR (dereference), 0x1B TOK_AMPERSAND (address-of), 0x16 TOK_PLUS;
+   0x1D is TOK_OP_ADDRESS, which makes an EOP_ADDRESS_OF node. EXPR_FLAGS bits: 1 integral,
+   2 floating, 0x14 pointer kinds, 0x40 struct/union, 0x20 unsigned (as used here). RANK(k)
+   is byte 0 of the kind's KIND_SIZE_TABLE row, which is its size in bytes. INT_TYPE is the
+   int type. A pointer type with TYPE_ATTRS bit 0x20 is a C++ reference. The node payload at
+   offset 20 (PAYLOAD) is the source position, copied to nodes made here. */
 #include <dos.h>
 #include "EXPRN7.H"
 #include "EXPRC7.H"
@@ -65,12 +63,12 @@ unsigned int far pascal MAKE_DEREFERENCE(register unsigned int node)
     return result;
 }
 
-/* C7CHAIN: builds the analysed &expression with pointed-to type "type". For a comma
-   chain the & goes onto the last operand and every comma takes the pointer type. The
-   pointer kind and TYPE_PTR_MODE follow the object: a *p keeps p's kind and mode (a
-   _seg pointer gives far), a far variable gives a far pointer, an automatic variable
-   gets mode 3 (probably SS-relative) when DS may differ from SS, a far array (TYPE_ATTRS
-   0x40) gives a huge pointer; otherwise mode 2 (code) or 4 (data). */
+/* C7CHAIN: builds the analysed &expression with pointed-to type "type". For a comma chain
+   the & goes onto the last operand and every comma takes the pointer type. The pointer kind
+   and TYPE_PTR_MODE follow the object: a *p keeps p's kind and mode, a far variable gives a
+   far pointer, an automatic variable gets PTM_SS when DS may differ from SS, a far array
+   (TA_FAR_ARRAY) gives a huge pointer; otherwise PTM_CS for a function and PTM_DS for
+   data. */
 static unsigned int near pascal C7CHAIN(unsigned int expression,unsigned int type)
 {
     unsigned int kind;
@@ -191,11 +189,11 @@ warn_equal_size:
     return ANALYZE_EXPRESSION(MAKE_CAST_NODE(destination,expression),0,mode);
 }
 
-/* DECAY_TO_POINTER: the value of an array is a pointer to its first element and the
-   value of a function a pointer to it. A member (operator 0x4A) cannot be used here
-   (MSG_FIELD_CANNOT_USED). object.function is only allowed in C++ for a qualified
-   member function. A function's symbol is marked "address taken" (SYM_FUNC_FLAGS 8)
-   and the & is token 0x1D for ordinary functions, TOK_AMPERSAND for member functions. */
+/* DECAY_TO_POINTER: the value of an array is a pointer to its first element and the value
+   of a function a pointer to it. A member (operator 0x4A) cannot be used here
+   (MSG_FIELD_CANNOT_USED). object.function is only allowed in C++ for a qualified member
+   function. A function's symbol is marked "address taken" (SYM_FUNC_FLAGS 8) and the & is
+   TOK_OP_ADDRESS for ordinary functions, TOK_AMPERSAND for member functions. */
 unsigned int far pascal DECAY_TO_POINTER(register unsigned int node)
 {
     unsigned int saved;
@@ -542,16 +540,15 @@ unsigned int far pascal BALANCE_BINARY_OPERANDS(unsigned int requested,unsigned 
 }
 
 /* APPLY_BASED_POINTER: turns a value of based pointer type (TYPE_PTR_BASE names the base
-   expression as text in POOL_HASH) into base + pointer: the base text is pushed as
-   input, parsed as an expression, and the lexer state is restored afterwards. Returns
-   node unchanged when the base does not parse. */
+   expression as text in STRING_POOL_SEG) into base + pointer: the base text is pushed as
+   input, parsed as an expression, and the lexer state is restored afterwards. Returns node
+   unchanged when the base does not parse. */
 unsigned int far pascal APPLY_BASED_POINTER(register unsigned int node)
 {
     struct C7Token saved;
     register unsigned int result;
 
     saved=CURRENT_TOKEN_RECORD;
-    /* 1.01: no POOL_HASH bank; the base name is in STRING_POOL_SEG (DS:7372) */
     BCC_INPUT_STRING_PTR((unsigned int)&STRING_POOL_SEG,TYPE_W(EXPR_W(node,EXPR_TYPE),TYPE_PTR_BASE));
     ADVANCE_TOKEN();
     result=PARSE_ASSIGNMENT_EXPR(TOK_SEMICOLON);

@@ -2,7 +2,7 @@
 #define TOKADV_H
 #include "DATA.H"
 #include "OVL.H"
-/* Actual nineteen-byte token storage; only its first WORD is inspected here. */
+/* A token (struct C24Token's size); only its first word is read here. */
 struct C44Token { unsigned int kind; unsigned char rest[17]; };
 extern struct C44Token CURRENT_TOKEN_RECORD,TOKEN_TYPE;
 extern unsigned int TOKEN_RECORD_STREAM;

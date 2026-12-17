@@ -1,7 +1,7 @@
 /* target: ovr166_C222UNIT */
 /* Role: inline assembly encoder. Entry points: ENCODE_ASM_SYMBOL. Map of all sources:
    docs/SOURCE-MAP.md. */
-/* Original CO06E (ovr_1dbe_b000) as one source. */
+/* The whole of overlay ovr166 (1065 bytes). */
 /* opts: -mm -G -O -Z -p -Y -a */
 /* Overview: front-end support for asm statements in C compiles (the C front end's
    symbol records, CSYM_POOL_SEG; ASMENC2.C holds the same three jobs for C++). The asm
@@ -9,13 +9,9 @@
    C name it calls ENCODE_ASM_SYMBOL through ASM_IDENTIFIER_HOOK, and for a '.' it calls
    PARSE_ASM_MEMBER_ALT through ASM_TOKEN_2F_HOOK. Both work on the token text in
    TOKEN_TEXT_BUFFER and leave there what goes into the statement:
-   - for object output a coded name the inline assembler can resolve later
-     (DECODE_ASM_SYMBOL in ASMOPND.C): "@S" + 4 letters (a static or global symbol
-     record) or "@V" + 4 letters (a variable table entry for an auto or parameter), then
-     a size letter; each letter is 'a' + one hex digit;
-   - for assembly output the name as the assembler must spell it, or for a local the
-     byte 1Ah + 4 letters of its variable entry, which EMIT_ASM_STATEMENT (BLKLAYOT.C)
-     later replaces by the name, register or [bp+n];
+   - for a C name the name as the assembler must spell it, or for a local the byte 1Ah + 4
+     letters ('a' + one hex digit each) of its variable entry, which EMIT_ASM_STATEMENT
+     (BLKLAYOT.C) later replaces by the name, register or [bp+n];
    - an enum constant becomes its decimal value; a member selection ".name" becomes
      "+offset".
    PARSE_ASM_JUMP_LABEL_ALT handles a jump from asm code to a C label: it makes the
@@ -45,23 +41,21 @@ extern void far pascal RTL_ITOA10(int,char far *);
 extern unsigned int far pascal RTL_TOUPPER(int);
 extern void far cdecl REPORT_ERROR(unsigned int);
 
-/* ---- ENCODE_ASM_SYMBOL (listing ovr_1dbe_b000:0000) ---- */
-/* Replaces the identifier in TOKEN_TEXT_BUFFER by its coded form (see the overview), if it
-   names a symbol of the current C scopes. The symbol is marked used and assigned
+/* ---- ENCODE_ASM_SYMBOL (ovr166:0000) ---- */
+/* Replaces the identifier in TOKEN_TEXT_BUFFER by its assembler form (see the overview), if
+   it names a symbol of the current C scopes. The symbol is marked used and assigned
    (CSYM_FLAGS 0xC0) and, unless flag 8 is set, 0x100 (probably "address taken"); its
-   variable entry gets one more use and VAR_FLAGS bit 2 ("in memory"), probably so the
-   register allocator keeps it out of registers. In assembly mode: a public data symbol
-   gets the data group prefix ("DGROUP:", string 0x38F8 is ":") and falls into the
-   external case, which writes the linker spelling (upper case for pascal, '@' for flag
-   0x2000, '_' under -u); statics, autos and parameters become the 1Ah marker; any other
-   class is "Improper use of a typedef symbol". Nothing changes for an unknown name. */
+   variable entry gets one more use and VARF_IN_MEMORY, probably so the register allocator
+   keeps it out of registers. A public data symbol gets the data group prefix ("DGROUP:",
+   string 0x38F8 is ":") and falls into the external case, which writes the linker spelling
+   (upper case for pascal, '$' at the end for flag 0x2000, '_' before it under -u); statics,
+   autos and parameters become the 1Ah marker; any other class is "Improper use of a typedef
+   symbol". Nothing changes for an unknown name. */
 /* 1.01: only the assembly-output form: an asm statement always makes TCC 1.01 compile
-   through the assembler (ASMSTMT.C), so there is no COMPILER_MODE test and no "@S"/"@V"
-   object form (TCC.EXE goes from the variable entry straight to the class switch). A
-   flag-0x2000 name is written with '$' after it, not '@' before it (TCC.EXE: STRING_COPY,
-   add si,STRING_LENGTH, mov byte [si],24h). The C type record's kind is the byte at 0
-   (TYPE_C_KIND). symbol is the local above entry ([bp-0Ah], [bp-0Ch]); dest is the
-   first register variable (SI), record the second (DI). */
+   through the assembler (ASMSTMT.C); 2.0 also has coded names for object output. A
+   flag-0x2000 name is written with '$' after it, not '@' before it. symbol is the local
+   above entry ([bp-0Ah], [bp-0Ch]); dest is the first register variable (SI), record the
+   second (DI). */
 void far pascal ENCODE_ASM_SYMBOL(void)
 {
     long number;
@@ -126,14 +120,14 @@ extern int far pascal TOKEN_STARTS_TYPE(int);
 extern unsigned int far pascal BCC_SYMBOL_CREATE(char far *,unsigned int);
 extern void far pascal BCC_LEX_SPECIAL(int);  /* 1.01: pushes a word (mov ax,2Eh / 40h) */
 
-/* ---- PARSE_ASM_MEMBER_ALT (listing ovr_1dbe_b000:02FD) ---- */
+/* ---- PARSE_ASM_MEMBER_ALT (ovr166:020D) ---- */
 /* Handles '.' in an asm operand. Forms: ".member" or "(type).member" (token 1 is the
    '('; the type must be a struct or union). If the name after the dot is a member (looked
    up in the given type or the C scopes), TOKEN_TEXT_BUFFER becomes "+offset" (for C member
    records MEMB_FLAGS holds the offset). Otherwise the '.' is passed on as an ordinary
-   character (BCC_LEX_SPECIAL). Returns 1 when done, 0 at end of line or ';' (tokens 7Ch
-   and 7), 2 after a syntax error. The token numbers are the asm scanner's (0x31 a name,
-   0x74..0x81 keyword classes). */
+   character (BCC_LEX_SPECIAL). Returns 1 when done, 0 at end of line or ';' (tokens TOK_ASM_EOL
+   and TOK_SEMICOLON), 2 after a syntax error. The token numbers are the asm scanner's (0x31 a name,
+   0x74..0x80 keyword classes). */
 static int far pascal PARSE_ASM_MEMBER_ALT(void)
 {
     unsigned int first,second;
@@ -190,7 +184,7 @@ extern unsigned int far pascal NEW_LABEL(void);
 extern unsigned int far pascal NEW_JUMP_BLOCK(unsigned int,unsigned int,unsigned int,unsigned int,unsigned int);
 extern void far pascal APPEND_BLOCK_CHAIN(unsigned int,unsigned int,unsigned int);
 
-/* ---- PARSE_ASM_JUMP_LABEL_ALT (listing ovr_1dbe_b000:046E) ---- */
+/* ---- PARSE_ASM_JUMP_LABEL_ALT (ovr166:0380) ---- */
 /* A jump in asm code to the C label named in TOKEN_TEXT_BUFFER: appends '@' to the statement
    text, finds or declares the label in the function scope (with a new code label), marks
    it used, and adds a jump block of jump kind value (flag 0x100) at the current line to

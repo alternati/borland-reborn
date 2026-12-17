@@ -7,14 +7,12 @@
    address is odd, then words (the byte doubled in AX), then a last byte
    if one is left.  Used by RTL_STRNCPY (RSCPY.C) and all over the
    compiler to clear records. */
-/* CODE_41:0003..0031, Borland run-time library memset with pascal calling
-   (RTL_MEMSET): word stores after aligning the destination; returns
-   the destination.
-   Written the way Borland wrote these run-time functions (.CAS files): C
-   with inline assembly, compiled by Turbo C 2.01.  Turbo C saves SI and DI
-   because the inline assembly uses them; the result is left in AX (DX:AX)
-   by the assembly and the function falls off its end (documented
-   fall-off-end) unless it returns a C value. */
+/* seg039:000F, 0x2E bytes, Borland run-time library memset with pascal calling
+   (RTL_MEMSET): word stores after aligning the destination; returns the destination.
+   Written the way Borland wrote these run-time functions (.CAS files): C with inline
+   assembly, compiled by Turbo C 2.01.  Turbo C saves SI and DI because the inline assembly
+   uses them; the result is left in AX (DX:AX) by the assembly and the function falls off
+   its end (match) unless it returns a C value. */
 #pragma inline
 void far * far pascal RTL_MEMSET(void far *destination,int c,unsigned count)   /* memset: fills count bytes with c; returns destination. */
 {

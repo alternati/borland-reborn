@@ -134,8 +134,8 @@ found:
         ADD_FREE_NODE(other);
         RH_COALESCE_FREE(other);
     }
-    /* The next three statements repeat the start of done: BCC tail-merges
-       them into the original's jmp 17DB and keeps the dead jmp after it. */
+    /* The next three statements repeat the start of done.  match: the compiler merges them
+       into one jump to done and keeps the dead jmp after it. */
     ACTIVE_HEAP.head=ACTIVE_HEAP.head->next;
     node->request_size=size;
     RHSETCUR(node);

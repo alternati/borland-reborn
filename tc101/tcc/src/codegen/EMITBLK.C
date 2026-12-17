@@ -2,27 +2,26 @@
 /* opts: -mm -G -O -Z -p -Y -a -y */
 /* Role: code generation: emits the x86 instructions for one block's code nodes, dispatching
    on code op and replaying register history. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: the heart of the instruction emitter overlay (ovr162). EMIT_FUNCTION_BODY
-   calls EMIT_BLOCK_INSTRUCTIONS for each code or switch block once registers are
-   allocated; it walks the block's run of code ops and turns each into x86 instructions
-   through the EMIT_INSN_* builders (EMITINSN.C), which fill FIRST_ASM_OPERAND and
-   SECOND_ASM_OPERAND and pass an instruction number to EMIT_INSTRUCTION_HOOK (object
-   bytes or assembly text). Code-op numbers and instruction numbers share one numbering,
-   so a plain op is often emitted with its own opcode as the instruction number.
-   Before each op the register history for it is replayed (EMIT_REGISTER_HISTORY, through
-   its _ENTRY stub), so moves, pushes and spills the allocator recorded come out in place.
-   Per op, _SI holds the op's record offset (number*4) and _DI points at its
-   CODE_OP_INFO_TABLE entry minus 3; the macros read that entry: FLAGS is the op's flag
-   long, HINT its operand-size byte (1 byte, 2 word, so HINT+0x99 is MOV byte 0x9B or MOV
-   word 0x9C), and VALUE the long operand of a constant op (with ES on the operand pool).
-   COP_FLAGS bits used: 1 the op is folded into its parent's operand (no code of its own),
-   2 the op works in place on its left operand (a store, or e.g. 'OR memory,x'; NEW_CODE_NODE
-   then marks that operand folded), 8 its result is used, 0x40 dead, 0x80 already done.
-   Register numbers, probably (from EMITINSN.C and the cases here): 0 AX (1 AH), 2 DX,
-   4 BX, 6 CX, 8 SI, 9 DI, 10 BP, 11 SP, 12 ES, 13 DS, 14 CS, 15 SS. Instruction numbers,
-   probably: 0x94 PUSH, 0x7F POP, 0x95 LEA, 0x96 LES, 0x9B/0x9C MOV, 0x1F ADD word,
-   0x57 FWAIT. All the _ES reloads, '_SI=_SI' and '_AX=_AX' lines are shapes kept for byte
-   matching; the ES_ accessors read whatever pool the last _ES load chose. */
+/* Overview: the heart of the instruction emitter overlay (ovr159). EMIT_FUNCTION_BODY calls
+   EMIT_BLOCK_INSTRUCTIONS for each code or switch block once registers are allocated; it
+   walks the block's run of code ops and turns each into x86 instructions through the
+   EMIT_INSN_* builders (EMITINSN.C), which fill FIRST_ASM_OPERAND and SECOND_ASM_OPERAND
+   and pass an instruction number to EMIT_INSTRUCTION_HOOK (object bytes or assembly text).
+   Code-op numbers and instruction numbers share one numbering, so a plain op is often
+   emitted with its own opcode as the instruction number. Before each op the register
+   history for it is replayed (EMIT_REGISTER_HISTORY, through its _ENTRY stub), so moves,
+   pushes and spills the allocator recorded come out in place. Per op, _SI holds the op's
+   record offset (number*4) and _DI points at its CODE_OP_INFO_TABLE entry minus 4; the
+   macros read that entry: FLAGS is the op's flag long, HINT its operand-size byte (1 byte,
+   2 word, so HINT+0x99 is MOV byte 0x9A or MOV word 0x9B), and VALUE the long operand of a
+   constant op (with ES on the operand pool). COP_FLAGS bits used: 1 the op is folded into
+   its parent's operand (no code of its own), 2 the op works in place on its left operand (a
+   store, or e.g. 'OR memory,x'; NEW_CODE_NODE then marks that operand folded), 8 its result
+   is used, 0x40 dead, 0x80 already done. Register numbers, probably (from EMITINSN.C and
+   the cases here): 0 AX (1 AH), 2 DX, 4 BX, 6 CX, 8 SI, 9 DI, 10 BP, 11 SP, 12 ES, 13 DS,
+   14 CS, 15 SS. Instruction numbers: 0x93 PUSH, 0x7E POP, 0x94 LEA, 0x95 LES, 0x9A/0x9B
+   MOV, 0x1F ADD word, 0x57 FWAIT. The ES_ accessors read whatever pool the last _ES load
+   chose. match: all the _ES reloads, '_SI=_SI' and '_AX=_AX' lines. */
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
@@ -33,11 +32,10 @@
 #include "SYMKIND.H"
 #include "POOL.H"
 #include "FIELDS.H"
-/* 1.01: code ops and instruction numbers above 0x73 are one lower than 2.0's (2.0 inserted
-   op 0x74, popf; tools/codes101.py): the case labels and instruction numbers below are
-   1.01's (PUSH 0x93, POP 0x7E, LEA 0x94, LES 0x95, MOV 0x9A/0x9B, 0x8F, 0xA0; HINT+0x99,
-   HINT+0x7E), and the comments keep 2.0's numbers. Under -a struct Operand is 10 bytes
-   (value at +6; TCC.EXE copies INSN_9C_DEFERRED_OPERAND with cx=0Ah). */
+/* 1.01: code ops and instruction numbers above 0x73 are one lower than 2.0's, which
+   inserted a POPF at 0x74 (tools/codes101.py). name: EMIT_OP_AF_HOOK, EMIT_OP_B0_HOOK,
+   EMIT_OP_76_HOOK and INSN_9C_DEFERRED still carry 2.0's numbers (1.01's ops 0xAE, 0xAF,
+   0x75 and 0x9B). Under -a struct Operand is 10 bytes. */
 extern unsigned int FLOW_BLOCK_POOL_SEG; extern unsigned int VARIABLE_TABLE_SEG;
 extern unsigned char OPTION_TARGET_CPU,OPTION_OPTIMIZE_SPEED,INSN_57_PENDING,INSN_9C_DEFERRED;
 extern signed char SWAP_OPCODE_FLAG;
@@ -59,16 +57,15 @@ extern int far pascal FPU_STACK_OPERAND_OR_ZERO(unsigned int);
 extern void far pascal EMIT_INSN_REG(unsigned int,unsigned char);
 extern void far pascal EMIT_INSN_REG_IMM(unsigned int,unsigned char,unsigned int);
 extern void far pascal EMIT_INSN_REG_REG(unsigned int,unsigned char,unsigned char);
-/* 1.01: CODE_OP_INFO_TABLE's entries are 20 bytes (2.0: 19) and _DI points at an entry
-   minus 4 (TCC.EXE: mov dx,14h; add ax,3BA6h; mov ax,[di+4]), so FLAGS is +4 and HINT +8. */
+/* _DI points at a CODE_OP_INFO_TABLE entry minus 4, so FLAGS is +4 and HINT +8. */
 #define FLAGS (*((unsigned long near *)(_DI+OPINFO_FLAGS)))
 #define HINT (*((unsigned char near *)(_DI+OPINFO_SIZE)))
 #define VALUE (*((unsigned long far *)MK_FP(_ES,_SI)))
 
 /* EMIT_BLOCK_INSTRUCTIONS: emits all code ops of flow block 'node' (FLOW_BLOCK_POOL_SEG
-   offset), setting CURRENT_INSN_INDEX to each op number in turn. Ops folded into an
-   operand or dead are skipped except line marks (op 1), which go to LINE_NUMBER_HOOK
-   (file, line). Called from EMIT_FUNCTION_BODY through EMIT_BLOCK_INSTRUCTIONS_ENTRY. */
+   offset), setting CURRENT_INSN_INDEX to each op number in turn. Ops folded into an operand
+   or dead are skipped except line marks (OPC_LINE), which go to LINE_NUMBER_HOOK (file,
+   line). Called from EMIT_FUNCTION_BODY through EMIT_BLOCK_INSTRUCTIONS_ENTRY. */
 static void near pascal EMIT_BLOCK_INSTRUCTIONS(unsigned int node)
 {
     /* 1.01: TCC.EXE's frame has next, operand, child at bp-2, -4, -6, then count, number,
@@ -114,12 +111,12 @@ static void near pascal EMIT_BLOCK_INSTRUCTIONS(unsigned int node)
             _ES=CODE_OP_POOL_SEG;
             EMIT_INSN_REG_REG(REG_MOVE_OPCODE(ES_B(_SI,COP_OPCODE)),COP_B(_SI,COP_REGISTER),OPND_B(_SI,OPND_LEFT));
             break;
-        case OPC_SWITCH_JUMP: /* 1.01: 2.0's 0xAF */
+        case OPC_SWITCH_JUMP:
             EMIT_OP_AF_HOOK(OPND_W(_SI,OPND_LEFT));
             break;
         /* Stack adjust after a call (VALUE bytes): ADD SP,n, or when optimising for size and n
            is 2 or 4, one or two POP CX instead (shorter). */
-        case OPC_ADD_SP: /* 1.01: 2.0's 0xAD */
+        case OPC_ADD_SP:
             _ES=CODE_OPERAND_POOL_SEG;
             if (!VALUE) break;
             if (OPTION_OPTIMIZE_SPEED || VALUE>4UL) {
@@ -127,30 +124,29 @@ static void near pascal EMIT_BLOCK_INSTRUCTIONS(unsigned int node)
                 break;
             }
             _ES=CODE_OPERAND_POOL_SEG;
-            if (VALUE>2UL) EMIT_INSN_REG(OPC_POP,REG_CX); /* 1.01: POP is 0x7E (2.0 0x7F) */
+            if (VALUE>2UL) EMIT_INSN_REG(OPC_POP,REG_CX);
             EMIT_INSN_REG(OPC_POP,REG_CX);
             break;
-        /* 0x73 is probably PUSHF (INTRINS.C pushes the flags with it before an interrupt
-           call through a vector); when its value is used it is popped into the result
-           register. 0x74 (probably POPF) re-reads the flags the same way. */
+        /* INTRINS.C pushes the flags with PUSHF before an interrupt call through a vector;
+           when its value is used it is popped into the result register. */
         case OPC_PUSHF:
             EMIT_INSN_NO_OPERANDS(OPC_PUSHF);
             _ES=CODE_OP_POOL_SEG;
             if (ES_B(_SI,COP_FLAGS)&COPF_USED) EMIT_INSN_REG(OPC_POP,ES_B(_SI,COP_REGISTER));
             break;
-        /* 1.01: no case 0x74; 1.01 has no POPF op (2.0 inserted it). */
-        /* Probably INT n (INTRINS.C builds op 0x72 from a constant interrupt number): the op
-           becomes a constant (op 10) and is emitted as its own immediate operand. */
+        /* 1.01: no POPF op; 2.0 inserted one. */
+        /* INT n (INTRINS.C builds OPC_INT from a constant interrupt number): the op becomes
+           a constant (OPC_CONST_W) and is emitted as its own immediate operand. */
         case OPC_INT:
             _ES=CODE_OP_POOL_SEG;
             ES_B(_SI,COP_OPCODE)=OPC_CONST_W;
             EMIT_INSN_NODE(OPC_INT,number);
             break;
-        case OPC_COPY_B: case OPC_COPY_W: case OPC_COPY_ANY_W: /* 1.01: 2.0's 0x97..0x99 */
+        case OPC_COPY_B: case OPC_COPY_W: case OPC_COPY_ANY_W:
             _ES=CODE_OP_POOL_SEG;
             if (ES_B(_SI,COP_FLAGS)&COPF_USED) EMIT_INSN_REG_NODE(HINT+0x99,ES_B(_SI,COP_REGISTER),OPND_W(_SI,OPND_LEFT));
             break;
-        case OPC_LEA: /* 1.01: 2.0's 0x95 */
+        case OPC_LEA:
             _ES=CODE_OP_POOL_SEG;
             if ((ES_B(_SI,COP_FLAGS)&COPF_USED)==0) break;
             _ES=CODE_OP_POOL_SEG;
@@ -166,16 +162,16 @@ static void near pascal EMIT_BLOCK_INSTRUCTIONS(unsigned int node)
             _ES=CODE_OP_POOL_SEG;
             ES_B(_SI,COP_REGISTER)=saved2;
             break;
-        /* Raw bytes, probably from __emit__: 0x7A one byte, 0x79 two bytes (low, high). */
-        case OPC_DB: /* 1.01: 2.0's 0x7A */
+        /* Raw bytes from __emit__: 0x79 one byte, 0x78 two bytes (low, high). */
+        case OPC_DB:
             BYTE_HOOK(OPND_B(_SI,OPND_LEFT));
             break;
-        case OPC_DW: /* 1.01: 2.0's 0x79 */
+        case OPC_DW:
             BYTE_HOOK(OPND_B(_SI,OPND_LEFT));
             _ES=CODE_OPERAND_POOL_SEG;
             BYTE_HOOK(VALUE>>8);
             break;
-        case OPC_DW_SEG: case OPC_DW_OFF: /* 1.01: 2.0's 0x7B, 0x7C */
+        case OPC_DW_SEG: case OPC_DW_OFF:
             _ES=CODE_OP_POOL_SEG;
             EMIT_INSN_NODE(ES_B(_SI,COP_OPCODE),number);
             break;
@@ -191,10 +187,10 @@ static void near pascal EMIT_BLOCK_INSTRUCTIONS(unsigned int node)
             _ES=CODE_OP_POOL_SEG;
             ES_B(_SI,COP_REGISTER)=saved;
             break;
-        /* Load of a far pointer's segment word into ES (12) followed by an op that loads its
-           offset: merge the two into one LES. The next op is marked done (0x40), its history is
-           replayed now, and this op becomes op 22 so its operand no longer adds 2 (see
-           OPERAND_FROM_NODE). The 'else' branch cannot run inside case 27. */
+        /* Load of a far pointer's segment word into ES (12) followed by an op that loads
+           its offset: merge the two into one LES. The next op is marked done (0x40), its
+           history is replayed now, and this op becomes OPC_IND_W so its operand no longer
+           adds 2 (see OPERAND_FROM_NODE). The 'else' branch cannot run inside case 27. */
         case OPC_IND_W_NEXT:
             _ES=CODE_OP_POOL_SEG;
             if ((ES_B(_SI,COP_FLAGS)&COPF_USED)==0) break;
@@ -227,34 +223,34 @@ static void near pascal EMIT_BLOCK_INSTRUCTIONS(unsigned int node)
             _ES=CODE_OP_POOL_SEG;
             ES_B(_SI,COP_REGISTER)=saved;
             break;
-        /* 0xAF and 0xB0 are switch-table ops (SWITCH.C LOWER_SWITCH_TABLE_SCAN); their code comes
+        /* 0xAE and 0xAF are switch-table ops (SWITCH.C LOWER_SWITCH_TABLE_SCAN); their code comes
            from output hooks. */
-        case OPC_SWITCH_TABLE: /* 1.01: 2.0's 0xB0 */
+        case OPC_SWITCH_TABLE:
             EMIT_OP_B0_HOOK(OPND_W(_SI,OPND_LEFT));
             break;
-        case OPC_FLD_ST: /* 1.01: 2.0's 0x8C */
+        case OPC_FLD_ST:
             _ES=CODE_OP_POOL_SEG;
             if (ES_B(_SI,COP_FLAGS)&COPF_USED) EMIT_INSN_REG(ES_B(_SI,COP_OPCODE),OPND_B(_SI,OPND_LEFT));
             break;
-        case OPC_FFREE: case OPC_FDECSTP: /* 1.01: 2.0's 0x8D, 0x8E */
+        case OPC_FFREE: case OPC_FDECSTP:
             _ES=CODE_OP_POOL_SEG;
             EMIT_INSN_REG(ES_B(_SI,COP_OPCODE),OPND_B(_SI,OPND_LEFT));
             break;
-        case OPC_FSTSW: /* 1.01: 2.0's 0x8F */
+        case OPC_FSTSW:
             _ES=CODE_OP_POOL_SEG;
             EMIT_INSN_NODE(ES_B(_SI,COP_OPCODE),OPND_W(_SI,OPND_LEFT));
             break;
-        case OPC_FPU_RESULT: /* 1.01: 2.0's 0xB3 */
+        case OPC_FPU_RESULT:
             _ES=CODE_OP_POOL_SEG;
             /* 1.01: -y on the opts line (a line-number op) keeps this call apart;
                2.0's no-op _AX=_AX after it is not needed. */
             if ((ES_B(_SI,COP_FLAGS)&COPF_USED)==0) EMIT_INSN_NO_OPERANDS(OPC_FSTP_ST0);
             break;
-        case OPC_FSTP_ST0: case OPC_FXCH: /* 1.01: 2.0's 0x90, 0x91 */
+        case OPC_FSTP_ST0: case OPC_FXCH:
             _SI=_SI;
             goto emit_opcode;
-        /* Op 3 (probably a sequence whose value is its left operand): when unused and the right
-           operand is on the 8087 stack, emit 0x90 (probably discards that value); when used,
+        /* OPC_JOINED_VALUE, whose value is its left operand: when unused and the right
+           operand is on the 8087 stack, emit OPC_FSTP_ST0 (discards that value); when used,
            move the left operand's register into the result register. */
         case OPC_JOINED_VALUE:
             _ES=CODE_OP_POOL_SEG;
@@ -279,7 +275,7 @@ static void near pascal EMIT_BLOCK_INSTRUCTIONS(unsigned int node)
            takes it directly; otherwise the operand-less form is used and, unless the operands
            were swapped by a reload (SWAP_OPCODE_FLAG), the block's conditional jump kind goes
            through REMAP_JUMP_KIND. */
-        case OPC_FCOMP_FLT: case OPC_FCOMP_DBL: case OPC_FCOMP_LDBL: /* 1.01: 2.0's 0x82..0x84 */
+        case OPC_FCOMP_FLT: case OPC_FCOMP_DBL: case OPC_FCOMP_LDBL:
             _ES=CODE_OPERAND_POOL_SEG;
             if (ES_W(_SI,OPND_RIGHT)) {
                 _BX=ES_W(_SI,OPND_RIGHT);
@@ -306,18 +302,18 @@ clear_pending:
             SWAP_OPCODE_FLAG=0;
             break;
         /* Zero-extend a byte: MOV the high half (register+1, e.g. AH) to 0. */
-        case OPC_MOV_W_B: /* 1.01: 2.0's 0xAA */
+        case OPC_MOV_W_B:
             _ES=CODE_OP_POOL_SEG;
             saved=ES_B(_SI,COP_REGISTER);
             ++saved;
             EMIT_INSN_REG_IMM(OPC_MOV_B,saved,0);
             break;
-        case OPC_CBW: case OPC_CWD: /* 1.01: 2.0's 0xAB, 0xAC */
+        case OPC_CBW: case OPC_CWD:
             _SI=_SI;
             goto emit_opcode;
-        /* Address of a variable: for an auto or parameter (VAR_SYMBOL_KIND 5 or 6) emit LEA of
-           its frame slot (the op is turned into leaf op 16 for the operand); globals go to the
-           default path. */
+        /* Address of a variable: for an auto or parameter (VAR_SYMBOL_KIND 5 or 6) emit LEA
+           of its frame slot (the op is turned into leaf op OPC_VAR_W for the operand);
+           globals go to the default path. */
         case OPC_ADDR_OFF:
             _ES=CODE_OP_POOL_SEG;
             if ((ES_B(_SI,COP_FLAGS)&COPF_USED)==0) break;
@@ -334,10 +330,11 @@ clear_pending:
             _ES=CODE_OP_POOL_SEG;
             ES_B(_SI,COP_REGISTER)=saved2;
             break;
-        /* Probably a far call through a pointer when the target is not a simple memory operand:
-           PUSH CS, the hook's part, push the two pointer words, then 0xA1 (probably RETF, which
-           jumps to the pushed address). Otherwise falls into 0x75 with a memory operand. */
-        case OPC_CALL_IND_FAR: /* 1.01: 2.0's 0x76 */
+        /* Probably a far call through a pointer when the target is not a simple memory
+           operand: PUSH CS, the hook's part, push the two pointer words, then OPC_RETF
+           (which jumps to the pushed address). Otherwise falls into OPC_CALL_IND_FAR with a
+           memory operand. */
+        case OPC_CALL_IND_FAR:
             _ES=CODE_OPERAND_POOL_SEG;
             operand=ES_W(_SI,OPND_LEFT)*4;
             _BX=operand;
@@ -350,12 +347,12 @@ clear_pending:
                 EMIT_INSN_NO_OPERANDS(OPC_RETF);
                 break;
             }
-        case OPC_CALL_IND_NEAR: /* 1.01: 2.0's 0x75 */
+        case OPC_CALL_IND_NEAR:
             _ES=CODE_OP_POOL_SEG;
             EMIT_INSN_NODE(ES_B(_SI,COP_OPCODE),OPND_W(_SI,OPND_LEFT));
             break;
         /* Direct near or far call of the symbol in OPND_LEFT. */
-        case OPC_CALL_NEAR: case OPC_CALL_FAR: /* 1.01: 2.0's 0x77, 0x78 */
+        case OPC_CALL_NEAR: case OPC_CALL_FAR:
             _ES=CODE_OP_POOL_SEG;
             saved2=ES_B(_SI,COP_REGISTER);
             ES_B(_SI,COP_REGISTER)=REG_NONE;
@@ -369,7 +366,7 @@ clear_pending:
         /* Shifts and rotates by a constant: the 8086 (OPTION_TARGET_CPU 0) has no shift by an
            immediate count above 1, so emit 'count' shifts by 1, then move the result if the op
            and its left operand ended up in different registers. */
-        case OPC_SHL_B: case OPC_SHL_W: case OPC_SHR_B: case OPC_SHR_W: case OPC_SAR_B: case OPC_SAR_W: case OPC_RCR: case OPC_RCL: case OPC_ROL: case OPC_ROR: /* 1.01: 2.0's 0xD3, 0xD4 */
+        case OPC_SHL_B: case OPC_SHL_W: case OPC_SHR_B: case OPC_SHR_W: case OPC_SAR_B: case OPC_SAR_W: case OPC_RCR: case OPC_RCL: case OPC_ROL: case OPC_ROR:
             _ES=CODE_OPERAND_POOL_SEG;
             child=ES_W(_SI,OPND_RIGHT)*4;
             _ES=CODE_OP_POOL_SEG;
@@ -391,7 +388,7 @@ clear_pending:
             if (ES_SC(_SI,COP_REGISTER)==amount) break;
             EMIT_INSN_REG_NODE(HINT+0x99,ES_B(_SI,COP_REGISTER),OPND_W(_SI,OPND_LEFT));
             break;
-        case OPC_ARM_VALUE: case OPC_CALL_REGS: case OPC_LOST_REGS: case OPC_CALLEE_POPPED: case OPC_FPU_ARG: /* 1.01: 2.0's 0xAE, 0xB4 */
+        case OPC_ARM_VALUE: case OPC_CALL_REGS: case OPC_LOST_REGS: case OPC_CALLEE_POPPED: case OPC_FPU_ARG:
             break;
         /* Generic path, by the op's table flags: 2 an 8087 op, 9 a load of a leaf, otherwise an
            integer op emitted in one of the shapes reg,operand / reg / operand,operand / operand /

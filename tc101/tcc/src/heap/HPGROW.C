@@ -4,15 +4,12 @@
 /* 1.01: Turbo C 2.01 (sub sp,2 with -r-; the _loadds of bc20 is asm here) */
 /* Role: far-memory heap: GROW_HEAP_TO grows the heap up to a requested top, used after TASM
    or TLINK has run. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: far entry that grows bank 0 back up after it was shrunk with
-   SHRINK_HEAP_TO, probably around running TASM or TLINK: the top is
-   raised to the paragraph request, or to HEAP_SAVED_TOP_KEY (the top saved
-   by SHRINK_HEAP_TO) when request is 0, by adding free space with
-   EXTEND_HEAP.  The DOS memory block itself is probably resized by the
-   caller. */
-/* Unbuilt complete proposal for resident0094:1AE0..1B1C (60 bytes).
-   Scoped void result follows the actual EXECMEM return chain to an AX kill.
-   Program WORD default is read before selecting current heap bank DS. */
+/* Overview: far entry that grows bank 0 back up after it was shrunk with SHRINK_HEAP_TO,
+   around running TASM or TLINK (RESTORE_MEMORY_AFTER_EXEC, EXECMEM.C): the top is raised to
+   the paragraph request, or to HEAP_SAVED_TOP_KEY (the top saved by SHRINK_HEAP_TO) when
+   request is 0, by adding free space with EXTEND_HEAP.  The caller resizes the DOS memory
+   block itself. */
+/* seg002:16FC, 0x3D bytes.  HEAP_SAVED_TOP_KEY is read before DS is switched to bank 0. */
 #include <dos.h>
 /* 1.01: compiled by Turbo C 2.01 (TC201-only bytes: see the notes in the code) */
 #include "RHHEAP.H"

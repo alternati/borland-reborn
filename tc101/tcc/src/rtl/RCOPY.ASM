@@ -1,9 +1,9 @@
 ; /* target: seg000_RCOPY */
 ; /* opts: /ml */
 ;
-; CODE_0:0402..0418, Borland run-time library (hand-written assembly).
-; F_SCOPY@ (Borland's struct copy helper): copies CX bytes from
-; the far pointer at [bp+6] to the far pointer at [bp+0Ah]; ret 8.
+; seg000:03BE, 0x16 bytes, Borland run-time library (hand-written assembly). F_SCOPY@
+; (Borland's struct copy helper): copies CX bytes from the far pointer at [bp+6] to the far
+; pointer at [bp+0Ah]; ret 8.
 
 ; 1.01: the public is F_SCOPY@, the name TCC 1.01 objects call and symbols.tsv
 ; uses (bc20 calls it BCC_RUNTIME_COPY and aliases F_SCOPY@ to it in exhume.toml).

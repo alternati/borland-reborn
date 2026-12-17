@@ -2,19 +2,19 @@
 /* opts: -mm -G -O -Z -p -Y -a */
 /* Role: code generation: emits a binary operation using the registers assigned to its
    operands, adding register moves as needed. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: part of the instruction emitter overlay (ovr162). EMIT_BLOCK_INSTRUCTIONS calls
+/* Overview: part of the instruction emitter overlay (ovr159). EMIT_BLOCK_INSTRUCTIONS calls
    EMIT_REG_ASSIGNED_BINARY (through EMIT_REG_ASSIGNED_BINARY_ENTRY) for a two-operand
-   integer op that works in place on its left operand (COP_FLAGS 2) and whose result is
-   also used (COP_FLAGS 8), such as an assignment used as a value. It looks at
-   which registers the allocator gave the two operands (GET_ASSIGNED_REGISTER, 0xFF for
-   none) and the result (COP_REGISTER), emits the operation, and adds a register move
-   when the result must end up in a different register. 'Descriptor' is the op's
-   CODE_OP_INFO_TABLE entry seen from 3 bytes earlier, so bytes8[0] is the op's operand-size
-   byte (1 byte, 2 word) and bytes8[0]+0x99 gives MOV byte (0x9B) or MOV word (0x9C), probably.
-   Every pool read reloads _ES first; the explicit _ES loads, the comma expressions inside
-   call arguments and the empty statement 'node=node' are shapes kept for byte matching.
-   Note: ES_B(node,OPND_LEFT) read while ES holds CODE_OP_POOL_SEG is the op's opcode byte
-   (offset 0, the same as COP_OPCODE), not an operand. */
+   integer op that works in place on its left operand (COP_FLAGS 2) and whose result is also
+   used (COP_FLAGS 8), such as an assignment used as a value. It looks at which registers
+   the allocator gave the two operands (GET_ASSIGNED_REGISTER, 0xFF for none) and the result
+   (COP_REGISTER), emits the operation, and adds a register move when the result must end up
+   in a different register. 'Descriptor' is the op's CODE_OP_INFO_TABLE entry seen from 4
+   bytes earlier, so bytes8[0] is the op's operand-size byte (1 byte, 2 word) and
+   bytes8[0]+0x99 gives MOV byte (0x9A) or MOV word (0x9B). Every pool read reloads _ES
+   first. match: the explicit _ES loads, the comma expressions inside call arguments and the
+   empty statement 'node=node'. Note: ES_B(node,OPND_LEFT) read while ES holds
+   CODE_OP_POOL_SEG is the op's opcode byte (offset 0, the same as COP_OPCODE), not an
+   operand. */
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
@@ -23,9 +23,6 @@
 #include "BACKEND.H"
 #include "POOL.H"
 #include "FIELDS.H"
-/* 1.01: the entries are 20 bytes and the operand-size byte is at +8 (mov al,[di+8]; 2.0:
-   +7), and MOV byte/word are 0x9A/0x9B (add ax,99h; 2.0 inserted code op 0x74, so 2.0's
-   0x9A is 1.01's 0x99). */
 extern unsigned char far pascal GET_ASSIGNED_REGISTER(unsigned int);
 extern void far pascal EMIT_INSN_REG_REG(unsigned int,unsigned char,unsigned char);
 /* EMIT_REG_ASSIGNED_BINARY: emits binary op 'node' (CODE_OP_POOL_SEG offset) using the
@@ -54,7 +51,7 @@ static void near pascal EMIT_REG_ASSIGNED_BINARY(register unsigned int node,
             else {
                 EMIT_INSN_REG_NODE(descriptor->bytes8[0]+0x99,(_ES=CODE_OP_POOL_SEG,ES_B(node,COP_REGISTER)),
                            (_ES=CODE_OPERAND_POOL_SEG,ES_W(node,OPND_LEFT)));
-                /* Preserve the separate original call without emitting code. */
+                /* match: makes no code, but keeps this call apart from the one above. */
                 node=node;
             }
         }

@@ -9,14 +9,14 @@
    (RFFIND.C, function 1Ah to set the DTA).  The third parameter is not
    used.  The ";" after the done label is an empty statement that only
    carries the label. */
-/* Segment 0A45:000B..0024 (CODE_18), Borland run-time library:
-   int pascal RTL_DOS_CALL_PTR(int function, void far *pointer, int unused): DOS function AH with DS:DX = pointer; returns AX, or -1 with
-   errno set when DOS reports carry.  The error path is inline assembly too
-   (no jump to the exit after it; a C return followed by a label
-   compiles with a redundant jmp short under Turbo C 2.01, compare ROPEN), and the function
-   falls off its end with the result in AX (documented fall-off-end).
-   Written the way Borland wrote its DOS-call run-time functions (.CAS
-   files): C with inline assembly for the DOS call, compiled by Turbo C 2.01. */
+/* seg015:0007, 0x1A bytes, Borland run-time library: int pascal RTL_DOS_CALL_PTR(int
+   function, void far *pointer, int unused): DOS function AH with DS:DX = pointer; returns
+   AX, or -1 with errno set when DOS reports carry.  The error path is inline assembly too
+   (no jump to the exit after it; a C return followed by a label compiles with a redundant
+   jmp short under Turbo C 2.01, compare ROPEN), and the function falls off its end with the
+   result in AX (match). Written the way Borland wrote its DOS-call
+   run-time functions (.CAS files): C with inline assembly for the DOS call, compiled by
+   Turbo C 2.01. */
 #pragma inline
 extern int errno;                       /* DS:0000 */
 

@@ -3,16 +3,15 @@
    EMIT_HEX_BYTE, EMIT_DEBUG_B_DIRECTIVE, EMIT_DEBUG_E_DIRECTIVE, DEFINE_LABEL_ASM,
    ADD_JUMP_ASM, EMIT_THIS_ADJUST_THUNK_ASM, EMIT_ASM_TRAILER, EMIT_SWITCH_JUMP_ASM (+8
    more). Map of all sources: docs/SOURCE-MAP.md. */
-/* Original CO076 (ovr_1dda_b2c2) as one source. */
+/* The whole of overlay ovr176 (3874 bytes). */
 /* opts: -mm -G -O -Z -p -Y -a */
-/* Overview: the core of BCC's assembly-text output, used when COMPILER_MODE is set (-S,
-   or -B where TASM assembles the result). The back end calls everything through a table
-   of output hooks: for assembly output CREATE_ASM_OUTPUT copies ASM_TEXT_DEFAULT_HOOKS
-   (96 bytes of far function pointers) over the live table that starts at
-   EMIT_DEPENDENCY_HOOK (BEGIN_SESSION in INITPOOL.C installs the default table, probably
-   the object-file one). So most functions here have an object-file twin with the same
-   job.
-   What is written, in file order:
+/* Overview: the core of the assembly-text output, used when COMPILER_MODE is set (-S, or -B
+   where TASM assembles the result). The back end calls everything through a table of output
+   hooks: for assembly output CREATE_ASM_OUTPUT copies ASM_TEXT_DEFAULT_HOOKS (96 bytes of
+   far function pointers) over the live table that starts at EMIT_DEPENDENCY_HOOK
+   (BEGIN_SESSION in INITPOOL.C installs the default table, probably the object-file one).
+   So most functions here have an object-file twin with the same job. What is written, in
+   file order:
    - CREATE_ASM_OUTPUT: creates <name>.asm, writes .286/.287 or .286p for the CPU and
      float options and the header (a dummy ?debug macro for assemblers other than TASM,
      then ?debug S "file"); EMIT_DEPENDENCY_RECORD adds a ?debug C E9 line (file time
@@ -26,12 +25,9 @@
    - EMIT_ASM_TRAILER (end): the string-literal block "s@ label byte" with every literal
      byte as db lines (printable runs quoted, up to 61 characters), extrn DGROUP@ and
      __turboFloat when needed, then "end".
-   Strings are addressed by DS offset; 0x7846 handed to PUT_FAR_STRING is probably the
-   address of the string-pool segment word. Statements such as _AX=_AX, _SI=_SI and
-   printed=printed do nothing; they are kept so the code compiles to the original bytes.
-   Opcode numbers index OPCODE_DESCRIPTOR_TABLE (19-byte entries: mnemonic, length
-   class, flags; flag 2 marks x87 instructions). 1.01: 20-byte entries (flags at +4 under
-   -a), and opcode numbers from 0x75 on are 2.0's minus 1. */
+   Statements such as _AX=_AX, _SI=_SI and printed=printed do nothing (match: they keep the
+   bytes). Opcode numbers index OPCODE_DESCRIPTOR_TABLE (20-byte entries: mnemonic, flags,
+   length class; flag 2 marks x87 instructions). */
 #include <dos.h>
 #include "DATA.H"
 #include "MSG.H"
@@ -48,7 +44,7 @@
 
 extern void far pascal PUT_CODE_CHAR(unsigned int value);
 
-/* ---- STAOV16F (listing ovr_1dda_b2c2:2C20) ---- */
+/* ---- EMIT_HEX_BYTE (ovr176:0000) ---- */
 /* Writes value's low byte as two upper-case hex digits. */
 void far pascal EMIT_HEX_BYTE(unsigned int value)
 {
@@ -62,7 +58,7 @@ void far pascal EMIT_HEX_BYTE(unsigned int value)
 
 extern void far pascal PUT_CODE_STRING(char far *text);
 
-/* ---- STAOV170 (listing ovr_1dda_b2c2:2C6A) ---- */
+/* ---- EMIT_DEBUG_B_DIRECTIVE (ovr176:0047) ---- */
 /* Writes the STR_DEBUG_B text, probably the "?debug B" line that opens a block's debug
    scope. */
 void far pascal EMIT_DEBUG_B_DIRECTIVE(void)
@@ -74,7 +70,7 @@ void far pascal EMIT_DEBUG_E_DIRECTIVE(unsigned int value);
 extern void far pascal INSERT_NODE_MARK_FRAGMENT(unsigned int value);
 extern void far pascal PUT_CODE_STRING(char far *text);
 
-/* ---- EMIT_DEBUG_E_DIRECTIVE (listing ovr_1dda_b2c2:2C79) ---- */
+/* ---- EMIT_DEBUG_E_DIRECTIVE (ovr176:0056) ---- */
 /* Marks code node value in the fragment list, then writes STR_DEBUG_E, probably the
    matching "?debug E" line. */
 void far pascal EMIT_DEBUG_E_DIRECTIVE(unsigned int value)
@@ -85,7 +81,7 @@ void far pascal EMIT_DEBUG_E_DIRECTIVE(unsigned int value)
 
 extern void far pascal DEFINE_LABEL(unsigned int value);
 
-/* ---- STAOV172 (listing ovr_1dda_b2c2:2C92) ---- */
+/* ---- DEFINE_LABEL_ASM (ovr176:006F) ---- */
 /* Assembly-output hook entries that just pass on to the common code: DEFINE_LABEL and,
    below, ADD_JUMP. */
 void far pascal DEFINE_LABEL_ASM(unsigned int value)
@@ -97,7 +93,7 @@ void far pascal ADD_JUMP_ASM( unsigned int first, unsigned int second, unsigned 
 extern void far pascal ADD_JUMP(
     unsigned int first, unsigned int second, unsigned int third);
 
-/* ---- ADD_JUMP_ASM (listing ovr_1dda_b2c2:2CA1) ---- */
+/* ---- ADD_JUMP_ASM (ovr176:007E) ---- */
 /* Assembly-output hook: passes a jump on to ADD_JUMP. */
 void far pascal ADD_JUMP_ASM(
     unsigned int first, unsigned int second, unsigned int third)
@@ -110,7 +106,7 @@ extern void (far pascal *NAME_HOOK)(unsigned int value);
 extern void far pascal PUT_CODE_STRING(char far *text);
 extern void far pascal EMIT_DECIMAL(unsigned int value);
 
-/* ---- EMIT_THIS_ADJUST_THUNK_ASM (listing ovr_1dda_b2c2:2CB6) ---- */
+/* ---- EMIT_THIS_ADJUST_THUNK_ASM (ovr176:0093) ---- */
 /* Writes a C++ thunk that adjusts "this" on the stack and jumps to the real function:
      mov bx,sp / add ss:[bx+<fourth + 4 or 2>],<second> / jmp far|near ptr <first>
    third set means a far function (the return address is 4 bytes, the jump far);
@@ -140,7 +136,7 @@ extern int far pascal CREATE_OUTPUT_FILE(char far *);
 extern void far cdecl REPORT_FATAL(unsigned int,char far *);
 extern void far pascal PUT_CODE_STRING(char far *);
 
-/* ---- CREATE_ASM_OUTPUT (listing ovr_1dda_b2c2:2D23) ---- */
+/* ---- CREATE_ASM_OUTPUT (ovr176:00FF) ---- */
 /* Installs the assembly hook table and opens the .asm file. ASM_OUTPUT_PATH gets ".asm"
    added unless CODE_OUTPUT_FLAGS bit 0 is set (probably when -o gave a full name). A file
    that cannot be created is fatal. filename is the source name written into the header. */
@@ -172,7 +168,7 @@ extern void far pascal PUT_CODE_CHAR(unsigned int value);
 extern void far pascal PUT_CODE_STRING(char far *text);
 extern void far pascal PUT_FAR_STRING(unsigned int position, unsigned int segment);
 
-/* ---- STAOV176 (listing ovr_1dda_b2c2:2E1A) ---- */
+/* ---- EMIT_GROUP_DEFINITION (ovr176:01DD) ---- */
 /* Writes "NAME\tgroup\tseg1,seg2,..." for group record value, listing every segment
    whose SEGDEF_GROUP is that group. For group records SEGDEF_INDEX (offset 4) holds the
    group name (SEGGRP_NAME). */
@@ -202,7 +198,7 @@ extern void far pascal PUT_CODE_STRING(char far *);
 extern unsigned int far pascal FIND_SEGMENT(unsigned int);
 extern void far pascal PUT_FAR_STRING(unsigned int,unsigned int);
 
-/* ---- EMIT_ASM_HEADER (listing ovr_1dda_b2c2:2E90) ---- */
+/* ---- EMIT_ASM_HEADER (ovr176:0253) ---- */
 /* The first part of the file body (ASM_OUTPUT_FLAGS bit 0 marks it done): opens and
    closes the code segment once, writes the groups (clearing each group record's own
    group word first), the assume line, and the d@/b@ labels at the start of the data and
@@ -239,7 +235,7 @@ extern void far pascal PUT_CODE_STRING(char far *);
 extern void far pascal PUT_CODE_CHAR(unsigned int);
 extern void far pascal EMIT_SIGNED_DECIMAL(unsigned int);
 
-/* ---- EMIT_ASM_TRAILER (listing ovr_1dda_b2c2:2F7D) ---- */
+/* ---- EMIT_ASM_TRAILER (ovr176:0340) ---- */
 #define C(n) (*((signed char far *)MK_FP(DATA_BYTE_POOL_SEG,offset+(n))))
 /* End of the file: "?debug C E9" (end of dependency list), groups that belong to another
    group, the literal block (DATA_BYTE_POOL_SEG, DATA_BYTE_POOL_LENGTH bytes) under
@@ -295,7 +291,7 @@ void far pascal EMIT_SWITCH_JUMP_ASM(unsigned int value);
 extern void far pascal PUT_CODE_STRING(char far *text);
 extern void far pascal EMIT_DECIMAL(unsigned int value);
 
-/* ---- EMIT_SWITCH_JUMP_ASM (listing ovr_1dda_b2c2:30C5) ---- */
+/* ---- EMIT_SWITCH_JUMP_ASM (ovr176:0488) ---- */
 /* Switch dispatch through a jump table: "\tjmp\tword ptr cs:@<serial>@C<value>[bx]"; the
    segment size grows by 5 (the instruction's length). */
 void far pascal EMIT_SWITCH_JUMP_ASM(unsigned int value)
@@ -313,7 +309,7 @@ extern void far pascal PUT_CODE_CHAR(unsigned int value);
 extern void far pascal PUT_CODE_STRING(char far *text);
 extern void far pascal EMIT_DECIMAL(unsigned int value);
 
-/* ---- EMIT_SWITCH_TABLE_LOAD_ASM (listing ovr_1dda_b2c2:310D) ---- */
+/* ---- EMIT_SWITCH_TABLE_LOAD_ASM (ovr176:04D0) ---- */
 /* "\tmov\tbx,offset @<serial>@C<value>": loads the address of a switch table. */
 void far pascal EMIT_SWITCH_TABLE_LOAD_ASM(unsigned int value)
 {
@@ -332,7 +328,7 @@ extern char far * far pascal REGISTER_NAME(unsigned char,unsigned char);
 extern unsigned int far pascal FIND_SEGMENT(unsigned int);
 extern void far pascal PUT_FAR_STRING(unsigned int,unsigned int);
 
-/* ---- EMIT_LOAD_DATA_SEGMENT_ASM (listing ovr_1dda_b2c2:314C) ---- */
+/* ---- EMIT_LOAD_DATA_SEGMENT_ASM (ovr176:050F) ---- */
 /* Loads DS's value into register value: tiny model "mov reg,cs:DGROUP@" (and notes that
    DGROUP@ must be declared extrn), else "mov reg,<data group or segment>". */
 void far pascal EMIT_LOAD_DATA_SEGMENT_ASM(unsigned char value)
@@ -360,7 +356,7 @@ void far pascal EMIT_CS_JMP_BX_DISP_ASM(unsigned int value);
 extern void far pascal PUT_CODE_STRING(char far *text);
 extern void far pascal EMIT_DECIMAL(unsigned int value);
 
-/* ---- EMIT_CS_JMP_BX_DISP_ASM (listing ovr_1dda_b2c2:31ED) ---- */
+/* ---- EMIT_CS_JMP_BX_DISP_ASM (ovr176:05B0) ---- */
 /* "\tjmp\tword ptr cs:[bx+<value>]", 5 bytes. */
 void far pascal EMIT_CS_JMP_BX_DISP_ASM(unsigned int value)
 {
@@ -374,7 +370,7 @@ void far pascal EMIT_PUSH_RETURN_ADDRESS_ASM(void);
 extern unsigned char OPTION_TARGET_CPU;
 extern void far pascal PUT_CODE_STRING(char far *text);
 
-/* ---- EMIT_PUSH_RETURN_ADDRESS_ASM (listing ovr_1dda_b2c2:3222) ---- */
+/* ---- EMIT_PUSH_RETURN_ADDRESS_ASM (ovr176:05E5) ---- */
 /* Pushes a return address that points past the next instruction: on an 8086 through CX
    (STR_MOV_CX_OFFSET_7_PUSH), from the 186 on with push immediate (STR_PUSH_OFFSET_6),
    as the string names say. */
@@ -391,7 +387,7 @@ extern unsigned int DEBUG_STATE;
 extern unsigned int far pascal STRING_LENGTH(char far *);
 extern void far pascal PUT_CODE_STRING(char far *);
 
-/* ---- EMIT_DEPENDENCY_RECORD (listing ovr_1dda_b2c2:323E) ---- */
+/* ---- EMIT_DEPENDENCY_RECORD (ovr176:0601) ---- */
 /* Writes "\t?debug\tC E9" + the file time of source file text (4 bytes) + name length +
    the name, in hex, continued every 21 bytes; the same bytes a COMENT class E9h
    dependency record holds in an object file. Not written with OPTION_NO_AUTODEPEND.
@@ -435,12 +431,12 @@ static int near pascal INSTRUCTION_SIZE(unsigned int kind);
 static int near pascal OPERAND_SIZE(register struct Operand near *operand,unsigned int type);
 extern struct Operand FIRST_ASM_OPERAND;
 
-/* ---- INSTRUCTION_SIZE (listing ovr_1dda_b2c2:3306) ---- */
+/* ---- INSTRUCTION_SIZE (ovr176:06C8) ---- */
 /* Returns the length in bytes of instruction kind with the current operands: the
-   descriptor's base length plus the operand bytes (OPERAND_SIZE). Length class -1:
-   1 extra byte for a register operand, else 2 (ModRM form); -2: 2 or 3 bytes for the
-   short accumulator-immediate form, else operands + 2. Opcode 57h under the float
-   emulator (OPTION_FLOAT_MODE 1) gets one byte more. */
+   descriptor's base length plus the operand bytes (OPERAND_SIZE). Length class -1: 1 extra
+   byte for a register operand, else 2 (ModRM form); -2: 2 or 3 bytes for the short
+   accumulator-immediate form, else operands + 2. OPC_FWAIT under the float emulator
+   (OPTION_FLOAT_MODE 1) gets one byte more. */
 static int near pascal INSTRUCTION_SIZE(unsigned int kind)
 {
     register unsigned int count;
@@ -464,7 +460,7 @@ static int near pascal INSTRUCTION_SIZE(unsigned int kind)
     return count+length;
 }
 
-/* ---- OPERAND_SIZE (listing ovr_1dda_b2c2:33A6) ---- */
+/* ---- OPERAND_SIZE (ovr176:0763) ---- */
 /* Bytes an operand adds to instruction type: an immediate (kind 4) 1 or 2 bytes (1 when
    the instruction takes a byte, or a sign-extended byte fits); kinds 2 and 3 (offset or
    segment of a symbol) 2; a memory operand (kind 5) its displacement, 0, 1 or 2 bytes,
@@ -473,7 +469,7 @@ static int near pascal OPERAND_SIZE(register struct Operand near *operand,unsign
 {
     register int length;
     unsigned char near *entry;
-    entry=CODE_OP_INFO_TABLE-OPINFO_FLAGS+type*OPINFO_RECSIZE; /* 1.01: 20-byte entries, flags at +4, size at +8 */
+    entry=CODE_OP_INFO_TABLE-OPINFO_FLAGS+type*OPINFO_RECSIZE;
     switch(operand->kind) {
     case OPK_IMMEDIATE:
         if(entry[OPINFO_SIZE]==0) return 1;
@@ -499,7 +495,7 @@ void far pascal EMIT_ASM_INSTRUCTION(int opcode);
 static int near pascal INSN_OPERAND_FORMAT(int index);
 static void near pascal EMIT_ASM_OPERAND(register struct Operand near *operand,int type);
 
-/* ---- EMIT_ASM_INSTRUCTION (listing ovr_1dda_b2c2:3458) ---- */
+/* ---- EMIT_ASM_INSTRUCTION (ovr176:0816) ---- */
 extern struct Operand FIRST_ASM_OPERAND;
 extern unsigned char OPTION_MEMORY_MODEL;
 extern unsigned int (far pascal *GET_SYMBOL_KIND_HOOK)(unsigned int);
@@ -509,11 +505,11 @@ extern void far pascal PUT_CODE_STRING(char far *);
 extern void far pascal EMIT_DECIMAL(unsigned int);
 #define FORMAT(n) EMIT_ASM_OPERAND(&FIRST_ASM_OPERAND,(n))
 /* Writes one instruction line "\tmnemonic\toperands". _SI holds the opcode and _DI its
-   descriptor throughout. Special cases before the normal form: opcode 78h (call) to a
-   far function in the same code segment becomes "push cs / call"; A1h in a near
-   function is written as "db 0cbh" (a far return); C8h..CAh are prefixes written with a
-   space and no line end; x87 forms (descriptor flag 2) are "FCOMPP" or "nameP st(n),st(0)".
-   Operands follow in the switch, by opcode. */
+   descriptor throughout. Special cases before the normal form: OPC_CALL_FAR to a far
+   function in the same code segment becomes "push cs / call"; OPC_RETF in a near function
+   is written as "db 0cbh" (a far return); C7h..C9h (the REP ops) are prefixes written with
+   a space and no line end; x87 forms (descriptor flag 2) are "FCOMPP" or "nameP
+   st(n),st(0)". Operands follow in the switch, by opcode. */
 void far pascal EMIT_ASM_INSTRUCTION(int opcode)
 {
     int format;
@@ -522,7 +518,7 @@ void far pascal EMIT_ASM_INSTRUCTION(int opcode)
     SEGDEF_L(SELECTED_SEGDEF_ENTRY,SEGDEF_SIZE)+=(int)INSTRUCTION_SIZE(_SI);
     _DI=(unsigned int)&OPCODE_DESCRIPTOR_TABLE[_SI];
     PUT_CODE_CHAR(9);
-    if (_SI==OPC_CALL_FAR) { /* 1.01: ops from 0x75 on are 2.0's minus 1 */
+    if (_SI==OPC_CALL_FAR) {
         symbol=FIRST_ASM_OPERAND.symbol;
         if (OPTION_MEMORY_MODEL) {
             if (symbol==0) goto normal;
@@ -554,7 +550,7 @@ normal:
     PUT_CODE_STRING(((struct Descriptor near *)_DI)->name);
     PUT_CODE_CHAR(9);
     switch((int)_SI) {
-    case OPC_RETF: case OPC_RET: /* 1.01: 2.0's 0xA1, 0xA2 and so on below */
+    case OPC_RETF: case OPC_RET:
         if (SECOND_ASM_OPERAND.kind) { EMIT_DECIMAL(SECOND_ASM_OPERAND.value); goto newline; }
         _SI=_SI;
         break;
@@ -616,13 +612,13 @@ done:
 }
 #undef FORMAT
 
-/* ---- INSN_OPERAND_FORMAT (listing ovr_1dda_b2c2:37CA) ---- */
+/* ---- INSN_OPERAND_FORMAT (ovr176:0B89) ---- */
 
 /* Operand type (a type kind, used for "byte ptr" and register width) of instruction
    index, from byte 8 of its descriptor through ASM_OPERAND_FORMAT_MAP. */
 static int near pascal INSN_OPERAND_FORMAT(int index)
 {
-    return ASM_OPERAND_FORMAT_MAP[OPCODE_DESC_BYTE8[index * OPINFO_RECSIZE]]; /* 1.01: 20-byte entries */
+    return ASM_OPERAND_FORMAT_MAP[OPCODE_DESC_BYTE8[index * OPINFO_RECSIZE]];
 }
 
 extern unsigned int (far pascal *GET_SYMBOL_SEGMENT_HOOK)(unsigned int);
@@ -633,7 +629,7 @@ extern void far pascal PUT_FAR_STRING(unsigned int,unsigned int);
 extern unsigned int far pascal FIND_SEGMENT(unsigned int);
 extern char far *far pascal REGISTER_NAME(unsigned char,unsigned char);
 
-/* ---- EMIT_ASM_OPERAND (listing ovr_1dda_b2c2:37EA) ---- */
+/* ---- EMIT_ASM_OPERAND (ovr176:0BA9) ---- */
 #define S(n) ((char far *)MK_FP(_DS,(n)))
 /* Writes one operand. kind 1: a register (or "st(n)" for x87 types); 4: an immediate;
    2: "offset [group:]name[+n]"; 3: the segment of a symbol (its group or segment name, or
@@ -752,7 +748,7 @@ extern unsigned int far pascal FIND_SEGMENT(unsigned int value);
 extern void far pascal PUT_CODE_CHAR(unsigned int value);
 extern void far pascal PUT_FAR_STRING(unsigned int, unsigned int);
 
-/* ---- EMIT_GROUP_PREFIX (listing ovr_1dda_b2c2:3AFA) ---- */
+/* ---- EMIT_GROUP_PREFIX (ovr176:0EB5) ---- */
 /* Writes "GROUP:" before a reference to symbol value when its segment belongs to a group */
 void far pascal EMIT_GROUP_PREFIX(unsigned int value)
 {
@@ -774,7 +770,7 @@ void far pascal EMIT_DB_LINE(unsigned char value);
 extern void far pascal PUT_CODE_STRING(char far *text);
 extern void far pascal EMIT_SIGNED_DECIMAL(unsigned int value);
 
-/* ---- EMIT_DB_LINE (listing ovr_1dda_b2c2:3B42) ---- */
+/* ---- EMIT_DB_LINE (ovr176:0EFC) ---- */
 /* Writes one "db value" line. */
 void far pascal EMIT_DB_LINE(unsigned char value)
 {
@@ -783,5 +779,4 @@ void far pascal EMIT_DB_LINE(unsigned char value)
     PUT_CODE_STRING(&STR_DB_LINE_CRLF);
 }
 
-/* 1.01: no EMIT_COMM_DECLARATION here; the segment ends with EMIT_DB_LINE, and
-   ASMSYMS.C writes the comm line itself. */
+/* 1.01: ASMSYMS.C writes the comm line itself; 2.0 has a function for it here. */

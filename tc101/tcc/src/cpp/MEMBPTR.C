@@ -11,37 +11,28 @@
 #include "POOL.H"
 #include "FIELDS.H"
 
-/* Overview: two small helpers of the unary & operator (expr/UNARYOP.C).
-   MAKE_MEMBER_POINTER turns &X::f, the address of a member function, into a
-   pointer-to-member constant: an expression node with operator 0x48 whose type is a
-   pointer with mode 0x0B (member pointer), whose EXPR_LEFT is the offset of the base
-   class X inside the function's own class, whose EXPR_RIGHT is, for a virtual
-   function, the offset of the class's virtual table pointer member (found by
-   BCC_MEMBER_LOOKUP) and 0 otherwise, and whose word 0x0E is the function symbol.
-   MAKE_INITIALIZED_TEMP handles & applied to a value that must first be put in a
-   temporary object: it creates the temporary symbol and, when code is still being
-   generated or the temporary is at file scope, queues its initializer on
-   PENDING_INIT_LIST (6-byte records in INIT_RECORD_POOL_SEG: next, symbol, packed
-   initializer tree), whose values FLUSH_PENDING_INITIALIZERS in CPPFINAL.C writes
-   out as the temporaries' initial data.
-   The code still uses raw offsets through the local E/T/S/M macros: E(n,8) is
-   EXPR_TYPE, E(n,10) EXPR_LEFT, S(n,0)/S(n,4) SYM_OWNER_CLASS/SYM_TYPE, S(n,21)
-   SYM_VIRTUAL_INDEX, T(n,3) TYPE_MEMBER_CLASS, TB(n,13) TYPE_PTR_MODE, M(n,6)
-   MEMB_VALUE (1.01: those three type/symbol fields moved, so they use FIELDS.H's
-   names). CPP_MODE is set from OPTION_FLAGS bit 0 in INIT_PARSER and is
-   tested wherever C++-only rules apply, so it probably means "compiling C++". */
+/* Overview: two small helpers of the unary & operator (expr/UNARYOP.C). MAKE_MEMBER_POINTER
+   turns &X::f, the address of a member function, into a pointer-to-member constant: an
+   expression node EOP_MEMBER_PTR whose type is a pointer with mode 0x0B (member pointer),
+   whose EXPR_LEFT is the offset of the base class X inside the function's own class, whose
+   EXPR_RIGHT is, for a virtual function, the offset of the class's virtual table pointer
+   member (found by BCC_MEMBER_LOOKUP) and 0 otherwise, and whose word 0x0E is the function
+   symbol. MAKE_INITIALIZED_TEMP handles & applied to a value that must first be put in a
+   temporary object: it creates the temporary symbol and, when code is still being generated
+   or the temporary is at file scope, queues its initializer on PENDING_INIT_LIST (6-byte
+   records in INIT_RECORD_POOL_SEG: next, symbol, packed initializer tree), whose values
+   FLUSH_PENDING_INITIALIZERS in CPPFINAL.C writes out as the temporaries' initial data. */
 
-/* MAKE_MEMBER_POINTER: expression is an & node over a symbol node of a function.
-   When the function belongs to a class (its type has a member class) and fresh is 0,
-   checks access from CURRENT_CLASS_TYPE (message 0xB6, probably "not accessible") and
-   that the name was qualified (EXPR_SCOPE_CLASS at word 14 of the symbol node; else
-   MSG_USE_TAKE_ADDRESS), then frees both nodes and returns a new 0x48 member-pointer
-   constant. In C mode, for a non-member function, or with fresh set, it returns the
-   & node unchanged. In C++ the function symbol is always passed to
-   QUEUE_DEFERRED_SYMBOL, which queues an inline function for an out-of-line copy
-   at the end of the file, since its address is now taken. EXPR_LEFT of the result
-   comes from GET_BASE_OFFSET(qualifying class, function's class). */
-/* 0000: preserve both early-return ownership and the two separate releases. */
+/* MAKE_MEMBER_POINTER: expression is an & node over a symbol node of a function. When the
+   function belongs to a class (its type has a member class) and fresh is 0, checks access
+   from CURRENT_CLASS_TYPE (MSG_NOT_ACCESSIBLE) and that the name was qualified
+   (EXPR_SCOPE_CLASS of the symbol node; else MSG_USE_TAKE_ADDRESS), then frees both nodes
+   and returns a new 0x48 member-pointer constant. In C mode, for a non-member function, or
+   with fresh set, it returns the & node unchanged. In C++ the function symbol is always
+   passed to QUEUE_DEFERRED_SYMBOL, which queues an inline function for an out-of-line copy
+   at the end of the file, since its address is now taken. EXPR_LEFT of the result comes
+   from GET_BASE_OFFSET(qualifying class, function's class). */
+/* ---- MAKE_MEMBER_POINTER (ovr076:0000) ---- */
 unsigned int far pascal MAKE_MEMBER_POINTER(unsigned int expression,unsigned char fresh)
 {
     unsigned int member;
@@ -60,7 +51,7 @@ unsigned int far pascal MAKE_MEMBER_POINTER(unsigned int expression,unsigned cha
     if(fresh || !TYPE_W(EXPR_W(child,EXPR_TYPE),TYPE_MEMBER_CLASS))
         return expression;
     if(!SYMBOL_ACCESSIBLE(symbol,CURRENT_CLASS_TYPE))
-        return REPORT_EXPR_ERROR(MSG_NOT_ACCESSIBLE /* 1.01: 2.0 0xB6 */,FORMAT_SYMBOL(symbol),0L,expression);
+        return REPORT_EXPR_ERROR(MSG_NOT_ACCESSIBLE ,FORMAT_SYMBOL(symbol),0L,expression);
     if(!EXPR_W(child,EXPR_SCOPE_CLASS))
         return REPORT_EXPR_ERROR_PLAIN(MSG_USE_TAKE_ADDRESS,expression);
     result=ALLOC_EXPR_NODE();
@@ -86,7 +77,7 @@ unsigned int far pascal MAKE_MEMBER_POINTER(unsigned int expression,unsigned cha
    generation is still on (NO_ERRORS_YET, cleared after errors) or we are at global
    scope, the expression is first wrapped in a list node, packed and queued with the
    symbol on PENDING_INIT_LIST as the temporary's initializer. */
-/* 0160: optional six-byte registry record, then consume and rebuild expression. */
+/* ---- MAKE_INITIALIZED_TEMP (ovr076:0165) ---- */
 unsigned int far pascal MAKE_INITIALIZED_TEMP(register unsigned int expression)
 {
     unsigned int symbol;

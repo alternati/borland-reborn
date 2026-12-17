@@ -2,21 +2,21 @@
 /* Role: bitfield load, store and increment. Entry points: GENERATE_BITFIELD_STORE,
    GENERATE_BITFIELD_OP_ASSIGN, GENERATE_BITFIELD_INC_DEC, NEW_SHIFT_NODE. Map of all
    sources: docs/SOURCE-MAP.md. */
-/* Original CO074 (ovr_1dd3_b1f8) as one source. */
+/* The whole of overlay ovr174 (1513 bytes). */
 /* opts: -mm -G -O -Z -p -Y -a -y */
-/* Overview: code for bit-field accesses, called from GENERATE_EXPRESSION (CGEXPR.C) when
-   it meets a bit-field node (EXPR_OP 0x33: EXPR_LEFT the containing storage unit,
+/* Overview: code for bit-field accesses, called from GENERATE_EXPRESSION (CGEXPR.C) when it
+   meets a bit-field node (EXPR_OP 0x33: EXPR_LEFT the containing storage unit,
    EXPR_BIT_SHIFT the bit offset, EXPR_BIT_WIDTH the width). A field that fits in the low
-   byte (shift+width <= 8) is accessed as a char, otherwise as an int. Loading extracts
-   the field with shifts (signed: shift left to the top, then arithmetic right) or shift
-   and mask (unsigned, EXPR_FLAGS bit 0x20 of the field's kind, probably 'unsigned').
-   Storing clears the field with AND and sets it with OR; increments read, add, mask and
-   merge. Results are returned as an op pair packed in a long (low word: the op number of
-   the value; high word 0). Code ops used, probably: 0x45 SHL word, 0x47 SHR word, 0x49 SAR
-   word, 0x4A/0x4B AND byte/word, 0x4C/0x4D OR byte/word, 0x1F ADD word, 0x28 SUB word,
-   0x98 a copy into a register, constants 9 (byte, also shift counts) and 10 (word).
-   COP_FLAGS 2 on an AND/OR means it works on its left operand in place (a read-modify-write
-   of the storage unit). The _DI/_ES register code is a shape kept for byte matching. */
+   byte (shift+width <= 8) is accessed as a char, otherwise as an int. Loading extracts the
+   field with shifts (signed: shift left to the top, then arithmetic right) or shift and
+   mask (unsigned, EXPR_FLAGS bit 0x20 of the field's kind, probably 'unsigned'). Storing
+   clears the field with AND and sets it with OR; increments read, add, mask and merge.
+   Results are returned as an op pair packed in a long (low word: the op number of the
+   value; high word 0). Code ops used: 0x45 SHL word, 0x47 SHR word, 0x49 SAR word,
+   0x4A/0x4B AND byte/word, 0x4C/0x4D OR byte/word, 0x1F ADD word, 0x28 SUB word, 0x97 a
+   copy into a register, constants 9 (byte, also shift counts) and 10 (word). COP_FLAGS 2 on
+   an AND/OR means it works on its left operand in place (a read-modify-write of the storage
+   unit). match: the _DI/_ES register code. */
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
@@ -33,7 +33,7 @@ extern unsigned long far pascal GENERATE_EXPRESSION(unsigned int,unsigned int);
 extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int,long);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int,unsigned char,unsigned int,unsigned int);
 
-/* ---- GENERATE_BITFIELD_LOAD (listing ovr_1dd3_b1f8:1F80) ---- */
+/* ---- GENERATE_BITFIELD_LOAD (ovr174:0000) ---- */
 /* GENERATE_BITFIELD_LOAD: generates the value of bit-field node 'input'. Retypes the
    storage-unit node to char or int first, then generates it and isolates the field as
    described in the overview. */
@@ -81,7 +81,7 @@ extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int,long);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int,unsigned char,unsigned int,unsigned int);
 
-/* ---- GENERATE_BITFIELD_STORE (listing ovr_1dd3_b1f8:2091) ---- */
+/* ---- GENERATE_BITFIELD_STORE (ovr174:0109) ---- */
 /* GENERATE_BITFIELD_STORE: generates 'dest = source' for bit-field node 'dest'; 'keep'
    non-zero means the assigned value is needed as the result (it is then returned, masked
    to the field width). A one-bit field set from a constant becomes a single OR or AND; a
@@ -90,9 +90,8 @@ extern unsigned int far pascal NEW_CODE_NODE(unsigned int,unsigned char,unsigned
 unsigned long far pascal GENERATE_BITFIELD_STORE(register unsigned int dest,register unsigned int source,unsigned int keep)
 {
     /* 1.01: 'dest' is a register parameter (DI) and the locals are declared in another
-       order (TCC.EXE's frame: temp -2, mask -4, clear -6, first -0Ah, second -0Eh,
-       result -12h, shift -14h, width -16h, type -18h, orop -1Ah, andop -1Ch); the width is
-       read before the shift (+0Ch, then +0Dh) */
+       order (which fixes TCC.EXE's frame); the width is read before the shift (+0Ch, then
+       +0Dh) */
     unsigned int temp;
     int mask,clear;
     unsigned long first,second,result;
@@ -136,7 +135,6 @@ unsigned long far pascal GENERATE_BITFIELD_STORE(register unsigned int dest,regi
             }
             if (keep) VOLATILE_LOW(result)=NEW_CONSTANT_NODE(OPC_CONST_W,EXPR_L(source,EXPR_VALUE));
         } else {
-            /* 1.01: op 0x97 (2.0 0x98; TCC.EXE: mov ax,97h) */
             if (keep) VOLATILE_LOW(result)=NEW_CODE_NODE(OPC_COPY_W,0,VOLATILE_LOW(first),0);
             VOLATILE_LOW(first)=NEW_SHIFT_NODE(VOLATILE_LOW(first),OPC_SHL_W,clear);
             NEW_CODE_NODE(orop,COPF_IN_PLACE,VOLATILE_LOW(second),VOLATILE_LOW(first));
@@ -148,7 +146,7 @@ unsigned long far pascal GENERATE_BITFIELD_STORE(register unsigned int dest,regi
 
 extern unsigned int (far pascal *EXPAND_COMPOUND_ASSIGN_HOOK)(unsigned int);
 
-/* ---- GENERATE_BITFIELD_OP_ASSIGN (listing ovr_1dd3_b1f8:22D9) ---- */
+/* ---- GENERATE_BITFIELD_OP_ASSIGN (ovr174:0351) ---- */
 /* GENERATE_BITFIELD_OP_ASSIGN: compound assignment to a bit-field: rewritten by
    EXPAND_COMPOUND_ASSIGN_HOOK into 'field = field op value' and generated normally;
    'second' is the keep-result flag. */
@@ -163,7 +161,7 @@ extern unsigned int (far pascal *EXPAND_INC_DEC_HOOK)(unsigned int);
 extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int,long);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int,unsigned char,unsigned int,unsigned int);
 
-/* ---- GENERATE_BITFIELD_INC_DEC (listing ovr_1dd3_b1f8:22F0) ---- */
+/* ---- GENERATE_BITFIELD_INC_DEC (ovr174:0368) ---- */
 /* GENERATE_BITFIELD_INC_DEC: x++ or x-- (EXPR_OP 0x23/0x24; 19/20 are += and -=) on a
    bit-field. When the storage unit's address has side effects the node is rewritten
    through the hooks instead, so the address is evaluated once. Otherwise: copy the unit,
@@ -195,7 +193,6 @@ unsigned long far pascal GENERATE_BITFIELD_INC_DEC(unsigned int node,unsigned in
     _ES=EXPR_POOL_SEG;
     mask=((1<<ES_SC(_DI,EXPR_BIT_WIDTH))-1)<<ES_SC(_DI,EXPR_BIT_SHIFT);
     VOLATILE_HIGH(temp)=VOLATILE_HIGH(result)=0;
-    /* 1.01: op 0x97 (2.0 0x98; TCC.EXE: mov ax,97h, twice) */
     VOLATILE_LOW(temp)=NEW_CODE_NODE(OPC_COPY_W,0,VOLATILE_LOW(operand),0);
     if (keep) {
         _ES=EXPR_POOL_SEG;
@@ -234,7 +231,7 @@ unsigned long far pascal GENERATE_BITFIELD_INC_DEC(unsigned int node,unsigned in
 extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int, long);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int, unsigned char, unsigned int, unsigned int);
 
-/* ---- NEW_SHIFT_NODE (listing ovr_1dd3_b1f8:2541) ---- */
+/* ---- NEW_SHIFT_NODE (ovr174:05B9) ---- */
 /* NEW_SHIFT_NODE: returns op 'start' shifted by shift op 'value' (0x45, 0x47 or 0x49) by
    'flag' bits, or 'start' itself when 'flag' is 0. */
 unsigned int far pascal NEW_SHIFT_NODE(unsigned int start, unsigned int value, int flag)

@@ -33,7 +33,7 @@
 #include "SYMKIND.H"
 #include "TOKEN.H"
 
-/* ---- RESOLVE_SYMBOL_NODE (listing 6430) ---- */
+/* ---- RESOLVE_SYMBOL_NODE (ovr073:0000) ---- */
 #include <dos.h>
 typedef struct { unsigned char bytes[10]; } C40RealStorage;
 extern unsigned int EXPR_POOL_SEG;
@@ -109,7 +109,7 @@ unsigned int far pascal RESOLVE_SYMBOL_NODE(register unsigned int expression,uns
     return expression;
 }
 
-/* ---- ANALYZE_TEMP_OBJECT_NODE (listing 663F) ---- */
+/* ---- ANALYZE_TEMP_OBJECT_NODE (ovr073:021A) ---- */
 #include <dos.h>
 extern unsigned int far pascal CONSTRUCT_TEMP_OBJECT(unsigned int,unsigned int,unsigned int);
 
@@ -125,7 +125,7 @@ unsigned int far pascal ANALYZE_TEMP_OBJECT_NODE(register unsigned int expressio
     return result;
 }
 
-/* ---- CAST_EXPRESSION (listing 666F) ---- */
+/* ---- CAST_EXPRESSION (ovr073:0246) ---- */
 #include <dos.h>
 extern unsigned int far pascal CONVERT_TO_RVALUE(unsigned int);
 extern unsigned char far pascal TYPES_COMPATIBLE(unsigned int,unsigned int,unsigned int);
@@ -138,26 +138,24 @@ extern unsigned int far pascal MAKE_UNARY_NODE(unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_REFERENCE(unsigned int);
 extern unsigned int far pascal CHECK_NULL_CONSTANT(unsigned int,unsigned char far *);
 extern unsigned char far pascal IS_BASE_CLASS(unsigned int,unsigned int,unsigned char);
-/* 1.01: ADJUST_MEMBER_FUNC_PTR_BASE has no temp parameter (TCC.EXE ovr162:0561, retf 6)
-   and there is no ADJUST_NODE_BASE_OFFSET */
+/* 1.01: ADJUST_MEMBER_FUNC_PTR_BASE has no temp parameter, and 2.0's counterpart for
+   pointers to data members is missing */
 extern unsigned int far pascal CONVERT_DERIVED_TO_BASE(unsigned int,unsigned int,unsigned int,unsigned int,unsigned char,unsigned char);
 extern unsigned int far pascal CHECK_CAST(unsigned int);
 extern unsigned int far pascal MAKE_LIST_NODE(unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_SYMBOL_NODE(unsigned int);
 extern unsigned int far pascal MAKE_CALL_NODE(unsigned int,unsigned int,unsigned int,unsigned int,unsigned int,unsigned int);
 
-/* CAST_EXPRESSION: analyzes the cast node expression to type EXPR_TYPE. Steps:
-   analyze the operand; if the types are already compatible, the operand is just
-   retyped. Otherwise look for a user conversion, or a constructor of the target
-   class taking the value (CTOR_NAME is TOKEN_NAMES[5], the constructor
-   name). A
-   constructor gives a temporary object, a conversion function gives a member call.
-   Without one: a cast to a reference takes the operand's address (after making it
-   addressable); a 0 cast to a pointer to member function becomes a null member
-   pointer constant (op 0x48 with all parts 0); member pointer casts adjust between
-   related classes; pointer casts between classes convert derived to base (must be
-   unique) or base to derived (must be unique and non-virtual). Returns 0 when the
-   cast is not a C++ special case and the caller should treat it as a C cast. */
+/* CAST_EXPRESSION: analyzes the cast node expression to type EXPR_TYPE. Steps: analyze the
+   operand; if the types are already compatible, the operand is just retyped. Otherwise look
+   for a user conversion, or a constructor of the target class taking the value (CTOR_NAME
+   is TOKEN_NAMES[5], the constructor name). A constructor gives a temporary object, a
+   conversion function gives a member call. Without one: a cast to a reference takes the
+   operand's address (after making it addressable); a 0 cast to a pointer to member function
+   becomes a null member pointer constant (EOP_MEMBER_PTR with all parts 0); member pointer
+   casts adjust between related classes; pointer casts between classes convert derived to
+   base (must be unique) or base to derived (must be unique and non-virtual). Returns 0 when
+   the cast is not a C++ special case and the caller should treat it as a C cast. */
 unsigned int far pascal CAST_EXPRESSION(register unsigned int expression,unsigned int context)
 {
     unsigned int source;
@@ -296,7 +294,7 @@ fail:
     return result;
 }
 
-/* ---- CONVERT_CLASS_TO_INTEGRAL (listing 6C2F) ---- */
+/* ---- CONVERT_CLASS_TO_INTEGRAL (ovr073:0810) ---- */
 #include <dos.h>
 extern unsigned int far pascal APPLY_CONVERSION_FUNCTION(unsigned int,unsigned int,unsigned int);
 
@@ -311,17 +309,16 @@ unsigned int far pascal CONVERT_CLASS_TO_INTEGRAL(register unsigned int expressi
     return expression;
 }
 
-/* ---- CONVERT_CLASS_TO_SCALAR (listing 6C7E) ---- */
+/* ---- CONVERT_CLASS_TO_SCALAR (ovr073:0860) ---- */
 #include <dos.h>
 extern void far pascal SAVE_EXPR_IN_TEMP(unsigned int far *,unsigned int far *);
 extern unsigned int far pascal COPY_EXPR_TREE(unsigned int);
 extern unsigned int far pascal JOIN_COMMA_EXPR(unsigned int,unsigned int);
 
-/* CONVERT_CLASS_TO_SCALAR: analyzes an expression used as a condition or operand of
-   !, && and ||. A class value goes through a conversion function (mask 7). A pointer
-   to member is saved in a temporary and replaced by delta | vindex | offset | pad of
-   its struct (token 0x1C, probably '|'), which is nonzero exactly when the member
-   pointer is not null. */
+/* CONVERT_CLASS_TO_SCALAR: analyzes an expression used as a condition or operand of !, &&
+   and ||. A class value goes through a conversion function (mask 7). A pointer to member is
+   saved in a temporary and replaced by delta | vindex | offset | pad of its struct (token
+   0x1C, TOK_BAR), which is nonzero exactly when the member pointer is not null. */
 unsigned int far pascal CONVERT_CLASS_TO_SCALAR(unsigned int expression)
 {
     unsigned int offset;

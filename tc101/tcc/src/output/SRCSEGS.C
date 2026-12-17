@@ -3,7 +3,7 @@
    segment change, find by serial); probably for line-number debug records. Entry points:
    NEW_SERIAL_NODE, CLONE_NODE_KEEP_SERIAL, CLONE_NODE_NEW_SERIAL, FIND_NODE_BY_SERIAL. Map
    of all sources: docs/SOURCE-MAP.md. */
-/* Original CO064 record160: NEW_SERIAL_NODE CLONE_NODE_KEEP_SERIAL CLONE_NODE_NEW_SERIAL FIND_NODE_BY_SERIAL. */
+/* The whole of overlay ovr157. */
 /* opts: -mm -G -O -Z -p -Y */
 /* Overview: a small table of source-file records kept in SRCFILE_POOL_SEG, each naming
    one source file used in one code segment and numbered by a serial. The lexer makes a
@@ -32,9 +32,9 @@ extern unsigned int CODE_SEGMENT_ID;
 extern unsigned int NODE_SERIAL_COUNTER;
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *pool,unsigned int size);
 
-/* -Z: after a far store into the arena, the compiler keeps the ES already
-   loaded from SRCFILE_POOL_SEG.segment instead of reading it again (as the original
-   does). This assumes arena stores never alias DS:818E or DS:86CA. */
+/* match: -Z: after a far store into the pool, the compiler keeps the ES already loaded from
+   SRCFILE_POOL_SEG.segment instead of reading it again, as in TCC.EXE. This assumes that
+   pool stores never alias SRCFILE_POOL_SEG or NODE_SERIAL_COUNTER. */
 #define NODE(h) ((struct C82Node far *)MK_FP(SRCFILE_POOL_SEG.segment,(h)))
 
 /* Returns the new serial: -Z keeps the value just loaded from NODE_SERIAL_COUNTER. */

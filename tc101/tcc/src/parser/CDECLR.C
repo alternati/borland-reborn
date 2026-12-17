@@ -4,7 +4,7 @@
    BCC_STMT_DECL_NEW, PARSE_PARAM_DECLARATOR, PARSE_ABSTRACT_DECLARATOR, BCC_STMT_BEGIN,
    PARSE_PARAMETER_LIST, BCC_STMT_BIND_TYPE, IS_BARE_DECLARATOR, BUILD_FUNCTION_TYPE. Map of
    all sources: docs/SOURCE-MAP.md. */
-/* Original CO04D (ovr_1d1a_9aac) 0000..0C79 as one source; PTRMOD (0C79..) is a separate file. */
+/* The first part of overlay ovr131; types/PTRMOD.C is the rest. */
 /* opts: -mm -G -O -Z -p -Y -y -k- -a */
 /* Overview: declarators in the C front end (COMPILE_C_SOURCE).  A
    declarator is parsed in two steps.  PARSE_DECLARATOR_TREE reads it into
@@ -37,7 +37,7 @@
 
 static unsigned int near pascal PARSE_DECLARATOR_TREE(unsigned int input,int level);
 
-/* ---- STOVR83 (listing AAC0) ---- */
+/* ---- BCC_STMT_DECL_NEW (ovr131:0000) ---- */
 /* Parses a declarator that must have a name and returns its DCLR tree (0
    after an error).  input is passed on as permission for an old-style
    identifier list "f(a, b)" (nonzero at file level, probably).  Copies the
@@ -54,7 +54,7 @@ unsigned int far pascal BCC_STMT_DECL_NEW(unsigned int input)
 
 static unsigned int near pascal PARSE_DECLARATOR_TREE(unsigned int input,int level);
 
-/* ---- STOVR84 (listing AAF1) ---- */
+/* ---- PARSE_PARAM_DECLARATOR (ovr131:0031) ---- */
 #include <dos.h>
 /* Parses a parameter's declarator (name optional, left in PARAM_NAME). */
 unsigned int far pascal PARSE_PARAM_DECLARATOR(void)
@@ -67,7 +67,7 @@ unsigned int far pascal PARSE_PARAM_DECLARATOR(void)
 
 static unsigned int near pascal PARSE_DECLARATOR_TREE(unsigned int input,int level);
 
-/* ---- STOVR85 (listing AB11) ---- */
+/* ---- PARSE_ABSTRACT_DECLARATOR (ovr131:0051) ---- */
 #include <dos.h>
 /* Parses an abstract declarator (no name), for type names. */
 unsigned int far pascal PARSE_ABSTRACT_DECLARATOR(void)
@@ -80,7 +80,7 @@ extern unsigned char  TOKEN_PUSHED_BACK;
 extern void far cdecl REPORT_ERROR(unsigned int,...);
 extern unsigned int far pascal LEX_NEXT_TOKEN(void);
 
-/* ---- STOVR86 (listing AB20) ---- */
+/* ---- BCC_STMT_BEGIN (ovr131:0060) ---- */
 /* Reads any run of modifier keywords, adding them to flags, which is
    returned.  first is the calling convention (cdecl 1, pascal 2, 0x49 3,
    interrupt 4), second the distance or segment (_es 1, _cs 2, _ss 3, _ds
@@ -132,7 +132,7 @@ struct C16Spec far pascal BCC_STMT_BEGIN(struct C16Spec flags)
     }
 }
 
-/* ---- PARSE_DECLARATOR_TREE (listing ACA2) ---- */
+/* ---- PARSE_DECLARATOR_TREE (ovr131:01D2) ---- */
 #include <dos.h>
 
 extern long  TOKEN_CONST_VALUE;
@@ -146,11 +146,10 @@ extern struct C16Spec far pascal BCC_STMT_BEGIN(struct C16Spec);
 extern unsigned int far pascal PARSE_PARAMETER_LIST(unsigned int);
 static unsigned int near pascal PARSE_CV_QUALIFIERS(void);
 static unsigned int near pascal NEW_DECLARATOR_NODE(unsigned int,long,unsigned int,unsigned int,unsigned char,struct C16Spec);
-/* Parses one declarator into a DCLR tree, recursively for '*' and
-   parentheses, then any number of () and [] suffixes; level is the name
-   rule (see the file overview).  A pointer may be followed by const or
-   volatile and by a string literal naming its base (kept in POOL_HASH by
-   FLUSH_PENDING_POOL).  Array sizes must be positive constants. */
+/* Parses one declarator into a DCLR tree, recursively for '*' and parentheses, then any
+   number of () and [] suffixes; level is the name rule (see the file overview).  A pointer
+   may be followed by const or volatile and by a string literal naming its base (kept in
+   STRING_POOL_SEG by FLUSH_PENDING_POOL).  Array sizes must be positive constants. */
 static unsigned int near pascal PARSE_DECLARATOR_TREE(unsigned int input,int level)
 {
     int flags,array;
@@ -241,7 +240,7 @@ static unsigned int near pascal PARSE_DECLARATOR_TREE(unsigned int input,int lev
     return node;
 }
 
-/* ---- STOVR88 (listing B0A6) ---- */
+/* ---- PARSE_PARAMETER_LIST (ovr131:057E) ---- */
 #include <dos.h>
  extern unsigned int C_DECL_STORAGE_CLASS;
 extern unsigned int far pascal CREATE_SCOPE(unsigned int);
@@ -316,7 +315,7 @@ empty:
 }
 #undef RESTORE_SCOPE
 
-/* ---- STOVR89 (listing B384) ---- */
+/* ---- PARSE_CV_QUALIFIERS (ovr131:0841) ---- */
 /* Reads const (1) and volatile (2) after a '*' and returns the flags. */
 static unsigned int near pascal PARSE_CV_QUALIFIERS(void)
 {
@@ -337,13 +336,13 @@ static unsigned int near pascal PARSE_CV_QUALIFIERS(void)
     }
 }
 
-/* ---- STOVR90 (listing B3E2) ---- */
+/* ---- NEW_DECLARATOR_NODE (ovr131:089F) ---- */
 #include <dos.h>
 
 extern unsigned int far pascal POOL_ALLOC_REUSE(unsigned int far *,unsigned int);
-/* Allocates a 13-byte DCLR node: kind, array size value, inner node
-   first, parameter list or pointer base second, flags (cv-qualifiers,
-   function flags, or the huge-array mark) and the modifiers local. */
+/* Allocates a 14-byte DCLR node: kind, array size value, inner node first, parameter list
+   or pointer base second, flags (cv-qualifiers, function flags, or the huge-array mark) and
+   the modifiers local. */
 static unsigned int near pascal NEW_DECLARATOR_NODE(unsigned int kind,long value,unsigned int first,unsigned int second,unsigned char flags,struct C16Spec local)
 {
     register unsigned int node=POOL_ALLOC_REUSE(&DECLARATOR_NODE_POOL_SEG,DCLR_RECSIZE); /* 1.01: 0Eh */
@@ -356,7 +355,7 @@ static unsigned int near pascal NEW_DECLARATOR_NODE(unsigned int kind,long value
     return node;
 }
 
-/* ---- STOVR91 (listing B443) ---- */
+/* ---- BCC_STMT_BIND_TYPE (ovr131:08F7) ---- */
 #include <dos.h>
 static void near pascal REPORT_TYPE_NOT_ALLOWED(void);
 extern unsigned int far pascal BUILD_POINTER_TYPE(unsigned int,signed char,unsigned int,signed char);
@@ -423,7 +422,7 @@ unsigned int far pascal BCC_STMT_BIND_TYPE(unsigned int input,unsigned int type)
     return type;
 }
 
-/* ---- STOVR92 (listing B680) ---- */
+/* ---- REPORT_TYPE_NOT_ALLOWED (ovr131:0B34) ---- */
 /* Reports "not an allowed type" (an array of functions, a function
    returning an array, and so on). */
 static void near pascal REPORT_TYPE_NOT_ALLOWED(void)
@@ -431,7 +430,7 @@ static void near pascal REPORT_TYPE_NOT_ALLOWED(void)
     REPORT_ERROR(MSG_NOT_ALLOWED_TYPE);
 }
 
-/* ---- STOVR93 (listing B68C) ---- */
+/* ---- IS_BARE_DECLARATOR (ovr131:0B40) ---- */
 #include <dos.h>
 /* Nonzero if the DCLR tree is just a name (kind 0). */
 int far pascal IS_BARE_DECLARATOR(unsigned int node)
@@ -440,7 +439,7 @@ int far pascal IS_BARE_DECLARATOR(unsigned int node)
     return DCLR_B(node,DCLR_KIND)==0;
 }
 
-/* ---- STOVR94 (listing B6A9) ---- */
+/* ---- BUILD_FUNCTION_TYPE (ovr131:0B5B) ---- */
 #include <dos.h>
 extern signed char  OPTION_CALLING_CONVENTION;
 extern unsigned char  OPTION_MEMORY_MODEL,MODEL_FAR_CODE;

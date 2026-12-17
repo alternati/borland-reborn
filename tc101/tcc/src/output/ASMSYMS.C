@@ -3,50 +3,43 @@
 /* Role: assembly text output (-S): end-of-module symbol declarations (EXTRN, PUBLIC, COMM,
    EQU), ?debug hex records and symbol name text. Entry points: DEBUG_NUMBERS, DUMP_ALL,
    C56_EMIT_NAME. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: the C++ front end's twin of ASMEXTRN.C. When BCC writes assembly text (-S,
-   or -B for TASM), these write the end-of-module declarations and the symbol spellings,
-   reading the C++ symbol records (SYMBOL_POOL_SEG) where ASMEXTRN.C reads the C ones.
+/* Overview: the C++ front end's twin of ASMEXTRN.C. When the compiler writes assembly text
+   (-S, or -B for TASM), these write the end-of-module declarations and the symbol
+   spellings, reading the C++ symbol records (SYMBOL_POOL_SEG) where ASMEXTRN.C reads the C
+   ones.
    - DEBUG_NUMBERS writes a debug record as "?debug C xx,xx,..." lines (the same code as
      EMIT_HEX_BYTE_LIST).
-   - DUMP_ALL walks every prepared storage record (GET_PREPARED_SYMBOL, 10 bytes apart)
-     and DUMP_ONE writes extrn, COMM, public, publicdll and equ lines for it; with -v
-     DUMP_FINISH then writes the Turbo Debugger header and one "?debug F" line per
-     function.
+   - DUMP_ALL walks every prepared storage record (GET_PREPARED_SYMBOL, 10 bytes apart) and
+     DUMP_ONE writes extrn, COMM, public and equ lines for it; with -v DUMP_FINISH then
+     writes the Turbo Debugger header and one "?debug F" line per function.
    - C56_EMIT_NAME writes the assembly spelling of a symbol: the mangled name for C++
      names, the upper-case name for pascal ones, "_name" under -u, "d@+n"/"b@+n" for
      static data addressed from the data or BSS base labels.
-   The storage class is byte 7 >> 3 of a symbol (SYM_STORAGE_CLASS); as used here: 1
-   public, 2 external, 3 defined here, 4 static data at d@/b@, 11 a struct/class tag.
+   The storage class is byte 7 >> 3 of a symbol (SYM_STORAGE_CLASS); as used here: 1 public,
+   2 external, 3 defined here, 4 static data at d@/b@, 11 a struct/class tag.
    Prepared-symbol flags (GET_PREPARED_FLAGS): 16 initialized data (passed to the COMM
-   writer), 64 pascal name, 128 communal (COMM), 256 written with a leading '@'.
-   Symbol offsets used with NW/NB: 0 SYM_NEXT, 2 SYM_NAME, 4 SYM_TYPE, 6 SYM_FLAGS,
-   7 SYM_STORAGE_CLASS, 8 SYM_STORAGE, 10 SYM_FUNC_FLAGS, 12 SYM_INLINE_ACCESS, 19
-   SYM_NEXT_OVERLOAD. The string name C56_STACK_EQU misleads: it is "\tequ\ts@+"
-   (an offset in the string-literal block s@, not the stack). STR_BSS_BASE_LABEL is "b@",
-   the BSS base label. */
-/* 1.01: ASM_TYPE_NAME_TABLE holds near pointers and starts at kind 1 (DS:558C; 0271
-   push ds; push word [bx+558Ah]), as ASMSYMS.H declares it. */
+   writer), 64 pascal name, 128 communal (COMM), 256 written with a leading '@'. The string
+   name C56_STACK_EQU misleads: it is "\tequ\ts@+" (an offset in the string-literal block
+   s@, not the stack). STR_BSS_BASE_LABEL is "b@", the BSS base label. */
+/* 1.01: ASM_TYPE_NAME_TABLE holds near pointers and starts at kind 1. */
 #include "ASMSYMS.H"
 #include "SYMKIND.H"
 #include "POOL.H"
 #include "FIELDS.H"
-/* 1.01: the COMM line is written here (2.0 calls EMIT_COMM_DECLARATION): "\t$comm\t"
-   (DS:2810), "far," (DS:2818), "near," (DS:281D). */
+/* 1.01: the COMM line is written here (2.0 calls EMIT_COMM_DECLARATION): "\t$comm\t",
+   "far," and "near,". */
 extern char near C56_COMM[];
 extern char near C56_FAR_COMMA[];
 extern char near C56_NEAR_COMMA[];
 #include "POOL.H"
-/* Arena offsets are byte offsets into the original node/type/name records. */
 #define PREDICATE_NODE(record) ((struct C56PredicateNode far *)MK_FP(SYMBOL_POOL_SEG,(record)))
 /* Name records hold a near pointer to their current string-segment WORD. */
 #define NAME_TEXT(record) ((char far *)MK_FP(*((C56Word near *)NAME_W(record,NAME_TEXT_BANK)),NAME_W(record,NAME_TEXT_OFFSET)))
 
 /* Returns nonzero when symbol node gets a C++ mangled name: in C++ mode, a class member
-   (flag 16) or a function with C++ linkage (SYM_LINKAGE, offset 17, equal to 1). */
+   (flag 16) or a function with C++ linkage (SYM_LINKAGE equal to 1). */
 static int near pascal NEEDS_CPP_MANGLING(register unsigned int node)
 {
-    /* 1.01: the type kind is at offset 2 (0022 cmp word [es:bx+2],12h) and the linkage
-       word at 16 (002D cmp word [es:si+10h],1). */
     return CPP_MODE &&
         ((PREDICATE_NODE(node)->flags&16) ||
          (TYPE_W(PREDICATE_NODE(node)->type,TYPE_KIND)==TK_FUNCTION &&
@@ -83,13 +76,12 @@ suffix:
 }
 
 /* Writes the declarations for one symbol of class 1, 2 or 3 that has storage and is used
-   (SYM_FLAGS bits 2/4) or communal: "extrn name:type" (or a COMM line with element size
-   and count for arrays) for externals; "public name" or "publicdll name" (export flag
-   512) for publics, which then fall into the class-3 case; "name equ s@+n" for a
-   non-function in segment 0; and, for a defined symbol whose public spelling differs
-   from its plain name (pascal name with lower case, or -u on a non-mangled name),
-   "public-spelling equ name". The class byte is set to 1 and back to 3 so NAME_HOOK
-   writes the two spellings. */
+   (SYM_FLAGS bits 2/4) or communal: "extrn name:type" (or a COMM line with element size and
+   count for arrays) for externals; "public name" for publics, which then fall into the
+   class-3 case; "name equ s@+n" for a non-function in segment 0; and, for a defined symbol
+   whose public spelling differs from its plain name (pascal name with lower case, or -u on
+   a non-mangled name), "public-spelling equ name". The class byte is set to 1 and back to 3
+   so NAME_HOOK writes the two spellings. */
 static void near pascal DUMP_ONE(register unsigned int node)
 {
     int kind;
@@ -110,13 +102,12 @@ static void near pascal DUMP_ONE(register unsigned int node)
     case SC_EXTERN:
         type=SYM_W(node,SYM_TYPE);
         if(flags&128) {
-            /* 1.01: "\t$comm\tname,far|near,width,count" written here, always in this
-               form (no "comm far name:type" for a single scalar); kind at offset 2,
-               element type at 8 (01B9, 01AB). */
+            /* 1.01: "\t$comm\tname,far|near,width,count" written here, always in this form
+               (2.0 has a shorter one for a single scalar). */
             PUT_CODE_STRING(C56_COMM);
             NAME_HOOK(name);
             ((C56CharacterWordTransport)PUT_CODE_CHAR)(',');
-            if(flags&16)    /* push ds in each arm (0168, 016E) */
+            if(flags&16)    /* match: push ds in each arm */
                 PUT_CODE_STRING(C56_FAR_COMMA);
             else
                 PUT_CODE_STRING(C56_NEAR_COMMA);
@@ -147,7 +138,7 @@ static void near pascal DUMP_ONE(register unsigned int node)
         PUT_CODE_STRING(DEBUG_SUFFIX);
         break;
     case SC_GLOBAL:
-        /* 1.01: no _export, so no "publicdll" (027E push C56_PUBLIC directly). */
+        /* 1.01: no _export, so no "publicdll" */
         PUT_CODE_STRING(C56_PUBLIC);
         NAME_HOOK(name);
         PUT_CODE_STRING(DEBUG_SUFFIX);
@@ -191,8 +182,7 @@ void far pascal DUMP_ALL(void)
     register unsigned int node;
     register unsigned int i;
 
-    /* 1.01: counts the records (STORAGE_RECORD_COUNT, DS:6046) in DI instead of
-       comparing the offset with NODE_COUNT (03C9 mov di,1 ... 03DC cmp di,[6046h]; jbe). */
+    /* 1.01: counts the records; 2.0 compares the offset with the end. */
     node = 0;
     for (node += CSYM_PREP_RECSIZE, i = 1; i <= STORAGE_RECORD_COUNT; i++, node += CSYM_PREP_RECSIZE)
         DUMP_ONE(GET_PREPARED_SYMBOL(node));
@@ -200,18 +190,16 @@ void far pascal DUMP_ALL(void)
         DUMP_FINISH();
 }
 
-/* Writes "\t?debug\tF name typeindex flags" for function symbol node, unless its
-   prepared flags have 0x100. flags is 18h, or 98h when the function type's calling
-   convention byte (offset 11) is 4, for symbols with prepared flag 0x20; else 0. */
+/* Writes "\t?debug\tF name typeindex flags" for function symbol node, unless its prepared
+   flags have 0x100. flags is 18h, or 98h when the function type's calling convention
+   (TYPE_CALL_CONV) is interrupt, for symbols with prepared flag 0x20; else 0. */
 static void near pascal DUMP_NODE(register unsigned int node)
 {
     unsigned char kind;
     unsigned int name;
     register int flags;
 
-    /* 1.01: name on the stack and flags in DI (0402 mov [bp-4],ax; 040D mov di,ax); the
-       calling convention byte at 12 (042B); the debug id read from the type directly
-       (0461 push word [es:bx]). */
+    /* 1.01: name on the stack and flags in DI */
     name = PREPARE_SYMBOL(node);
     flags = GET_PREPARED_FLAGS(name);
     if (flags & 0x100)
@@ -257,10 +245,8 @@ static void near pascal DUMP_FINISH(void)
                 node=head;
                 do {
                     switch(SYM_B(node,SYM_STORAGE_CLASS)>>3) {
-                    /* 1.01: the type kind at offset 2; the tag body is the type
-                       record itself (class flags byte at 20h, members at 8); the
-                       symbol's inline kind at 11, function flags tested as a byte,
-                       next overload at 18 (0534, 0575, 058B, 05C1, 05CF, 05E3). */
+                    /* 1.01: the tag body is the type record itself; the function flags are
+                       tested as a byte. */
                     case SC_STATIC:
                         if(TYPE_W(SYM_W(node,SYM_TYPE),TYPE_KIND)==TK_FUNCTION) DUMP_NODE(node);
                         break;

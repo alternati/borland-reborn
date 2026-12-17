@@ -12,18 +12,17 @@
      argument's, then the virtual table pointers;
    - 2 default constructor: virtual bases, bases, members default constructed, then
      the virtual table pointers;
-   - 3 destructor: BUILD_DESTRUCTOR_BODY.
-   The parameters of the function are found by name in the current scope (the function
-   body's scope is open): this first, then the virtual-base flag of a constructor of a
-   class with virtual bases, then the argument. Most of them read the FORMAL record's
-   name word as ES_W(x,SCOPE_NAMES): SCOPE_NAMES and FORMAL_NAME are both offset 4, and
-   FORMAL_NAME is what is meant. The functions are written with register
-   pseudo-variables (_ES, _BX, _SI, _DI) as in the original.
-   1.01: 2.0's do-nothing _SI=_SI in BUILD_ASSIGN_BODY is not needed: -y on the opts
-   line (its line-number op) keeps that else arm's tail apart (without -y it differs).
-   Constructors and the assignment end in &this (token 0x1D), which C13INITIALIZE turns
-   into the returned value. INIT_VECTOR_ELEMENTS, also used by CPPCTOR.C and CPPINIT.C,
-   builds the run-time call that default constructs every element of an array. */
+   - 3 destructor: BUILD_DESTRUCTOR_BODY. The parameters of the function are found by name
+   in the current scope (the function body's scope is open): this first, then the
+   virtual-base flag of a constructor of a class with virtual bases, then the argument. Most
+   of them read the FORMAL record's name word as ES_W(x,SCOPE_NAMES): SCOPE_NAMES and
+   FORMAL_NAME are both offset 4, and FORMAL_NAME is what is meant. The functions are
+   written with register pseudo-variables (_ES, _BX, _SI, _DI), which fixes the registers
+   TCC.EXE uses. 1.01: 2.0's do-nothing _SI=_SI in BUILD_ASSIGN_BODY is not needed: -y on
+   the opts line (its line-number op) keeps that else arm's tail apart (without -y it
+   differs). Constructors and the assignment end in &this (token 0x1D), which C13INITIALIZE
+   turns into the returned value. INIT_VECTOR_ELEMENTS, also used by CPPCTOR.C and
+   CPPINIT.C, builds the run-time call that default constructs every element of an array. */
 #include <dos.h>
 #include "DATA.H"
 #include "MSG.H"
@@ -32,7 +31,7 @@
 #include "SYMKIND.H"
 #include "TOKEN.H"
 
-/* ---- CHECK_MEMBER_CLASS_CALLABLE (listing E8F0) ---- */
+/* ---- CHECK_MEMBER_CLASS_CALLABLE (ovr163:0000) ---- */
 #include <dos.h>
 #include "POOL.H"
 #include "FIELDS.H"
@@ -69,7 +68,7 @@ failure:
     return 1;
 }
 
-/* ---- CHECK_COPY_CTOR_MEMBERS (listing E98B) ---- */
+/* ---- CHECK_COPY_CTOR_MEMBERS (ovr163:009D) ---- */
 #include <dos.h>
 
 extern unsigned int far pascal FIND_COPY_CTOR(unsigned int,unsigned char);
@@ -97,7 +96,7 @@ next:
     return result;
 }
 
-/* ---- CHECK_ASSIGN_MEMBERS (listing EA28) ---- */
+/* ---- CHECK_ASSIGN_MEMBERS (ovr163:012A) ---- */
 #include <dos.h>
 
 extern unsigned int far pascal FIND_COPY_ASSIGN(unsigned int,unsigned char);
@@ -126,7 +125,7 @@ extern unsigned int far pascal MAKE_FIELD_REF_NODE(unsigned int);
 extern unsigned int far pascal MAKE_SYMBOL_NODE(unsigned int);
 extern unsigned int far pascal MAKE_BINARY_NODE(unsigned int, unsigned int, unsigned int);
 
-/* ---- MAKE_MEMBER_ACCESS (listing EAC5) ---- */
+/* ---- MAKE_MEMBER_ACCESS (ovr163:01B7) ---- */
 /* MAKE_MEMBER_ACCESS: second.member, where second is a symbol (a parameter) and first
    a member record. */
 static unsigned int near pascal MAKE_MEMBER_ACCESS(unsigned int first, unsigned int second)
@@ -134,7 +133,7 @@ static unsigned int near pascal MAKE_MEMBER_ACCESS(unsigned int first, unsigned 
     return MAKE_BINARY_NODE(TOK_DOT, MAKE_SYMBOL_NODE(second), MAKE_FIELD_REF_NODE(first));
 }
 
-/* ---- INIT_VECTOR_ELEMENTS (listing EAE9) ---- */
+/* ---- INIT_VECTOR_ELEMENTS (ovr163:01DB) ---- */
 #include <dos.h>
 extern unsigned int far pascal FIND_MEMBER_BY_NAME(unsigned int,unsigned int);
 extern unsigned int far pascal REPORT_EXPR_ERROR(unsigned int,long,long,unsigned int);
@@ -179,7 +178,7 @@ unsigned int far pascal INIT_VECTOR_ELEMENTS(unsigned int value,register unsigne
         MAKE_UNARY_NODE(TOK_OP_ADDRESS,MAKE_SYMBOL_NODE(entry)));
 }
 
-/* ---- COPY_VECTOR_ELEMENTS (listing EC53) ---- */
+/* ---- COPY_VECTOR_ELEMENTS (ovr163:033D) ---- */
 #include <dos.h>
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned char far pascal TYPES_COMPATIBLE(unsigned int,unsigned int,unsigned int);
@@ -234,7 +233,7 @@ static unsigned int near pascal COPY_VECTOR_ELEMENTS(unsigned int mode,unsigned 
     return result;
 }
 
-/* ---- BUILD_ASSIGN_BODY (listing EE46) ---- */
+/* ---- BUILD_ASSIGN_BODY (ovr163:0529) ---- */
 #include <dos.h>
 extern unsigned int SCOPE_POOL_SEG;
 extern unsigned int far pascal FIND_NAME_IN_LIST(unsigned int,unsigned int);
@@ -324,7 +323,7 @@ next:
     return JOIN_COMMA_EXPR(JOIN_COMMA_EXPR(sum,sum2),MAKE_UNARY_NODE(TOK_OP_ADDRESS,MAKE_SYMBOL_NODE(b)));
 }
 
-/* ---- BUILD_COPY_CTOR_BODY (listing F0FD) ---- */
+/* ---- BUILD_COPY_CTOR_BODY (ovr163:07D1) ---- */
 #include <dos.h>
 extern unsigned int far pascal BUILD_VBASE_INITS(unsigned int,unsigned int);
 extern unsigned int far pascal BUILD_INIT_CALL(unsigned int,unsigned int,unsigned int,unsigned char,unsigned char);
@@ -387,7 +386,7 @@ next_member:
     return result=JOIN_COMMA_EXPR(result,MAKE_UNARY_NODE(TOK_OP_ADDRESS,MAKE_SYMBOL_NODE(first)));
 }
 
-/* ---- BUILD_DEFAULT_CTOR_BODY (listing F34F) ---- */
+/* ---- BUILD_DEFAULT_CTOR_BODY (ovr163:0A08) ---- */
 #include <dos.h>
 extern unsigned int far pascal MAKE_CONDITIONAL_NODE(unsigned int,unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal BUILD_BASE_INITS(unsigned char,unsigned int);
@@ -415,7 +414,7 @@ static unsigned int far pascal BUILD_DEFAULT_CTOR_BODY(unsigned int node,unsigne
     return result=JOIN_COMMA_EXPR(result,MAKE_UNARY_NODE(TOK_OP_ADDRESS,MAKE_SYMBOL_NODE(first)));
 }
 
-/* ---- BUILD_IMPLICIT_DESTRUCTOR (listing F44D) ---- */
+/* ---- BUILD_IMPLICIT_DESTRUCTOR (ovr163:0AFD) ---- */
 #include <dos.h>
 extern unsigned int far pascal BUILD_DESTRUCTOR_BODY(unsigned int,unsigned int,unsigned char,unsigned int);
 /* BUILD_IMPLICIT_DESTRUCTOR: the body of the implicit destructor of class first:
@@ -424,7 +423,7 @@ extern unsigned int far pascal BUILD_DESTRUCTOR_BODY(unsigned int,unsigned int,u
 static unsigned int far pascal BUILD_IMPLICIT_DESTRUCTOR(unsigned int first,unsigned int second)
 {
     unsigned int value1;
-    register unsigned int node,value2; /* 1.01: value2 in DI (TCC.EXE 0B47) */
+    register unsigned int node,value2; /* 1.01: value2 in DI */
     _BX=second;
     _ES=TYPE_POOL;
     node=ES_W(_BX,TYPE_PARAMS);
@@ -436,11 +435,7 @@ static unsigned int far pascal BUILD_IMPLICIT_DESTRUCTOR(unsigned int first,unsi
     return BUILD_DESTRUCTOR_BODY(first,value1,1,value2);
 }
 
-/* ---- BUILD_SPECIAL_MEMBER_BODY (listing F4B2) ---- */
-/* Public: overlay stub 0DB1:0025 is CD 3F C2 0B = entry 0x0BC2, i.e. this function. */
-/* Returns the result of BUILD_ASSIGN_BODY, BUILD_COPY_CTOR_BODY, BUILD_DEFAULT_CTOR_BODY,
-   BUILD_IMPLICIT_DESTRUCTOR or REPORT_EXPR_ERROR_PLAIN (CPPFINAL.C uses it). (This note
-   named the last three by old numbers 132/133/134 before.) */
+/* ---- BUILD_SPECIAL_MEMBER_BODY (ovr163:0B60) ---- */
 #include <dos.h>
 extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int);
 

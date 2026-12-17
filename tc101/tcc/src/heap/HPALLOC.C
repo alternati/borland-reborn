@@ -18,9 +18,8 @@
    (remembering the largest node passed as the new cursor), then the bank's
    hook_26, which compacts free space; cut the node found (RHSLICE), record
    the byte size in request_size and move the roving cursor past it (RHSETCUR). */
-/* Complete zero-build proposal; no codegen/match/admission claim.
-   Original native PUBLIC HEAP_ALLOC_NODE = resident0094:110A.
-   Selected heap DS, near links and domain-qualified request26 contract. */
+/* seg002:0ED6, 0xD9 bytes.  Runs with DS = the bank's descriptor segment; Links are
+   near. */
 /* 1.01: compiled by Turbo C 2.01 (TC201-only bytes: see the notes in the code) */
 #include "RHALLOC.H"
 extern unsigned int near pascal RH_ROUND_REQUEST(unsigned int request);
@@ -32,8 +31,7 @@ extern HeapNode near * near pascal EXTEND_HEAP(unsigned int amount);
 extern HeapNode near * near pascal RHSLICE(HeapNode near *node,
     unsigned int size,unsigned char mode);
 extern void near pascal RHSETCUR(HeapNode near *node);
-/* Main-program DGROUP byte, independent of selected heap DS.
-   Neutral new identity; original MZ SEGMENT16 field proves paragraph0DEF. */
+/* Main-program DGROUP byte, independent of selected heap DS. */
 extern unsigned char far SWAP_GROW_FILE_ALLOWED;
 HeapNode near * near pascal HEAP_ALLOC_NODE(unsigned int request)   /* Allocates a used node of at least request bytes in the active bank's movable area; returns it, or 0. */
 {

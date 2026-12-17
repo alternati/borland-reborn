@@ -4,22 +4,20 @@
    (count, types, void values, structures passed by value, const/volatile this). Entry
    points: REPORT_ARGUMENT_MISMATCH, CHECK_CALL_ARGUMENTS, ANALYZE_CALL. Map of all sources:
    docs/SOURCE-MAP.md. */
-/* Overview: semantic analysis of a function call node (operator 0x36: EXPR_LEFT the
-   callee, EXPR_RIGHT the argument list of MAKE_LIST_NODE cells, item in EXPR_RIGHT and
-   next cell in EXPR_LEFT). ANALYZE_CALL is reached from the expression analyser
-   (expr/EXPRDISP.C): it analyses the callee (in C++ PREPARE_CALL may pick an overload
-   and give back extra code to run first, "selected"), checks that it is a function or
-   a pointer to one, and lets CHECK_CALL_ARGUMENTS walk the arguments against the
-   parameter list (FORMAL records of the function type). Each argument is converted to
-   its parameter's type (C5ARG in C, CONVERT_ARGUMENT in C++); arguments beyond the
-   prototype, or to a function without one, get the default promotions (C5WRAP). Wrong
-   counts give "Too few / Extra parameter in call" (messages 45/46 and 96/97). In C++
-   missing trailing arguments come from the default arguments (DEFAULT_ARGUMENT), calls
-   to inline functions may be expanded in place (EXPAND_INLINE_CALL), and a function
-   returning a class or a member function pointer gets a hidden return slot (C5VALUE).
-   Storage class 0x0A, probably an intrinsic/built-in function, is exempt from the
-   promotion and "no prototype" checks. */
-/* Complete authentic seven-body original0000..0AFB context. */
+/* Overview: semantic analysis of a function call node (operator 0x36: EXPR_LEFT the callee,
+   EXPR_RIGHT the argument list of MAKE_LIST_NODE cells, item in EXPR_RIGHT and next cell in
+   EXPR_LEFT). ANALYZE_CALL is reached from the expression analyser (expr/EXPRDISP.C): it
+   analyses the callee (in C++ PREPARE_CALL may pick an overload and give back extra code to
+   run first, "selected"), checks that it is a function or a pointer to one, and lets
+   CHECK_CALL_ARGUMENTS walk the arguments against the parameter list (FORMAL records of the
+   function type). Each argument is converted to its parameter's type (C5ARG in C,
+   CONVERT_ARGUMENT in C++); arguments beyond the prototype, or to a function without one,
+   get the default promotions (C5WRAP). Wrong counts give "Too few / Extra parameter in
+   call" (messages 44/45 and 95/96). In C++ missing trailing arguments come from the default
+   arguments (DEFAULT_ARGUMENT), calls to inline functions may be expanded in place
+   (EXPAND_INLINE_CALL), and a function returning a class or a member function pointer gets
+   a hidden return slot (C5VALUE). Storage class 0x0A, probably an intrinsic/built-in
+   function, is exempt from the promotion and "no prototype" checks. */
 #include <dos.h>
 #include "EXPRW5.H"
 #include "EXPRC5.H"
@@ -87,7 +85,7 @@ static void far pascal C5CHECK(unsigned int input,unsigned int far *selected,
             if((argument_qualifiers&TA_VOLATILE) && !(function_qualifiers&TA_VOLATILE))
                 REPORT_DIAGNOSTIC_AT(MSG_NON_VOLATILE_FUNCTION,symbol==0?(char far *)POINTER_TEXT:FORMAT_SYMBOL(symbol),
                     0L,EXPR_W(argument,EXPR_SRC_LINE),EXPR_W(argument,EXPR_SRC_WORD3));
-            /* 1.01: no STRIP_CV_QUALIFIERS; the class's own record from TYPE_TAG_BODY */
+            /* 1.01: the class's own record, through TYPE_TAG_BODY, has no qualifiers */
             EXPR_W(argument,EXPR_TYPE)=TYPE_W(EXPR_W(argument,EXPR_TYPE),TYPE_TAG_BODY);
         }
         if(symbol) LOWER_VIRTUAL_CALL(node,selected);
@@ -110,9 +108,9 @@ static void far pascal C5CHECK(unsigned int input,unsigned int far *selected,
 }
 
 /* REPORT_ARGUMENT_MISMATCH: reports a bad argument at its source line. error is the base
-   message (77, MSG_TYPE_MISMATCH_77): one is added when the parameter has a name (then
+   message (76, MSG_TYPE_MISMATCH_77): one is added when the parameter has a name (then
    printed instead of the position), two when the called symbol is unknown, which picks
-   among messages 77..80. */
+   among messages 76..79. */
 void far pascal REPORT_ARGUMENT_MISMATCH(unsigned int expression,register unsigned int formal,
     unsigned int symbol,int position,register unsigned int error)
 {
@@ -131,8 +129,7 @@ void far pascal REPORT_ARGUMENT_MISMATCH(unsigned int expression,register unsign
         second=0L;
         error+=2;
     }
-    /* Existing diagnostic first-argument facet carries all original32 bits,
-       including the signed numeric alternative; no dereference is implied. */
+    /* first is a string, or the argument's position as a number (the messages differ). */
     REPORT_DIAGNOSTIC_AT(error,(char far *)first,second,EXPR_W(expression,EXPR_SRC_LINE),0);
 }
 
@@ -154,12 +151,12 @@ static unsigned int far pascal C5ARG(unsigned int expression,unsigned int formal
     return REPORT_EXPR_ERROR_PLAIN(0,node);
 }
 
-/* C5VALUE: for a call node returning a struct/class (other than a plain 1, 2 or 4 byte
-   one) or a member function pointer, passes the address of a place for the result as
-   a hidden extra argument and rewrites the call into *(call, &place). The place is
-   "other" (a copy of it) when the caller already has a compatible destination, else a
-   new local temporary, destroyed at the end of the full expression in C++. The cast
-   uses a far pointer (kind 0x0F); token 0x18 (TOK_STAR) makes the dereference. */
+/* C5VALUE: for a call node returning a struct/class (other than a plain 1, 2 or 4 byte one)
+   or a member function pointer, passes the address of a place for the result as a hidden
+   extra argument and rewrites the call into *(call, &place). The place is "other" (a copy
+   of it) when the caller already has a compatible destination, else a new local temporary,
+   destroyed at the end of the full expression in C++. The cast uses a far pointer
+   (TK_FAR_PTR); TOK_STAR makes the dereference. */
 static unsigned int far pascal C5VALUE(register unsigned int node,register unsigned int other)
 {
     unsigned int first;

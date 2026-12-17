@@ -1,9 +1,9 @@
-/* EXPROP.H: expression operators (EXPR_OP of a node).  Each name is the token
-   BCC prints for the operator, from its table C18_OPERATOR_TOKENS (DS:0BD5, operator
-   -> token, used by CPPCALL for diagnostics); where two operators print the same
-   token the unary one says so.  The names after EOP_SIZEOF are operators that table has no
-   token for: named from the functions that build or handle them (given on each line).
-   Generated during the readability pass. */
+/* EXPROP.H: expression operators (EXPR_OP of a node).  Each name is the token the compiler
+   prints for the operator, from its table C18_OPERATOR_TOKENS (DS:0B80, operator -> token,
+   used by CPPCALL for diagnostics); where two operators print the same token the unary one
+   says so.  The names after EOP_SIZEOF are operators that table has no token for: named
+   from the functions that build or handle them (given on each line). Generated during the
+   readability pass. */
 #ifndef EXPROP_H
 #define EXPROP_H
 #define EOP_CONST 0x02        /* constant (the folder looks for it as a constant operand) */

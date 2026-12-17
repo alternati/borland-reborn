@@ -1,39 +1,30 @@
 /* target: ovr102_C130UNIT */
 /* opts: -mm -O -Z -p -Y -y -a */
 /* Role: preprocessor directives and #pragma handlers (PRAGMA_*). Entry points:
-   REPORT_PRAGMA_ERROR, DIRECTIVE_START, SCAN_TOKEN, SCAN_WRITE, SCAN_EMIT_FAR,
-   SCAN_NEXT, COMMENT_BLOCK, COMMENT_LINE, SCAN_EMPTY (1.01: TOKEN_TRIM is a near static
-   here; the file also holds bc20's DIRTAIL.C, SKIPLINE.C and COMMENT.C, at its end). */
-/* Overview: the preprocessor directives.  The lexer calls DIRECTIVE_START
-   when a line starts with '#' (LEX_HASH in LEXER.C).  DIRECTIVE_START reads
-   the directive name, looks it up in DIRECTIVE_TABLE (12 entries: name,
-   code, handler) and calls the handler with the first character after
-   the name.  Handlers read the rest of the line straight from the input
-   buffer, character by character (GETBYTE, SCAN_NEXT, SCAN_TOKEN), not
-   through tokens.  The handlers here: DIRECTIVE_INCLUDE (#include),
-   BCC_PARSE_MACRO (#define), PARSE_UNDEF, PARSE_CONDITIONAL (#if),
-   PARSE_IFDEF_DIRECTIVE and PARSE_IFNDEF_DIRECTIVE (#ifdef and #ifndef),
-   PARSE_ELIF, PARSE_ELSE, PARSE_ENDIF, BCC_PARSE_LINE (#line),
-   PARSE_ERROR_DIRECTIVE (#error) and PARSE_PRAGMA (#pragma,
-   which dispatches again through PRAGMA_TABLE to the PRAGMA_* handlers,
-   CHECK_NAME_CONTEXT and PRAGMA_CODESEG).
-   Conditional compilation: each open #if group has a 4-byte record in
-   LINE_POOL (a state word, then the line of the #if); LINE_RECORD points
-   just past the innermost record (0 when none is open).  State 1 means
-   the lines being compiled belong to a taken branch, so a later #elif or
-   #else starts lines to skip; state 2 means the #else has been seen.
-   Skipped lines are passed over by CONDITIONAL_SCAN, which only looks at
-   directives to track nesting and stops at the matching #elif, #else or
-   #endif.  DIRECTIVE_MODE tells it which directive it found, by the code
-   in DIRECTIVE_TABLE: 4, 5 and 7 open a group (#ifdef, #ifndef, #if),
-   6 is #endif, 8 #else and 10 #elif (read from how the codes are used).
-   The #if expression is evaluated through EVAL_EXPRESSION, a pointer to
-   the front end's evaluator (EVAL_CONSTANT_CONDITION in CPPIFEXP.C for the
-   C++ front end), which leaves the value in TOKEN_CONST_VALUE.
-   Text is collected in the token text buffer (TOKEN_PTR, in the buffer
-   named TOKEN_TEXT_BUFFER); names go to NAME_BUFFER.  (1.01 has no
-   precompiled headers: 2.0's saving of #pragma settings for them,
-   SAVE_OPTION_STRING and SAVE_WARNING_SWITCH, is not here.) */
+   REPORT_PRAGMA_ERROR, DIRECTIVE_START, SCAN_TOKEN, SCAN_WRITE, SCAN_EMIT_FAR, SCAN_NEXT,
+   COMMENT_BLOCK, COMMENT_LINE, SCAN_EMPTY. */
+/* Overview: the preprocessor directives.  The lexer calls DIRECTIVE_START when a line
+   starts with '#' (LEX_HASH in LEXER.C).  DIRECTIVE_START reads the directive name, looks
+   it up in DIRECTIVE_TABLE (12 entries: name, code, handler) and calls the handler with the
+   first character after the name.  Handlers read the rest of the line straight from the
+   input buffer, character by character (GETBYTE, SCAN_NEXT, SCAN_TOKEN), not through
+   tokens.  The handlers here: DIRECTIVE_INCLUDE (#include), BCC_PARSE_MACRO (#define),
+   PARSE_UNDEF, PARSE_CONDITIONAL (#if), PARSE_IFDEF_DIRECTIVE and PARSE_IFNDEF_DIRECTIVE
+   (#ifdef and #ifndef), PARSE_ELIF, PARSE_ELSE, PARSE_ENDIF, BCC_PARSE_LINE (#line),
+   PARSE_ERROR_DIRECTIVE (#error) and PARSE_PRAGMA (#pragma, which dispatches again through
+   PRAGMA_TABLE to the PRAGMA_* handlers, CHECK_NAME_CONTEXT and PRAGMA_CODESEG).
+   Conditional compilation: each open #if group has a 4-byte record in LINE_POOL (a state
+   word, then the line of the #if); LINE_RECORD points just past the innermost record (0
+   when none is open).  State 1 means the lines being compiled belong to a taken branch, so
+   a later #elif or #else starts lines to skip; state 2 means the #else has been seen.
+   Skipped lines are passed over by CONDITIONAL_SCAN, which only looks at directives to
+   track nesting and stops at the matching #elif, #else or #endif.  DIRECTIVE_MODE tells it
+   which directive it found, by the code in DIRECTIVE_TABLE: 4, 5 and 7 open a group
+   (#ifdef, #ifndef, #if), 6 is #endif, 8 #else and 10 #elif (read from how the codes are
+   used). The #if expression is evaluated through EVAL_EXPRESSION, a pointer to the front
+   end's evaluator (EVAL_CONSTANT_CONDITION in CPPIFEXP.C for the C++ front end), which
+   leaves the value in TOKEN_CONST_VALUE. Text is collected in the token text buffer
+   (TOKEN_PTR, in the buffer named TOKEN_TEXT_BUFFER); names go to NAME_BUFFER. */
 #include <dos.h>
 #include "RTL.H"
 #include "DATA.H"
@@ -44,7 +35,7 @@
 
 extern signed char  LANGUAGE_MODE;
 
-/* ---- LG091 (listing CC30) ---- */
+/* ---- REPORT_PRAGMA_ERROR (ovr102:0000) ---- */
 /* Reports an error in a #pragma, except in strict ANSI mode (LANGUAGE_MODE
    1), where unknown or malformed pragmas are silently ignored. */
 void far pascal REPORT_PRAGMA_ERROR(unsigned int error,char far *name)
@@ -52,7 +43,7 @@ void far pascal REPORT_PRAGMA_ERROR(unsigned int error,char far *name)
     if(LANGUAGE_MODE!=LANG_ANSI) REPORT_ERROR(error,name);
 }
 
-/* ---- LEXTOKEN (listing CC4F) ---- */
+/* ---- DIRECTIVE_START (ovr102:001F) ---- */
 #include <dos.h>
 struct Keyword { char near *name; signed char token; void (near pascal *function)(int); };
 extern struct Keyword  DIRECTIVE_TABLE[];
@@ -115,7 +106,7 @@ void far pascal DIRECTIVE_START(unsigned int process)
 }
 #undef GETBYTE
 
-/* ---- LEXQUAL (listing CD6A) ---- */
+/* ---- PRAGMA_WARN (ovr102:0132) ---- */
 #include <dos.h>
 extern void far pascal REPORT_PRAGMA_ERROR(unsigned int,char far *);
 extern void far pascal SAVE_WARNING_SWITCH(char far *,unsigned char);
@@ -157,28 +148,25 @@ static int near pascal PRAGMA_WARN(int input)
     return value;
 }
 
-/* ---- LEXCHECK (listing CE44) ---- */
+/* ---- CHECK_NAME_CONTEXT (ovr102:01EE) ---- */
 #include <dos.h>
 
 extern void far CONTEXT_DIAGNOSTIC(void);
 extern void far MODE_FALLBACK(int mode);
 extern char  COMPILER_MODE;
 
-/* Probably the #pragma inline handler: inline assembly needs the compile
-   to go through the assembler, so unless that is already the case
-   (COMPILER_MODE) the compile is abandoned with MODE_FALLBACK(3) and
-   restarted that way (see COMPILE_ONE_FILE in OPTIONS.C).  In an included
-   file it also marks the precompiled header as unusable
-   (CONTEXT_DIAGNOSTIC sets PCH_DIAGNOSTIC_ISSUED). */
+/* The #pragma inline handler: inline assembly needs the compile to go through the
+   assembler, so unless that is already the case (COMPILER_MODE) the compile is abandoned
+   with MODE_FALLBACK(3) and restarted that way (see COMPILE_ONE_FILE in OPTIONS.C). */
 static int near pascal CHECK_NAME_CONTEXT(int value)
 {
-    /* 1.01: no CONTEXT_DIAGNOSTIC call (2.0's precompiled headers). */
+    /* 1.01: 2.0 first marks its precompiled header as unusable. */
     if (!(int)COMPILER_MODE)
         MODE_FALLBACK(3);
     return value;
 }
 
-/* ---- PARSE_STARTUP_EXIT (listing CE75) ---- */
+/* ---- PARSE_STARTUP_EXIT (ovr102:020B) ---- */
 #include <dos.h>
 extern int (far pascal *PRAGMA_FUNC_LOOKUP_HOOK)(int);
 extern void far pascal ADD_STARTUP_ENTRY(unsigned int,unsigned int);
@@ -227,13 +215,13 @@ static int near pascal PARSE_STARTUP_EXIT(int input,unsigned int mode)
 }
 #undef GETBYTE
 
-/* ---- RCF6D (listing CF6D) ---- */
+/* ---- PRAGMA_STARTUP (ovr102:0303) ---- */
 static int near pascal PRAGMA_STARTUP(int input)   /* #pragma startup: adds the named function to the startup table. */
 {
     return PARSE_STARTUP_EXIT(input,0);
 }
 
-/* ---- RCF7F (listing CF7F) ---- */
+/* ---- PRAGMA_EXIT (ovr102:0315) ---- */
 static int near pascal PRAGMA_EXIT(int input)   /* #pragma exit: adds the named function to the exit table. */
 {
     return PARSE_STARTUP_EXIT(input,1);
@@ -241,7 +229,7 @@ static int near pascal PRAGMA_EXIT(int input)   /* #pragma exit: adds the named 
 
 extern char  PRAGMA_SAVEREGS_PENDING;
 
-/* ---- PRAGMA_SAVEREGS (listing CF92) ---- */
+/* ---- PRAGMA_SAVEREGS (ovr102:0328) ---- */
 /* #pragma saveregs: the next function gets the _saveregs treatment. */
 static int near pascal PRAGMA_SAVEREGS(int value)
 {
@@ -249,7 +237,7 @@ static int near pascal PRAGMA_SAVEREGS(int value)
     return value;
 }
 
-/* ---- PRAGMA_OPTION (listing CFA3) ---- */
+/* ---- PRAGMA_OPTION (ovr102:0339) ---- */
 #include <dos.h>
 extern char *TOKEN_PTR;
 extern char  CHAR_CLASS[];
@@ -258,10 +246,9 @@ extern int far pascal APPLY_OPTION(char far *,int);
 extern void far pascal SAVE_OPTION_STRING(char far *);
 #define GETBYTE (INPUT_INDEX>=INPUT_LIMIT ? INPUT_REFILL() : ((unsigned char far *)MK_FP(*(unsigned int near *)INPUT_BUFFER,0))[INPUT_INDEX++])
 
-/* #pragma option -x -y ...: applies each blank-separated command-line
-   option with APPLY_OPTION (the leading '-' is skipped); a bad option is
-   an error unless in strict ANSI mode.  In an included file the option is
-   also saved for the precompiled header. */
+/* #pragma option -x -y ...: applies each blank-separated command-line option with
+   APPLY_OPTION (the leading '-' is skipped); a bad option is an error unless in strict ANSI
+   mode. */
 static int near pascal PRAGMA_OPTION(int value)
 {
     while(value!=26 && value!=10 && value!=13) {
@@ -272,7 +259,7 @@ static int near pascal PRAGMA_OPTION(int value)
         }
         if(!APPLY_OPTION(TOKEN_TEXT_BUFFER+1,1) && LANGUAGE_MODE!=LANG_ANSI)
             REPORT_ERROR(MSG_INCORRECT_OPTION,(char far *)STR_PRAGMA_DIRECTIVE,(char far *)TOKEN_TEXT_BUFFER);
-        /* 1.01: no SAVE_OPTION_STRING (2.0's precompiled headers). */
+        /* 1.01: 2.0 saves the option for its precompiled header here. */
         value=SCAN_NEXT(value);
     }
     TOKEN_PTR=TOKEN_TEXT_BUFFER;
@@ -282,7 +269,7 @@ static int near pascal PRAGMA_OPTION(int value)
 
 extern char  PRAGMA_ARGSUSED_PENDING;
 
-/* ---- PRAGMA_ARGSUSED (listing D073) ---- */
+/* ---- PRAGMA_ARGSUSED (ovr102:03F0) ---- */
 /* #pragma argsused: no "parameter never used" warnings for the next
    function. */
 static int near pascal PRAGMA_ARGSUSED(int value)
@@ -293,7 +280,7 @@ static int near pascal PRAGMA_ARGSUSED(int value)
 
 extern char  PRAGMA_NORETVAL_PENDING;
 
-/* ---- PRAGMA_NORETVAL (listing D084) ---- */
+/* ---- PRAGMA_NORETVAL (ovr102:0401) ---- */
 /* Sets PRAGMA_NORETVAL_PENDING, probably to suppress the "function should
    return a value" warning for the next function. */
 static int near pascal PRAGMA_NORETVAL(int value)
@@ -302,7 +289,7 @@ static int near pascal PRAGMA_NORETVAL(int value)
     return value;
 }
 
-/* ---- LEXALNUM (listing D095) ---- */
+/* ---- SCAN_ALNUM (ovr102:0412) ---- */
 #include <dos.h>
 
 /* Copies a run of letters, digits and '_' that starts with value into the
@@ -317,7 +304,7 @@ static int far pascal SCAN_ALNUM(int value)
     return value;
 }
 
-/* ---- LEXDECL (listing D0E0) ---- */
+/* ---- PRAGMA_CODESEG (ovr102:045D) ---- */
 #include <dos.h>
 extern char PRAGMA_CODESEG_SEEN,OPTION_WINDOWS_MODE;
 extern unsigned int CODE_SEGMENT_ID;
@@ -394,7 +381,7 @@ finish:
 }
 #undef GETBYTE
 
-/* ---- LEXDISP (listing D284) ---- */
+/* ---- PARSE_PRAGMA (ovr102:05F5) ---- */
 struct Handler { int (near pascal *function)(int); char near *name; };
 extern struct Handler  PRAGMA_TABLE[];
 /* The #pragma handler: reads the pragma name and calls its handler from
@@ -417,7 +404,7 @@ static void near pascal PARSE_PRAGMA(register int value)
     SCAN_FINISH(value);
 }
 
-/* ---- LEXSTR (listing D2EB) ---- */
+/* ---- PARSE_ERROR_DIRECTIVE (ovr102:065A) ---- */
 #include <dos.h>
 
 extern void far LEX_NEWLINE(char value);
@@ -448,7 +435,7 @@ static void near pascal PARSE_ERROR_DIRECTIVE(int value)
     REPORT_FATAL(MSG_ERROR_DIRECTIVE, (char far *)TOKEN_TEXT_BUFFER);
 }
 
-/* ---- LEXFILE (listing D3CA) ---- */
+/* ---- DIRECTIVE_INCLUDE (ovr102:0739) ---- */
 #include <dos.h>
 static void near pascal CHECK_DIRECTIVE_END(int);
 static char * near pascal TOKEN_TRIM(void);
@@ -519,7 +506,7 @@ static void near pascal DIRECTIVE_INCLUDE(int value)
 }
 #undef GETBYTE
 
-/* ---- LEXTRIM (listing D55B) ---- */
+/* ---- TOKEN_TRIM (ovr102:08C8) ---- */
 /* Strips trailing blanks, tabs and 0xFB separators from the text in the
    token buffer (TOKEN_TEXT_BUFFER) and returns a pointer past its leading blanks. */
 /* 1.01: near (inc bp ... dec bp; ret), not far as in 2.0. */
@@ -541,19 +528,18 @@ static char *near pascal TOKEN_TRIM(void)
     return p;
 }
 
-/* ---- LEXMACRO (listing D5AA) ---- */
+/* ---- BCC_PARSE_MACRO (ovr102:0919) ---- */
 #include <dos.h>
 extern int far pascal NAME_VALIDATE(char far *);
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *,unsigned int);
 extern unsigned int far pascal MACRO_DEFINE(char far *,char far *,signed char,unsigned int);
-/* #define.  Reads the macro name (refusing the predefined names), an
-   optional parameter list in parentheses (names collected in POOL_A from
-   start, duplicates reported) and the body with LEX_READ, which turns each
-   parameter into the byte 0x80 + its number.  parameters stays -1 for an
-   object-like macro.  Checks that # is followed by a parameter and that
-   ## is not at either end of the body, appends byte 251 (0xFB, probably a
-   separator so an expansion always ends a token), and stores the macro
-   with MACRO_DEFINE (MACROS.C).  POOL_A is released afterwards. */
+/* #define.  Reads the macro name (refusing the predefined names), an optional parameter
+   list in parentheses (names collected in POOL_A from start, duplicates reported) and the
+   body with LEX_READ, which turns each parameter into the byte 0x80 + its number.
+   parameters stays -1 for an object-like macro.  Checks that # is followed by a parameter
+   and that ## is not at either end of the body, appends the byte 0xFB (probably a separator
+   so an expansion always ends a token), and stores the macro with MACRO_DEFINE (MACROS.C).
+   POOL_A is released afterwards. */
 static void near pascal BCC_PARSE_MACRO(int input)
 {
     unsigned int start;
@@ -639,7 +625,7 @@ trim:
 
 extern void far MACRO_REMOVE(char far *name);
 
-/* ---- LEXUNDEF (listing D801) ---- */
+/* ---- PARSE_UNDEF (ovr102:0B6D) ---- */
 /* #undef name (the predefined names cannot be undefined). */
 static void near pascal PARSE_UNDEF(int value)
 {
@@ -654,7 +640,7 @@ static void near pascal PARSE_UNDEF(int value)
     }
 }
 
-/* ---- LEXLINE (listing D85C) ---- */
+/* ---- SAVE_LINE_MARKER (ovr102:0BC6) ---- */
 #include <dos.h>
 
 /* Pushes a conditional record: state value (1 a branch is being compiled,
@@ -674,7 +660,7 @@ static void near CONDITIONAL_SCAN();
 static void near SAVE_LINE_MARKER(int value);
 extern unsigned long  TOKEN_CONST_VALUE;
 
-/* ---- LEXCOND (listing D890) ---- */
+/* ---- PARSE_CONDITIONAL (ovr102:0BFA) ---- */
 /* #if.  If the expression is valid and nonzero the group is compiled
    (state 1).  Otherwise its lines are skipped up to a true #elif (then
    that group is compiled, state 1), an #else (state 2), or the #endif
@@ -697,7 +683,7 @@ static void near pascal PARSE_CONDITIONAL(int value)
 
 extern int far MACRO_DEFINED(char far *name);
 
-/* ---- LEXIFDEF (listing D8DF) ---- */
+/* ---- PARSE_IFDEF (ovr102:0C47) ---- */
 /* #ifdef (expected 1) and #ifndef (expected 0): like PARSE_CONDITIONAL,
    with "is the name a macro" as the condition.  A missing name is an
    error and the group is then compiled. */
@@ -727,27 +713,26 @@ static void near pascal PARSE_IFDEF(register int value, int expected)
 
 static void near PARSE_IFDEF();
 
-/* ---- LEXIF (listing D95A) ---- */
+/* ---- PARSE_IFDEF_DIRECTIVE (ovr102:0CBE) ---- */
 /* The #ifdef handler. */
 static void near pascal PARSE_IFDEF_DIRECTIVE(int value)
 {
     PARSE_IFDEF(value, 1);
 }
 
-/* ---- LEXIFN (listing D96D) ---- */
+/* ---- PARSE_IFNDEF_DIRECTIVE (ovr102:0CD1) ---- */
 /* The #ifndef handler. */
 static void near pascal PARSE_IFNDEF_DIRECTIVE(int value)
 {
     PARSE_IFDEF(value, 0);
 }
 
-/* ---- LEXELSE (listing D97F) ---- */
+/* ---- PARSE_ELSE (ovr102:0CE3) ---- */
 #include <dos.h>
 
-/* #else met while compiling a taken branch (state 1): skips to the
-   matching #endif and pops the record.  Anywhere else it is misplaced.
-   CONDITION_STATE and CONDITION_MARK are probably used by the precompiled
-   header code to know where the conditional stack stands. */
+/* #else met while compiling a taken branch (state 1): skips to the matching #endif and pops
+   the record.  Anywhere else it is misplaced. CONDITION_STATE and CONDITION_MARK are only
+   written in 1.01 (here and in LEXER.C); 2.0's precompiled-header code reads them. */
 static void near pascal PARSE_ELSE(int value)
 {
     if (LINE_RECORD != 0 &&
@@ -763,7 +748,7 @@ static void near pascal PARSE_ELSE(int value)
     }
 }
 
-/* ---- LEXELIF (listing D9D1) ---- */
+/* ---- PARSE_ELIF (ovr102:0D32) ---- */
 #include <dos.h>
 
 /* #elif met while compiling a taken branch: every later group is skipped,
@@ -785,7 +770,7 @@ static void near pascal PARSE_ELIF(int value)
     }
 }
 
-/* ---- LEXENDIF (listing DA34) ---- */
+/* ---- PARSE_ENDIF (ovr102:0D90) ---- */
 /* #endif: pops the innermost conditional record. */
 static void near pascal PARSE_ENDIF(int value)
 {
@@ -799,7 +784,7 @@ static void near pascal PARSE_ENDIF(int value)
     CHECK_DIRECTIVE_END(value);
 }
 
-/* ---- LEXLNUM (listing DA67) ---- */
+/* ---- BCC_PARSE_LINE (ovr102:0DC3) ---- */
 #include <dos.h>
 extern unsigned int STRING_POOL_SEG;
 /* #line number ["file"]: the line is read with macros expanded.  The next
@@ -841,7 +826,7 @@ static void near pascal BCC_PARSE_LINE(int input)
     LOGICAL_LINE=CURRENT_LINE=line-1;
 }
 
-/* ---- LEXTKN (listing DB5E) ---- */
+/* ---- SCAN_TOKEN (ovr102:0EB9) ---- */
 #include <dos.h>
 
 extern char  NAME_LIMIT;
@@ -864,7 +849,7 @@ int far pascal SCAN_TOKEN(int value)
     return value;
 }
 
-/* ---- LEXSKIP (listing DBCC) ---- */
+/* ---- CONDITIONAL_SCAN (ovr102:0F27) ---- */
 #include <dos.h>
 extern int (far *EVAL_EXPRESSION)(void);
 extern void far pascal DIRECTIVE_START(unsigned int);
@@ -921,7 +906,7 @@ static void near pascal CONDITIONAL_SCAN(int allowed,unsigned int skip)
 }
 #undef GETBYTE
 
-/* ---- LEXPUT (listing DD3A) ---- */
+/* ---- SCAN_WRITE (ovr102:1092) ---- */
 /* Appends a byte to the token text buffer unchanged (used for marker
    bytes) and keeps the text zero-terminated. */
 void far pascal SCAN_WRITE(char value)
@@ -931,7 +916,7 @@ void far pascal SCAN_WRITE(char value)
     *TOKEN_PTR = 0;
 }
 
-/* ---- LEXEMIT (listing DD5D) ---- */
+/* ---- SCAN_EMIT_FAR (ovr102:10B5) ---- */
 
 /* Appends a text character to the token text buffer.  A character with
    the high bit set (except 0xFB) is preceded by 0xFF so it cannot be taken
@@ -946,7 +931,7 @@ void far pascal SCAN_EMIT_FAR(char value)
     *TOKEN_PTR = 0;
 }
 
-/* ---- LEXNEXT (listing DD97) ---- */
+/* ---- SCAN_NEXT (ovr102:10EF) ---- */
 #include <dos.h>
 
 void far pascal COMMENT_BLOCK(void);
@@ -994,7 +979,7 @@ extern unsigned int INPUT_INDEX; extern unsigned int INPUT_LIMIT;
 extern signed char  LANGUAGE_MODE;
 extern unsigned char far pascal INPUT_REFILL(void);
 
-/* ---- bc20's preproc/DIRTAIL.C (ovr105_C137UNIT) ---- */
+/* ---- bc20's preproc/DIRTAIL.C ---- */
 /* 1.01: bc20's DIRTAIL.C, SKIPLINE.C and COMMENT.C are the end of this file, not files of
    their own. The -a jump-table pads show it: TCC.EXE has none after CHECK_DIRECTIVE_END
    (+11CD, odd) and one after COMMENT_BLOCK (+13FB, odd), as only an object in which they
@@ -1046,16 +1031,16 @@ void far pascal COMMENT_BLOCK(void);
 void far pascal COMMENT_LINE(void);
 extern void far pascal LEX_NEWLINE(char);
 
-/* ---- bc20's preproc/SKIPLINE.C (ovr105_C139UNIT) ---- */
+/* ---- bc20's preproc/SKIPLINE.C ---- */
 extern void (far pascal *DISCARD_CHAR_EMIT_FN)(signed char);
 extern int far pascal COPY_STRING_LITERAL(signed char,void (far pascal *)(signed char),unsigned int);
 
-/* ---- LEXFIN (listing DF9B) ---- */
+/* ---- SCAN_FINISH (ovr102:12E8) ---- */
 #define GETBYTE (INPUT_INDEX>=INPUT_LIMIT ? INPUT_REFILL() : ((unsigned char far *)MK_FP(*(unsigned int near *)INPUT_BUFFER,0))[INPUT_INDEX++])
 /* value: the first character of the rest of the line. */
 /* 1.01: this is SCAN_FINISH itself, a near function (inc bp ... dec bp; ret 2 at
-   ovr102:12E8) called by PREPROC.C and CHECK_DIRECTIVE_END; 2.0 has a far copy,
-   BCC_SCAN_FINISH_FAR, for PCH.C (1.01 has no precompiled headers). */
+   ovr102:12E8) called by PREPROC.C and CHECK_DIRECTIVE_END; 2.0 has a far copy for its
+   precompiled-header code. */
 static void near pascal SCAN_FINISH(int value)
 {
     for(;;) {
@@ -1089,7 +1074,7 @@ extern void far pascal LEX_NEWLINE(char);
 extern unsigned int  INPUT_INDEX;
 extern unsigned int  INPUT_LIMIT;
 
-/* ---- bc20's lexer/COMMENT.C (ovr105_C138UNIT) ---- */
+/* ---- bc20's lexer/COMMENT.C ---- */
 /* 1.01: COMMENT_BLOCK and COMMENT_LINE are C, compiled directly (no -B): TCC.EXE's bodies
    read each byte through the GETBYTE test (cmp INPUT_INDEX,INPUT_LIMIT; INPUT_REFILL or
    the buffer byte) and switch on it, where 2.0 has hand-written lodsb loops. Error 40 is
@@ -1152,7 +1137,7 @@ void far pascal COMMENT_LINE(void)
     }
 }
 
-/* ---- LEXNONE (listing E1CC) ---- */
+/* ---- SCAN_EMPTY (ovr102:153D) ---- */
 /* Does nothing; value is ignored.  Probably installed where a scanner
    hook must be called but no work is needed. */
 void far pascal SCAN_EMPTY(int value)

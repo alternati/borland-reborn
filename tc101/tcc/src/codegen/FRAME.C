@@ -2,7 +2,7 @@
 /* Role: prologue/epilogue and frame offsets. Entry points: EMIT_PROLOGUE, EMIT_EPILOGUE,
    CLEAR_VARIABLE_TABLE, ASSIGN_LOCAL_OFFSETS, COMPUTE_PARAMS_SIZE.
    Map of all sources: docs/SOURCE-MAP.md. */
-/* Original CO063 (ovr_1d90_a8f5) as one source. */
+/* The whole of overlay ovr156 (2857 bytes). */
 /* opts: -mm -G -O -Z -p -Y -a -y */
 /* Overview: function entry and exit code and the stack frame layout, called from
    GENERATE_FUNCTION_CODE (CGDRIVER.C): ASSIGN_LOCAL_OFFSETS and COMPUTE_PARAMS_SIZE before
@@ -13,25 +13,21 @@
    depends on the function: interrupt functions (CODEGEN_CALL_CONV 4: push all registers,
    load DS, end with IRET), functions that save all registers (CODEGEN_FUNCTION_FLAGS 0x10,
    probably _saveregs: the return value is written into the saved AX/DX slots so the pops
-   restore it), and ordinary functions. A frame
-   is made only when something needs BP (locals, parameters, pushed float arguments, a
-   standard-frame option, overlays); CODEGEN_FUNCTION_FLAGS 0x100 records that it was.
-   Function flags used: 1 far, 2 load DS with DGROUP (probably _loadds), 0x10 save all
-   registers, 0x20 keep AX while loading DS, 0x40 and 1 select the overlay frame marker.
-   Calling conventions
-   2 and 3 pop their parameters with RET n; 2 also lays the parameters out in reverse
-   (probably pascal).
+   restore it), and ordinary functions. A frame is made only when something needs BP
+   (locals, parameters, pushed float arguments, a standard-frame option, overlays);
+   CODEGEN_FUNCTION_FLAGS 0x100 records that it was. Function flags used: 1 far, 2 load DS
+   with DGROUP (probably _loadds), 0x10 save all registers, 0x20 keep AX while loading DS,
+   0x40 and 1 select the overlay frame marker. Calling conventions 2 and 3 pop their
+   parameters with RET n; 2 also lays the parameters out in reverse (probably pascal).
    Register numbers: 0 AX, 2 DX, 4 BX, 6 CX, 8 SI, 9 DI, 10 BP, 11 SP, 12 ES, 13 DS, 15 SS,
-   as the push order of the interrupt and save-all prologues confirms. Instruction numbers
-   (1.01's: 2.0 inserted op 0x74, so 2.0's ops from 0x75 are one lower here),
-   probably: 0x93 PUSH, 0x7E POP, 0x9B MOV word, 0x9A MOV byte, 0x28 SUB word, 0x59/0x5B
-   INC/DEC word, 0x91 ENTER, 0x7D LEAVE, 0xA0 RETF, 0xA1 RET, 0xA2 IRET; register 14
-   in the ENTER and 'RET n' calls is probably only a placeholder for the immediate form.
-   1.01: no Windows prologue and epilogue (OPTION_WINDOWS_MODE, EMIT_FRAME_SETUP), no
-   stack check in the prologue; the line number is always passed to LINE_NUMBER_HOOK;
-   SUB SP,locals is a helper of its own (EMIT_FRAME_ALLOCATE) and the overlay DEC BP is
-   part of EMIT_FRAME_TEARDOWN; ASSIGN_PARAM_OFFSETS is a near static function; small
-   parameter kinds are not promoted through MODE_HOOK. */
+   as the push order of the interrupt and save-all prologues confirms. Instruction numbers:
+   0x93 PUSH, 0x7E POP, 0x9B MOV word, 0x9A MOV byte, 0x28 SUB word, 0x59/0x5B INC/DEC word,
+   0x91 ENTER, 0x7D LEAVE, 0xA0 RETF, 0xA1 RET, 0xA2 IRET; register 14 in the ENTER and 'RET
+   n' calls is probably only a placeholder for the immediate form. 1.01: no Windows prologue
+   and epilogue, no stack check in the prologue; the line number is always passed to
+   LINE_NUMBER_HOOK; SUB SP,locals is a helper of its own (EMIT_FRAME_ALLOCATE) and the
+   overlay DEC BP is part of EMIT_FRAME_TEARDOWN; ASSIGN_PARAM_OFFSETS is a near static
+   function; small parameter kinds are not promoted through MODE_HOOK. */
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
@@ -59,8 +55,8 @@ extern void far pascal EMIT_INSN_REG(unsigned int,unsigned char);
 extern void far pascal EMIT_INSN_REG_IMM(unsigned int,unsigned char,unsigned int);
 extern void far pascal EMIT_INSN_REG_REG(unsigned int,unsigned char,unsigned char);
 
-/* ---- STAOV0D4 (listing ovr_1d90_a8f5:9537) ---- */
-#define OP(r) EMIT_INSN_REG(0x93,(r))   /* 1.01: PUSH is op 0x93 (2.0 0x94) */
+/* ---- EMIT_PROLOGUE (ovr156:0000) ---- */
+#define OP(r) EMIT_INSN_REG(0x93,(r))
 
 /* EMIT_PROLOGUE: emits the current function's entry code: the start line, the function's
    label (DEFINE_SYMBOL_HERE_HOOK), the outer scope's debug hook, then the prologue for
@@ -108,7 +104,7 @@ void far pascal EMIT_PROLOGUE(void)
            (OPTION_OVERLAY_CODE && (CODEGEN_FUNCTION_FLAGS&FF_FAR)) || OPTION_STANDARD_FRAME) {
             FRAME_HEADER_SIZE=2;
             if(OPTION_TARGET_CPU && !OPTION_OPTIMIZE_SPEED && !OPTION_OVERLAY_CODE && FRAME_LOCALS_SIZE>0)
-                EMIT_INSN_REG_IMM(OPC_ENTER,14,FRAME_LOCALS_SIZE);   /* 1.01: ENTER 0x91 (2.0 0x92) */
+                EMIT_INSN_REG_IMM(OPC_ENTER,14,FRAME_LOCALS_SIZE);
             else {
                 if((OPTION_OVERLAY_CODE==1 && (CODEGEN_FUNCTION_FLAGS&FF_NEAR)) ||
                    (OPTION_OVERLAY_CODE==2 && (CODEGEN_FUNCTION_FLAGS&FF_FAR)))
@@ -164,7 +160,7 @@ extern void far pascal EMIT_INSN_REG(unsigned int first, unsigned char second);
 extern void far pascal EMIT_INSN_REG_REG(unsigned int first, unsigned char second,
                                     unsigned char third);
 
-/* ---- EMIT_FRAME_TEARDOWN (listing ovr_1d90_a8f5:9915) ---- */
+/* ---- EMIT_FRAME_TEARDOWN (ovr156:039F) ---- */
 /* EMIT_FRAME_TEARDOWN: removes the BP frame: LEAVE on a 186 or better, else MOV SP,BP
    and POP BP when there are locals; only POP BP when there was a frame without locals.
    1.01: when there was a frame, the overlay INC BP is undone here (DEC BP). */
@@ -172,10 +168,10 @@ static void near pascal EMIT_FRAME_TEARDOWN(void)
 {
     if (FRAME_LOCALS_SIZE) {
         if (OPTION_TARGET_CPU) {
-            EMIT_INSN_NO_OPERANDS(OPC_LEAVE);            /* 1.01: LEAVE 0x7D (2.0 0x7E) */
+            EMIT_INSN_NO_OPERANDS(OPC_LEAVE);
         } else {
-            EMIT_INSN_REG_REG(OPC_MOV_W, REG_SP, REG_BP);    /* 1.01: MOV 0x9B (2.0 0x9C) */
-            EMIT_INSN_REG(OPC_POP, REG_BP);              /* 1.01: POP 0x7E (2.0 0x7F) */
+            EMIT_INSN_REG_REG(OPC_MOV_W, REG_SP, REG_BP);
+            EMIT_INSN_REG(OPC_POP, REG_BP);
             _AX = _AX;
         }
     } else if (CODEGEN_FUNCTION_FLAGS & FF_FRAME_MADE) {
@@ -192,7 +188,7 @@ extern void far pascal EMIT_INSN_REG_REG(unsigned int,unsigned char,unsigned cha
 extern void far pascal EMIT_INSN_REG_IMM(unsigned int,unsigned char,unsigned int);
 extern void (far pascal *EPILOGUE_DONE_HOOK)(void);
 
-/* ---- STAOV0D6 (listing ovr_1d90_a8f5:9966) ---- */
+/* ---- EMIT_EPILOGUE (ovr156:041A) ---- */
 /* EMIT_EPILOGUE: emits the current function's exit code; 'first'/'second' are the closing
    source file and line (GENERATE_FUNCTION_CODE passes them as one far-pointer argument).
    Interrupt functions pop all registers and IRET. Save-all functions store the return
@@ -217,7 +213,7 @@ void far pascal EMIT_EPILOGUE(unsigned int first,unsigned int second)
         EMIT_INSN_REG(OPC_POP,REG_CX);
         EMIT_INSN_REG(OPC_POP,REG_BX);
         EMIT_INSN_REG(OPC_POP,REG_AX);
-        EMIT_INSN_NO_OPERANDS(OPC_IRET);    /* 1.01: IRET 0xA2 (2.0 0xA3) */
+        EMIT_INSN_NO_OPERANDS(OPC_IRET);
     } else if (CODEGEN_FUNCTION_FLAGS&FF_SAVES_REGS) {
         _SI=1;
         switch (GET_TYPE_KIND_HOOK(CODEGEN_RETURN_TYPE)) {
@@ -232,7 +228,7 @@ void far pascal EMIT_EPILOGUE(unsigned int first,unsigned int second)
         case TK_LONG: case TK_ULONG: case TK_FAR_PTR: case TK_HUGE_PTR:
             _SI|=4;
             break;
-        case TK_FLOAT: case TK_DOUBLE: case TK_LDOUBLE:   /* 1.01: no case 12 (its table entry is the default) */
+        case TK_FLOAT: case TK_DOUBLE: case TK_LDOUBLE:
             _SI=0;
             break;
         }
@@ -252,7 +248,7 @@ void far pascal EMIT_EPILOGUE(unsigned int first,unsigned int second)
         EMIT_INSN_REG(OPC_POP,REG_DX);
         EMIT_INSN_REG(OPC_POP,REG_CX);
         EMIT_INSN_REG(OPC_POP,REG_AX);
-        _DI=(CODEGEN_FUNCTION_FLAGS&FF_FAR) ? 0xA0:0xA1;     /* 1.01: RETF 0xA0, RET 0xA1 */
+        _DI=(CODEGEN_FUNCTION_FLAGS&FF_FAR) ? 0xA0:0xA1;     /* 1.01: RETF 0x9F, RET 0xA0 */
         if ((CODEGEN_CALL_CONV==CC_PASCAL || CODEGEN_CALL_CONV==CC_REGISTER) && CODEGEN_PARAMS_SIZE)
             EMIT_INSN_REG_IMM(_DI,14,CODEGEN_PARAMS_SIZE);
         else {
@@ -280,7 +276,7 @@ void far pascal EMIT_EPILOGUE(unsigned int first,unsigned int second)
     EPILOGUE_DONE_HOOK();
 }
 
-/* ---- CLEAR_VARIABLE_TABLE (listing ovr_1d90_a8f5:9C9D) ---- */
+/* ---- CLEAR_VARIABLE_TABLE (ovr156:06F5) ---- */
 
 /* CLEAR_VARIABLE_TABLE: empties the variable table and clears STACK_BALANCE_NEEDED (the
    last step of GENERATE_FUNCTION_CODE). */
@@ -296,7 +292,7 @@ extern unsigned int (far pascal *TYPE_HOOK)(unsigned int);
 extern unsigned int (far pascal *SIZE_OF_TYPE_CHECKED_HOOK)(unsigned int);
 extern void (far pascal *SET_SYMBOL_OFFSET_HOOK)(unsigned int,unsigned int);
 
-/* ---- STAOV0D8 (listing ovr_1d90_a8f5:9CB3) ---- */
+/* ---- ASSIGN_LOCAL_OFFSETS (ovr156:070B) ---- */
 /* ASSIGN_LOCAL_OFFSETS: gives frame offsets (VAR_FRAME_OFFSET, also told to the front end
    through SET_SYMBOL_OFFSET_HOOK) to the used autos of scope 'node' that are not in
    registers, going down from offset 'amount'. 'mode' 0 places only variables of up to
@@ -356,7 +352,7 @@ unsigned int far pascal ASSIGN_LOCAL_OFFSETS(unsigned int node,unsigned int amou
 
 extern unsigned int VARIABLE_TABLE_SEG;
 
-/* ---- COMPUTE_PARAMS_SIZE (listing ovr_1d90_a8f5:9DF2) ---- */
+/* ---- COMPUTE_PARAMS_SIZE (ovr156:084A) ---- */
 extern unsigned int (far pascal *SIZE_OF_TYPE_CHECKED_HOOK)(unsigned int);
 
 /* COMPUTE_PARAMS_SIZE: CODEGEN_PARAMS_SIZE = total size of the parameters, each rounded to
@@ -391,7 +387,7 @@ extern unsigned int VARIABLE_TABLE_SEG;
 extern unsigned int (far pascal *SIZE_OF_TYPE_CHECKED_HOOK)(unsigned int);
 extern void (far pascal *SET_SYMBOL_OFFSET_HOOK)(unsigned int,unsigned int);
 
-/* ---- ASSIGN_PARAM_OFFSETS (listing ovr_1d90_a8f5:9E5F) ---- */
+/* ---- ASSIGN_PARAM_OFFSETS (ovr156:089E) ---- */
 /* ASSIGN_PARAM_OFFSETS: gives each parameter its BP-relative offset: from PARAM_FRAME_BASE
    (0 for interrupt functions, else the return address size plus FRAME_HEADER_SIZE) going
    up in declaration order, or for convention 2 starting at the far end and going down.
@@ -434,11 +430,11 @@ extern unsigned int VARIABLE_TABLE_SEG;
 extern unsigned int far pascal NEW_VARIABLE_NODE(unsigned int,unsigned int,unsigned int,unsigned char);
 extern void far pascal EMIT_INSN_REG(unsigned int,unsigned char);
 
-/* ---- EMIT_REGISTER_PARAM_MOVES (listing ovr_1d90_a8f5:9F63) ---- */
+/* ---- EMIT_REGISTER_PARAM_MOVES (ovr156:0988) ---- */
 /* EMIT_REGISTER_PARAM_MOVES: at function entry: an unprototyped float parameter, passed
    as a double, is narrowed in place (FLD qword, FSTP dword, FWAIT: ops 0x66, 0x6A, 0x57);
    then every parameter given a register is loaded into it from its frame slot (MOV word
-   or byte, or FLD and op 0x6A to an 8087 register for floating ones). VAR_FLAGS 2 is
+   or byte, or FLD and OPC_FSTP_FLT to an 8087 register for floating ones). VAR_FLAGS 2 is
    cleared meanwhile so the operand is the memory slot, and set again afterwards.
    1.01: the word operand's node does not record the variable (OPND_VARIABLE). */
 static void near pascal EMIT_REGISTER_PARAM_MOVES(void)
@@ -485,14 +481,14 @@ static void near pascal EMIT_REGISTER_PARAM_MOVES(void)
                 _BX<<=2;
                 _ES=CODE_OP_POOL_SEG;
                 ES_B(_BX,COP_REGISTER)=REG_NONE;
-                EMIT_INSN_REG_NODE(OPC_MOV_W,selected,_DI);  /* 1.01: MOV word 0x9B (2.0 0x9C) */
+                EMIT_INSN_REG_NODE(OPC_MOV_W,selected,_DI);
             } else {
                 _DI=NEW_VARIABLE_NODE(OPC_VAR_B,VAR_W(_SI,VAR_SYMBOL),0,0);
                 _BX=_DI;
                 _BX<<=2;
                 _ES=CODE_OP_POOL_SEG;
                 ES_B(_BX,COP_REGISTER)=REG_NONE;
-                EMIT_INSN_REG_NODE(OPC_MOV_B,selected,_DI);  /* 1.01: MOV byte 0x9A (2.0 0x9B) */
+                EMIT_INSN_REG_NODE(OPC_MOV_B,selected,_DI);
             }
         }
         _ES=VARIABLE_TABLE_SEG;

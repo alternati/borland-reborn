@@ -36,7 +36,7 @@
 #include "POOL.H"
 #include "FIELDS.H"
 
-/* 0000: old-style parameter declarations, including the real name sentinel. */
+/* ---- PARSE_KR_PARAMETERS (ovr080:0000) ---- */
 /* Reads the parameter declarations between an old-style declarator and
    the body ("f(a, b) int a; char *b; {").  Each declared name must be in
    the function type's parameter list; its type is stored there, adjusted
@@ -111,26 +111,24 @@ static void near pascal PARSE_KR_PARAMETERS(unsigned int function)
             } else if(CURRENT_TOKEN!=TOK_SEMICOLON)
                 REPORT_CURRENT_TOKEN(MSG_EXPECTED_202);
         }
-        REQUIRE_TOKEN_ELSE_ERROR(TOK_SEMICOLON,MSG_DECLARATION_MISSING); /* 1.01: 2.0's 0x1F */
+        REQUIRE_TOKEN_ELSE_ERROR(TOK_SEMICOLON,MSG_DECLARATION_MISSING);
     }
     for(parameter=TYPE_W(function,TYPE_PARAMS);parameter;parameter=FORMAL_W(parameter,FORMAL_NEXT))
         if(!FORMAL_W(parameter,FORMAL_TYPE))
             FORMAL_W(parameter,FORMAL_TYPE)=INT_TYPE;
 }
 
-/* 0294: declare and compile one body, with its actual common cleanup. */
-/* Compiles a function definition whose declarator has just been read.
-   type: the function type; owner: the class for a member function
-   defined outside its class (0 otherwise); name: its name; category:
-   function kind (3 constructor, 4 destructor, else ordinary); code: the
-   storage class or inline token (0x35 static, 0x6B inline); flag and
-   deferred: passed on to BCC_TYPE_NORMALIZE for member functions.  A
-   body already defined is an error.  An inline function's body is
-   recorded and compiled later by COMPILE_INLINE_BODY; other bodies are
-   compiled now, constructors and destructors through their own routines
-   (member initializers and implicit base and member calls).  After a
-   syntax error inside the body, tokens are skipped up to something that
-   can start a declaration. */
+/* ---- COMPILE_FUNCTION_DEFINITION (ovr080:028B) ---- */
+/* Compiles a function definition whose declarator has just been read. type: the function
+   type; owner: the class for a member function defined outside its class (0 otherwise);
+   name: its name; category: function kind (FK_CTOR constructor, FK_DTOR destructor, else
+   ordinary); code: the storage class or inline token (TOK_STATIC, TOK_INLINE); flag and
+   deferred: passed on to BCC_TYPE_NORMALIZE for member functions.  A body already defined
+   is an error.  An inline function's body is recorded and compiled later by
+   COMPILE_INLINE_BODY; other bodies are compiled now, constructors and destructors through
+   their own routines (member initializers and implicit base and member calls).  After a
+   syntax error inside the body, tokens are skipped up to something that can start a
+   declaration. */
 /* 1.01: owner stays on the stack ([bp+10h]), not in DI */
 void far pascal COMPILE_FUNCTION_DEFINITION(register unsigned int type,unsigned int owner,
     unsigned int name,unsigned int category,unsigned int code,
@@ -161,7 +159,7 @@ void far pascal COMPILE_FUNCTION_DEFINITION(register unsigned int type,unsigned 
     else {
         if(code==TOK_STATIC && !INLINE_FUNCTION_STACK)
             ((void (far pascal *)(int,char far *,long))REPORT_DIAGNOSTIC)
-                (MSG_STORAGE_CLASS_NOT_258,C27_STATIC_TEXT,0L); /* 1.01: 2.0's 0x102 */
+                (MSG_STORAGE_CLASS_NOT_258,C27_STATIC_TEXT,0L);
         symbol=TYPE_BUILD(CURRENT_CLASS_TYPE,type,name,category);
     }
     if(!symbol)
@@ -224,16 +222,15 @@ void far pascal COMPILE_FUNCTION_DEFINITION(register unsigned int type,unsigned 
     FUNCTION_NAME_TEXT=0;
 }
 
-/* 051A: materialize the parameter list and publish nested aggregate members. */
-/* Declares each parameter in the list starting at parameter as a local
-   symbol of the function scope (storage class 6 in bits 3-7).  In C a
-   parameter without a name is an error.  Parameters of a class type with
-   a copy constructor (attribute 4) are passed by address in C++: their
-   symbol gets a pointer type and flag 0x20.  #pragma argsused (or a
+/* ---- DECLARE_PARAMETERS (ovr080:0519) ---- */
+/* Declares each parameter in the list starting at parameter as a local symbol of the
+   function scope (storage class 6 in bits 3-7).  In C a parameter without a name is an
+   error.  Parameters of a class type with a copy constructor (attribute 4) are passed by
+   address in C++: their symbol gets a pointer type and flag 0x20.  #pragma argsused (or a
    compiler-added parameter) marks them used.  existing nonzero skips
-   REGISTER_SYMBOL_VARIABLE (probably for a body being compiled again).
-   Members of an anonymous union parameter (kind 0x15 with attribute 0x20)
-   are entered into the scope as well. */
+   REGISTER_SYMBOL_VARIABLE (probably for a body being compiled again). Members of an
+   anonymous union parameter (TK_ENUM with attribute 0x20) are entered into the scope as
+   well. */
 void far pascal DECLARE_PARAMETERS(unsigned int parameter,unsigned char existing)
 {
     unsigned int type;
@@ -273,12 +270,11 @@ void far pascal DECLARE_PARAMETERS(unsigned int parameter,unsigned char existing
     }
 }
 
-/* 06BA: actual low-WORD size consumer of the canonical LONG size function. */
-/* A function returning a struct gets a hidden first parameter, a far
-   pointer to where the result goes, unless the struct is 1, 2 or 4 bytes
-   and has no copy constructor (it is then returned in registers).  A
-   member pointer (kind 0x0D with byte 13 equal to 0x0B) is treated as the
-   class MEMBER_PTR_CLASS_TYPE. */
+/* ---- DECLARE_HIDDEN_RETURN_PARAM (ovr080:06C8) ---- */
+/* A function returning a struct gets a hidden first parameter, a far pointer to where the
+   result goes, unless the struct is 1, 2 or 4 bytes and has no copy constructor (it is then
+   returned in registers).  A member pointer (a near pointer of mode PTM_MEMBER) is treated
+   as the class MEMBER_PTR_CLASS_TYPE. */
 void far pascal DECLARE_HIDDEN_RETURN_PARAM(register unsigned int type,unsigned char existing)
 {
     register unsigned int size;
@@ -294,13 +290,12 @@ void far pascal DECLARE_HIDDEN_RETURN_PARAM(register unsigned int type,unsigned 
     SYM_B(SCOPE_W(CURRENT_SCOPE,SCOPE_NAMES),SYM_FLAGS)|=SYF_USED;
 }
 
-/* 074F: initialize the genuine80-byte context, retaining four overlapping WORDs. */
-/* Starts compiling the body of function symbol owner with type function:
-   clears the per-function state (keeping the definition's file, line and
-   position), opens the function's scope, declares the parameters, and
-   for main with parameters marks the start-up helpers SETARGV_SYMBOL (and
-   SETENVP_SYMBOL with three parameters) as used so the linker pulls them
-   in (not for Windows programs). */
+/* ---- BEGIN_FUNCTION_BODY (ovr080:0773) ---- */
+/* Starts compiling the body of function symbol owner with type function: clears the
+   per-function state (keeping the definition's file, line and position), opens the
+   function's scope, declares the parameters, and for main with parameters marks the
+   start-up helpers SETARGV_SYMBOL (and SETENVP_SYMBOL with three parameters) as used so the
+   linker pulls them in. */
 void far pascal BEGIN_FUNCTION_BODY(unsigned int owner,unsigned int function)
 {
     unsigned int saved_file;
@@ -343,8 +338,8 @@ void far pascal BEGIN_FUNCTION_BODY(unsigned int owner,unsigned int function)
         TYPE_W(type,TYPE_KIND)==TK_NEAR_PTR && TYPE_B(type,TYPE_PTR_MODE)==PTM_MEMBER))
         DECLARE_HIDDEN_RETURN_PARAM(function,0);
     DECLARE_PARAMETERS(TYPE_W(function,TYPE_PARAMS),0);
-    /* 1.01: no test of symbol flag 0x10 and no Windows mode (TCC.EXE tests only
-       the name and the parameter list) */
+    /* 1.01: only the name and the parameter list are tested; 2.0 also tests symbol flag
+       0x10 and its Windows mode */
     if(SYM_W(owner,SYM_NAME)==MAIN_SYMBOL && TYPE_W(function,TYPE_PARAMS)) {
         SYM_B(SETARGV_SYMBOL,SYM_FLAGS)|=SYF_USED;
         if(FORMAL_W(FORMAL_W(TYPE_W(function,TYPE_PARAMS),FORMAL_NEXT),FORMAL_NEXT))
@@ -353,7 +348,7 @@ void far pascal BEGIN_FUNCTION_BODY(unsigned int owner,unsigned int function)
     PRAGMA_ARGSUSED_PENDING=0;
 }
 
-/* 08EE: normal body cleanup and exact original scope restoration. */
+/* ---- END_FUNCTION_BODY (ovr080:090D) ---- */
 /* Finishes a function body: in C++ calls destructors for objects of the
    outer scope and emits pending static initializers, closes the body
    block, finishes the function (FINISH_FUNCTION_STATE, probably handing

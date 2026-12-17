@@ -1,18 +1,14 @@
 ; /* target: seg011_RSTRTOD */
 ; /* opts: /ml */
 ;
-; Segment 0A22:0008..0128 (CODE_14 through CODE_15:0008), Borland run-time
-; library floating point (hand-written assembly): the decimal scanner behind
-; strtod/atof.
-;   int pascal _scantod(char far *s, long double far *result)
-; Reads digits into a 64-bit mantissa in bx:cx:dx:di (multiplying by 10 with
-; shifts and adds; digits past 64 bits only raise the decimal exponent), an
-; optional '.', and an optional e/E exponent with sign (limited to 1000).
-; The mantissa goes to RTL_INT64_TO_LDOUBLE (I642LD) for conversion and RTL_LDOUBLE_SCALE_POW10
-; (RPOW10) scales the result, in two steps when the exponent is below -4096.
-; Returns the number of characters consumed (end of scan - s).  The first 8 bytes of the
-; old CODE_14 block finished CODE_13; the last 9 bytes lay in the old CODE_15
-; block.
+; seg011:0004, 0x121 bytes, Borland run-time library floating point (hand-written assembly):
+; the decimal scanner behind strtod/atof. int pascal _scantod(char far *s, long double far
+; *result) Reads digits into a 64-bit mantissa in bx:cx:dx:di (multiplying by 10 with shifts
+; and adds; digits past 64 bits only raise the decimal exponent), an optional '.', and an
+; optional e/E exponent with sign (limited to 1000). The mantissa goes to
+; RTL_INT64_TO_LDOUBLE (I642LD) for conversion and RTL_LDOUBLE_SCALE_POW10 (RPOW10) scales
+; the result, in two steps when the exponent is below -4096. Returns the number of
+; characters consumed (end of scan - s).
 
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'

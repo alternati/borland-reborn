@@ -156,8 +156,7 @@ unsigned int near pascal RH_TRY_FLAG40(HeapNode near *node)
                 RH_MARK_FREE_AND_MERGE(node);
             return 0;
         }
-        return 0x1000;      /* early-return style: these returns leave the
-                               original's two dead jumps at 0BD4/0BD6 */
+        return 0x1000;      /* match: early returns, which leave the original's two dead jumps */
     }
     if(node->flags&HNF_ITEM) HEAP_FREE_ITEM((struct HeapItem far *)NODE_METADATA(node));
     else *(unsigned int far *)NODE_METADATA(node)=0;

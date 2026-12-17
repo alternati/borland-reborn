@@ -1,11 +1,10 @@
 ; /* target: seg000_C0 */
 ; /* opts: /ml */
 ;
-; CODE_0:0000..0284, hand-written assembly: TCC's start-up code (C0).
-;   0000  BCC_START: the program entry.  Moves SS:SP to the top of DGROUP, fills the
-;         DGROUP start-up words (+0Eh..+21h) from the PSP, copies the command tail
-;         onto the stack and splits it into argv, clears the BSS and calls the main
-;         driver (COMPILER_MAIN_ENTRY).
+; seg000:0000..0284, hand-written assembly: TCC's start-up code (C0). 0000 BCC_START: the
+;   program entry.  Moves SS:SP to the top of DGROUP, fills the DGROUP start-up words
+;   (+0Eh..+21h) from the PSP, copies the command tail onto the stack and splits it into
+;   argv, clears the BSS and calls the main driver (COMPILER_MAIN_ENTRY).
 ;   00B3  C0_TERMINATE (terminate): puts back the INT 18h vector, then int 21h AH=4Ch
 ;         with the status at [bp+4].
 ;   00CE  the overlay manager's two DOS messages, and C0_OVERLAY_RUNTIME_ERROR (0105)
@@ -20,10 +19,10 @@
 ; BSS_START and BSS_CLEAR_END (DGROUP 589Ah and 866Ch in the original link) are the
 ; start and end of the area cleared at start-up.
 ;
-; This is not Borland's C0.ASM (Turbo C++ 1.01's STARTUP\C0.ASM): it has no
-; SaveVectors, no environment count, no _setargv and no exit-procedure table.  Of
-; Borland's names only _abort applies; the local labels are (inferred).  The command
-; line splitter is the one in ../../../cpp/src/driver/C0.ASM, by the same author.
+; This is not Borland's C0.ASM (Turbo C++ 1.01's STARTUP\C0.ASM): it has no SaveVectors, no
+; environment count, no _setargv and no exit-procedure table.  Of Borland's names only
+; _abort applies; the local labels are (inferred).  The command line splitter is the one in
+; 2.0's CPP.EXE (bc20/cpp/src/driver/C0.ASM), by the same author.
 ;
 ; 1.01: TCC.EXE's seg000 (file 0C00h, offsets 0000..0284).  1.01 has no DOS extender
 ; and keeps its stack in DGROUP from the first instruction, so BCC_START is 0B3h bytes
@@ -230,7 +229,7 @@ C0_INT_DISPATCH_HANDLER:
 		shl	bx, 1		; 012B
 		pop	es		; 012D
 		neg	bx		; 012E
-		mov	bx, word ptr cs:[bx+offset HANDLER_TABLE+0FEh]		; 012F: the routine for the byte
+		mov	bx, word ptr cs:[bx+offset HANDLER_TABLE+0FEh]		; 0130: the routine for the byte
 		mov	word ptr [bp+2], bx		; 0135: it is the near return address
 		pop	bx		; 0138
 		popf		; 0139

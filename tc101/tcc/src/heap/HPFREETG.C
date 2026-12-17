@@ -14,17 +14,12 @@
    handle word, so the owner sees a zero handle.  A release returns the
    node's descriptor (RRETNDES clears its previous link but keeps next), so
    the walk then steps along next to a live node and continues from there. */
-/* CODE_2:1CBF..1D7F, FREE_TAG_NODES: release every heap node owned by tag
-   (owner, or HEAP_DEFAULT_OWNER_TAG when owner is 0) in all six descriptor banks.
-   Each released node's metadata is dropped (HEAP_FREE_ITEM for item-backed nodes,
-   else its word is cleared) and it is handed to ACTIVE_HEAP.hook_24.
+/* seg002:18B9, 0x9F bytes, FREE_TAG_NODES: release every heap node owned by tag (owner, or
+   HEAP_DEFAULT_OWNER_TAG when owner is 0) in all six descriptor banks. Each released node's
+   metadata is dropped (HEAP_FREE_ITEM for item-backed nodes, else its word is cleared) and
+   it is handed to ACTIVE_HEAP.hook_24.
 
-   Compiled through TASM (-B).  The bank switch is inline asm.  The original
-   steps around its jcxz (jcxz over a jmp short, 1CED) although a direct
-   jcxz would have reached; its continue is a forward jmp TASM shortened ("jmp short; nop" at 1CF1),
-   which BCC writes only when asm lies between the jump and its target, here
-   the asm DS restore to DGROUP at 1D67.  _loadds gives the push ds / DGROUP
-   load / pop ds frame. */
+   Compiled through TASM (-B).  The bank switch is inline asm. */
 #include <dos.h>
 /* 1.01: compiled by Turbo C 2.01 (TC201-only bytes: see the notes in the code) */
 #include "RHOUT.H"

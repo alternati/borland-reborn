@@ -14,11 +14,10 @@
    at the start of the path.  Any of drive, dir, name and ext may be NULL.
    Used by the driver and option code to build file names (output, object
    and library names). */
-/* Segment 0A47:0005..02B6, Borland run-time library fnsplit and fnmerge with
-   pascal calling and far pointers, built by Turbo C 2.01.  SLICE_TEXT copies
-   one part of the split path and cuts it off the work copy.  In FNSPLIT,
-   split first holds strlen(path) and then becomes the flag "name part split
-   off"; COPY_TO_END is FNMERGE's copy helper. */
+/* seg016:0001, 0x2B2 bytes, Borland run-time library fnsplit and fnmerge with pascal
+   calling and far pointers, built by Turbo C 2.01.  SLICE_TEXT copies one part of the split
+   path and cuts it off the work copy.  In FNSPLIT, split first holds strlen(path) and then
+   becomes the flag "name part split off"; COPY_TO_END is FNMERGE's copy helper. */
 #define WILDCARDS 0x01
 #define EXTENSION 0x02
 #define FILENAME  0x04

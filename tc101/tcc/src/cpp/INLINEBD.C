@@ -3,28 +3,20 @@
 /* Role: C++ inline functions: records the tokens of an inline body for later and compiles
    the recorded body; rejects asm in inline functions. Entry points: RECORD_INLINE_BODY,
    COMPILE_INLINE_BODY. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: inline function bodies are not compiled where they appear. When the
-   parser meets the body of an inline function (parser/FUNCDEF.C) or of a member
-   function defined inside its class (CLASSDEF.C), RECORD_INLINE_BODY copies the
-   body's tokens into the token stream TOKEN_STREAM_HANDLE and remembers where they
-   start in the symbol (SYM_INLINE_POS, raw offset 13). COMPILE_INLINE_BODY later
-   replays those tokens through INLINE_TOKEN_STREAM as if they were source text and
-   runs the normal function-definition compiler on them, saving and restoring the
-   parser state around it. It is called with enabled 0 to check the body (and,
-   probably, to build the tree used for inline expansion) without generating code:
-   right after recording (FUNCDEF.C) or when a class is complete (IMPLMEMB.C); and
-   with enabled 1 from CPPFINAL.C at the end of the file to emit an out-of-line copy
-   of the inline functions that were queued by QUEUE_DEFERRED_SYMBOL.
-   While recording, the function loses its inline-expansion flag (SYM_FUNC_FLAGS
-   bit 4, raw S(symbol,10)) if it has an ellipsis, more than 16 parameters, or a
-   statement keyword that TYPE_FLAGS marks with 0x80 (warning
-   MSG_FUNCTIONS_CONTAINING); asm statements are an error (MSG_INLINE_ASSEMBLY_NOT_214).
-   Raw offsets here: symbol 4 SYM_TYPE, 6 SYM_FLAGS, 7 SYM_STORAGE_CLASS, 10
-   SYM_FUNC_FLAGS, 12 SYM_INLINE_ACCESS, 13 SYM_INLINE_POS, 15 SYM_FUNC_KIND; type 9
-   TYPE_PARAMS, 12 TYPE_FUNC_FLAGS.
-   1.01: the symbol record's SYM_FUNC_FLAGS is a byte here (or/and on [es:si+0Ah] as a
-   byte), so SYM_INLINE_ACCESS is 11, SYM_INLINE_POS 12 and SYM_FUNC_KIND 14; the type
-   record (under -a) has TYPE_PARAMS at 10 and TYPE_FUNC_FLAGS at 13 (FIELDS.H). */
+/* Overview: inline function bodies are not compiled where they appear. When the parser
+   meets the body of an inline function (parser/FUNCDEF.C) or of a member function defined
+   inside its class (CLASSDEF.C), RECORD_INLINE_BODY copies the body's tokens into the token
+   stream TOKEN_STREAM_HANDLE and remembers where they start in the symbol (SYM_INLINE_POS).
+   COMPILE_INLINE_BODY later replays those tokens through INLINE_TOKEN_STREAM as if they
+   were source text and runs the normal function-definition compiler on them, saving and
+   restoring the parser state around it. It is called with enabled 0 to check the body (and,
+   probably, to build the tree used for inline expansion) without generating code: right
+   after recording (FUNCDEF.C) or when a class is complete (IMPLMEMB.C); and with enabled 1
+   from CPPFINAL.C at the end of the file to emit an out-of-line copy of the inline
+   functions that were queued by QUEUE_DEFERRED_SYMBOL. While recording, the function loses
+   its inline-expansion flag (SYM_FUNC_FLAGS bit 4) if it has an ellipsis, more than 16
+   parameters, or a statement keyword that TYPE_FLAGS marks with 0x80 (warning
+   MSG_FUNCTIONS_CONTAINING); asm statements are an error (MSG_INLINE_ASSEMBLY_NOT_214). */
 #include <dos.h>
 #include "INLINEBD.H"
 #include "MSG.H"
@@ -34,7 +26,7 @@
 #include "POOL.H"
 #include "FIELDS.H"
 
-/* 0000: record one balanced body and its genuine inline-eligibility effects. */
+/* ---- RECORD_INLINE_BODY (ovr079:0000) ---- */
 /* RECORD_INLINE_BODY: records the tokens from the current token (a ':' starting a
    constructor's mem-initializer list, or the '{') to the matching '}' and leaves the
    parser after the body. symbol is the function (0 to just skip and record a body):
@@ -52,7 +44,7 @@ void far pascal RECORD_INLINE_BODY(register unsigned int symbol)
     warned=0;
     eligible=0;
     if(symbol) {
-        SYM_B(symbol,SYM_INLINE_ACCESS)=(SYM_B(symbol,SYM_INLINE_ACCESS)&0xFC)|1;     /* 1.01: offsets 11, 12, byte 10, 13, 10 */
+        SYM_B(symbol,SYM_INLINE_ACCESS)=(SYM_B(symbol,SYM_INLINE_ACCESS)&0xFC)|1;
         SYM_W(symbol,SYM_INLINE_POS)=TOKEN_STREAM_POS;
         SYM_B(symbol,SYM_FLAGS)|=3;
         SYM_B(symbol,SYM_STORAGE_CLASS)=(SYM_B(symbol,SYM_STORAGE_CLASS)&7)|0x18;
@@ -110,7 +102,7 @@ actual_after_symbol_join:
     TOKEN_STREAM_POS=STREAM_TELL(TOKEN_STREAM_HANDLE);
 }
 
-/* 01BA: two token snapshots and conditional80B parser-context preservation. */
+/* ---- COMPILE_INLINE_BODY (ovr079:01C2) ---- */
 /* COMPILE_INLINE_BODY: compiles the recorded body of the inline function symbol.
    Saves the current and lookahead tokens, file name, function name, parser flags and
    (when inside a function body) the current function record BCC_TREE_SPECIAL; pushes
@@ -157,7 +149,7 @@ void far pascal COMPILE_INLINE_BODY(register unsigned int symbol,unsigned char e
     INLINE_OPTION_BLOCK_FLAG=INLINE_OPTION_BLOCK_FLAG && enabled;
     FUNCTION_DEF_LINE=CURRENT_TOKEN_RECORD.location[1];
     CURRENT_SOURCE_FILE=CURRENT_TOKEN_RECORD.location[0];
-    /* 1.01: FUNCTION_DEF_POSITION is one long (DS:5D1E, words 5D1E then 5D20) */
+    /* 1.01: FUNCTION_DEF_POSITION is one long */
     FUNCTION_DEF_POSITION=0;
     owner=(SYM_B(symbol,SYM_FLAGS)&SYF_MEMBER)?SYM_W(SYM_W(symbol,SYM_OWNER_CLASS),SYM_TYPE):0;
     COMPILE_FUNCTION_DEFINITION(SYM_W(symbol,SYM_TYPE),owner,SYM_W(symbol,SYM_NAME),SYM_W(symbol,SYM_FUNC_KIND),TOK_STATIC,0,1);

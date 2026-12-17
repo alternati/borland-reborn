@@ -2,7 +2,7 @@
 #define STORAGE_H
 #include "DATA.H"
 #include "OVL.H"
-/* These scalar reads view the segment member of existing eight-byte banks. */
+/* The first word of a pool descriptor, its segment. */
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far *BCC_TYPE_PTR;
 

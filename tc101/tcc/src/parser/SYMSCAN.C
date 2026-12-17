@@ -15,9 +15,6 @@
        actually reserves the storage now: in the BSS segment, a far
        segment, or huge data segments, through the output hooks;
      - reports objects whose size is still unknown or zero.
-   The S/SB/T/TB macros read words and bytes of symbol and type records at
-   raw offsets (offset 4 of a symbol is its type, offset 8 probably its
-   definition or initializer; offset 0 of a type is its kind).
    The real work is in the near helper; CHECK_FILE_SYMBOLS is only the far
    entry point the driver calls. */
 #include <dos.h>
@@ -27,10 +24,10 @@
 #include "SYMKIND.H"
 #include "POOL.H"
 #include "FIELDS.H"
-/* 1.01: the type kind is the word at TYPE_KIND (2), not at 0 (TCC.EXE: mov bx,[es:bx+2],
-   cmp word [es:bx+2],12h / 11h). */
 
-/* 0000: full bucket/chain/symbol traversal, genuine private near Y. */
+/* ---- SCAN_FILE_SYMBOLS (ovr075:0000) ---- */
+/* Goes through every symbol of the name table once, at the end of the file (see the
+   overview). */
 static void near pascal SCAN_FILE_SYMBOLS(void)
 {
     int bucket;
@@ -116,7 +113,7 @@ static void near pascal SCAN_FILE_SYMBOLS(void)
     }
 }
 
-/* 0286: sole FAR export; the helper owns all substantive work. */
+/* ---- CHECK_FILE_SYMBOLS (ovr075:0289) ---- */
 void far pascal CHECK_FILE_SYMBOLS(void)
 {
     SCAN_FILE_SYMBOLS();

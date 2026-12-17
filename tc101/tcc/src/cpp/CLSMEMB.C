@@ -28,7 +28,7 @@
 #include "FRONTEND.H"
 #include "SYMKIND.H"
 
-/* ---- TBITFLD (listing A5B0) ---- */
+/* ---- ADD_BITFIELD_MEMBER (ovr118:0000) ---- */
 #include <dos.h>
 #include "POOL.H"
 #include "FIELDS.H"
@@ -85,20 +85,18 @@ static void near pascal ADD_BITFIELD_MEMBER(void)
     }
 }
 
-/* ---- TLAYOUT (listing A7B6) ---- */
+/* ---- ADD_DATA_MEMBER (ovr118:0207) ---- */
 #include <dos.h>
 extern char far * far pascal NAME_TEXT_COPY(unsigned int);
 extern void far pascal REPORT_DIAGNOSTIC(int,long,long);
 extern void far pascal PLACE_STRUCT_MEMBER(long,long far *,int far *,int far *);
 /* ADD_DATA_MEMBER: lays out and declares a data member CURRENT_DECLARATOR_NAME of type
    TYPE_EXPR. In C a member of size 0 is only allowed as an array, and only as the last
-   member (the previous data member found in the list is checked). A size above
-   0xFFFF is laid out as 2 bytes (why is not shown here). In C++ a union
-   member may not need a constructor or be a reference (MSG_UNION_MEMBERS_CANNOT), and a
-   far class (flag 8) cannot contain a near class (flag 0x10): MSG_CANNOT_HAVE_NEAR.
-   1.01: no size variable and no 64K test (TCC.EXE calls TYPE_SIZE again for
-   PLACE_STRUCT_MEMBER; frame 8 bytes); no huge classes (flag 0x100, message 312); the
-   class fields are read from the type record itself. */
+   member (the previous data member found in the list is checked). In C++ a union member may
+   not need a constructor or be a reference (MSG_UNION_MEMBERS_CANNOT), and a far class
+   (flag 8) cannot contain a near class (flag 0x10): MSG_CANNOT_HAVE_NEAR. 1.01: 2.0 keeps
+   the size in a variable, tests it against 64K and knows huge classes; TCC.EXE calls
+   TYPE_SIZE again for PLACE_STRUCT_MEMBER. */
 void far pascal ADD_DATA_MEMBER(void)
 {
     int result;
@@ -146,7 +144,7 @@ void far pascal ADD_DATA_MEMBER(void)
         REPORT_CURRENT_TOKEN(MSG_CANNOT_HAVE_NEAR);
 }
 
-/* ---- TREVERS (listing A9E2) ---- */
+/* ---- TYPE_REVERSE (ovr118:03E1) ---- */
 #include <dos.h>
 
 /* TYPE_REVERSE: reverses a member list in place (members are declared newest first)
@@ -166,7 +164,7 @@ static unsigned int near pascal TYPE_REVERSE(unsigned int member)
     return previous;
 }
 
-/* ---- TFINISH (listing AA0C) ---- */
+/* ---- BCC_TYPE_FINISH (ovr118:040B) ---- */
 #include <dos.h>
 extern struct C16Spec  MEMBER_DECL_ATTRIBUTES;
 extern void far pascal PARSE_DECLARATOR(unsigned int,unsigned int,unsigned int far *,unsigned int far *,unsigned int far *,unsigned int far *,struct C16Spec far *);
@@ -186,7 +184,6 @@ static unsigned int near pascal BCC_TYPE_FINISH(void)
     if (!CURRENT_DECLARATOR_NAME && CURRENT_TOKEN!=TOK_COLON) {
         REPORT_CURRENT_TOKEN(MSG_IDENTIFIER_EXPECTED);
     } else if (changed) {
-        /* 1.01: the kind word is at TYPE_KIND (+2), the target at TYPE_TARGET (+8) */
         if (TYPE_W(TYPE_EXPR,TYPE_KIND)!=TK_FUNCTION) {
             if (EXPR_FLAGS[TYPE_W(TYPE_EXPR,TYPE_KIND)]&KF_PTR_OR_SEG) {
                 if (TYPE_W(TYPE_W(TYPE_EXPR,TYPE_TARGET),TYPE_KIND)==TK_FUNCTION) goto classify;
@@ -201,7 +198,7 @@ classify:
     return CURRENT_TOKEN==TOK_COLON ? 2 : 3;
 }
 
-/* ---- TLOOP (listing AB05) ---- */
+/* ---- TYPE_LOOP_FAR (ovr118:04FF) ---- */
 #include <dos.h>
 
 extern unsigned int far pascal BCC_TYPE_FINISH_FAR(void);
@@ -228,7 +225,6 @@ unsigned char far pascal TYPE_LOOP_FAR(void)
     for(count=1;CURRENT_TOKEN==TOK_TILDE || CURRENT_TOKEN==TOK_COLON || TYPE_FLAGS[CURRENT_TOKEN]&0x10;++count) {
         TYPE_EXPR=active;
         MEMBER_DECL_ATTRIBUTES=saved;
-        /* 1.01: no DDVT, so no DISPATCH_NUMBER_GIVEN to clear */
         switch(CPP_MODE?BCC_TYPE_FINISH_FAR():BCC_TYPE_FINISH()) {
         case 4:BCC_DECL_CASE0();break;
         case 5:if(BCC_DECL_CASE2(count)) return 1;break;
@@ -258,7 +254,7 @@ unsigned char far pascal TYPE_LOOP_FAR(void)
     return 0;
 }
 
-/* ---- TYPE_CHECK2 (listing AC3B) ---- */
+/* ---- TYPE_CHECK2 (ovr118:0625) ---- */
 #include <dos.h>
 
 extern struct C16Spec EXPR_TEMP2;
@@ -283,7 +279,6 @@ int far pascal TYPE_CHECK2(void)
         if(STORAGE_CLASS_TOKEN!=TOK_NONE) REPORT_NAME_DIAGNOSTIC(MSG_STORAGE_CLASS_NOT,TOKEN_NAMES[STORAGE_CLASS_TOKEN]);
     }
     if((TYPE_FLAGS[CURRENT_TOKEN]&0x10)!=0 || CURRENT_TOKEN==TOK_COLON) return 1;
-    /* 1.01: the kind word is at +2, the tag symbol in the type record itself (+0Eh) */
     if(TYPE_W(TYPE_EXPR,TYPE_KIND)!=TK_ENUM) {
         if(!(EXPR_FLAGS[TYPE_W(TYPE_EXPR,TYPE_KIND)]&KF_STRUCT) ||
            SYM_W(TYPE_W(TYPE_EXPR,TAG_SYMBOL),SYM_NAME)==0)
@@ -292,7 +287,7 @@ int far pascal TYPE_CHECK2(void)
     return 0;
 }
 
-/* ---- TSKIP2 (listing AD15) ---- */
+/* ---- TYPE_SKIP2 (ovr118:06F5) ---- */
 /* TYPE_SKIP2: reports and skips extra ';' between member declarations
    (MSG_DECLARATION_TERMINATED). */
 static void near pascal TYPE_SKIP2(void)
@@ -303,7 +298,7 @@ static void near pascal TYPE_SKIP2(void)
     }
 }
 
-/* ---- TCLOSE (listing AD3A) ---- */
+/* ---- TYPE_CLOSE (ovr118:071A) ---- */
 #include <dos.h>
 
 extern unsigned char  BCC_PACK_FLAG;
@@ -377,10 +372,10 @@ skip_separator:
         REPORT_CURRENT_TOKEN(MSG_STRUCTURE_SIZE_TOO);
     }
     TYPE_W(STRUCT_BODY_TYPE, TAG_SIZE) = (unsigned int)TYPE_SIZE_LOW;
-    REQUIRE_TOKEN_ELSE_ERROR(TOK_RBRACE, MSG_EXPECTED_230);  /* 1.01: 2.0's 0xE6 */
+    REQUIRE_TOKEN_ELSE_ERROR(TOK_RBRACE, MSG_EXPECTED_230);
 }
 
-/* ---- TWRAP (listing AEA1) ---- */
+/* ---- TYPE_WRAP (ovr118:0869) ---- */
 #include <dos.h>
 extern unsigned int far pascal BCC_TYPE_CREATE(unsigned int,unsigned int);
 /* TYPE_WRAP: declares an enumerator name with value of enum type type in the current
@@ -399,7 +394,7 @@ static void near pascal TYPE_WRAP(register unsigned int type,unsigned int name,l
     TYPE_W(type,TAG_MEMBERS)=node;
 }
 
-/* ---- TENUM2 (listing AF07) ---- */
+/* ---- ENUM_BUILD (ovr118:08C4) ---- */
 #include <dos.h>
 
 extern unsigned int  CURRENT_TOKEN_VALUE;
@@ -412,16 +407,15 @@ extern void far TYPE_ATTACH_FAR(unsigned int type, unsigned int name, long value
 static void near pascal TYPE_WRAP(unsigned int type, unsigned int name, long value);
 extern unsigned int far pascal SKIP_TO_SYNC_TOKEN(unsigned int token);
 
-/* ENUM_BUILD: parses an enum body (current token '{') and returns the new enum type.
-   With nested the tag is declared under the name stored at byte 9 of outer (the
-   caller's declaration record), else the enum is anonymous. Enumerators take the
-   next value or an explicit constant (MSG_VALUE_NOT_WITHIN_RANGE past the limit). An
-   enum declared in a parameter list gets attribute 0x20; one declared inside a C++
-   class body (BCC_TREE_FLAG) gets 0x40 and its enumerators become class members
-   (TYPE_ATTACH_FAR), the last one marked with member flag 0x20. The underlying type
-   (TAG_ENUM_BASE) is int with ENUMS_AS_INT_FLAG, else unsigned char
-   (BCC_TYPE_PTR[2]) when all values lie in 0..TYPE_RANGE_TABLE[2].maximum, char when
-   within TYPE_RANGE_TABLE[1], else int. A trailing comma is allowed when
+/* ENUM_BUILD: parses an enum body (current token '{') and returns the new enum type. With
+   nested the tag is declared under the name field of outer (the caller's declaration
+   record), else the enum is anonymous. Enumerators take the next value or an explicit
+   constant (MSG_VALUE_NOT_WITHIN_RANGE past the limit). An enum declared in a parameter
+   list gets attribute 0x20; one declared inside a C++ class body (BCC_TREE_FLAG) gets 0x40
+   and its enumerators become class members (TYPE_ATTACH_FAR), the last one marked with
+   member flag 0x20. The underlying type (TAG_ENUM_BASE) is int with ENUMS_AS_INT_FLAG, else
+   unsigned char (BCC_TYPE_PTR[2]) when all values lie in 0..TYPE_RANGE_TABLE[2].maximum,
+   char when within TYPE_RANGE_TABLE[1], else int. A trailing comma is allowed when
    NOT_ANSI_FLAG is set. */
 unsigned int far pascal ENUM_BUILD(void far *outer, unsigned char nested)
 {
@@ -500,8 +494,7 @@ unsigned int far pascal ENUM_BUILD(void far *outer, unsigned char nested)
     }
     if (scoped != 0)
         MEMBER_B(TAG_W(STRUCT_BODY_TYPE,TAG_MEMBERS),MEMB_FLAGS) |= 0x20;
-    /* 1.01: the ranges are TYPE_RANGE_TABLE's entries 1 (char) and 2 (unsigned
-       char), which 2.0 reads as BCC_ENUM_MIN_LO, BCC_ENUM_MAX_LO and INT_LIMIT */
+    /* TYPE_RANGE_TABLE's entries 1 and 2 are the ranges of char and unsigned char */
     if (ENUMS_AS_INT_FLAG != 0)
         selected = INT_TYPE;
     else if (minimum >= 0L && maximum <= TYPE_RANGE_TABLE[2].maximum)
@@ -511,6 +504,6 @@ unsigned int far pascal ENUM_BUILD(void far *outer, unsigned char nested)
     else
         selected = INT_TYPE;
     TAG_W(expression,TAG_ENUM_BASE) = selected;
-    REQUIRE_TOKEN_ELSE_ERROR(TOK_RBRACE, MSG_EXPECTED_230);  /* 1.01: 2.0's 0xE6 */
+    REQUIRE_TOKEN_ELSE_ERROR(TOK_RBRACE, MSG_EXPECTED_230);
     return expression;
 }

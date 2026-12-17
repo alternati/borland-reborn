@@ -3,29 +3,26 @@
    ELIDE_COPY_ASSIGN, CHECK_ASSIGNMENT, CHECK_INITIALIZATION, CHECK_COMPOUND_ASSIGNMENT,
    CHECK_RETURN_VALUE, CHECK_MULTIPLICATIVE_OP, CHECK_INTEGRAL_OP, CHECK_SUBSCRIPT (+6
    more). Map of all sources: docs/SOURCE-MAP.md. */
-/* Original CO004 (ovr_1bb7_52dd) 0000..19FF as one source; COMMAEXP (19FF..) is a separate -G source. */
+/* The first part of overlay ovr057; expr/COMMAEXP.C is the rest. */
 /* opts: -mm -O -Z -p -Y -y -a */
-/* Overview: the checkers for binary operators, assignments, initialisation, return
-   values, subscripts and member selection in the C++-mode front end. ANALYZE_EXPRESSION
+/* Overview: the checkers for binary operators, assignments, initialisation, return values,
+   subscripts and member selection in the C++-mode front end. ANALYZE_EXPRESSION
    (expr/EXPRDISP.C) calls the CHECK_* function for a node; it analyses both operands,
-   converts them, sets the node's type, and returns the node, a rewritten tree or an
-   error node (REPORT_EXPR_ERROR_PLAIN; message 0 means "already reported").
+   converts them, sets the node's type, and returns the node, a rewritten tree or an error
+   node (REPORT_EXPR_ERROR_PLAIN; message 0 means "already reported").
    PREPARE_BINARY_OPERANDS is the common first step for most binary operators. Its
    parameters, and those of the checkers that pass them on, do not mean what their names
-   say: "mode" is ANALYZE_EXPRESSION's context argument passed through, "scope" (and
-   "type" or "kind" in some checkers) is the wanted result type, and "mask" (or "hint")
-   is the EXPR_FLAGS mask of operand types the operator accepts: 1 integral, 3
-   arithmetic, 7 scalar, 0x17 scalar or pointer (EXPR_FLAGS: 1 integral, 2 floating, 4
-   and 0x10 pointer kinds, 0x40 struct/union, 0x20 unsigned).
-   Pointer arithmetic is made explicit here: p + i becomes p + i * sizeof(*p)
-   (SCALE_POINTER_OPERAND), p - q becomes (p - q) / sizeof(*p), and a[i] becomes *(a + i).
-   Operator 0x2D, unnamed in EXPROP.H, is used for adding an offset to a _seg pointer,
-   giving a far pointer. In C++ mode (CPP_MODE) each checker first tries a
-   user-defined operator (TRY_BINARY_OPERATOR_CALL) and the conversion functions of
-   class operands, and assignment, initialisation and return go to their C++ versions
-   (CHECK_CPP_ASSIGNMENT and friends). INT_TYPE is the int type;
-   NOT_ANSI_FLAG is set when not in strict ANSI mode. The listing headers
-   ("---- name (listing ...) ----") mark where each function sat in the original. */
+   say: "mode" is ANALYZE_EXPRESSION's context argument passed through, "scope" (and "type"
+   or "kind" in some checkers) is the wanted result type, and "mask" (or "hint") is the
+   EXPR_FLAGS mask of operand types the operator accepts: 1 integral, 3 arithmetic, 7
+   scalar, 0x17 scalar or pointer (EXPR_FLAGS: 1 integral, 2 floating, 4 and 0x10 pointer
+   kinds, 0x40 struct/union, 0x20 unsigned). Pointer arithmetic is made explicit here: p + i
+   becomes p + i * sizeof(*p) (SCALE_POINTER_OPERAND), p - q becomes (p - q) / sizeof(*p),
+   and a[i] becomes *(a + i). EOP_SEG_OFFSET is used for adding an offset to a _seg pointer,
+   giving a far pointer. In C++ mode (CPP_MODE) each checker first tries a user-defined
+   operator (TRY_BINARY_OPERATOR_CALL) and the conversion functions of class operands, and
+   assignment, initialisation and return go to their C++ versions (CHECK_CPP_ASSIGNMENT and
+   friends). INT_TYPE is the int type; NOT_ANSI_FLAG is set when not in strict ANSI mode. */
 #include <dos.h>
 #include "DATA.H"
 #include "MSG.H"
@@ -35,7 +32,7 @@
 #include "SYMKIND.H"
 #include "TOKEN.H"
 
-/* ---- SCALE_BY_ELEMENT_SIZE (listing 2DD0) ---- */
+/* ---- SCALE_BY_ELEMENT_SIZE (ovr057:0000) ---- */
 #include <dos.h>
 #include "POOL.H"
 #include "FIELDS.H"
@@ -46,8 +43,8 @@ extern unsigned int far pascal USUAL_ARITHMETIC_CONVERSIONS(unsigned int,unsigne
 extern unsigned int far pascal CONVERT_EXPR_TO_TYPE(unsigned int,unsigned int,unsigned int);
 
 /* SCALE_BY_ELEMENT_SIZE: builds node <token kind> value (value an int constant of type
-   other), e.g. kind 0x18 TOK_STAR for i * size and 0x19 (probably '/') for a pointer
-   difference, gives it node's source position, and converts the result to type other. */
+   other), e.g. kind TOK_STAR for i * size and TOK_SLASH for a pointer difference, gives it
+   node's source position, and converts the result to type other. */
 static unsigned int near pascal SCALE_BY_ELEMENT_SIZE(unsigned int kind,long value,unsigned int node,unsigned int other)
 {
     register unsigned int result;
@@ -61,14 +58,14 @@ static unsigned int near pascal SCALE_BY_ELEMENT_SIZE(unsigned int kind,long val
 }
 #undef T
 
-/* ---- CHECK_OPERAND_KINDS (listing 2E53) ---- */
+/* ---- CHECK_OPERAND_KINDS (ovr057:008A) ---- */
 #include <dos.h>
 extern unsigned int EXPR_POOL_SEG;
 extern void far pascal REPORT_DIAGNOSTIC_AT(int,char far *,char far *,unsigned int,unsigned int);
 
 /* CHECK_OPERAND_KINDS: 1 when both operand types of node are in the EXPR_FLAGS mask;
-   otherwise reports, for each bad operand, "illegal use of pointer" (19), "illegal use
-   of floating point" (47) or message 106 (no MSG.H name) and returns 0. */
+   otherwise reports, for each bad operand, "Illegal use of pointer", "Illegal use of
+   floating point" or "Operator cannot be applied to these operand types", and returns 0. */
 static unsigned char near pascal CHECK_OPERAND_KINDS(unsigned int node,unsigned int mask)
 {
     int code;
@@ -80,7 +77,7 @@ static unsigned char near pascal CHECK_OPERAND_KINDS(unsigned int node,unsigned 
     if((EXPR_FLAGS[left]&mask) && (EXPR_FLAGS[right]&mask))
         return 1;
     if(!(EXPR_FLAGS[left]&mask)) {
-        code=(EXPR_FLAGS[left]&KF_PTR_OR_SEG)?MSG_ILLEGAL_USE_POINTER:(EXPR_FLAGS[left]&KF_FLOATING)?MSG_ILLEGAL_USE_FLOATING:MSG_OPERATOR_NOT_APPLICABLE; /* 1.01: messages 18, 46, 105 */
+        code=(EXPR_FLAGS[left]&KF_PTR_OR_SEG)?MSG_ILLEGAL_USE_POINTER:(EXPR_FLAGS[left]&KF_FLOATING)?MSG_ILLEGAL_USE_FLOATING:MSG_OPERATOR_NOT_APPLICABLE;
         REPORT_DIAGNOSTIC_AT(code,(char far *)0,(char far *)0,EXPR_W(node,EXPR_SRC_LINE),0);
     }
     if(!(EXPR_FLAGS[right]&mask)) {
@@ -90,7 +87,7 @@ static unsigned char near pascal CHECK_OPERAND_KINDS(unsigned int node,unsigned 
     return 0;
 }
 
-/* ---- PREPARE_BINARY_OPERANDS (listing 2F37) ---- */
+/* ---- PREPARE_BINARY_OPERANDS (ovr057:0170) ---- */
 #include <dos.h>
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
@@ -138,7 +135,7 @@ static unsigned char near pascal PREPARE_BINARY_OPERANDS(unsigned int far *outpu
     return 0;
 }
 
-/* ---- SCALE_POINTER_OPERAND (listing 30B8) ---- */
+/* ---- SCALE_POINTER_OPERAND (ovr057:02F3) ---- */
 #include <dos.h>
 extern unsigned int EXPR_POOL_SEG;
 extern long far pascal TYPE_SIZE(unsigned int);
@@ -166,7 +163,7 @@ static unsigned int near pascal SCALE_POINTER_OPERAND(unsigned int node)
     return node;
 }
 
-/* ---- ELIDE_COPY_ASSIGN (listing 3174) ---- */
+/* ---- ELIDE_COPY_ASSIGN (ovr057:03B6) ---- */
 #include <dos.h>
 extern unsigned char far pascal EXPRESSIONS_EQUAL(unsigned int,unsigned int,unsigned char);
 extern void far pascal FREE_EXPR_TREE(unsigned int);
@@ -214,7 +211,7 @@ unsigned char far pascal ELIDE_COPY_ASSIGN(unsigned int far *output)
     return 0;
 }
 
-/* ---- CHECK_ASSIGNMENT (listing 3270) ---- */
+/* ---- CHECK_ASSIGNMENT (ovr057:04B2) ---- */
 #include <dos.h>
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
@@ -274,7 +271,7 @@ unsigned int far pascal CHECK_ASSIGNMENT(unsigned int node)
     return node;
 }
 
-/* ---- CHECK_INITIALIZATION (listing 3491) ---- */
+/* ---- CHECK_INITIALIZATION (ovr057:06D4) ---- */
 #include <dos.h>
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
@@ -286,7 +283,6 @@ extern unsigned int far pascal CONVERT_EXPR_TO_TYPE(unsigned int,unsigned int,un
 extern unsigned int far pascal NULL_CONSTANT_TO_POINTER(unsigned int,unsigned int);
 extern unsigned char far pascal C7_TYPE_COMPAT(unsigned int,unsigned int,unsigned char);
 extern char far * far pascal FORMAT_TYPE(unsigned int);
-/* unnamed stub 0C08:0034 */
 unsigned char far pascal ELIDE_COPY_ASSIGN(unsigned int far *);
 
 /* CHECK_INITIALIZATION: analyses an initialisation (operator 0x47: object = value in a
@@ -319,7 +315,7 @@ unsigned int far pascal CHECK_INITIALIZATION(unsigned int node)
     return node;
 }
 
-/* ---- CHECK_COMPOUND_ASSIGNMENT (listing 3624) ---- */
+/* ---- CHECK_COMPOUND_ASSIGNMENT (ovr057:085B) ---- */
 #include <dos.h>
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far *BCC_TYPE_PTR;
@@ -331,7 +327,6 @@ extern void far pascal SAVE_EXPR_IN_TEMP(unsigned int far *,unsigned int far *);
 extern unsigned int far pascal COPY_EXPR_TREE(unsigned int);
 extern unsigned int far pascal MAKE_BINARY_NODE(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal JOIN_COMMA_EXPR(unsigned int,unsigned int);
-/* unnamed stub 0C43:0020 */
 extern unsigned char far pascal IS_MODIFIABLE_NODE(unsigned int);
 extern unsigned int far pascal CONVERT_TO_RVALUE(unsigned int);
 extern unsigned int far pascal NODE_ENUM_TO_INT(unsigned int);
@@ -382,7 +377,7 @@ unsigned int far pascal CHECK_COMPOUND_ASSIGNMENT(unsigned int node,unsigned int
         right_type=EXPR_W(right,EXPR_TYPE);
     }
     if(EXPR_FLAGS[TYPE_W(right_type,TYPE_KIND)]&KF_PTR_OR_SEG) {
-        code=MSG_ILLEGAL_USE_POINTER; /* 1.01: messages 18, 81, 82 */
+        code=MSG_ILLEGAL_USE_POINTER;
         if(op==EOP_ADD_ASSIGN)
             code=MSG_INVALID_POINTER;
         else if(op==EOP_SUB_ASSIGN)
@@ -403,7 +398,7 @@ unsigned int far pascal CHECK_COMPOUND_ASSIGNMENT(unsigned int node,unsigned int
     else {
         if(!C7_TYPE_COMPAT(left_type,right_type,NOT_ANSI_FLAG))
             return REPORT_EXPR_ERROR(MSG_CANNOT_ASSIGN,FORMAT_TYPE(right_type),FORMAT_TYPE(left_type),node);
-        if((EXPR_W(node,EXPR_OP)==EOP_MOD_ASSIGN || EXPR_W(node,EXPR_OP)==EOP_DIV_ASSIGN || EXPR_W(node,EXPR_OP)==EOP_MUL_ASSIGN) && TYPE_I(left_type,TYPE_KIND)<=TK_UCHAR /* 1.01: kind word at +2 */)
+        if((EXPR_W(node,EXPR_OP)==EOP_MOD_ASSIGN || EXPR_W(node,EXPR_OP)==EOP_DIV_ASSIGN || EXPR_W(node,EXPR_OP)==EOP_MUL_ASSIGN) && TYPE_I(left_type,TYPE_KIND)<=TK_UCHAR )
             left_type=INT_TYPE;
         if((EXPR_FLAGS[TYPE_W(left_type,TYPE_KIND)]&KF_INTEGRAL) && (EXPR_FLAGS[TYPE_W(right_type,TYPE_KIND)]&KF_INTEGRAL) &&
            op!=EOP_MUL_ASSIGN && op!=EOP_DIV_ASSIGN && op!=EOP_MOD_ASSIGN) {
@@ -414,7 +409,7 @@ unsigned int far pascal CHECK_COMPOUND_ASSIGNMENT(unsigned int node,unsigned int
         EXPR_W(node,EXPR_RIGHT)=CONVERT_EXPR_TO_TYPE(left_type,right,0);
         /* right side wider than x: compute x = (T)x op y in the wider type T, evaluating
            x only once (SAVE_EXPR_IN_TEMP); op + (0x08 - 0x13) turns e.g. += into + */
-        if(TYPE_I(EXPR_W(left,EXPR_TYPE),TYPE_KIND)<TYPE_I(EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE),TYPE_KIND)) { /* 1.01: kind at +2 */
+        if(TYPE_I(EXPR_W(left,EXPR_TYPE),TYPE_KIND)<TYPE_I(EXPR_W(EXPR_W(node,EXPR_RIGHT),EXPR_TYPE),TYPE_KIND)) {
             code=0;
             SAVE_EXPR_IN_TEMP(&left,&code);
             EXPR_W(node,EXPR_LEFT)=left;
@@ -428,7 +423,7 @@ unsigned int far pascal CHECK_COMPOUND_ASSIGNMENT(unsigned int node,unsigned int
     return node;
 }
 
-/* ---- CHECK_RETURN_VALUE (listing 39B1) ---- */
+/* ---- CHECK_RETURN_VALUE (ovr057:0BF1) ---- */
 #include <dos.h>
 extern unsigned int EXPR_POOL_SEG; extern unsigned int SCOPE_POOL_SEG;
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
@@ -438,7 +433,6 @@ extern unsigned int far pascal CONVERT_TO_RVALUE(unsigned int);
 extern unsigned int far pascal CONVERT_EXPR_TO_TYPE(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal NULL_CONSTANT_TO_POINTER(unsigned int,unsigned int);
 extern unsigned char far pascal C7_TYPE_COMPAT(unsigned int,unsigned int,unsigned char);
-/* unnamed stub 0C08:003E */
 unsigned char far pascal ELIDE_COPY_ASSIGN(unsigned int far *);
 
 /* CHECK_RETURN_VALUE: analyses a return-value node (operator 0x46: EXPR_TYPE is the
@@ -484,7 +478,7 @@ unsigned int far pascal CHECK_RETURN_VALUE(unsigned int node)
     return node;
 }
 
-/* ---- CHECK_MULTIPLICATIVE_OP (listing 3B28) ---- */
+/* ---- CHECK_MULTIPLICATIVE_OP (ovr057:0D6A) ---- */
 #include <dos.h>
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int);
@@ -500,7 +494,7 @@ unsigned int far pascal CHECK_MULTIPLICATIVE_OP(unsigned int node,
 {
     if(PREPARE_BINARY_OPERANDS(&node,type,hint))
         return node;
-    if((EXPR_W(node,EXPR_OP)==EOP_MOD || EXPR_W(node,EXPR_OP)==EOP_DIV || EXPR_W(node,EXPR_OP)==EOP_MUL) && TYPE_I(type,TYPE_KIND)<=TK_UCHAR /* 1.01: kind at +2, <= 2 (cmp 2; jg) */)
+    if((EXPR_W(node,EXPR_OP)==EOP_MOD || EXPR_W(node,EXPR_OP)==EOP_DIV || EXPR_W(node,EXPR_OP)==EOP_MUL) && TYPE_I(type,TYPE_KIND)<=TK_UCHAR /* 1.01: <= 2 (cmp 2; jg) */)
         type=INT_TYPE;
     if(((EXPR_FLAGS[KIND(EXPR_W(node,EXPR_LEFT))]&KF_ARITHMETIC) || (EXPR_FLAGS[KIND(EXPR_W(node,EXPR_LEFT))]&KF_STRUCT)) &&
        ((EXPR_FLAGS[KIND(EXPR_W(node,EXPR_RIGHT))]&KF_ARITHMETIC) || (EXPR_FLAGS[KIND(EXPR_W(node,EXPR_RIGHT))]&KF_STRUCT))) {
@@ -513,7 +507,7 @@ unsigned int far pascal CHECK_MULTIPLICATIVE_OP(unsigned int node,
 }
 #undef KIND
 
-/* ---- CHECK_INTEGRAL_OP (listing 3C2D) ---- */
+/* ---- CHECK_INTEGRAL_OP (ovr057:0E71) ---- */
 #include <dos.h>
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal CONVERT_EXPR_TO_TYPE(unsigned int,unsigned int,unsigned int);
@@ -544,13 +538,13 @@ unsigned int far pascal CHECK_INTEGRAL_OP(unsigned int node) /* 1.01: no mode */
 
 unsigned int far pascal CHECK_ADDITION(unsigned int node,unsigned int kind);
 
-/* ---- CHECK_SUBSCRIPT (listing 3CE3) ---- */
+/* ---- CHECK_SUBSCRIPT (ovr057:0F26) ---- */
 #include <dos.h>
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_UNARY_NODE(unsigned int,unsigned int);
 unsigned int far pascal CHECK_ADDITION(unsigned int,unsigned int);
 
-/* CHECK_SUBSCRIPT: analyses a[i] as *(a + i) (token 0x18, TOK_STAR, makes the *). */
+/* CHECK_SUBSCRIPT: analyses a[i] as *(a + i) (TOK_STAR makes the *). */
 unsigned int far pascal CHECK_SUBSCRIPT(unsigned int node) /* 1.01: no mode */
 {
     if(CPP_MODE && PREPARE_BINARY_OPERANDS(&node,0,0x17)) return node;
@@ -561,7 +555,7 @@ unsigned int far pascal CHECK_SUBSCRIPT(unsigned int node) /* 1.01: no mode */
     return node;
 }
 
-/* ---- BUILD_MEMBER_ACCESS (listing 3D4F) ---- */
+/* ---- BUILD_MEMBER_ACCESS (ovr057:0F90) ---- */
 #include <dos.h>
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int);
@@ -608,7 +602,7 @@ static unsigned int near pascal BUILD_MEMBER_ACCESS(unsigned int node)
     return node;
 }
 
-/* ---- CHECK_DOT_MEMBER (listing 3EBE) ---- */
+/* ---- CHECK_DOT_MEMBER (ovr057:111B) ---- */
 #include <dos.h>
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
@@ -628,15 +622,15 @@ unsigned int far pascal CHECK_DOT_MEMBER(unsigned int node,unsigned char mode)
     return BUILD_MEMBER_ACCESS(node);
 }
 
-/* ---- CHECK_POINTER_INDIRECTION (listing 3F34) ---- */
+/* ---- CHECK_POINTER_INDIRECTION (ovr057:1192) ---- */
 #include <dos.h>
 #include "EXPRC4.H"
 
 /* CHECK_POINTER_INDIRECTION: analyses p->m and p->*m by turning them into (*p).m and
-   (*p).*m: "kind" is the operator to use afterwards (0x3B EOP_DOT or 0x3C EOP_DOT_STAR).
-   A based pointer is made a normal pointer first. In C++ a class on the left of -> is
-   passed through operator-> (token 0x30) as long as one applies, and ->* may be an
-   overloaded operator. */
+   (*p).*m: "kind" is the operator to use afterwards (0x3B EOP_DOT or 0x3C EOP_DOT_STAR). A
+   based pointer is made a normal pointer first. In C++ a class on the left of -> is passed
+   through operator-> (TOK_ARROW) as long as one applies, and ->* may be an overloaded
+   operator. */
 unsigned int far pascal CHECK_POINTER_INDIRECTION(unsigned int node,unsigned int kind) /* 1.01: no mode */
 {
     unsigned int temporary;
@@ -674,7 +668,7 @@ unsigned int far pascal CHECK_POINTER_INDIRECTION(unsigned int node,unsigned int
     return node;
 }
 
-/* ---- CHECK_ADDITION (listing 40F4) ---- */
+/* ---- CHECK_ADDITION (ovr057:1354) ---- */
 #include <dos.h>
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int);
@@ -720,7 +714,7 @@ unsigned int far pascal CHECK_ADDITION(unsigned int node,unsigned int kind) /* 1
 }
 #undef VOID_POINTER
 
-/* ---- CHECK_SUBTRACTION (listing 429D) ---- */
+/* ---- CHECK_SUBTRACTION (ovr057:150A) ---- */
 #include <dos.h>
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int);
@@ -763,7 +757,7 @@ unsigned int far pascal CHECK_SUBTRACTION(unsigned int node,unsigned int type) /
     return USUAL_ARITHMETIC_CONVERSIONS(type,node);
 }
 
-/* ---- CHECK_LOGICAL_OP (listing 44A1) ---- */
+/* ---- CHECK_LOGICAL_OP (ovr057:1719) ---- */
 #include <dos.h>
 extern unsigned int EXPR_POOL_SEG; extern unsigned int SCOPE_POOL_SEG;
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
@@ -789,7 +783,7 @@ unsigned int far pascal CHECK_LOGICAL_OP(unsigned int node)
     return node;
 }
 
-/* ---- CHECK_COMPARISON (listing 4610) ---- */
+/* ---- CHECK_COMPARISON (ovr057:1775) ---- */
 #include <dos.h>
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int);

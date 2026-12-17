@@ -4,18 +4,14 @@
    function named in #pragma startup/exit. Entry points: EVAL_CONSTANT_CONDITION,
    FIND_NAMED_FUNCTION_PREPARED. Map of all sources: docs/SOURCE-MAP.md. */
 /* Overview: two services the C++ front end provides to the preprocessor.
-   EVAL_CONSTANT_CONDITION evaluates the expression of an #if or #elif with
-   the compiler's own expression parser (PARSE_ASSIGNMENT_EXPR), so #if
-   accepts what a constant expression in the language accepts; with
-   MACRO_MODE set the lexer returns token 10 at the end of the directive
-   line, which ends the expression.  The parser's token state is saved
-   around it, because a directive can occur while the parser holds a
-   lookahead token.  FIND_NAMED_FUNCTION_PREPARED looks up the function
-   named in #pragma startup or #pragma exit.  The C front end has its own
-   versions in CPRAGFN.C; PREPROC.C reaches the right one through function
-   pointers (EVAL_EXPRESSION, PRAGMA_FUNC_LOOKUP_HOOK).  The E, EL, S and T
-   macros read words and longs of expression, symbol and type records at
-   raw offsets. */
+   EVAL_CONSTANT_CONDITION evaluates the expression of an #if or #elif with the compiler's
+   own expression parser (PARSE_ASSIGNMENT_EXPR), so #if accepts what a constant expression
+   in the language accepts; with MACRO_MODE set the lexer returns TOK_EOL at the end of the
+   directive line, which ends the expression.  The parser's token state is saved around it,
+   because a directive can occur while the parser holds a lookahead token.
+   FIND_NAMED_FUNCTION_PREPARED looks up the function named in #pragma startup or #pragma
+   exit.  The C front end has its own versions in CPRAGFN.C; PREPROC.C reaches the right one
+   through function pointers (EVAL_EXPRESSION, PRAGMA_FUNC_LOOKUP_HOOK). */
 #include <dos.h>
 #include "CPPIFEXP.H"
 #include "MSG.H"
@@ -24,12 +20,12 @@
 #include "POOL.H"
 #include "FIELDS.H"
 
-/* 0000: full token snapshots; restore parser mode before testing the result. */
-/* Returns 1 with the value in TOKEN_CONST_VALUE if the expression folds to a
-   constant (an EOP_CONST node, whose long value is at offset 10), else
-   reports "constant expression required" and returns 0.  The expression is
-   converted to long first.  Recording of tokens is switched off while the
-   directive is read, so directive tokens never enter a token stream. */
+/* ---- EVAL_CONSTANT_CONDITION (ovr077:0000) ---- */
+/* Returns 1 with the value in TOKEN_CONST_VALUE if the expression folds to a constant (an
+   EOP_CONST node, whose long value is at EXPR_LEFT), else reports "constant expression
+   required" and returns 0.  The expression is converted to long first.  Recording of tokens
+   is switched off while the directive is read, so directive tokens never enter a token
+   stream. */
 int far pascal EVAL_CONSTANT_CONDITION(void)
 {
     unsigned char saved_mode;
@@ -58,7 +54,7 @@ int far pascal EVAL_CONSTANT_CONDITION(void)
     return 0;
 }
 
-/* 00C8: missing symbol returns FFFF, valid function returns prepared handle. */
+/* ---- FIND_NAMED_FUNCTION_PREPARED (ovr077:00C8) ---- */
 /* Looks up the name in NAME_BUFFER.  Returns 0xFFFF if it is undefined
    (reported), the prepared symbol if it is a function (TK_FUNCTION) that
    takes no parameters (or any function if allow_parameters), else 0. */

@@ -2,8 +2,9 @@
 /* Role: C++ expressions: reference binding and dereference, derived-to-base and
    base-to-derived pointer conversion, virtual base pointers, base offsets, temporary
    objects. Entry points: MAKE_REFERENCE, DEREF_REFERENCE_EXPR, CONVERT_DERIVED_TO_BASE,
-   CONVERT_BASE_TO_DERIVED, ADJUST_MEMBER_FUNC_PTR_BASE, ADJUST_NODE_BASE_OFFSET,
-   GET_BASE_OFFSET, CONSTRUCT_TEMP_OBJECT (+2 more). Map of all sources: docs/SOURCE-MAP.md. */
+   CONVERT_BASE_TO_DERIVED, ADJUST_MEMBER_FUNC_PTR_BASE, GET_BASE_OFFSET,
+   CONSTRUCT_TEMP_OBJECT, IS_OBJECT_RVALUE, REWRITE_FOR_REFERENCE_BIND. Map of all sources:
+   docs/SOURCE-MAP.md. */
 /* Overview: expression rewrites the C++ front end needs for references, class
    hierarchies and temporaries. Called from expression analysis (expr/UNARYOP.C,
    EXPRCHK.C, CONVERT.C), CPPEXPCK.C, CPPCALL.C and the constructor builders.
@@ -11,14 +12,14 @@
      selects pointer-like kinds). MAKE_REFERENCE retypes a pointer-valued node as a
      reference, STRIP_REFERENCE does the reverse, DEREF_REFERENCE_EXPR turns a
      reference-valued node into the object it refers to.
-   - Base class conversion: ACCUMULATE_BASE_OFFSET finds the path from a derived class
-     down to a base and adds up the subobject offsets; each virtual base on the path
-     cannot be reached by a constant, so it adds a read of the virtual base pointer
+   - Base class conversion: ACCUMULATE_BASE_OFFSET finds the path from a derived class down
+     to a base and adds up the subobject offsets; each virtual base on the path cannot be
+     reached by a constant, so it adds a read of the virtual base pointer
      (MAKE_VBASE_POINTER_EXPR) to a chain, built inside out by BUILD_BASE_ADJUST_EXPR.
-     CONVERT_DERIVED_TO_BASE and CONVERT_BASE_TO_DERIVED use that to convert pointers
-     (with a null test so a null pointer stays null) and references. GET_BASE_OFFSET
-     gives a constant offset. ADJUST_MEMBER_FUNC_PTR_BASE and ADJUST_NODE_BASE_OFFSET
-     move pointers to members between classes.
+     CONVERT_DERIVED_TO_BASE and CONVERT_BASE_TO_DERIVED use that to convert pointers (with
+     a null test so a null pointer stays null) and references. GET_BASE_OFFSET gives a
+     constant offset. ADJUST_MEMBER_FUNC_PTR_BASE moves a pointer to member function between
+     classes.
    - CONSTRUCT_TEMP_OBJECT builds an object with a constructor in a temporary and
      registers its destructor on the current scope.
    - IS_OBJECT_RVALUE and REWRITE_FOR_REFERENCE_BIND deal with C++ expressions whose
@@ -33,7 +34,7 @@
    1.01: built with -y (line numbers): its line-number ops keep the MAKE_REFERENCE
    arms of CONVERT_DERIVED_TO_BASE and CONVERT_BASE_TO_DERIVED apart, so 2.0's
    do-nothing _SI=_SI there is not needed (without -y and without it, both differ). */
-/* Original CO06A (ovr_1dad_add3) as one source. */
+/* The whole of overlay ovr162 (2596 bytes). */
 /* opts: -mm -O -Z -p -Y -a -y */
 #include <dos.h>
 #include "DATA.H"
@@ -52,7 +53,7 @@ extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int first,
                                         unsigned int second,
                                         unsigned char third);
 
-/* ---- STRIP_REFERENCE (listing ovr_1dad_add3:DD30) ---- */
+/* ---- STRIP_REFERENCE (ovr162:0000) ---- */
 
 /* STRIP_REFERENCE: if node value has a reference type, retypes it in place as the
    matching pointer type (same target and kind, no reference bit). Returns value. */
@@ -73,9 +74,10 @@ unsigned int far pascal MAKE_REFERENCE(unsigned int value);
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int,unsigned int,unsigned char);
 
-/* ---- MAKE_REFERENCE (listing ovr_1dad_add3:DD98) ---- */
-/* MAKE_REFERENCE: if node value has a (non-reference) pointer type, retypes it in place
-   as a reference to the same target, keeping the pointer mode and word 9. */
+/* ---- MAKE_REFERENCE (ovr162:006A) ---- */
+/* MAKE_REFERENCE: if node value has a (non-reference) pointer type, retypes it in place as
+   a reference to the same target, keeping the pointer mode and the word at
+   TYPE_PTR_BASE. */
 unsigned int far pascal MAKE_REFERENCE(register unsigned int value)
 {
     register unsigned int type;
@@ -95,12 +97,11 @@ extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int);
 extern void far pascal FREE_EXPR_NODE(unsigned int);
 
-/* ---- DEREF_REFERENCE_EXPR (listing ovr_1dad_add3:DE24) ---- */
-/* DEREF_REFERENCE_EXPR: turns a reference-valued expression into the referred object:
-   &x typed as a reference to x's type gives back x itself, anything else gets a
-   dereference node (MAKE_DEREF_NODE). A reference to type kind 18 (probably a
-   function) is left alone. A symbol of storage class 14 (a member alias) is an error
-   here (MSG_ILLEGAL_STRUCTURE). */
+/* ---- DEREF_REFERENCE_EXPR (ovr162:00F8) ---- */
+/* DEREF_REFERENCE_EXPR: turns a reference-valued expression into the referred object: &x
+   typed as a reference gives back x itself, anything else gets a dereference node
+   (MAKE_DEREF_NODE). A symbol of storage class 14 (a member alias) is an error here
+   (MSG_ILLEGAL_STRUCTURE). */
 unsigned int far pascal DEREF_REFERENCE_EXPR(unsigned int value)
 {
     unsigned int next;
@@ -109,8 +110,8 @@ unsigned int far pascal DEREF_REFERENCE_EXPR(unsigned int value)
         if ((SYM_B(EXPR_W(value,EXPR_LEFT),SYM_STORAGE_CLASS)>>3)==SC_MEMBER_ALIAS)
             return REPORT_EXPR_ERROR_PLAIN(MSG_ILLEGAL_STRUCTURE,value);
     }
-    /* 1.01: no test for a reference to a function, and &x is undone without
-       comparing types (TCC.EXE tests only op 32h) */
+    /* 1.01: no test for a reference to a function, and &x is undone without comparing types
+       (TCC.EXE tests only for EOP_ADDR) */
     if (EXPR_FLAGS[TYPE_W(EXPR_W(value,EXPR_TYPE),TYPE_KIND)]&KF_PTR_OR_SEG) {
         if (TYPE_B(EXPR_W(value,EXPR_TYPE),TYPE_ATTRS)&TA_REFERENCE) {
             if (EXPR_W(value,EXPR_OP)==EOP_ADDR) {
@@ -130,7 +131,7 @@ extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int, unsigned int, uns
 extern unsigned int far pascal MAKE_UNARY_NODE(unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_CAST_NODE(unsigned int, unsigned int);
 
-/* ---- MAKE_VBASE_POINTER_EXPR (listing ovr_1dad_add3:DF00) ---- */
+/* ---- MAKE_VBASE_POINTER_EXPR (ovr162:0187) ---- */
 /* MAKE_VBASE_POINTER_EXPR: *(value **)<hole>: reads a virtual base pointer of class
    value. The cast's operand is left 0; BUILD_BASE_ADJUST_EXPR fills it in. */
 static unsigned int far pascal MAKE_VBASE_POINTER_EXPR(unsigned int value)
@@ -147,12 +148,12 @@ extern unsigned int far pascal MAKE_CAST_NODE(unsigned int, unsigned int);
 extern unsigned int far pascal MAKE_BINARY_NODE(unsigned int, unsigned int, unsigned int);
 extern unsigned int far pascal MAKE_INT_CONSTANT(unsigned int, long);
 
-/* ---- BUILD_BASE_ADJUST_EXPR (listing ovr_1dad_add3:DF3D) ---- */
-/* BUILD_BASE_ADJUST_EXPR: makes (char *)third + value (no addition when value is 0).
-   If node, a chain of virtual base pointer reads, is given, the result is stored in
-   the chain's innermost empty cast (op 0x35 with EXPR_LEFT 0; [0] and [5] are
-   EXPR_OP and EXPR_LEFT as word indexes) and the chain is returned, so the
-   new expression becomes the address the deepest read starts from. */
+/* ---- BUILD_BASE_ADJUST_EXPR (ovr162:01BF) ---- */
+/* BUILD_BASE_ADJUST_EXPR: makes (char *)third + value (no addition when value is 0). If
+   node, a chain of virtual base pointer reads, is given, the result is stored in the
+   chain's innermost empty cast (EOP_CAST with EXPR_LEFT 0; [0] and [5] are EXPR_OP and
+   EXPR_LEFT as word indexes) and the chain is returned, so the new expression becomes the
+   address the deepest read starts from. */
 static unsigned int far pascal BUILD_BASE_ADJUST_EXPR(register unsigned int node, int value,
                                         register unsigned int third)
 {
@@ -173,7 +174,7 @@ static unsigned int far pascal BUILD_BASE_ADJUST_EXPR(register unsigned int node
 
 static void far pascal ACCUMULATE_BASE_OFFSET(register unsigned int left,unsigned int right, int far *delta,unsigned int far *out, unsigned char far *state);
 
-/* ---- ACCUMULATE_BASE_OFFSET (listing ovr_1dad_add3:DFAD) ---- */
+/* ---- ACCUMULATE_BASE_OFFSET (ovr162:022F) ---- */
 /* ACCUMULATE_BASE_OFFSET: finds base class left inside class right (depth first, the
    first path found) and accumulates how to get there: *delta collects constant
    offsets; at a virtual base the offset so far and a virtual base pointer read are
@@ -223,7 +224,7 @@ extern unsigned int far pascal CHECK_CAST(unsigned int);
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int,unsigned int,unsigned char);
 
-/* ---- CONVERT_DERIVED_TO_BASE (listing ovr_1dad_add3:E08D) ---- */
+/* ---- CONVERT_DERIVED_TO_BASE (ovr162:030D) ---- */
 /* CONVERT_DERIVED_TO_BASE: converts node, a pointer to class target, to a pointer to
    base class type, going through class middle first when it is not 0. With flag the
    value is a reference: the result is retyped as a reference and no null test is
@@ -278,7 +279,7 @@ extern unsigned int far pascal CHECK_CAST(unsigned int);
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int,unsigned int,unsigned char);
 
-/* ---- CONVERT_BASE_TO_DERIVED (listing ovr_1dad_add3:E1D1) ---- */
+/* ---- CONVERT_BASE_TO_DERIVED (ovr162:0467) ---- */
 /* CONVERT_BASE_TO_DERIVED: converts node, a pointer to base class target, to a pointer
    to derived class type by subtracting the base's constant offset (a virtual base
    cannot be converted this way; only the constant part is used). A pointer (flag 0)
@@ -324,19 +325,18 @@ extern unsigned int far pascal MAKE_INT_CONSTANT(unsigned int,long);
 extern unsigned int far pascal MAKE_CONDITIONAL_NODE(unsigned int,unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal JOIN_COMMA_EXPR(unsigned int,unsigned int);
 
-/* ---- ADJUST_MEMBER_FUNC_PTR_BASE (listing ovr_1dad_add3:E2CB) ---- */
-/* ADJUST_MEMBER_FUNC_PTR_BASE: converts a pointer to member function between classes
-   left and right. node is the conversion node (it is freed; its operand is used and
-   the result gets the node's type). The offset between the classes is added to the
-   pointer's this-adjust part: directly for a 0x48 constant, otherwise through a
-   temporary: (tmp = value, tmp.delta += tmp ? offset : 0, tmp), where delta is the
-   member MEMBER_PTR_DELTA_MEMBER of the struct MEMBER_PTR_CLASS_TYPE (token 0x0C is
-   probably '+='). temp is a side-effect-free place to use, or 0 to make a new local. */
-/* 1.01: three parameters: node is the value itself (the caller frees the conversion
-   node), the offset is always that of left inside right (no IS_BASE_CLASS test), and
-   the temporary is always a new local, named again with MAKE_SYMBOL_NODE at each use;
-   the first assignment uses op 5 (TCC.EXE: mov ax,5; push ax). CPPCAST.C calls it at
-   ovr162:0561. */
+/* ---- ADJUST_MEMBER_FUNC_PTR_BASE (ovr162:0561) ---- */
+/* ADJUST_MEMBER_FUNC_PTR_BASE: converts a pointer to member function between classes left
+   and right. node is the conversion node (it is freed; its operand is used and the result
+   gets the node's type). The offset between the classes is added to the pointer's
+   this-adjust part: directly for a 0x48 constant, otherwise through a temporary: (tmp =
+   value, tmp.delta += tmp ? offset : 0, tmp), where delta is the member
+   MEMBER_PTR_DELTA_MEMBER of the struct MEMBER_PTR_CLASS_TYPE (token 0x0C is
+   TOK_ADD_ASSIGN). temp is a side-effect-free place to use, or 0 to make a new local. */
+/* 1.01: three parameters: node is the value itself (the caller frees the conversion node),
+   the offset is always that of left inside right (no IS_BASE_CLASS test), and the temporary
+   is always a new local, named again with MAKE_SYMBOL_NODE at each use; the first
+   assignment uses TOK_OP_INIT. CPPCAST.C calls it at ovr162:0561. */
 unsigned int far pascal ADJUST_MEMBER_FUNC_PTR_BASE(register unsigned int node,unsigned int left,
                                  unsigned int right)
 {
@@ -379,7 +379,7 @@ extern void far pascal FREE_EXPR_TREE(unsigned int);
 extern unsigned int far pascal COLLECT_VBASES(unsigned int);
 extern void far pascal FREE_PARAM_ITEM(unsigned int);
 
-/* ---- GET_BASE_OFFSET (listing ovr_1dad_add3:E54E) ---- */
+/* ---- GET_BASE_OFFSET (ovr162:068D) ---- */
 /* GET_BASE_OFFSET: the offset of base class left inside class right as a constant: 0
    when left is not a base of right; when the path goes through a virtual base, the
    offset of left in COLLECT_VBASES(right) (right taken as a complete object; 0 if left
@@ -421,12 +421,12 @@ extern unsigned int far pascal JOIN_COMMA_EXPR(unsigned int,unsigned int);
 extern unsigned int far pascal REGISTER_TEMP_DESTRUCTOR(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsigned int);
 
-/* ---- CONSTRUCT_TEMP_OBJECT (listing ovr_1dad_add3:E5F0) ---- */
-/* CONSTRUCT_TEMP_OBJECT: constructs an object of type with argument list value.
-   When node is an object of the same type without side effects, it is constructed
-   in place: (node.type(value), node). Otherwise a new local temporary is used,
-   giving *(tmp.type(value), &tmp), and the temporary's destructor is put on the
-   current scope's SCOPE_TEMPS list (scope word 16). Returns the analyzed tree. */
+/* ---- CONSTRUCT_TEMP_OBJECT (ovr162:071F) ---- */
+/* CONSTRUCT_TEMP_OBJECT: constructs an object of type with argument list value. When node
+   is an object of the same type without side effects, it is constructed in place:
+   (node.type(value), node). Otherwise a new local temporary is used, giving
+   *(tmp.type(value), &tmp), and the temporary's destructor is put on the current scope's
+   SCOPE_TEMPS list (scope word 0x10). Returns the analyzed tree. */
 /* 1.01: node is not declared register (the compiler gives it DI, result SI) */
 unsigned int far pascal CONSTRUCT_TEMP_OBJECT(unsigned int type,unsigned int value,unsigned int node)
 {
@@ -450,7 +450,7 @@ unsigned int far pascal CONSTRUCT_TEMP_OBJECT(unsigned int type,unsigned int val
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned char far pascal IS_LVALUE(unsigned int);
 
-/* ---- IS_OBJECT_RVALUE (listing ovr_1dad_add3:E6BF) ---- */
+/* ---- IS_OBJECT_RVALUE (ovr162:07EE) ---- */
 /* IS_OBJECT_RVALUE: tells whether node is an expression that
    yields an object in C++ although it is not a plain lvalue: an assignment or compound
    assignment, a ++ or -- without node flag 2 (the prefix form, probably), a comma
@@ -486,13 +486,12 @@ extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsi
 extern unsigned int far pascal JOIN_COMMA_EXPR(unsigned int,unsigned int);
 extern unsigned int far pascal COPY_EXPR_TREE(unsigned int);
 
-/* ---- REWRITE_FOR_REFERENCE_BIND (listing ovr_1dad_add3:E7C0) ---- */
-/* REWRITE_FOR_REFERENCE_BIND: makes an object-yielding expression (see
-   IS_OBJECT_RVALUE) addressable, before & is applied or a reference is bound:
-   x op= y becomes *(save, x op= y, &x) with x's address kept in a temporary when
-   needed; for comma (op 42) and ?: (op 37) the parts are rewritten and their
-   addresses taken. Lvalues, references and other expressions are returned as they
-   are. */
+/* ---- REWRITE_FOR_REFERENCE_BIND (ovr162:08F0) ---- */
+/* REWRITE_FOR_REFERENCE_BIND: makes an object-yielding expression (see IS_OBJECT_RVALUE)
+   addressable, before & is applied or a reference is bound: x op= y becomes *(save, x op=
+   y, &x) with x's address kept in a temporary when needed; for comma (EOP_COMMA) and ?:
+   (EOP_QUESTION) the parts are rewritten and their addresses taken. Lvalues, references and
+   other expressions are returned as they are. */
 unsigned int far pascal REWRITE_FOR_REFERENCE_BIND(register unsigned int node)
 {
     unsigned int kind,value,temp;

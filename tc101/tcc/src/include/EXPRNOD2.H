@@ -5,7 +5,7 @@
 #include "STRUCTS.H"
 typedef unsigned int C58Word;
 typedef unsigned char C58Byte;
-/* The allocator/copy protocol observes the entire twenty-byte record. */
+/* A whole C expression node (EXPR_C_RECSIZE), for copies. */
 struct C58Record { unsigned char bytes[20]; };
 extern struct Pool EXPR_POOL_SEG;
 extern unsigned char (far pascal *GET_TYPE_KIND_HOOK)(unsigned int);
@@ -14,7 +14,7 @@ extern unsigned int (far pascal *NEW_SYMBOL_NODE_HOOK)(signed char,unsigned int,
 extern unsigned int (far pascal *NEW_BITFIELD_NODE_HOOK)(unsigned int,unsigned int,unsigned char,unsigned char);
 extern unsigned int (far pascal *NEW_TEMPORARY_HOOK)(unsigned int);
 extern int (far pascal *TREE_HAS_SIDE_EFFECTS_HOOK)(unsigned int);
-/* Actual callers transport whole WORD slots through these two BYTE-consuming APIs. */
+/* match: the callers push whole words for the byte arguments. */
 typedef unsigned int (far pascal *C58BinaryWordTransport)(unsigned int,unsigned int,unsigned int,unsigned int);
 typedef unsigned int (far pascal *C58ModeWordTransport)(unsigned int,unsigned int,unsigned int,unsigned int,unsigned int);
 static int near pascal BCC_NODE_TEST2(unsigned int);

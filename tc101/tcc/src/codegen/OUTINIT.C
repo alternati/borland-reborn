@@ -13,12 +13,7 @@
    the debug type counter at 24, and opens either the assembly output (COMPILER_MODE set,
    -S) or the object file. Bit 1 of CODE_OUTPUT_FLAGS is set when an object file name is
    given and an object file is really written (not compiling via assembler). */
-/* 1.01: carried from bc20/bcc's codegen/OUTINIT.C (ovr140_STOVR141), which the carry
-   survey did not pair (TCC.EXE's ovr137 was listed as code with no BCC module). The only
-   change is that 1.01 has no queued-word pool: TCC.EXE initialises 14 pools, ending with
-   SEGDEF_POOL_SEG (82ACh), and goes straight on to DEBUG_TYPE_COUNTER. In 1.01 the pools
-   are at 825C (code bytes), 8264, 8274, 829C, then the unused ones at 824C, 8254, 8284,
-   82A4, 827C, 828C, 8294, 826C, 81E4, then 82AC. */
+/* 1.01: 14 pools; 2.0 has one more, for queued words. */
 #include "RTL.H"
 #include "STRUCTS.H"
 #include "OUTPUT.H"

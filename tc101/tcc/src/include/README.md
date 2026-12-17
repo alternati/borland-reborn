@@ -46,9 +46,9 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
   the tool lays out each record from 2.0's field order and sizes, byte-packed (checked against
   bc20/bcc's FIELDS.H) and word-aligned, in 1.01's field order where that differs and with
   1.01's width where that differs, and checks the result against every 1.01 offset read from
-  TCC.EXE (`python3 tools/fields101.py` prints all of it). Names, comments and line endings are
-  bc20/bcc's; the comments still describe 2.0's layouts and sizes (a note at the head of the
-  file says what differs).
+  TCC.EXE (`python3 tools/fields101.py` prints all of it). Names and line endings are
+  bc20/bcc's; the comments are 1.01's, corrected in the file itself (`--write` keeps them). Names
+  of fields that only 2.0 has (precompiled headers, DDVT) stay, marked `2.0 only`.
 
   | Record | Names | 2.0 -> 1.01 |
   |---|---|---|
@@ -133,9 +133,9 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
     array size (long) +2, the three modifier bytes as one 4-byte struct at +6 (`-a` rounds
     its size up to even), parameters +0Ah, child +0Ch. In the sweep both gain and lose no
     function; four functions come closer, none farther (docs/TOOLCHAIN.md).
-  - COP_OPCODE's comment says 1.01's entries of CODE_OP_INFO_TABLE are 20 bytes (below, "Code
-    ops"); a hand edit of a comment, which `--write` keeps.
-  - RECORDS.H (the same layouts as structs, for reading) is unchanged: no source includes it.
+  - RECORDS.H (the same layouts as structs, for reading; no source includes it) has 1.01's offsets
+    in its comments. Compiled with `-a` its members fall there, but for three structs that keep
+    2.0's order (its head says which).
 - **POOL.H**: TAG_W reads TYPE_POOL, not TAG_BODY_POOL_SEG: in 1.01 the tag body is a type
   record (FIELDS.H above). In the sweep this gains SYMBOL_ACCESSIBLE (ACCESS.C) and loses
   nothing. Added accessors: PEXPR_, PSTOR_ and BPATH_ for the records above, and the widths the
@@ -144,7 +144,7 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
   HIGH_WORD (the two op numbers of a long) with VOLATILE_LOW and VOLATILE_HIGH, which the code
   that rereads memory needs for its bytes, in BACKEND.H; C_NEXT_TOKEN (the C front end's next
   token) and HEX_LETTER in FRONTEND.H; POOL_DESC, INIT_POOL and EXPR_LOCATION in STRUCTS.H.
-- **DATA.H**: bc20/bcc's (2.0's addresses in the comments, address order), with these
+- **DATA.H**: bc20/bcc's (2.0's address order; the addresses in the comments are 1.01's), with these
   changes, listed in a comment at its end:
   - **Absent**: the data 2.0 added for code 1.01 does not have, so that a carried source that
     uses it fails to compile, as with MSG.H's undefined names: OPTION_SS_EQUALS_DS (DS:177A,
@@ -162,7 +162,6 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
     SEGNAMES.H (which includes DATA.H) no longer does, so driver/SEGNAMES.C includes it as
     bc20/bcc's does. INITPOOL.H still declares the banks as `struct Pool`
     (driver/INITPOOL.C sets up each descriptor, whose first word is the segment), without POOL_HASH, and does not include DATA.H.
-  - CURRENT_BANK_INDEX's comment gives 1.01's address too (DS:7D4C).
   - **TYPECHECK_OP_FLAGS** names the flag table itself, indexed `[op-8]` (ops 8..0x33): 1.01's
     is at DS:3164 and TCC.EXE indexes it so (the merged expr/EXPRPARS.C). bc20/bcc declared
     2.0's biased base, DS:3535, 16 bytes before the table (DS:3545), which 2.0's code indexes

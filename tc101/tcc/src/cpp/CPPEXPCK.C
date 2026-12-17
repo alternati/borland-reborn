@@ -59,7 +59,7 @@ extern unsigned int far pascal MAKE_CONDITIONAL_NODE(unsigned int,unsigned int,u
 extern unsigned int far pascal JOIN_COMMA_EXPR(unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_SYMBOL_NODE(unsigned int);
 
-/* ---- CHECK_CPP_ASSIGNMENT (listing 6DE0) ---- */
+/* ---- CHECK_CPP_ASSIGNMENT (ovr074:0000) ---- */
 /* CHECK_CPP_ASSIGNMENT: finishes assignment node (EXPR_TYPE the left side's type):
    converts a derived class object on the right to the base on the left, applies a
    conversion function when a scalar is assigned from a class (mask 7), checks
@@ -129,21 +129,20 @@ extern unsigned int far pascal CREATE_LOCAL_TEMP(unsigned int);
 extern unsigned int far pascal MAKE_BINARY_NODE(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal FIND_COPY_CTOR(unsigned int,unsigned char);
 
-/* ---- CHECK_CPP_INITIALIZATION (listing 705E) ---- */
+/* ---- CHECK_CPP_INITIALIZATION (ovr074:0282) ---- */
 /* 1.01: two parameters (one word pushed after &node) */
 extern unsigned char far pascal TRY_BINARY_OPERATOR_CALL(unsigned int far *,unsigned int);
-/* CHECK_CPP_INITIALIZATION: finishes initialization node (operator 0x47; EXPR_LEFT
-   the object, EXPR_RIGHT the value, EXPR_TYPE the object's type).
-   A reference is bound like this: compatible pointer value: plain assignment; an lvalue
-   (not a bit field) of the referred type or a class derived from it: its address; a
-   reference member may not be bound to a parameter (MSG_REFERENCE_MEMBER) nor to a
-   temporary (MSG_REFERENCE_MEMBER_NEEDS); otherwise a local temporary initialized from
-   the value is made and bound, with MSG_TEMPORARY_USED for a reference to non-const.
-   When FIND_USER_CONVERSION picks a constructor, the node becomes a constructor call
-   through TRY_BINARY_OPERATOR_CALL, except when the value is a call result (op 0x36)
-   of the same class or a derived one and the class has a copy constructor: that
-   value is copied like an assignment instead. Otherwise the node is checked like an
-   assignment (operator EOP_ASSIGN) and ELIDE_COPY_ASSIGN may simplify it. */
+/* CHECK_CPP_INITIALIZATION: finishes initialization node (operator 0x47; EXPR_LEFT the
+   object, EXPR_RIGHT the value, EXPR_TYPE the object's type). A reference is bound like
+   this: compatible pointer value: plain assignment; an lvalue (not a bit field) of the
+   referred type or a class derived from it: its address; a reference member may not be
+   bound to a temporary (MSG_REFERENCE_MEMBER_NEEDS); otherwise a local temporary
+   initialized from the value is made and bound, with MSG_TEMPORARY_USED for a reference to
+   non-const. When FIND_USER_CONVERSION picks a constructor, the node becomes a constructor
+   call through TRY_BINARY_OPERATOR_CALL, except when the value is a call result (op 0x36)
+   of the same class or a derived one and the class has a copy constructor: that value is
+   copied like an assignment instead. Otherwise the node is checked like an assignment
+   (operator EOP_ASSIGN) and ELIDE_COPY_ASSIGN may simplify it. */
 unsigned int far pascal CHECK_CPP_INITIALIZATION(unsigned int node)
 {
     unsigned int rtype;
@@ -164,8 +163,8 @@ unsigned int far pascal CHECK_CPP_INITIALIZATION(unsigned int node)
            (TCC.EXE goes from REWRITE_FOR_REFERENCE_BIND straight to IS_LVALUE) */
         if((IS_LVALUE(right) || IS_NAMED_OBJECT_EXPR(right)) && !IS_BIT_FIELD_NODE(right) &&
            (TYPES_COMPATIBLE(TYPE_W(type,TYPE_TARGET),rtype,1) || IS_BASE_CLASS(TYPE_W(type,TYPE_TARGET),rtype,1))) {
-            /* 1.01: no MSG_REFERENCE_MEMBER check (a reference member bound to a
-               parameter); the message is not in 1.01's table */
+            /* 1.01: 2.0 also rejects a reference member bound to a parameter here; 1.01 has
+               no such message */
             right=MAKE_REFERENCE(MAKE_ADDRESS_OF(right));
             EXPR_W(node,EXPR_RIGHT)=CONVERT_EXPR_TO_TYPE(type,right,EXPR_W(node,EXPR_LEFT));
             return node;
@@ -222,16 +221,16 @@ extern unsigned int far pascal BUILD_TEMP_DESTRUCTORS(unsigned int,unsigned int)
 extern unsigned int far pascal MAKE_LIST_NODE(unsigned int,unsigned int);
 extern void far pascal FREE_EXPR_NODE(unsigned int);
 
-/* ---- CHECK_CPP_RETURN_VALUE (listing 7584) ---- */
-/* CHECK_CPP_RETURN_VALUE: finishes the return of a value: node is an assignment-like
-   node whose EXPR_TYPE is the function's return type, EXPR_LEFT the place for a class
-   result (0 when none) and EXPR_RIGHT the value; scope is the temporary-destructor list
-   position at the function's start, so BUILD_TEMP_DESTRUCTORS adds the destructor calls
-   of everything newer. A reference result must be an lvalue that is not a local
-   (storage class 5) or a named object (MSG_ATTEMPTING_RETURN, _301). A class result is
-   built with ELIDE_COPY_ASSIGN, a conversion function, or a constructor call on the
-   result place. When destructors must run after a scalar value is computed, the value
-   is first saved in a temporary: (tmp = value, destructors, tmp). */
+/* ---- CHECK_CPP_RETURN_VALUE (ovr074:073F) ---- */
+/* CHECK_CPP_RETURN_VALUE: finishes the return of a value: node is an assignment-like node
+   whose EXPR_TYPE is the function's return type, EXPR_LEFT the place for a class result (0
+   when none) and EXPR_RIGHT the value; scope is the temporary-destructor list position at
+   the function's start, so BUILD_TEMP_DESTRUCTORS adds the destructor calls of everything
+   newer. A reference result must be an lvalue that is not a local (storage class 5) or a
+   named object (MSG_ATTEMPTING_RETURN, _301). A class result is built with a conversion
+   function or a constructor call on the result place. When destructors must run after a
+   scalar value is computed, the value is first saved in a temporary: (tmp = value,
+   destructors, tmp). */
 unsigned int far pascal CHECK_CPP_RETURN_VALUE(unsigned int node,unsigned int scope)
 {
     unsigned int temp;
@@ -312,7 +311,7 @@ unsigned int far pascal CHECK_CPP_RETURN_VALUE(unsigned int node,unsigned int sc
 extern unsigned int far pascal CREATE_TYPE(unsigned int);
 extern char far * far pascal FORMAT_MEMBER_NAME(unsigned int,unsigned int,unsigned int,unsigned int);
 
-/* ---- RESOLVE_CONVERSION_MEMBER (listing 79E7) ---- */
+/* ---- RESOLVE_CONVERSION_MEMBER (ovr074:0B7A) ---- */
 /* RESOLVE_CONVERSION_MEMBER: object.operator T: the member name node (name kind 2)
    names a conversion function. Finds it with FIND_USER_CONVERSION from the class
    (EXPR_SCOPE_CLASS of the name node) to T (EXPR_RIGHT of the name node, else the
@@ -350,7 +349,7 @@ extern unsigned int far pascal MAKE_FIELD_REF_NODE(unsigned int);
 extern unsigned int far pascal ADD_CV_QUALIFIERS(unsigned int,unsigned char,unsigned char);
 extern void far pascal FREE_EXPR_TREE(unsigned int);
 
-/* ---- ANALYZE_MEMBER_SELECT (listing 7AF8) ---- */
+/* ---- ANALYZE_MEMBER_SELECT (ovr074:0C90) ---- */
 /* ANALYZE_MEMBER_SELECT: finishes a '.' node: EXPR_LEFT is the object, EXPR_RIGHT a
    member-name node (or an already found member node, op 0x4A, or a symbol). Looks the
    name up in the class or in the qualifying class X of obj.X::m (which must be a base,
@@ -405,7 +404,7 @@ unsigned int far pascal ANALYZE_MEMBER_SELECT(register unsigned int node,unsigne
        !((MEMBER_B(member,MEMB_FLAGS)&MBF_KIND)==MBK_FUNCTION && SYM_W(MEMBER_W(member,MEMB_VALUE),SYM_FUNC_KIND)==FK_CTOR))
         return REPORT_EXPR_ERROR(MSG_FIELD_AMBIGUOUS,FORMAT_MEMBER(member),CLASS_NAME_OF_TYPE(ltype),node);
     if(!((MEMBER_B(member,MEMB_FLAGS)&MBF_KIND)==MBK_FUNCTION && SYM_W(MEMBER_W(member,MEMB_VALUE),SYM_NEXT_OVERLOAD)) && !MEMBER_ACCESSIBLE(member,ltype))
-        return REPORT_EXPR_ERROR(MSG_NOT_ACCESSIBLE,FORMAT_MEMBER(member),0L,node);   /* 1.01: 2.0's 0xB6 */
+        return REPORT_EXPR_ERROR(MSG_NOT_ACCESSIBLE,FORMAT_MEMBER(member),0L,node);
     switch(MEMBER_B(member,MEMB_FLAGS)&MBF_KIND) {
     case MBK_FIELD:
         if(mode && (EXPR_B(node,EXPR_NODE_FLAGS)&ENF_QUALIFIED) && qualifier) {
@@ -453,7 +452,7 @@ unsigned int far pascal ANALYZE_MEMBER_SELECT(register unsigned int node,unsigne
 extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int,unsigned int,unsigned char);
 extern unsigned int far pascal MAKE_CAST_NODE(unsigned int,unsigned int);
 
-/* ---- ANALYZE_DOT_STAR (listing 7F13) ---- */
+/* ---- ANALYZE_DOT_STAR (ovr074:10CC) ---- */
 /* ANALYZE_DOT_STAR: finishes object .* member pointer. The object must be a class
    whose base is the member pointer's class (it is converted to that class); a class
    on the right may be converted with a conversion function (mask 0x80). A pointer to
@@ -490,7 +489,7 @@ unsigned int far pascal ANALYZE_DOT_STAR(register unsigned int node)
     return node;
 }
 
-/* ---- IS_NULL_MEMBER_PTR (listing 8129) ---- */
+/* ---- IS_NULL_MEMBER_PTR (ovr074:12E7) ---- */
 /* IS_NULL_MEMBER_PTR: 1 for a member pointer constant (op 0x48) with all parts 0. */
 static unsigned char near pascal IS_NULL_MEMBER_PTR(register unsigned int node)
 {
@@ -503,7 +502,7 @@ extern unsigned int far pascal MAKE_UNARY_NODE(unsigned int,unsigned int);
 extern void far pascal SAVE_EXPR_IN_TEMP(unsigned int far *,unsigned int far *);
 extern unsigned int far pascal COPY_EXPR_TREE(unsigned int);
 
-/* ---- COMPARE_MEMBER_POINTERS (listing 8161) ---- */
+/* ---- COMPARE_MEMBER_POINTERS (ovr074:131F) ---- */
 /* COMPARE_MEMBER_POINTERS: == or != between pointers to members (other operators are
    MSG_OPERANDS_ARE_DIFFERING). Against a null constant it becomes a test of the value
    (CONVERT_CLASS_TO_SCALAR, negated with ! for ==). Otherwise both sides are saved in
@@ -554,7 +553,7 @@ unsigned int far pascal COMPARE_MEMBER_POINTERS(register unsigned int node)
     return result;
 }
 
-/* ---- BUILD_ALLOC_CALL (listing 83CE) ---- */
+/* ---- BUILD_ALLOC_CALL (ovr074:158C) ---- */
 /* BUILD_ALLOC_CALL: (type)operator new(size * sizeof element, placement args) where
    symbol is the operator new to call (0: the global one) and object the placement
    argument list. When neither force nor placement arguments are given the result is
@@ -582,7 +581,7 @@ extern long far pascal FORMAT_SPECIAL_MEMBER(unsigned int,unsigned int,unsigned 
 extern int far pascal DESTRUCTOR_CALL_FLAGS(unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_CALL_NODE(unsigned int,unsigned int,unsigned int,unsigned int,unsigned int,unsigned int);
 
-/* ---- ANALYZE_NEW_EXPRESSION (listing 847F) ---- */
+/* ---- ANALYZE_NEW_EXPRESSION (ovr074:163D) ---- */
 /* ANALYZE_NEW_EXPRESSION: finishes a new node: EXPR_TYPE the allocated type, EXPR_LEFT
    the element count (0 for one object), EXPR_RIGHT a node with the placement arguments
    (left) and the initializer list (right). For a class with constructors:
@@ -691,7 +690,7 @@ unsigned int far pascal ANALYZE_NEW_EXPRESSION(unsigned int node)
     return ANALYZE_EXPRESSION(MAKE_CAST_NODE(ptype,work),ptype,0);
 }
 
-/* ---- FIND_DELETE_OPERATOR (listing 8891) ---- */
+/* ---- FIND_DELETE_OPERATOR (ovr074:1A4F) ---- */
 /* FIND_DELETE_OPERATOR: the class's own operator delete, preferring the overload
    with a second (size) parameter; 0 for a non-class or a class without one. */
 static unsigned int near pascal FIND_DELETE_OPERATOR(unsigned int type)
@@ -709,7 +708,7 @@ static unsigned int near pascal FIND_DELETE_OPERATOR(unsigned int type)
 
 extern unsigned int far pascal FIND_MEMBER_BY_NAME(unsigned int,unsigned int);
 
-/* ---- ANALYZE_DELETE_EXPRESSION (listing 8906) ---- */
+/* ---- ANALYZE_DELETE_EXPRESSION (ovr074:1ABD) ---- */
 /* ANALYZE_DELETE_EXPRESSION: finishes delete: EXPR_RIGHT the pointer, EXPR_LEFT the
    count. A class with a destructor is destroyed by BUILD_DESTRUCTOR_CALL with flags 3
    (destroy and free: the destructor calls operator delete itself), or flags 2 followed

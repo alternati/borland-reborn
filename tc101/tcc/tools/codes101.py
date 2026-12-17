@@ -580,6 +580,14 @@ def put(path, text, check):
 
 def write_token_h(full, notes, tk, check):
     src = open(BC20_TOKEN_H, newline='').read()
+    # its introduction describes 2.0's keyword table; 1.01's is the same table elsewhere
+    for old, new in (("Names and texts come from BCC's keyword\n   table (C31_KEYWORD_GROUPS, "
+                      "DS:16CA: the text BCC registers for each code, which\n   follows on each line)",
+                      "Names and texts come from the keyword table\n   (C31_KEYWORD_GROUPS, DS:165A: "
+                      "the text the compiler registers for each code, which\n   follows on each line)"),):
+        if src.count(old) != 1:
+            fail('TOKEN.H: its introduction has changed')
+        src = src.replace(old, new)
     lines = src.split('\n')
     out, dropped, changed = [], [], []
     for line in lines:

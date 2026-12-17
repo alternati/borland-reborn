@@ -3,13 +3,11 @@
 /* 1.01: Turbo C++ 1.01 (_loadds, which Turbo C 2.01 rejects); unchanged from 2.0. */
 /* Role: far-memory heap: at exit releases the swap, EMS and extended-memory banks and shuts
    the overlay manager down. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: far entry called before BCC exits (at the end of main in
-   RMAIN13C.C, and on the error exits of RDRV388.C and DRVLINK.C): closes and
-   deletes the swap files (banks 1 and 2), frees the EMS pages (bank 3) and
-   extended memory (bank 4) of the banks that were set up, then shuts the
-   overlay manager down. */
-/* Complete reconstruction of original0094:2D67..2DA8/full65.
-   Declarations describe only these actual ignored-result call sites. */
+/* Overview: far entry called before TCC exits (RMAIN13C.C: at the end of main, by the
+   Ctrl-C cleanup and on RUN_PROGRAM's error exit; DRVLINK.C: on its error exit): closes and
+   deletes the swap files (banks 1 and 2), frees the EMS pages (bank 3) and extended memory
+   (bank 4) of the banks that were set up, then shuts the overlay manager down. */
+/* seg002:27C8, 0x41 bytes. */
 #include "DATA.H"
 extern void near pascal DISCARD_SWAP_BANK(unsigned int bank);
 extern void near pascal RELEASE_EMS_BANK(void);

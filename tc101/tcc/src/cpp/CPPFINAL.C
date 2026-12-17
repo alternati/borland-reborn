@@ -17,35 +17,31 @@
      repeats until no new function was queued (emitting a table can queue functions);
    - writes the initial data of temporaries left on PENDING_INIT_LIST
      (FLUSH_PENDING_INITIALIZERS, also called from elsewhere).
-   Virtual tables: one table symbol per class (TAG_VTABLE_SYMBOL) holds the parts for
-   the class and for each base subobject that needs its own pointer, in the order
-   BUILD_VPTR_INITS in CPPCTOR.C assumes. For each part C13INHERITED collects the
-   virtual functions by slot (sorted 6-byte records key/symbol/offset, made by C13SLOT),
-   C13OVERRIDE and C13PATH find the final overrider of each slot along the derivation
-   path, and C13EMIT writes the entries: the function's address,
-   NEAR/FAR_PURE_ERROR_SYMBOL for a pure virtual function (SYM_FUNC_FLAGS 0x20), or a
-   this-adjusting thunk (C13BIND, emitted by C13BINDINGS) when the overrider lives at
-   another offset. Path records (BASE_PATH_POOL_SEG, 8 bytes: 0 parent, 2 child, 4 class
-   type, 6 offset) form the chain from the complete class down to the subobject being
-   filled.
-   1.01: the slot table is a local array of C13BUILD (128 records, `sub sp,306h`) passed
-   down as a far pointer, not the C13_ORDER_BANK pool; there are no DDVT functions (no
-   C13SPECIAL header, no function flag 0x100 test), no C13BASE, and thunks always go to
-   segments of their own (C13LABEL does not test VTABLE_MODE).
-   VTABLE_MODE is tested here like a virtual table mode, not a CPU: 1 (CPU_LEVEL_1_FLAG)
-   emits no tables, 2 (CPU_IS_286) emits every table, 3 puts tables in segments of their
-   own named after the mangled name; probably the -V option (external, public, smart
-   virtual tables).
-   Raw offsets through local macros (1.01's records, FIELDS.H): SW(n,0) SYM_OWNER_CLASS,
-   SW(n,2) SYM_NAME, SW(n,4) SYM_TYPE, SB(n,6) SYM_FLAGS (1 defined, 4 used, 0x10 member,
-   0x80 far), SB(n,7) SYM_STORAGE_CLASS, SB(n,10) SYM_FUNC_FLAGS, SB(n,11)
-   SYM_INLINE_ACCESS, SW(n,14) SYM_FUNC_KIND, SW(n,18) SYM_NEXT_OVERLOAD, SW(n,20)
-   SYM_VIRTUAL_INDEX; TW(n,2) TYPE_KIND, TB(n,4) TYPE_ATTRS, TW(n,8) TYPE_TARGET,
-   TB(n,13) TYPE_FUNC_FLAGS; the class body is in the type record itself: TW(n,8)
-   TAG_MEMBERS, TW(n,20) TAG_BASES, TW(n,24) TAG_VTABLE_SIZE, TW(n,26) TAG_VTABLE_SYMBOL;
-   MW(n,0) MEMB_NEXT, MB(n,4) MEMB_FLAGS, MW(n,6) MEMB_VALUE, MW(n,8) MEMB_TYPE;
-   PW/PB(n,0/2/4/7/8) BASE_NEXT, BASE_TYPE, BASE_OFFSET, BASE_VIRTUAL, BASE_USED; QW(n,10)/
-   QW(n,12) the link and tree words of a packed-expression record; DW CONS cells;
+   Virtual tables: one table symbol per class (TAG_VTABLE_SYMBOL) holds the parts for the
+   class and for each base subobject that needs its own pointer, in the order
+   BUILD_VPTR_INITS in CPPCTOR.C assumes. For each part C13INHERITED collects the virtual
+   functions by slot (sorted 6-byte records key/symbol/offset, made by C13SLOT), C13OVERRIDE
+   and C13PATH find the final overrider of each slot along the derivation path, and C13EMIT
+   writes the entries: the function's address, NEAR/FAR_PURE_ERROR_SYMBOL for a pure virtual
+   function (SYM_FUNC_FLAGS 0x20), or a this-adjusting thunk (C13BIND, emitted by
+   C13BINDINGS) when the overrider lives at another offset. Path records
+   (BASE_PATH_POOL_SEG, 8 bytes: 0 parent, 2 child, 4 class type, 6 offset) form the chain
+   from the complete class down to the subobject being filled. 1.01: the slot table is a
+   local array of C13BUILD (128 records) passed down as a far pointer, where 2.0 has a pool;
+   there are no dynamically dispatched (DDVT) functions, and thunks always go to segments of
+   their own (C13LABEL does not test VTABLE_MODE). VTABLE_MODE is tested here like a virtual
+   table mode, not a CPU: 1 (CPU_LEVEL_1_FLAG) emits no tables, 2 (CPU_IS_286) emits every
+   table, 3 puts tables in segments of their own named after the mangled name; probably the
+   -V option (external, public, smart virtual tables). Raw offsets through local macros
+   (1.01's records, FIELDS.H): SW(n,0) SYM_OWNER_CLASS, SW(n,2) SYM_NAME, SW(n,4) SYM_TYPE,
+   SB(n,6) SYM_FLAGS (1 defined, 4 used, 0x10 member, 0x80 far), SB(n,7) SYM_STORAGE_CLASS,
+   SB(n,10) SYM_FUNC_FLAGS, SB(n,11) SYM_INLINE_ACCESS, SW(n,14) SYM_FUNC_KIND, SW(n,18)
+   SYM_NEXT_OVERLOAD, SW(n,20) SYM_VIRTUAL_INDEX; TW(n,2) TYPE_KIND, TB(n,4) TYPE_ATTRS,
+   TW(n,8) TYPE_TARGET, TB(n,13) TYPE_FUNC_FLAGS; the class body is in the type record
+   itself: TW(n,8) TAG_MEMBERS, TW(n,20) TAG_BASES, TW(n,24) TAG_VTABLE_SIZE, TW(n,26)
+   TAG_VTABLE_SYMBOL; MW(n,0) MEMB_NEXT, MB(n,4) MEMB_FLAGS, MW(n,6) MEMB_VALUE, MW(n,8)
+   MEMB_TYPE; PW/PB(n,0/2/4/7/8) BASE_NEXT, BASE_TYPE, BASE_OFFSET, BASE_VIRTUAL, BASE_USED;
+   QW(n,10)/ QW(n,12) the link and tree words of a packed-expression record; DW CONS cells;
    FW(n,0/2/4) the PENDING_INIT_LIST record (next, symbol, packed tree). */
 #include <dos.h>
 #include "CPPFINAL.H"
@@ -57,7 +53,7 @@
 
 #define BW(n,o) AT_W(C13_BIND_BANK.segment,(unsigned int)(n)+(o))
 
-/* 0000: construct a transient symbol from the actual FAR name. */
+/* ---- C13NEW (ovr066:0000) ---- */
 /* C13NEW: declares a static function void name(void) (one of the start-up and exit
    functions), marks it defined and used, opens its body with no source position and
    returns its prepared storage record. */
@@ -79,7 +75,7 @@ static unsigned int near pascal C13NEW(char far *name)
     return PREPARE_SYMBOL(symbol);
 }
 
-/* 006F: reverse link10, then emit each saved expression. */
+/* ---- C13PENDING (ovr066:0078) ---- */
 /* C13PENDING: builds _STCON_, the function that runs the file's static
    initializations, from the packed-expression list head (newest first, so it is
    reversed into source order first). Registered as a start-up entry with priority
@@ -108,7 +104,7 @@ static void near pascal C13PENDING(unsigned int head)
     }
 }
 
-/* 00E6: same producer, with the separate link0/value4 node arena. */
+/* ---- C13VALUES (ovr066:00EF) ---- */
 /* C13VALUES: builds _STDES_, the exit function that destroys the file's static
    objects, from the TDTOR list node (newest first, so destruction runs in reverse
    order of construction). */
@@ -127,7 +123,7 @@ static void near pascal C13VALUES(register unsigned int node)
     }
 }
 
-/* 013F */
+/* ---- C13INITIALIZE (ovr066:0148) ---- */
 /* C13INITIALIZE: compiles the body of a special member that the compiler declared for
    a class (default or copy constructor, assignment, destructor; see IMPLMEMB.C): the
    expression comes from BUILD_SPECIAL_MEMBER_BODY. A function returning a value gets a
@@ -167,8 +163,7 @@ static void near pascal C13INITIALIZE(register unsigned int symbol)
     --SUPPRESS_WARNINGS_DEPTH;
 }
 
-/* 0251: declaration initialization followed by the reverse-loop
-   initialization models the two actual producer operations at0257/025B. */
+/* ---- C13DECLARATIONS (ovr066:0245) ---- */
 /* C13DECLARATIONS: empties PENDING_DEFINITION_LIST in the order the functions were
    queued, compiling each: a recorded inline body (inline kind 1) with
    COMPILE_INLINE_BODY, otherwise a special member with C13INITIALIZE. The first
@@ -199,7 +194,7 @@ static void near pascal C13DECLARATIONS(void)
     --SUPPRESS_WARNINGS_DEPTH;
 }
 
-/* 02DD: actual public BYTE flag occupies one Pascal WORD argument. */
+/* ---- FLUSH_PENDING_INITIALIZERS (ovr066:02D1) ---- */
 /* FLUSH_PENDING_INITIALIZERS: writes the initial data of each temporary on
    PENDING_INIT_LIST (queued by MAKE_INITIALIZED_TEMP and LOWEREXP.C) into its
    symbol's segment and removes it from the list. With partial set only symbols of
@@ -228,7 +223,7 @@ void far pascal FLUSH_PENDING_INITIALIZERS(unsigned char partial)
     }
 }
 
-/* 0397: allocate the genuine six-byte binding record. */
+/* ---- C13BIND (ovr066:038C) ---- */
 /* C13BIND: makes the thunk symbol for a virtual table entry that must adjust this by
    offset before jumping to function symbol: a temporary symbol (far when the function
    is far), recorded with offset and function in a 6-byte entry of C13_BIND_BANK for
@@ -255,7 +250,7 @@ static unsigned int near pascal C13BIND(unsigned int offset,unsigned int symbol)
     return binding;
 }
 
-/* 0434: table base is the actual zero offset within ORDER_BANK.segment. */
+/* ---- C13EMIT (ovr066:042E) ---- */
 /* C13EMIT: writes the count+1 entries of the slot table as constant data into the
    current stream; *size gets the bytes written. 1.01: the table is a far pointer
    parameter, and a positive offset is cleared before the entry is looked at. */
@@ -280,8 +275,7 @@ static void near pascal C13EMIT(int count,struct C13Slot far *table,
     }
 }
 
-/* 04EE: insertion in sorted six-byte records. Native record copy is the
-   compiler's genuine FAR structure-assignment runtime at0:0402. */
+/* ---- C13SLOT (ovr066:04FE) ---- */
 /* C13SLOT: finds or inserts the slot record with virtual index key in the sorted table
    (binary search over *count+1 records, *count being the last index); a new record is
    cleared and *count grows. Returns the record. 1.01: the table is the caller's array,
@@ -318,7 +312,7 @@ static struct C13Slot far * near pascal C13SLOT(unsigned int key,
     return position;
 }
 
-/* 05C8 */
+/* ---- C13COLLECT (ovr066:05D7) ---- */
 /* C13COLLECT: enters every virtual function of class type into its slot, unless the
    slot already has a function: classes are visited most derived first, so the
    overriding function wins. 1.01: the slot gets the class's offset. */
@@ -343,7 +337,7 @@ static void near pascal C13COLLECT(unsigned int type,unsigned int offset,
     }
 }
 
-/* 066B */
+/* ---- C13INHERITED (ovr066:0662) ---- */
 /* C13INHERITED: fills the slot table for class type and the chain of bases that
    share its table pointer (BASE_USED); *count is the last slot index, -1 when the class
    has no virtual table. 1.01: offset follows the chain. */
@@ -368,7 +362,7 @@ static void near pascal C13INHERITED(register unsigned int type,unsigned int off
     }
 }
 
-/* 06D4 */
+/* ---- C13OVERRIDE (ovr066:06CE) ---- */
 /* C13OVERRIDE: path is the chain of classes from the complete object down to the
    subobject whose table is being filled, which lies at offset. For each slot it
    searches the classes from the top (most derived) down for a function with the same
@@ -408,7 +402,7 @@ static void near pascal C13OVERRIDE(unsigned int path,unsigned int offset,int co
     }
 }
 
-/* 0921 */
+/* ---- C13WALK (ovr066:07D3) ---- */
 /* C13WALK: emits the table parts of class type (at offset in the complete class)
    and recursively of its non-virtual bases. A base that shares its derived class's
    table pointer (indirect, BASE_USED) emits nothing itself. *size adds up the bytes
@@ -447,7 +441,7 @@ static void near pascal C13WALK(unsigned int type,unsigned int offset,
     }
 }
 
-/* 0835 */
+/* ---- C13PATH (ovr066:08D5) ---- */
 /* C13PATH: for a virtual base target, walks every derivation path from class type
    (at offset) down to it, extending the path chain (parent, linked both ways while
    the walk is inside), and runs C13OVERRIDE for each path that reaches target as a
@@ -479,7 +473,7 @@ static void near pascal C13PATH(unsigned int type,unsigned int offset,
         BPATH_W(parent,BPATH_CHILD)=0;
 }
 
-/* 0A2F */
+/* ---- C13VIRTUAL (ovr066:0999) ---- */
 /* C13VIRTUAL: emits the table part of each virtual base of type. 1.01: each part is
    filled here (C13INHERITED, then C13PATH from type at minus the base's offset) and
    emitted at once, and the list is freed as it is walked. */
@@ -502,7 +496,7 @@ static void near pascal C13VIRTUAL(unsigned int type,struct C13Slot far *table,
     }
 }
 
-/* 0A8E */
+/* ---- C13LABEL (ovr066:0A23) ---- */
 /* C13LABEL: the code segment for the class's thunks: a new segment named after the
    mangled table symbol plus STR_VSF (far thunks, special set) or STR_VSN (near).
    1.01: always; no VTABLE_MODE test. */
@@ -519,11 +513,11 @@ static unsigned int near pascal C13LABEL(unsigned int type,unsigned char special
         BCC_INTERN_STRING(name));
 }
 
-/* 0B1A */
-/* C13WIDTH: extra stack distance to this for a thunk of function type type: when
-   the function returns a class through a hidden pointer (a class with constructors,
-   or one whose size is not 1, 2 or 4), KIND_SIZE_TABLE[56] (probably the size of that
-   hidden pointer), else 0. */
+/* ---- C13WIDTH (ovr066:0A9C) ---- */
+/* C13WIDTH: extra stack distance to this for a thunk of function type type: when the
+   function returns a class through a hidden pointer (a class with constructors, or one
+   whose size is not 1, 2 or 4), KIND_SIZE_TABLE[56] (the size of that hidden pointer:
+   inference), else 0. */
 static int near pascal C13WIDTH(unsigned int type)
 {
     register unsigned int result_type;
@@ -532,11 +526,11 @@ static int near pascal C13WIDTH(unsigned int type)
     width=(unsigned int)TYPE_SIZE(result_type);
     if((EXPR_FLAGS[TYPE_W(result_type,TYPE_KIND)]&KF_STRUCT) &&
         ((TYPE_B(result_type,TYPE_ATTRS)&TA_CTOR) || (width!=1 && width!=2 && width!=4)))
-        return KIND_SIZE_TABLE[56];   /* 1.01: DS:3581h, KIND_SIZE_TABLE+38h (2.0 [60]) */
+        return KIND_SIZE_TABLE[56];   /* 1.01: 2.0 has index 60 */
     return 0;
 }
 
-/* 0B66 */
+/* ---- C13BINDINGS (ovr066:0AE9) ---- */
 /* C13BINDINGS: emits each thunk recorded by C13BIND: puts the thunk symbol in a near
    or far thunk segment (C13LABEL, made on first use) and lets
    EMIT_THIS_ADJUST_THUNK_HOOK write code that adds the offset to this and jumps to the
@@ -572,7 +566,7 @@ static void near pascal C13BINDINGS(unsigned int type)
     }
 }
 
-/* 0E98 */
+/* ---- C13BUILD (ovr066:0BC0) ---- */
 /* C13BUILD: emits the whole virtual table of class type: in mode 3 gives the table
    symbol its own named segment, selects that stream and writes the parts of the class
    and its non-virtual bases, then those of the virtual bases, and finally the thunks.
@@ -609,7 +603,7 @@ static void near pascal C13BUILD(unsigned int type,
     C13BINDINGS(type);
 }
 
-/* 0FE1 */
+/* ---- C13CLASSES (ovr066:0C98) ---- */
 /* C13CLASSES: emits the virtual table of each class on VTABLE_CLASS_LIST whose table
    symbol is used (SYM_FLAGS 4) or always in mode 2 (CPU_IS_286), once (SYM_FLAGS 1
    marks it done), and stores the size in the table symbol's array type. */
@@ -632,9 +626,9 @@ static void near pascal C13CLASSES(void)
     }
 }
 
-/* 1072: the genuine public whole-unit driver. */
-/* PROCESS_DEFERRED_DECLS: the end-of-file driver (see the overview). Sets up the
-   scratch pool C13_BIND_BANK first (1.01: no C13_ORDER_BANK). */
+/* ---- PROCESS_DEFERRED_DECLS (ovr066:0D26) ---- */
+/* PROCESS_DEFERRED_DECLS: the end-of-file driver (see the overview). Sets up the scratch
+   pool C13_BIND_BANK first . */
 void far pascal PROCESS_DEFERRED_DECLS(void)
 {
     LEX_FILE_SERIAL_NODE=0xFFFF;

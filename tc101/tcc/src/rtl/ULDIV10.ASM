@@ -1,8 +1,8 @@
 ; /* target: seg038_RAE41 */
 ; /* opts: /ml */
 ;
-; CODE_40:0001..002E, Borland run-time library (hand-written assembly).
-; near: DX:AX /= 10, remainder in SI; uses BX, CX, DI.
+; seg038:000D, 0x2D bytes, Borland run-time library (hand-written assembly). near: DX:AX /=
+; 10, remainder in SI; uses BX, CX, DI.
 
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'

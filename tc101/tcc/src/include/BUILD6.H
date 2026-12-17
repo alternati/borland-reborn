@@ -17,13 +17,13 @@ extern unsigned int far pascal COPY_TYPE_RECORD(unsigned int);
 extern void far pascal FREE_EXPR_TREE(unsigned int);
 extern unsigned int far pascal MAKE_INT_CONSTANT(unsigned int,long);
 extern unsigned int far pascal REPORT_EXPR_ERROR(unsigned int,long,long,unsigned int);
-/* Authentic still-unnamed native interfaces; audited original-stub identities. */
+/* Functions of other modules. */
 extern unsigned int far pascal CHECK_DOT_MEMBER(unsigned int,unsigned char);
 extern unsigned int far pascal RESOLVE_SYMBOL_REFERENCE(unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_INITIALIZED_TEMP(unsigned int);
 extern unsigned int far pascal MAKE_MEMBER_POINTER(unsigned int,unsigned char);
 extern long far pascal FORMAT_MEMBER(unsigned int);
-/* The two actual exported definitions in this genuine context. */
+/* The functions of UNARYOP.C. */
 /* 1.01: no context parameter (UNARYOP.C: both retf 4) */
 unsigned int far pascal BUILD_DEREF(unsigned int,unsigned char);
 unsigned int far pascal BUILD_ADDRESS_OF(unsigned int,unsigned int);

@@ -1,25 +1,21 @@
 ; /* target: seg006_R9UNIT */
 ; /* opts: /ml */
 ;
-; CODE_9 (from 0067h): software arithmetic on 80-bit extended reals, used
-; by constant folding (CONSTFLD's FOLD_CONSTANT_NODE).  Hand-written assembly.
-; Each entry is  void far pascal f(void far *a, void far *b)  and leaves
-; a op b in *a:
+; seg006:0063, 0x63D bytes: software arithmetic on 80-bit extended reals, used by constant
+; folding (CONSTFLD's FOLD_CONSTANT_NODE).  Hand-written assembly. Each entry is void far
+; pascal f(void far *a, void far *b) and leaves a op b in *a:
 ;
 ;     RTL_LDOUBLE_ADD  add         RTL_LDOUBLE_MUL  multiply
 ;     RTL_LDOUBLE_SUB  subtract    RTL_LDOUBLE_DIV  divide
 ;
-; Add and subtract call the common routine RTL_LDOUBLE_ADDSUB, whose extra
-; argument (0 or 1) flips the sign of b.  Operands are first unpacked to
-; a work format on the stack by RTL_LDOUBLE_UNPACK (LDUNPACK, kept separate:
-; the C function BCC_EXTENDED_HAS_PAYLOAD, src/LDISNAN.C, lies between it
-; and this module in the segment).  Multiply calls that function to tell
-; a NaN operand from an infinity; the result is then the default NaN.
+; Add and subtract call the common routine RTL_LDOUBLE_ADDSUB, whose extra argument (0 or 1)
+; flips the sign of b.  Operands are first unpacked to a work format on the stack by
+; RTL_LDOUBLE_UNPACK (LDUNPACK, kept separate: the C function BCC_EXTENDED_HAS_PAYLOAD,
+; LDISNAN.C, lies between it and this module in the segment).  Multiply calls that function
+; to tell a NaN operand from an infinity; the result is then the default NaN.
 ;
-; Add and subtract reach RTL_LDOUBLE_ADDSUB with a plain `call`: TASM assembles
-; a call to a far proc defined earlier in the segment as push cs / near
-; call.  The section banners name the listing modules an earlier
-; reconstruction split this module into.
+; Add and subtract reach RTL_LDOUBLE_ADDSUB with a plain `call`: TASM assembles a call to a
+; far proc defined earlier in the segment as push cs / near call.
 
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'
@@ -33,7 +29,7 @@ _BSS		ends
 CODE9		segment byte public 'CODE'
 		assume	cs:CODE9,ds:DGROUP
 
-; ---- R9ADD (CODE_9:0067) ----
+; ---- RTL_LDOUBLE_ADDSUB ----
 
 		public	RTL_LDOUBLE_ADDSUB
 
@@ -238,7 +234,7 @@ LDADD_RETURN:
 		retf	0Ah
 RTL_LDOUBLE_ADDSUB	endp
 
-; ---- R9ADDPOS (CODE_9:022F) ----
+; ---- RTL_LDOUBLE_ADD ----
 
 		public	RTL_LDOUBLE_ADD
 
@@ -256,7 +252,7 @@ RTL_LDOUBLE_ADD	proc	far
 		retf	8
 RTL_LDOUBLE_ADD	endp
 
-; ---- R9ADDNEG (CODE_9:0249) ----
+; ---- RTL_LDOUBLE_SUB ----
 
 		public	RTL_LDOUBLE_SUB
 
@@ -274,7 +270,7 @@ RTL_LDOUBLE_SUB	proc	far
 		retf	8
 RTL_LDOUBLE_SUB	endp
 
-; ---- R9MUL (CODE_9:0263) ----
+; ---- RTL_LDOUBLE_MUL ----
 
 		public	RTL_LDOUBLE_MUL
 
@@ -508,7 +504,7 @@ LDMUL_RETURN:
 		retf	8
 RTL_LDOUBLE_MUL	endp
 
-; ---- R9DIV (CODE_9:044E) ----
+; ---- RTL_LDOUBLE_DIV ----
 
 		public	RTL_LDOUBLE_DIV
 

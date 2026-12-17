@@ -3,15 +3,13 @@
 /* 1.01: Turbo C++ 1.01 without -r- (bc20 has -r-): node in SI; code unchanged */
 /* Role: far-memory heap: unlinks a node from the address chain and gives back its
    descriptor. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: RRETNDES unlinks a node from the active bank's address chain and
-   gives its descriptor back to the shared free list in bank 0's record (see
-   HPDESC.C); the counterpart of RNEWNODE.  Other heap files call it as
-   UNLINK_HEAP_NODE (symbols.tsv puts that name at 0094:0266,
-   which is probably this function's address).  It clears the node's
-   previous link (and previous_free) but keeps next: node walkers that may
-   release nodes test previous == 0 to see that a node was released and
-   follow next to a live one (FREE_TAG_NODES, CHANGE_TAG_NODES_MODE,
-   RECLAIM_FOR_SPACE). */
+/* Overview: RRETNDES unlinks a node from the active bank's address chain and gives its
+   descriptor back to the shared free list in bank 0's record (see HPDESC.C); the
+   counterpart of RNEWNODE.  Other heap files call it as UNLINK_HEAP_NODE (the same address
+   in symbols.tsv).  It clears the node's previous link (and previous_free) but keeps next:
+   node walkers that may release nodes test previous == 0 to see that a node was released
+   and follow next to a live one (FREE_TAG_NODES, CHANGE_TAG_NODES_MODE, RECLAIM_FOR_SPACE).
+   */
 #include "RHHEAP.H"
 #include "DATA.H"
 extern unsigned int far HEAP_PROGRAM_DS;

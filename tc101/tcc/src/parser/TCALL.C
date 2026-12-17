@@ -3,13 +3,12 @@
 /* Role: parser: requires the expected token and advances, otherwise reports a
    three-argument diagnostic and sets an error flag. Map of all sources: docs/SOURCE-MAP.md. */
 
-/* Overview: "expect this token" helper whose failure message takes a
-   payload.  If CURRENT_TOKEN is the expected token it is consumed;
-   otherwise a diagnostic is reported at the current token and IN_ERROR_RECOVERY
-   is set.  IN_ERROR_RECOVERY is the parser's "already in error recovery" flag:
-   while it is set REPORT_DIAGNOSTIC_AT (DIAG.C) prints only fatal
-   messages, so one syntax error does not cascade into many.  Linked into
-   the CO03D overlay group (stub BCC_TREE_INVOKE in linkgroups/CO03D.ASM). */
+/* Overview: "expect this token" helper whose failure message takes a payload.  If
+   CURRENT_TOKEN is the expected token it is consumed; otherwise a diagnostic is reported at
+   the current token and IN_ERROR_RECOVERY is set.  IN_ERROR_RECOVERY is the parser's
+   "already in error recovery" flag: while it is set REPORT_DIAGNOSTIC_AT (DIAG.C) prints
+   only fatal messages, so one syntax error does not cascade into many.  Linked into overlay
+   ovr115 (other modules call it through the stub). */
 
 #include "DATA.H"
 extern void far ADVANCE_TOKEN(void);

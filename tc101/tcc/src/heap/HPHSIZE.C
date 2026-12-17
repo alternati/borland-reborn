@@ -6,8 +6,7 @@
    Map of all sources: docs/SOURCE-MAP.md. */
 /* Overview: far entry that returns the byte size last asked for (request_size) of
    the block behind a handle word, in whatever bank it is. */
-/* Complete reconstruction, original0094:2C48..2C7B/full51.
-   Current-bank near view; no owned storage or observed-caller claim. */
+/* seg002:26B5, 0x32 bytes. */
 #include <dos.h>
 /* 1.01: compiled by Turbo C 2.01 (TC201-only bytes: see the notes in the code) */
 #include "RHHEAP.H"

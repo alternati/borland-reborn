@@ -2,7 +2,7 @@
 /* Role: assembly text output (-S): externals and COMM declarations, function debug
    information, hex byte lists, symbol names. Entry points: EMIT_HEX_BYTE_LIST,
    EMIT_ASM_EXTERNALS, EMIT_ASM_SYMBOL_NAME. Map of all sources: docs/SOURCE-MAP.md. */
-/* Original CO06D (ovr_1dbb_afa6) as one source. */
+/* The whole of overlay ovr165 (1074 bytes). */
 /* opts: -mm -G -O -Z -p -Y -a */
 #include <dos.h>
 #include "RTL.H"
@@ -14,34 +14,31 @@
 
 
 
-/* Overview: pieces of the assembly-text writer used when BCC writes a .asm file (-S, or
-   -B where TASM assembles it). They are reached through the back end's hook table, not
-   called by name. ASMSYMS.C does the same work on the C++ symbol records; this file
+/* Overview: pieces of the assembly-text writer used when the compiler writes a .asm file
+   (-S, or -B where TASM assembles it). They are reached through the back end's hook table,
+   not called by name. ASMSYMS.C does the same work on the C++ symbol records; this file
    reads the C front end's records (CSYM_POOL_SEG). Text goes out through
-   PUT_CODE_STRING/PUT_CODE_CHAR; most literal strings are DATA.H's STR_ names,
-   with their contents noted below.
+   PUT_CODE_STRING/PUT_CODE_CHAR; most literal strings are DATA.H's STR_ names, with their
+   contents noted below.
    - EMIT_HEX_BYTE_LIST writes a debug record as "?debug C xx,xx,..." lines, the TASM
      directive that copies bytes into an object COMENT record.
    - EMIT_ASM_EXTERNALS walks the module's symbol records (the C_GLOBAL_SCOPE list in
-     CSYM_POOL_SEG) at the end of the file and writes extrn, COMM, public, publicdll and
-     equ lines, then the per-function ?debug lines when -v is on.
-   - EMIT_ASM_SYMBOL_NAME writes how a symbol is spelled in the assembly text.
-   CSYM_CLASS values as this file uses them: 1 public, 2 external, 3 defined here and
-   written under its plain name (probably the module's own functions and variables),
-   4 static data addressed from the d@ / b@ base labels. CSYM_FLAGS bits
-   used: 0x80/0x40 used or assigned, 0x400 pascal name (upper case), 0x800 communal
-   (COMM), 0x2000 name written with a leading '@' (probably a C++ mangled name).
-   The register pseudo-variables (_SI, _DI, _BX, _ES) are kept as written for byte
-   matching; ES_W/ES_B read a word or byte at ES:offset.
-   1.01 (TCC.EXE ovr165, the whole segment): no COMM and no publicdll lines; flag 0x2000
-   writes a '$' after the name instead of an '@' before it. This file's strings are
-   DS:3444-3498 in 1.01, in the order the code first uses them. */
+     CSYM_POOL_SEG) at the end of the file and writes extrn, public and equ lines, then the
+     per-function ?debug lines when -v is on.
+   - EMIT_ASM_SYMBOL_NAME writes how a symbol is spelled in the assembly text. CSYM_CLASS
+   values as this file uses them: 1 public, 2 external, 3 defined here and written under its
+   plain name (probably the module's own functions and variables), 4 static data addressed
+   from the d@ / b@ base labels. CSYM_FLAGS bits used: 0x80/0x40 used or assigned, 0x400
+   pascal name (upper case), 0x800 communal, 0x2000 name written with a '$' after it (2.0: a
+   leading '@'). The register pseudo-variables (_SI, _DI, _BX, _ES) are kept for the bytes
+   (match:); ES_W/ES_B read a word or byte at ES:offset. 1.01: no COMM and no publicdll
+   lines as in 2.0. */
 extern unsigned int DEBUG_STATE;
 extern unsigned int far pascal OBJ_RECORD_BUFFER(void);
 extern void far pascal PUT_CODE_STRING(char far *text);
 extern void far pascal EMIT_HEX_BYTE(int value);
 
-/* ---- EMIT_HEX_BYTE_LIST (listing ovr_1dbb_afa6:FA60) ---- */
+/* ---- EMIT_HEX_BYTE_LIST (ovr165:0000) ---- */
 /* Writes the bytes of the current object record buffer (OBJ_RECORD_BUFFER, skipping its
    first byte) as hex values after "\t?debug\tC ", 20 per line, continued with
    "+\r\n\t?debug\tC ", ending with "\r\n". count is the record length
@@ -84,31 +81,25 @@ extern unsigned int SCOPE_POOL_SEG; extern unsigned int NAME_POOL_SEG;
 extern unsigned char OPTION_SOURCE_DEBUG;
 extern signed char OPTION_UNDERSCORES;
 
-/* ---- EMIT_ASM_EXTERNALS (listing ovr_1dbb_afa6:FAC3) ---- */
-/* 1.01: near pointers, starting at kind 1 (push ds; push word [bx+558Ah] with bx the
-   kind times 2; the table is DS:558C), as ASMSYMS.H declares it. */
+/* ---- EMIT_ASM_EXTERNALS (ovr165:0063) ---- */
+/* 1.01: near pointers, starting at kind 1, as ASMSYMS.H declares it. */
 extern char near * near ASM_TYPE_NAME_TABLE[];
 extern void (far pascal *NAME_HOOK)(unsigned int);
 extern unsigned char (far pascal *SYMBOL_ELEMENT_KIND_HOOK)(unsigned int);
 extern void far pascal PUT_CODE_CHAR(unsigned int);
 extern void far pascal PUT_CODE_STRING(char far *);
 extern void far pascal EMIT_SIGNED_DECIMAL(unsigned int);
-/* End-of-module declarations for every used or assigned symbol (flags 0xC0):
-   external (class 2): "\textrn\tname:type" with the type word from ASM_TYPE_NAME_TABLE
-   ("near" for a function placed in a segment), or a COMM declaration for a communal
-   variable, with the element size and count of an array; public (class 1):
-   "\tpublic\tname" or "\tpublicdll\tname" for an exported function (type flag 0x80); it
-   then falls into the class-3 case on purpose. Class 3 at segment 0: "name\tequ\ts@+n",
-   a name inside the string-literal block s@. Last, a class-3 symbol whose public
-   assembly spelling differs from its plain name (a pascal name with lower-case letters,
-   or any name under -u) gets "public-spelling\tequ\tname"; the class byte is changed to 1
-   and back to 3 so NAME_HOOK writes both spellings. */
-/* 1.01: no COMM declarations (no CSYM_FLAGS 0x800 test, no EMIT_COMM_DECLARATION) and no
-   publicdll (no _export): externals are always "extrn name:type" (00AB) and publics
-   "public name" (00F5). The C type record's kind is TYPE_C_KIND (cmp byte [es:bx],12h).
-   number is no longer in a frame slot (the compiler gives it DI, which the COMM loop
-   used in 2.0: sub sp,6), and it is an int: table[number-1] is then
-   push word [bx+558Ah], where an unsigned index adds a dec bx. */
+/* End-of-module declarations for every used or assigned symbol (flags 0xC0): external
+   (class 2): "\textrn\tname:type" with the type word from ASM_TYPE_NAME_TABLE ("near" for a
+   function placed in a segment); public (class 1): "\tpublic\tname"; it then falls into the
+   class-3 case on purpose. Class 3 at segment 0: "name\tequ\ts@+n", a name inside the
+   string-literal block s@. Last, a class-3 symbol whose public assembly spelling differs
+   from its plain name (a pascal name with lower-case letters, or any name under -u) gets
+   "public-spelling\tequ\tname"; the class byte is changed to 1 and back to 3 so NAME_HOOK
+   writes both spellings. */
+/* 1.01: externals are always "extrn name:type" and publics "public name"; 2.0 also writes
+   COMM and publicdll lines. match: number is an int: an unsigned index in table[number-1]
+   would add a dec bx. */
 void far pascal EMIT_ASM_EXTERNALS(void)
 {
     int number;
@@ -194,7 +185,7 @@ extern char far *far pascal NAME_TEXT_COPY(unsigned int);
 extern void far pascal PUT_CODE_CHAR(unsigned int);
 extern void far pascal EMIT_DECIMAL(unsigned int);
 
-/* ---- EMIT_ASM_FUNCTION_DEBUG (listing ovr_1dbb_afa6:FD26) ---- */
+/* ---- EMIT_ASM_FUNCTION_DEBUG (ovr165:0216) ---- */
 /* With -v: writes "\t?debug\tC EA01mm" (a Turbo Debugger header comment: class EAh,
    version 01, memory model with the -u flag in bit 3), calls DEBUG_HEADER_DONE_HOOK, then
    one "\t?debug\tF name typeindex flags" line per function of class 3 in the list
@@ -232,15 +223,13 @@ extern void far pascal PUT_CODE_STRING(char far *);
 extern void far pascal PUT_CODE_CHAR(unsigned int);
 extern void far pascal EMIT_DECIMAL(unsigned int);
 
-/* ---- EMIT_ASM_SYMBOL_NAME (listing ovr_1dbb_afa6:FE31) ---- */
-/* Writes the assembly spelling of symbol record node. Class 4: "d@+n" (in the data
-   segment) or "b@+n" (BSS), with "w" before the "+" when SYMBOL_ELEMENT_KIND_HOOK gives
-   a kind above 2. Other classes: the name is copied to BCC_DEBUG_NAME (DS:5F50); class 3
-   as it is; a pascal name (0x400) in upper case; else with a leading '@' (flag 0x2000)
-   or '_' (under -u). */
-/* 1.01: the name is copied to BCC_DEBUG_NAME first, for every class (0330), and class 3
-   is tested before class 4; a name with flag 0x2000 is written with a '$' after it
-   (03FA: PUT_CODE_STRING(p), then PUT_CODE_CHAR(24h)), not an '@' before it. */
+/* ---- EMIT_ASM_SYMBOL_NAME (ovr165:0326) ---- */
+/* Writes the assembly spelling of symbol record node. Class 4: "d@+n" (in the data segment)
+   or "b@+n" (BSS), with "w" before the "+" when SYMBOL_ELEMENT_KIND_HOOK gives a kind above
+   2. The name is first copied to BCC_DEBUG_NAME; class 3 is written as it is; a pascal name
+   (0x400) in upper case; else with '_' before it (under -u) and '$' after it (flag
+   0x2000). */
+/* 1.01: 2.0 writes an '@' before a name with flag 0x2000, not a '$' after it. */
 void far pascal EMIT_ASM_SYMBOL_NAME(register unsigned int node)
 {
     char far *p;

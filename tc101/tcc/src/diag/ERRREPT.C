@@ -6,10 +6,10 @@
 /* Overview: REPORT_ERROR prints "Error file line: message" for message number error
    (through BCC_FORMAT_DIAGNOSTIC in DIAGFMT.C) and counts it in ERROR_COUNT and
    DIAGNOSTIC_COUNT. When an error limit is set (OPTION_ERROR_LIMIT, the -j option) and
-   reached, it also prints message 61 "Too many error or warning messages" and long-jumps
-   with code 2 to ERROR_JUMP_BUFFER, which ends the compile of the file (COMPILE_ONE_FILE
-   in OPTIONS.C). Driver code that must always show a message sets the limits to 0 first.
-   The printf arguments follow error on the stack; arguments points at them. */
+   reached, it also prints message 60 "Too many error or warning messages" and long-jumps
+   with code 2 to ERROR_JUMP_BUFFER, which ends the compile of the file (COMPILE_ONE_FILE in
+   OPTIONS.C). Driver code that must always show a message sets the limits to 0 first. The
+   printf arguments follow error on the stack; arguments points at them. */
 #include "DATA.H"
 #include "MSG.H"
 extern int DIAGNOSTIC_COUNT,ERROR_COUNT;

@@ -8,24 +8,22 @@
 #include "FIELDS.H"
 
 /* Overview: start and end of one compile ("session") of the C++ front end, which
-   COMPILE_ONE_FILE (OPTIONS.C) uses for .cpp files and -P (C files go through
-   COMPILE_C_SOURCE instead).
-   BEGIN_SESSION reserves conventional memory for the overlays, installs the default
-   back-end hook table (OBJ_RECORD_HOOK, a 196-byte block of far function pointers copied
-   from C31_DEFAULT_DISPATCH), opens the source file and runs the whole parse
-   (PARSE_EXTERNAL_DECLARATIONS). Opening the source (OPEN_SESSION_SOURCE) first resets
-   the front end: INIT_POOLS_AND_KEYWORDS sets up the symbol, name, hash, expression and
-   string pools and enters every keyword into the name table (TOKEN_NAMES[token] =
-   its name record), and the lexer and precompiled-header state are reset.
-   SESSION_PHASE tracks the session: 0 none, 1 parsing, 2 back end running.
-   BEGIN_BACKEND_PHASE is the switch from 1 to 2, made once when the first code or data
-   must be written: it sets up segment names, starts the back end (INIT_BACKEND) and
-   defines the code, data and BSS segments; then it passes every source file name seen
-   so far (SOURCE_FILE_LIST in the string pool) to EMIT_DEPENDENCY_HOOK, which probably
-   writes them as dependency records into the object file.
-   END_SESSION records the free-memory low-water mark, shuts the back end down and frees
-   everything allocated under the session's owner tag (INIT_OPTION). */
-/* 0000: actual resource limit, complete dispatch-table installation, then session start. */
+   COMPILE_ONE_FILE (OPTIONS.C) uses for .cpp files and under -P (C files go through
+   COMPILE_C_SOURCE instead). BEGIN_SESSION reserves conventional memory for the overlays,
+   installs the default back-end hook table (OBJ_RECORD_HOOK, a 196-byte block of far
+   function pointers copied from C31_DEFAULT_DISPATCH), opens the source file and runs the
+   whole parse (PARSE_EXTERNAL_DECLARATIONS). Opening the source (OPEN_SESSION_SOURCE) first
+   resets the front end: INIT_POOLS_AND_KEYWORDS sets up the symbol, name, hash, expression
+   and string pools and enters every keyword into the name table (TOKEN_NAMES[token] = its
+   name record), and the lexer's state is reset. SESSION_PHASE tracks the session: 0 none, 1
+   parsing, 2 back end running. BEGIN_BACKEND_PHASE is the switch from 1 to 2, made once
+   when the first code or data must be written: it sets up segment names, starts the back
+   end (INIT_BACKEND) and defines the code, data and BSS segments; then it passes every
+   source file name seen so far (SOURCE_FILE_LIST in the string pool) to
+   EMIT_DEPENDENCY_HOOK, which probably writes them as dependency records into the object
+   file. END_SESSION records the free-memory low-water mark, shuts the back end down and
+   frees everything allocated under the session's owner tag (INIT_OPTION). */
+/* ---- BEGIN_SESSION (ovr084:0000) ---- */
 /* Compiles the C++ source file name. Unless a memory limit was given (C31_MEMORY_OPTION)
    it asks the heap to leave 135000 bytes of conventional memory free, probably for the
    overlay buffer; too little memory is fatal. HEAP_RESERVE_BYTES records how much of
@@ -42,7 +40,7 @@ void far pascal BEGIN_SESSION(char far *name)
     OPEN_SESSION_SOURCE(name);
     PARSE_EXTERNAL_DECLARATIONS();
 }
-/* 0069: record the real signed LONG minimum and release the session. */
+/* ---- END_SESSION (ovr084:0070) ---- */
 /* status: nonzero when the compile failed (passed to SHUT_DOWN_BACKEND, which then
    deletes the output file). "elapsed" is really the free heap left now; MIN_FREE_HEAP
    keeps the lowest value seen, printed at the end as "Available memory". The calls
@@ -60,7 +58,7 @@ void far pascal END_SESSION(unsigned int status)
     ((void (far pascal *)(unsigned int))FREE_OWNER_TAG)(INIT_OPTION);
     RESTORE_MALLOC_POOL_MARK();
 }
-/* 00CE: allocate and retain the session name before opening the scanner. */
+/* ---- OPEN_SESSION_SOURCE (ovr084:00D5) ---- */
 /* Resets the front end and opens name as the main source file (fatal if it cannot be
    opened). CURRENT_FILE_NAME becomes a copy of name in the string pool. Then the name is
    added to the source-file list and the -D macros are defined. */
@@ -70,7 +68,7 @@ static void near pascal OPEN_SESSION_SOURCE(char far *name)
     INIT_POOLS_AND_KEYWORDS();
     OBJ_EXTERN_INDEX=1;
     INIT_LEXER_STATE();
-    /* 1.01: no precompiled headers, so no INIT_PCH_STATE call. */
+    /* 1.01: 2.0 resets its precompiled-header state here. */
     CURRENT_FILE_NAME=POOL_ALLOC(&STRING_POOL_SEG.segment,STRING_LENGTH(name)+1);
     STRING_COPY((char far *)MK_FP(STRING_POOL_SEG.segment,CURRENT_FILE_NAME),name);
     SOURCE_FILE_LIST=0;
@@ -80,16 +78,15 @@ static void near pascal OPEN_SESSION_SOURCE(char far *name)
     RECORD_SOURCE_NAME();
     DEFINE_COMMAND_LINE_MACROS();
 }
-/* 0154: idempotent second phase; materialize names before invoking the backend. */
-/* Enters SESSION_PHASE 2 (does nothing if already there). BCC_DEBUG_NAME receives the
-   main source file name (first entry of SOURCE_FILE_LIST; +2 skips the link word) and is
-   used as the module name. DEFINE_SEGMENT's first argument is the alignment (1 byte,
-   2 word, 16 paragraph). The code segment is defined twice with the same names; the
-   second call finds the record made by the first (DEFINE_SEGMENT matches name, group
-   and class), so DEFAULT_CODE_SEGMENT_ID and CODE_SEGMENT_ID get the same id and the
-   first alignment stays: word for Windows code, else byte. Data and BSS are word
-   aligned. BSS gets its own segment only when BSS_SEGMENT_SEPARATE is set
-   (INIT_SEGMENT_NAMES clears it for the huge model). */
+/* ---- BEGIN_BACKEND_PHASE (ovr084:0156) ---- */
+/* Enters SESSION_PHASE 2 (does nothing if already there). BCC_DEBUG_NAME receives the main
+   source file name (first entry of SOURCE_FILE_LIST) and is used as the module name.
+   DEFINE_SEGMENT's first argument is the alignment (1 byte, 2 word, 16 paragraph). The code
+   segment is defined twice with the same names; the second call finds the record made by
+   the first (DEFINE_SEGMENT matches name, group and class), so DEFAULT_CODE_SEGMENT_ID and
+   CODE_SEGMENT_ID get the same id and the first alignment stays; both calls ask for byte
+   alignment here. Data and BSS are word aligned. BSS gets its own segment only when
+   BSS_SEGMENT_SEPARATE is set (INIT_SEGMENT_NAMES clears it for the huge model). */
 void far pascal BEGIN_BACKEND_PHASE(void)
 {
     register unsigned int entry;
@@ -99,7 +96,8 @@ void far pascal BEGIN_BACKEND_PHASE(void)
     STRING_COPY(BCC_DEBUG_NAME,(char far *)MK_FP(STRING_POOL_SEG.segment,SOURCE_FILE_LIST+STRPOOL_SRCLIST_NAME));
     INIT_SEGMENT_NAMES(BCC_DEBUG_NAME);
     INIT_BACKEND(BCC_DEBUG_NAME);
-    /* 1.01: no Windows mode, the first code segment is byte aligned too (mov ax,1). */
+    /* 1.01: the first code segment is byte aligned too (mov ax,1); 2.0 makes it word
+       aligned for Windows code. */
     DEFAULT_CODE_SEGMENT_ID=CODE_SEGMENT_ID=((unsigned int (far pascal *)(unsigned int,unsigned int,unsigned int,unsigned int))DEFINE_SEGMENT)(1,CODE_SEGMENT_NAME,CODE_GROUP_NAME,CODE_CLASS_NAME);
     CODE_SEGMENT_ID=((unsigned int (far pascal *)(unsigned int,unsigned int,unsigned int,unsigned int))DEFINE_SEGMENT)(1,CODE_SEGMENT_NAME,CODE_GROUP_NAME,CODE_CLASS_NAME);
     DATA_SEGMENT_ID=((unsigned int (far pascal *)(unsigned int,unsigned int,unsigned int,unsigned int))DEFINE_SEGMENT)(2,DATA_SEGMENT_NAME,DATA_GROUP_NAME,DATA_CLASS_NAME);
@@ -111,15 +109,14 @@ void far pascal BEGIN_BACKEND_PHASE(void)
         EMIT_DEPENDENCY_HOOK(BCC_DEBUG_NAME);
     }
 }
-/* 0240: real bank descriptors, repeated indexed stores and native keyword groups. */
+/* ---- INIT_POOLS_AND_KEYWORDS (ovr084:0236) ---- */
 /* Fresh front-end state for a compile: clears the 1024-entry name hash table, makes
-   INIT_OPTION the heap's default owner tag (SET_DEFAULT_OWNER_TAG), sets up eight pools, resets the
-   error counts, warnings and back-end state, and clears TOKEN_TEXT_BUFFER together with the
-   0x1083 bytes of globals that follow it.
-   Each struct Pool is a pool descriptor: segment, growth step, unit (set to the same value)
-   and the bytes used, cleared to 0; POOL_INIT allocates the first
-   segment. The writes through C31_BANKS[CURRENT_BANK_INDEX=0] set CURRENT_BANK_INDEX to
-   0 each time and fill bank 0. */
+   INIT_OPTION the heap's default owner tag (SET_DEFAULT_OWNER_TAG), sets up seven pools,
+   resets the error counts, warnings and back-end state, and clears TOKEN_TEXT_BUFFER and
+   the globals that follow it, 0x1086 bytes in all. Each struct Pool is a pool descriptor:
+   segment, growth step, unit (set to the same value) and the bytes used, cleared to 0;
+   POOL_INIT allocates the first segment. The writes through C31_BANKS[CURRENT_BANK_INDEX=0]
+   set CURRENT_BANK_INDEX to 0 each time and fill bank 0. */
 static void near pascal INIT_POOLS_AND_KEYWORDS(void)
 {
     int extended;
@@ -143,7 +140,7 @@ static void near pascal INIT_POOLS_AND_KEYWORDS(void)
     STRING_POOL_SEG.unit=STRING_POOL_SEG.step=1;
     STRING_POOL_SEG.used=0;
     POOL_INIT(&STRING_POOL_SEG.segment,1);
-    /* 1.01: no POOL_HASH bank (the STRING_POOL_SEG block is followed by C31_BANKS's). */
+    /* 1.01: 2.0 sets up one more pool here, between STRING_POOL_SEG's and C31_BANKS's. */
     C31_BANKS[CURRENT_BANK_INDEX=0].unit=C31_BANKS[CURRENT_BANK_INDEX=0].step=1;
     C31_BANKS[CURRENT_BANK_INDEX=0].used=0;
     POOL_INIT(&C31_BANKS[CURRENT_BANK_INDEX=0].segment,1);

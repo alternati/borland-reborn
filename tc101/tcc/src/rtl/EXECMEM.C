@@ -1,18 +1,16 @@
 #include "RTL.H"
 /* target: seg005_R5PAIR */
 /* opts: -mm -G -O -Z -p -a */
-/* Role: run-time library: shrinks BCC's memory (heap fully, then program top) before
+/* Role: run-time library: shrinks TCC's memory (heap fully, then program top) before
    running TASM or TLINK, and grows it back afterwards. Map of all sources:
    docs/SOURCE-MAP.md. */
-/* Overview: the two memory steps around running an external program.
-   RUN_PROGRAM in driver/RDRV388.C calls SHRINK_MEMORY_FOR_EXEC just before
-   RTL_EXEC starts TASM or TLINK, and RESTORE_MEMORY_AFTER_EXEC just after
-   it returns.  Shrinking gives the far heap's unused top back (heap code
-   in heap/HPSHRNKH.C) and then cuts BCC's DOS memory block down to the new
-   heap top with SET_PROGRAM_TOP (SETTOP.C), so the child program gets the
-   freed memory.  Restoring grows the DOS block as far as it will go and
-   then lets the heap grow back (heap/HPGROW.C).  No standard C function
-   corresponds; it is BCC's own glue. */
+/* Overview: the two memory steps around running an external program. RUN_PROGRAM in
+   driver/RMAIN13C.C calls SHRINK_MEMORY_FOR_EXEC just before RTL_EXEC starts TASM or TLINK,
+   and RESTORE_MEMORY_AFTER_EXEC just after it returns.  Shrinking gives the far heap's
+   unused top back (heap code in heap/HPSHRNKH.C) and then cuts TCC's DOS memory block down
+   to the new heap top with SET_PROGRAM_TOP (SETTOP.C), so the child program gets the freed
+   memory.  Restoring grows the DOS block as far as it will go and then lets the heap grow
+   back (heap/HPGROW.C).  No standard C function corresponds; it is TCC's own glue. */
 extern unsigned int far pascal SHRINK_HEAP_FULLY(void);
 extern void far pascal GROW_HEAP_TO(unsigned int);
 /* Shrink the heap as far as it goes; SHRINK_HEAP_FULLY returns the new top

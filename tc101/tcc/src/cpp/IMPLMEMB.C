@@ -32,11 +32,10 @@
 #include "POOL.H"
 #include "SYMKIND.H"
 
-/* IMPLMEMB: for an implicit default constructor: a base (member 0) or data member of
-   class type with constructors must have an accessible default constructor
-   (MSG_CANNOT_FIND_INITIALIZE / _224, or message 0xB6 (1.01: 0xB5), probably "not accessible").
-   Returns 0 when not. Arrays are checked by their element type. The function carries
-   the file's name. */
+/* IMPLMEMB: for an implicit default constructor: a base (member 0) or data member of class
+   type with constructors must have an accessible default constructor
+   (MSG_CANNOT_FIND_INITIALIZE / _224, or MSG_NOT_ACCESSIBLE). Returns 0 when not. Arrays
+   are checked by their element type. The function carries the file's name. */
 static unsigned char near pascal IMPLMEMB(register unsigned int type,
     unsigned int member)
 {
@@ -137,7 +136,7 @@ static unsigned char near pascal C12SCAN8(void)
 }
 
 
-/* 028A: create and link an implicit special member. */
+/* ---- C12SPECIAL (ovr065:026D) ---- */
 /* C12SPECIAL: declares an implicit special member: a function named TOKEN_NAMES[kind]
    (5 constructor, 6 destructor, 11 operator=) returning result with parameter list
    argument, public, inline kind 2, with SYM_SPECIAL_KIND mode (0 assignment, 1 copy
@@ -182,7 +181,7 @@ static unsigned int near pascal C12SPECIAL(unsigned int kind,
     return symbol;
 }
 
-/* 03C3 */
+/* ---- C12COPY (ovr065:03BA) ---- */
 /* C12COPY: declares X& operator=(X&) (the parameter const and/or volatile by valid,
    from COPY_PARAM_QUALIFIERS of the bases and members); TYPE_OFFSET_FAR gives it a
    virtual slot when a base's operator= is virtual (probably). */
@@ -197,7 +196,7 @@ static void near pascal C12COPY(unsigned int valid)
     SYM_W(symbol,SYM_VIRTUAL_INDEX)=TYPE_OFFSET_FAR(0,symbol);
 }
 
-/* 0424 */
+/* ---- C12CONSTRUCT (ovr065:0416) ---- */
 /* C12CONSTRUCT: declares the copy constructor X(X&) (qualified by valid), with the
    hidden virtual-base flag when the class has virtual bases (inherited). Constructors
    return X *. */
@@ -213,7 +212,7 @@ static void near pascal C12CONSTRUCT(unsigned char inherited,unsigned int valid)
     ADD_THIS_PARAMETER(STRUCT_BODY_TYPE,SYM_W(symbol,SYM_TYPE));
 }
 
-/* 048E */
+/* ---- C12DEFAULT (ovr065:047B) ---- */
 /* C12DEFAULT: declares the default constructor X(), with the hidden virtual-base flag
    when the class has virtual bases. */
 static void near pascal C12DEFAULT(unsigned char inherited)
@@ -226,7 +225,7 @@ static void near pascal C12DEFAULT(unsigned char inherited)
     ADD_THIS_PARAMETER(STRUCT_BODY_TYPE,SYM_W(symbol,SYM_TYPE));
 }
 
-/* 04E1 */
+/* ---- C12DESTROY (ovr065:04CE) ---- */
 /* C12DESTROY: declares the destructor ~X() with its hidden flags parameter; it may get
    a virtual slot (TYPE_OFFSET_FAR), and the class's TAG_VTABLE_SIZE is updated from
    CLASS_VTABLE_SIZE in case that added one. */
@@ -241,12 +240,13 @@ static void near pascal C12DESTROY(void)
     TYPE_W(STRUCT_BODY_TYPE,TAG_VTABLE_SIZE)=CLASS_VTABLE_SIZE;
 }
 
-/* 0548 */
-/* C12HIDDEN: creates the class's virtual table symbol: an unnamed static member of
-   type char[] (its size is filled in when the table is emitted), far when OPTION_FLAG
-   is set or the class is huge (class flag 0x100), with storage class 1 or 2 by the virtual table mode
-   (CPU_IS_286, CPU_LEVEL_1_FLAG; see CPPFINAL.C). Stored as TAG_VTABLE_SYMBOL, given a
-   segment, and the class is queued on VTABLE_CLASS_LIST for CPPFINAL.C. */
+/* ---- C12HIDDEN (ovr065:052D) ---- */
+/* C12HIDDEN: creates the class's virtual table symbol: an unnamed static member of type
+   char[] (its size is filled in when the table is emitted), in a segment of its own in
+   virtual table mode 3 and otherwise in the data segment, with storage class 1 or 2 by the
+   virtual table mode (CPU_IS_286, CPU_LEVEL_1_FLAG; see CPPFINAL.C). Stored as
+   TAG_VTABLE_SYMBOL, given a segment, and the class is queued on VTABLE_CLASS_LIST for
+   CPPFINAL.C. */
 static void near pascal C12HIDDEN(void)
 {
     unsigned int type;
@@ -256,13 +256,13 @@ static void near pascal C12HIDDEN(void)
 
     type=CREATE_TYPE(TK_ARRAY);
     TYPE_W(type,TYPE_TARGET)=CHAR_TYPE;
-    TYPE_W(type,TYPE_PARAMS)=1; /* 1.01: 0Ah before 0Ch */
+    TYPE_W(type,TYPE_PARAMS)=1;
     TYPE_W(type,TYPE_CALL_CONV)=0;
     symbol=CREATE_TEMP_SYMBOL(type,0);
     SYM_W(symbol,SYM_NAME)=BCC_SYMBOL_CREATE((char far *)STR_EMPTY_2,0);
     SYM_W(symbol,SYM_OWNER_CLASS)=ACTIVE_LIST;
     SYM_B(symbol,SYM_FLAGS)|=SYF_MEMBER;
-    /* 1.01: no far vtable (OPTION_FLAG, huge class): 2.0 added it */
+    /* 1.01: 2.0 can also make the table far */
     if(CPU_IS_286)
         SYM_B(symbol,SYM_STORAGE_CLASS)=(SYM_B(symbol,SYM_STORAGE_CLASS)&7)|(SC_GLOBAL<<3);
     else if(CPU_LEVEL_1_FLAG)
@@ -280,7 +280,7 @@ static void near pascal C12HIDDEN(void)
     VTABLE_CLASS_LIST=LIST_CONS(VTABLE_CLASS_LIST,ACTIVE_LIST);
 }
 
-/* 0681 */
+/* ---- C12FINISH (ovr065:062C) ---- */
 /* C12FINISH: compiles, without generating code, every member function of the class
    whose body was recorded (inline kind 1), then the bodies waiting on
    INLINE_BODY_QUEUE. */
@@ -310,7 +310,7 @@ static void near pascal C12FINISH(void)
     }
 }
 
-/* 0729: the zero entry supplies the terminating signature sentinel. */
+/* ---- C12INHERITED (ovr065:06CC) ---- */
 /* C12INHERITED: base type is abstract (class flag 0x80): each of its pure virtual
    functions (SYM_FUNC_FLAGS 0x20) must have a function of the same name and signature
    in STRUCT_BODY_TYPE, else MSG_PURE_FUNCTION_NOT. */
@@ -344,7 +344,7 @@ static void near pascal C12INHERITED(unsigned int type)
     }
 }
 
-/* 0821: the segment's sole overlay export. */
+/* ---- DECLARE_IMPLICIT_MEMBERS (ovr065:07BF) ---- */
 /* DECLARE_IMPLICIT_MEMBERS: the end-of-class processing described in the overview.
    The local "hidden" means the class needs a virtual table; valid and valid8 collect
    the cv qualifiers the implicit copy constructor and operator= may take their

@@ -5,10 +5,10 @@
 /* Overview: per-compile start of the parser. INIT_PARSER is called once per source file
    from the external-declaration parser (parser/EXTDECL.C) before the first token is
    read. It copies option bytes into parser flags, then:
-   - C9BANKS / INITTYPE create the parser's pools (symbols, storage records, types, tag
-     bodies, list cells, members, formals, labels; in C++ also the temporaries,
-     destructor and base-class pools) and the global scope. Many pools get a dummy
-     record 0 allocated at once, so that offset 0 can mean "none".
+   - C9BANKS / INITTYPE create the parser's pools (symbols, storage records, types, list
+     cells, members, formals, labels; in C++ also the temporaries, destructor and base-class
+     pools) and the global scope. Many pools get a dummy record 0 allocated at once, so that
+     offset 0 can mean "none".
    - C9TYPES builds the basic types: C9_TYPE_GRID[v][c][kind] holds every scalar kind
      1..12 in four variants (v=0 volatile, c=0 const; [1][1] is the plain type, which
      BCC_TYPE_PTR points at). Then the common derived types (char *, void *, default
@@ -18,13 +18,12 @@
    - C9TOKENS declares the pseudo-register variables _AX, _DX ... (from PSEUDO_REGISTER_TABLE)
      and C9INTRINSICS the intrinsic functions such as __abs__ and __emit__ (from
      INTRINSIC_TABLE).
-   Names to trip over: CPP_MODE is the C++ mode flag (OPTION_FLAGS bit 0);
-   NOT_ANSI_FLAG is set when the language mode (LANGUAGE_MODE, set by -A) is not
-   ANSI, and enables the pseudo-registers; GLOBAL_SCOPE_NAMES and GLOBAL_SCOPE_TAGS are the heads of
-   the global name and tag lists, not types; INT_TYPE is the type int; TYPE_LOCAL is
-   a char pointer type chosen together with VTABLE_ENTRY_PTR_TYPE (far in the huge model or when
-   OPTION_FLAG is set). MODEL_FAR_DATA set
-   means data pointers are far by default, MODEL_FAR_CODE that functions are far. Type
+   Names to trip over: CPP_MODE is the C++ mode flag (OPTION_FLAGS bit 0); NOT_ANSI_FLAG is
+   set when the language mode (LANGUAGE_MODE, set by -A) is not ANSI, and enables the
+   pseudo-registers; GLOBAL_SCOPE_NAMES and GLOBAL_SCOPE_TAGS are the heads of the global
+   name and tag lists, not types; INT_TYPE is the type int; TYPE_LOCAL is a char pointer
+   type chosen together with VTABLE_ENTRY_PTR_TYPE (far in the huge model). MODEL_FAR_DATA
+   set means data pointers are far by default, MODEL_FAR_CODE that functions are far. Type
    kinds 13 and 15 are TK_NEAR_PTR and TK_FAR_PTR (KIND.H). */
 #include <dos.h>
 #include "INITTYPE.H"
@@ -36,7 +35,7 @@
 
 #define FIRST(segment) (*(unsigned int far *)MK_FP((segment),0))
 
-/* Original0000..0182: private, no-argument, near Pascal initializer. */
+/* ---- INITTYPE (ovr062:0000) ---- */
 /* Creates the parser's basic pools, each with its growth step, and allocates the dummy
    record 0 in most of them (symbol entry, type, cons cell, member, formal, label). */
 static void near pascal INITTYPE(void)
@@ -72,7 +71,7 @@ static void near pascal INITTYPE(void)
     POOL_DESC(MEMBER_SEGMENT).used=0;
     POOL_INIT((unsigned int far *)&POOL_DESC(MEMBER_SEGMENT),0);
     C9_ALLOC_MEMBER(0);
-    /* 1.01: no C9_CLEAR_MEMBER_TABLES call (00D8) */
+    /* 1.01: 2.0 clears tables of its class members here (00D8) */
 
     POOL_DESC(LIST_CELL_POOL_SEG).unit=POOL_DESC(LIST_CELL_POOL_SEG).step=0;
     POOL_DESC(LIST_CELL_POOL_SEG).used=0;
@@ -93,7 +92,7 @@ static void near pascal INITTYPE(void)
 }
 
 
-/* 0182 */
+/* ---- C9BANKS (ovr062:015A) ---- */
 /* Creates the pools (INITTYPE), the global scope with its name list (GLOBAL_SCOPE_NAMES) and
    tag list (GLOBAL_SCOPE_TAGS), the C++-only pools (temporaries, base paths, destructor
    entries, cache, initializer records, base-class list with its record 0 = a public
@@ -168,7 +167,7 @@ static void near pascal C9BANKS(void)
     }
 }
 
-/* 03CB */
+/* ---- C9SCALAR (ovr062:03A3) ---- */
 /* Creates the scalar type of kind with its debugger type id. second==0 makes it const
    (TYPE_ATTRS |= 1), first==0 volatile (TYPE_ATTRS |= 2). */
 static unsigned int near pascal C9SCALAR(register unsigned int kind,
@@ -186,10 +185,10 @@ static unsigned int near pascal C9SCALAR(register unsigned int kind,
     return type;
 }
 
-/* 0410 */
-/* Returns the pointer-to-type type of pointer kind kind (13 near, 15 far). kind 0 means
-   the model's default: for a function, far if MODEL_FAR_CODE; for data, far if
-   MODEL_FAR_DATA. FIND_EQUIVALENT_TYPE returns an existing identical type if one exists. */
+/* ---- C9POINTER (ovr062:03EE) ---- */
+/* Returns the pointer-to-type type of pointer kind kind (13 near, 15 far). kind 0 means the
+   model's default: for a function, far if MODEL_FAR_CODE; for data, far if MODEL_FAR_DATA.
+   Always a new type record (1.01). */
 static unsigned int near pascal C9POINTER(register unsigned int type,
     unsigned int kind)
 {
@@ -204,10 +203,10 @@ static unsigned int near pascal C9POINTER(register unsigned int type,
     TYPE_W(result,TYPE_TARGET)=type;
     TYPE_B(result,TYPE_PTR_MODE)=TYPE_W(type,TYPE_KIND)==TK_FUNCTION?PTM_CS:PTM_DS;
     TYPE_W(result,TYPE_PARAMS)=0;
-    return result; /* 1.01: no FIND_EQUIVALENT_TYPE (0453) */
+    return result; /* 1.01: 2.0 returns an existing identical type if there is one (here 0453) */
 }
 
-/* 0482 */
+/* ---- C9PARAMETER (ovr062:045E) ---- */
 /* Allocates a formal-parameter record of type type in front of the list next. */
 static unsigned int near pascal C9PARAMETER(unsigned int next,unsigned int type)
 {
@@ -218,7 +217,7 @@ static unsigned int near pascal C9PARAMETER(unsigned int next,unsigned int type)
     return result;
 }
 
-/* 04A7 */
+/* ---- C9FUNCTION (ovr062:0483) ---- */
 /* Creates a function type returning result with parameter list parameters, calling
    convention convention (1 cdecl, 2 pascal, 3 the third convention option) and the
    TYPE_FUNC_FLAGS byte flags: 1 far, 0x40 near; if neither is given the model decides.
@@ -238,7 +237,7 @@ static unsigned int near pascal C9FUNCTION(unsigned int result,
     return type;
 }
 
-/* 04FF */
+/* ---- C9BUILTIN (ovr062:04E3) ---- */
 /* Declares a global function name used by generated code (start-up helpers, new,
    delete, vector helpers) with up to two parameter types first, second, result type
    result and function flags flags. In C++ source is stored as the symbol's linkage. */
@@ -263,7 +262,7 @@ static unsigned int near pascal C9BUILTIN(char far *name,unsigned int category,
     return symbol;
 }
 
-/* 0593 */
+/* ---- C9CLASS (ovr062:0583) ---- */
 /* Creates an empty struct type for a built-in class and makes it STRUCT_BODY_TYPE, the
    class C9MEMBER adds to. In C++ the class gets flag 2 and a far (8) or near (0x10)
    flag after the data model. */
@@ -281,9 +280,9 @@ static unsigned int near pascal C9CLASS(void)
     return type;
 }
 
-/* 05EA */
-/* Returns the global symbol called name, creating it with type type if it does not
-   exist yet. Used for the pseudo-registers and the string-literal symbol. */
+/* ---- C9NAMED (ovr062:05D2) ---- */
+/* Creates the global symbol called name with type type and returns it, without looking for
+   an existing one (1.01). Used for the pseudo-registers and the string-literal symbol. */
 static unsigned int near pascal C9NAMED(char near *name,unsigned int type)
 {
     register unsigned int symbol;
@@ -300,7 +299,7 @@ static unsigned int near pascal C9NAMED(char near *name,unsigned int type)
     return symbol;
 }
 
-/* 0676 */
+/* ---- C9MEMBER (ovr062:0640) ---- */
 /* Appends member name of type type at the end of STRUCT_BODY_TYPE and grows the class
    size. Callers move some members back afterwards to make unions (see C9TYPES). */
 static unsigned int near pascal C9MEMBER(unsigned int type,char far *name)
@@ -317,7 +316,7 @@ static unsigned int near pascal C9MEMBER(unsigned int type,char far *name)
     return member;
 }
 
-/* 070E */
+/* ---- C9TOKENS (ovr062:06A1) ---- */
 /* Declares each pseudo-register variable of PSEUDO_REGISTER_TABLE (the table of
    _AX, _DX, ...) as a register-class symbol of its type; entry->flags is the register
    number, given to the back end as the symbol's offset. */
@@ -340,11 +339,11 @@ static void near pascal C9TOKENS(void)
     }
 }
 
-/* 0787 */
-/* Declares each intrinsic function of INTRINSIC_TABLE that the program has not already
-   declared; SYM_INTRINSIC_NUM is its index in the table. __emit__ gets a void function
-   type and is remembered in EMIT_INTRINSIC_SYMBOL. Pointer parameter and result kinds
-   in the table are replaced by the model's default data pointer kind. */
+/* ---- C9INTRINSICS (ovr062:071A) ---- */
+/* Declares each intrinsic function of INTRINSIC_TABLE ; SYM_INTRINSIC_NUM is its index in
+   the table. __emit__ gets a void function type and is remembered in EMIT_INTRINSIC_SYMBOL.
+   Pointer parameter and result kinds in the table are replaced by the model's default data
+   pointer kind. */
 static void near pascal C9INTRINSICS(void)
 {
     struct C9Intrinsic far *entry=INTRINSIC_TABLE;
@@ -380,11 +379,10 @@ static void near pascal C9INTRINSICS(void)
     }
 }
 
-/* 08AD */
-/* Builds the basic and derived types and the built-in symbols (see the overview). In
-   the middle it loads the precompiled header if any (TRY_PCH_LOAD), reads the first
-   token and starts the back end's output (BEGIN_BACKEND_OUTPUT_HOOK), so the types
-   after that point see what the header defined. */
+/* ---- C9TYPES (ovr062:0820) ---- */
+/* Builds the basic and derived types and the built-in symbols (see the overview). In the
+   middle it reads the first token and starts the back end's output
+   (BEGIN_BACKEND_OUTPUT_HOOK). */
 static void near pascal C9TYPES(void)
 {
     int kind;
@@ -417,7 +415,7 @@ static void near pascal C9TYPES(void)
     DOUBLE_TYPE_SIZE=TYPE_SIZE(DOUBLE_TYPE);
     VOID_TYPE=BCC_TYPE_PTR[12];
     SIZE_T_TYPE=UNSIGNED_INT_TYPE;
-    /* 1.01: no precompiled headers (090B: no TRY_PCH_LOAD call) */
+    /* 1.01: 2.0 tries to load its precompiled header here (090B) */
     LEX_NEXT_TOKEN();
     BEGIN_BACKEND_OUTPUT_HOOK();
     PTRDIFF_TYPE=MODEL_FAR_DATA?LONG_TYPE:INT_TYPE;
@@ -482,8 +480,8 @@ static void near pascal C9TYPES(void)
         MEMBER_W(MEMBER_PTR_NEAR_FUNC_MEMBER,MEMB_VALUE)=MEMBER_W(MEMBER_PTR_OFFSET_MEMBER,MEMB_VALUE);
         TYPE_W(MEMBER_PTR_CLASS_TYPE,TAG_SIZE)-=(unsigned int)TYPE_SIZE(INT_NEAR_FUNC_PTR_TYPE);
         TYPE_W(MEMBER_PTR_CLASS_TYPE,TAG_OWN_SIZE)=TYPE_W(MEMBER_PTR_CLASS_TYPE,TAG_SIZE);
-        /* 1.01: no far char and far vtable entry pointer types and no OPTION_FLAG test
-           (0CE0) */
+        /* 1.01: 2.0 makes far char and far vtable entry pointer types here, under an option
+           1.01 lacks (0CE0) */
         TYPE_LOCAL=C9POINTER(CHAR_TYPE,OPTION_MEMORY_MODEL==MM_HUGE?TK_FAR_PTR:TK_NEAR_PTR);
     } else {
         NEW_OPERATOR_SYMBOL=0;
@@ -506,7 +504,7 @@ static void near pascal C9TYPES(void)
     C9INTRINSICS();
 }
 
-/* 0E75: sole actual overlay export. */
+/* ---- INIT_PARSER (ovr062:0D6B) ---- */
 /* The file's only exported entry; see the overview. Ends by reading the first token
    (ADVANCE_TOKEN), so the parser can start. */
 void far pascal INIT_PARSER(void)

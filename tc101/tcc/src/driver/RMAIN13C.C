@@ -4,28 +4,27 @@
    Ctrl-Break handlers, EXIT and the Ctrl-Break line hook. Entry points: EXIT, LINE_HOOK,
    COMPILER_MAIN_ENTRY, RUN_PROGRAM. Map of all sources: docs/SOURCE-MAP.md. */
 /* 1.01: one object holds seg001:0004..0457, bc20's rtl/RCTRL23.C, rtl/REXIT09F.C,
-   rtl/RINIT.C, rtl/RIRQ1B.C, rtl/RARGV0F0.C, driver/RMAIN13C.C and driver/RDRV388.C in
-   that order. The calls show it: LINE_HOOK calls RCTRL23 and EXIT, COMPILER_MAIN_ENTRY
-   calls RARGV0F0 and EXIT, and RUN_PROGRAM calls EXIT, all with push cs; call near
-   (seg001:0061, 0069, 0183, 02F7, 0379, 041F, 044A), the compiler's call to a far
-   function of the same file; RARGV0F0 is static. (2.0 builds the files apart and joins
-   them through context lines.) The handlers are installed by extern names
-   (CTRL_C_HANDLER_ENTRY, CTRL_BREAK_HANDLER_ENTRY: mov ax,seg; mov ax,offset, where a
-   function of this file gives push cs), as in 2.0.
-   Overview of the first part (bc20's RCTRL23.C, REXIT09F.C and RINIT.C):
-   RCTRL23 is the Ctrl-C (INT 23h) handler and emergency cleanup: RMAIN13C installs it as
-   the INT 23h vector, and RUN_PROGRAM (RDRV388.C) takes it out while TASM or TLINK runs.
+   rtl/RINIT.C, rtl/RIRQ1B.C, rtl/RARGV0F0.C, driver/RMAIN13C.C and driver/RDRV388.C in that
+   order. The calls show it: LINE_HOOK calls RCTRL23 and EXIT, COMPILER_MAIN_ENTRY calls
+   RARGV0F0 and EXIT, and RUN_PROGRAM calls EXIT, all with push cs; call near (seg001:0061,
+   0069, 0183, 02F7, 0379, 041F, 044A), the compiler's call to a far function of the same
+   file; RARGV0F0 is static. (2.0 builds the files apart and joins them through context
+   lines.) The handlers are installed by extern names (CTRL_C_HANDLER_ENTRY,
+   CTRL_BREAK_HANDLER_ENTRY: mov ax,seg; mov ax,offset, where a function of this file gives
+   push cs), as in 2.0. Overview of the first part (bc20's RCTRL23.C, REXIT09F.C and
+   RINIT.C): RCTRL23 is the Ctrl-C (INT 23h) handler and emergency cleanup: RMAIN13C
+   installs it as the INT 23h vector, and RUN_PROGRAM takes it out while TASM or TLINK runs.
    It puts back the INT 18h and INT 1Bh vectors saved at startup, closes and deletes a
    half-written output file (DISCARD_OUTPUT_FILE, RFILEIO.C) and releases the EMS and
    extended memory banks (SHUTDOWN_HEAP_BANKS), then returns far with the carry flag set;
    DOS takes a far return with carry set from an INT 23h handler as "abort the program".
    EXIT puts back the INT 1Bh vector and ends the program through C0_TERMINATE (DOS 4Ch;
-   only the low byte of status reaches DOS). LINE_HOOK is what BCC does after Ctrl-Break:
-   the INT 1Bh handler (RIRQ1B.C) only sets CTRL_BREAK_SEEN, and the lexer and two long
-   code generator loops test the flag and call LINE_HOOK at a safe point; it runs the
-   Ctrl-C cleanup, ignoring the carry, and ends with EXIT(0x100) (DOS exit code 0).
-   1.01 has no RVECSET wrapper (2.0's DOS-extender path): the vectors are set with
-   RTL_SETVECT directly (call far seg026:0017). */
+   only the low byte of status reaches DOS). LINE_HOOK is what TCC does after Ctrl-Break:
+   the INT 1Bh handler (RIRQ1B) only sets CTRL_BREAK_SEEN, and the lexer and two long code
+   generator loops test the flag and call LINE_HOOK at a safe point; it runs the Ctrl-C
+   cleanup, ignoring the carry, and ends with EXIT(0x100) (DOS exit code 0). 1.01 has no
+   RVECSET wrapper (2.0's DOS-extender path): the vectors are set with RTL_SETVECT directly
+   (call far seg026:0017). */
 #include <dos.h>
 #include "DATA.H"
 #include "HEAP.H"
@@ -43,8 +42,8 @@ extern void far pascal SHUTDOWN_HEAP_BANKS(void);
    written with the underscore their publics have (_REPORT_ERROR, _RTL_DPRINTF). */
 extern void far cdecl C0_TERMINATE(int status);
 
-/* Actual callback protocol: _loadds preserves DS and selects DGROUP for
-   the C cleanup calls, and far-return with carry set. This is not IRET. */
+/* _loadds preserves DS and selects DGROUP for the C cleanup calls, and far-return with
+   carry set. This is not IRET. */
 /* Static, as in 2.0: COMPILER_MAIN_ENTRY and RUN_PROGRAM install it by another name
    (CTRL_C_HANDLER_ENTRY, mov ax,seg / mov ax,offset). */
 static void far pascal _loadds RCTRL23(void)   /* Ctrl-C handler: restores vectors, discards the output file, releases heap banks and returns with carry set so DOS aborts. */
@@ -76,12 +75,11 @@ void far pascal LINE_HOOK(void)
 }
 
 /* ---- bc20's rtl/RIRQ1B.C ---- */
-/* Overview: BCC's Ctrl-Break handler.  INT 1Bh is the interrupt the BIOS
-   keyboard code raises when Ctrl-Break is pressed.  RMAIN13C installs
-   CTRL_BREAK_HANDLER_ENTRY as that vector, probably this function (its
-   address follows LINE_HOOK in the same segment).  The handler only sets
-   CTRL_BREAK_SEEN; LINE_HOOK (RINIT.C) does the real work later, at a safe
-   point.  EXIT (REXIT09F.C) puts the old vector back. */
+/* Overview: TCC's Ctrl-Break handler.  INT 1Bh is the interrupt the BIOS keyboard code
+   raises when Ctrl-Break is pressed.  RMAIN13C installs CTRL_BREAK_HANDLER_ENTRY as that
+   vector, probably this function (its address follows LINE_HOOK in the same segment).  The
+   handler only sets CTRL_BREAK_SEEN; LINE_HOOK (above) does the real work later, at a safe
+   point.  EXIT (above) puts the old vector back. */
 /* DOS INT 1Bh callback. The interrupt attribute preserves the interrupted
    register/DS state and returns through IRET; the handler only sets the flag.
    1.01: it then chains to the vector saved at start-up (pushf; call far
@@ -94,15 +92,12 @@ static void interrupt RIRQ1B(void)   /* Ctrl-Break interrupt handler: sets CTRL_
 }
 
 /* ---- bc20's rtl/RARGV0F0.C ---- */
-/* Overview: an early command-line scan made before the memory manager
-   starts.  RMAIN13C (driver/RMAIN13C.C) first sets HEAP_SIZE_PARAS to the
-   whole heap area and then calls RARGV0F0 with argv.  Every argument that
-   starts with "-#" sets HEAP_SIZE_PARAS to the number after it (read with
-   RTL_ATOL, so decimal, and cut to 16 bits); a later one wins.
-   INIT_MEMORY_MANAGER (heap/MEMINIT.C) then uses HEAP_SIZE_PARAS as the
-   heap size in paragraphs under plain DOS.  The -# option is probably a
-   hidden debugging or tuning switch.  The function is static and is
-   called from RMAIN13C through the build's context mechanism. */
+/* Overview: an early command-line scan made before the memory manager starts.  RMAIN13C
+   (driver/RMAIN13C.C) first sets HEAP_SIZE_PARAS to the whole heap area and then calls
+   RARGV0F0 with argv.  Every argument that starts with "-#" sets HEAP_SIZE_PARAS to the
+   number after it (read with RTL_ATOL, so decimal, and cut to 16 bits); a later one wins.
+   INIT_MEMORY_MANAGER (heap/MEMINIT.C) then uses HEAP_SIZE_PARAS as the heap size in
+   paragraphs.  The -# option is probably a hidden debugging or tuning switch. */
 extern long far pascal RTL_ATOL(char far *);
 /* argv is the NULL-terminated far argument vector.  The two text++ in the
    test step past "-" and "#", so text is left at the number. */
@@ -116,8 +111,8 @@ static void far pascal RARGV0F0(char far * far *argv)
 }
 
 /* ---- bc20's driver/RMAIN13C.C ---- */
-/* Overview: BCC's main function (called by the start-up code, C0.ASM, with argc and
-   argv) and so the top of the whole program. In order it:
+/* Overview: TCC's main function (called by the start-up code, C0.ASM, with argc and argv)
+   and so the top of the whole program. In order it:
    - hooks interrupt 18h, Ctrl-C (23h) and Ctrl-Break (1Bh), saving the old vectors in
      SAVED_INT18_VECTOR etc. for RUN_PROGRAM, which restores them around TASM
      and TLINK; reads the date and time once (CURRENT_DATE, CURRENT_TIME, used later for
@@ -126,9 +121,9 @@ static void far pascal RARGV0F0(char far * far *argv)
    - sizes the far heap (HEAP_SIZE_PARAS; RARGV0F0 lets a -#n argument override it),
      starts the memory manager, expands @response files, reads TURBOC.CFG and all options
      (READ_CONFIG_AND_ARGS in CONFIG.C) and sets up EMS and extended-memory banks;
-   - fixes up option results: -o name gets a .obj (or .asm under -S) extension; a -Yo
-     (OPTION_LINK_OVERLAY: overlay the files) implies -Y (OPTION_OVERLAY_CODE:
-     overlay-ready code); the -I and -L lists, built back to front, are reversed;
+   - fixes up option results: -o name gets a .obj (or .asm under -S) extension; -Yo
+     (OPTION_LINK_OVERLAY: overlay the files) implies -Y (OPTION_OVERLAY_CODE: overlay-ready
+     code); the -I and -L lists, built back to front, are reversed;
    - walks the file arguments: each file is compiled, assembled or noted for the link by
      PROCESS_FILE_ARGUMENT (DRVLINK.C);
    - runs TLINK (RUN_LINKER), prints the lowest free memory seen during the run
@@ -234,15 +229,15 @@ void far cdecl COMPILER_MAIN_ENTRY(int argc,ArgVector argv)
 }
 
 /* ---- bc20's driver/RDRV388.C ---- */
-/* Overview: RUN_PROGRAM runs an external program, TASM for -B and .ASM files
-   (PATH_PROCESS in DRVLINK.C) or TLINK for the link step (RUN_LINKER), and waits for it.
-   Because BCC holds almost all of conventional memory as its far heap, it first shrinks
-   that memory (SHRINK_MEMORY_FOR_EXEC) and puts back the original DOS vectors for
-   interrupts 1Bh (Ctrl-Break), 23h (Ctrl-C) and 18h that COMPILER_MAIN_ENTRY replaced at
-   start-up, so the child sees a normal machine. Afterwards it installs BCC's own handlers
-   again and regrows the heap. A program that cannot be found or started is a fatal error:
-   the message is printed even if -g/-j limits are reached (the limits are set to 0 first),
-   the heap banks (EMS, extended memory, swap file) are released, and BCC exits with 1. */
+/* Overview: RUN_PROGRAM runs an external program, TASM for -B and .ASM files (PATH_PROCESS
+   in DRVLINK.C) or TLINK for the link step (RUN_LINKER), and waits for it. Because TCC
+   holds almost all of conventional memory as its far heap, it first shrinks that memory
+   (SHRINK_MEMORY_FOR_EXEC) and puts back the original DOS vectors for interrupts 1Bh
+   (Ctrl-Break), 23h (Ctrl-C) and 18h that COMPILER_MAIN_ENTRY replaced at start-up, so the
+   child sees a normal machine. Afterwards it installs TCC's own handlers again and regrows
+   the heap. A program that cannot be found or started is a fatal error: the message is
+   printed even if -g/-j limits are reached (the limits are set to 0 first), the heap banks
+   (EMS, extended memory, swap file) are released, and TCC exits with 1. */
 struct ExecutionBlock {
     unsigned int environment;
     char far *command_tail;
@@ -288,7 +283,7 @@ int far pascal RUN_PROGRAM(char far *pathname,char far *command)
     RTL_SETVECT(0x23,CTRL_C_HANDLER_ENTRY);
     RTL_SETVECT(0x1B,CTRL_BREAK_HANDLER_ENTRY);
     RESTORE_MEMORY_AFTER_EXEC();
-    /* High byte 1 = child ended by Ctrl-C, 2 = by a critical error: stop BCC as well. */
+    /* High byte 1 = child ended by Ctrl-C, 2 = by a critical error: stop TCC as well. */
     if((status&0xff00)==0x100 || (status&0xff00)==0x200) {
         SHUTDOWN_HEAP_BANKS();
         EXIT(1);

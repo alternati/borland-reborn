@@ -1,41 +1,36 @@
 /* target: ovr154_C204UNIT */
 /* Role: register allocator. Entry points: ALLOCATE_REGISTERS, GET_ASSIGNED_REGISTER,
    HIGH_BIT_INDEX. Map of all sources: docs/SOURCE-MAP.md. */
-/* Original CO061 (ovr_1d83_a6f1) as one source. */
+/* The whole of overlay ovr154 (5600 bytes). */
 /* opts: -mm -G -O -Z -p -Y -a */
-/* Overview: the register allocator, run once per function by GENERATE_FUNCTION_CODE
-   after register variables are chosen. It is a local allocator: it walks each code and
-   switch block's ops in order and gives every op whose result is used a register
-   (COP_REGISTER) from the class its CODE_OP_INFO_TABLE entry allows. It never rewrites
-   the ops: when a value must move it appends register history entries
-   (REG_HISTORY_POOL_SEG, RECORD_REGISTER_MOVE: 1 push, 2 pop, 3 move, 6 exchange; 4/5
-   come from SAVEREGS.C for the 8087), which the emitter replays (EMITHIST.C).
-   Data: register classes are indexes into REG_CLASS_MASK_TABLE (allowed registers) and
-   REG_CLASS_IS_WORD; an op's wanted class is COP_REG_CLASS (low 6 bits), first filled
-   backwards from its users by COLLECT_REGISTER_HINTS. The table entry gives the operand
-   classes (OPINFO_LEFT_CLASS, OPINFO_RIGHT_CLASS), the result class and the set of
-   registers the op destroys (OPINFO_DESTROYS, REGISTER_MASK_TABLE). Values computed but not yet
-   used are 'live': LIVE_VALUE_POOL_SEG holds 4-byte entries (op, remaining uses
-   LVAL_USE_COUNT) up to LIVE_VALUE_END; those below LIVE_VALUE_SPILL_END were pushed on
-   the stack to free their register and are popped back in reverse order.
-   ALLOCATABLE_REGISTER_MASK is the set free right now, BLOCK_FREE_REGISTER_MASK the set
-   the current scope allows (no register variables); CLAIM_REGISTERS takes registers
-   and records them in BLOCK_CLAIMED_REG_MASK, FUNCTION_CLAIMED_REG_MASK and the scope
-   masks. Before each op, the registers its operands must be in are 'pending requests'
-   (PENDING_REQUESTS, 12-byte struct Entry); RESOLVE_PENDING_REGISTERS satisfies them with
-   moves, exchanges and pops. When no register is free, SPILL_REGISTER pushes the oldest
-   live value. Special ops: 2 carries a value to the join of a ?: (the second arm's op 2
-   names the first arm's as the register to use), 3 is the joined value, 5 and 6 carry a
-   mask of registers that must be free (before calls and branches). Running out of
-   registers or leaving values live at the end is fatal (MSG_REGISTER_ALLOCATION).
-   The last pending request is PENDING_REQUESTS+PENDING_REQUEST_COUNT-1 (2.0's source
-   named the address one entry before PENDING_REQUESTS JUMP_OPT_CHANGED; in 1.01 that
-   address, DS:8134, is CURRENT_INSN_INDEX, so the request array is indexed instead).
-   The _SI/_DI/_ES register code throughout is a shape kept for byte matching. */
-/* 1.01: CODE_OP_INFO_TABLE entries are 20 bytes with the flags long at +4 (-a), so the
-   byte fields are one higher than 2.0's; history entries are 10 bytes; ops 0x93/0x94 are 0x92/0x93.
-   The DS addresses in these comments are 2.0's (1.01: PENDING_REQUESTS DS:8140, the
-   entry before it DS:8134). Each function's 1.01 differences are marked below. */
+/* Overview: the register allocator, run once per function by GENERATE_FUNCTION_CODE after
+   register variables are chosen. It is a local allocator: it walks each code and switch
+   block's ops in order and gives every op whose result is used a register (COP_REGISTER)
+   from the class its CODE_OP_INFO_TABLE entry allows. It never rewrites the ops: when a
+   value must move it appends register history entries (REG_HISTORY_POOL_SEG,
+   RECORD_REGISTER_MOVE: 1 push, 2 pop, 3 move, 6 exchange; 4/5 come from SAVEREGS.C for the
+   8087), which the emitter replays (EMITHIST.C). Data: register classes are indexes into
+   REG_CLASS_MASK_TABLE (allowed registers) and REG_CLASS_IS_WORD; an op's wanted class is
+   COP_REG_CLASS (low 6 bits), first filled backwards from its users by
+   COLLECT_REGISTER_HINTS. The table entry gives the operand classes (OPINFO_LEFT_CLASS,
+   OPINFO_RIGHT_CLASS), the result class and the set of registers the op destroys
+   (OPINFO_DESTROYS, REGISTER_MASK_TABLE). Values computed but not yet used are 'live':
+   LIVE_VALUE_POOL_SEG holds 4-byte entries (op, remaining uses LVAL_USE_COUNT) up to
+   LIVE_VALUE_END; those below LIVE_VALUE_SPILL_END were pushed on the stack to free their
+   register and are popped back in reverse order. ALLOCATABLE_REGISTER_MASK is the set free
+   right now, BLOCK_FREE_REGISTER_MASK the set the current scope allows (no register
+   variables); CLAIM_REGISTERS takes registers and records them in BLOCK_CLAIMED_REG_MASK,
+   FUNCTION_CLAIMED_REG_MASK and the scope masks. Before each op, the registers its operands
+   must be in are 'pending requests' (PENDING_REQUESTS, 12-byte struct Entry);
+   RESOLVE_PENDING_REGISTERS satisfies them with moves, exchanges and pops. When no register
+   is free, SPILL_REGISTER pushes the oldest live value. Special ops: 2 carries a value to
+   the join of a ?: (the second arm's OPC_ARM_VALUE names the first arm's as the register to
+   use), 3 is the joined value, 5 and 6 carry a mask of registers that must be free (before
+   calls and branches). Running out of registers or leaving values live at the end is fatal
+   (MSG_REGISTER_ALLOCATION). The last pending request is
+   PENDING_REQUESTS+PENDING_REQUEST_COUNT-1 . match: the _SI/_DI/_ES register code
+   throughout. */
+/* Each function's differences from 2.0 are marked below. */
 #include <dos.h>
 #include "DATA.H"
 #include "MSG.H"
@@ -53,7 +48,7 @@ extern void far cdecl REPORT_FATAL(unsigned int);
 extern unsigned int far pascal ALL_REGISTERS_MASK(void);
 extern unsigned int far pascal BLOCK_FREE_REGISTERS(unsigned int);
 
-/* ---- STAOV0A4 (listing ovr_1d83_a6f1:6F10) ---- */
+/* ---- ALLOCATE_REGISTERS (ovr154:0000) ---- */
 /* ALLOCATE_REGISTERS: allocates registers for the current function: empties the history
    and live-value pools, collects register hints over the blocks from last to first, then
    walks the blocks from first to last: each block's CNODE_HISTORY is set to where its
@@ -102,12 +97,12 @@ void far pascal ALLOCATE_REGISTERS(unsigned int unused)
 
 extern unsigned int VARIABLE_TABLE_SEG;
 
-/* ---- STAOV0A5 (listing ovr_1d83_a6f1:6FF1) ---- */
+/* ---- TREE_USES_REGISTER_MASK (ovr154:00D0) ---- */
 #define FLAGS (*((unsigned long near *)(entry+OPINFO_FLAGS)))
 
 /* TREE_USES_REGISTER_MASK: true when the operand tree of op 'node' reads a register
    variable living in exactly the register 'mask' (a one-bit mask). Constants and raw-word
-   ops (table flags 8, 0x20) stop the search. */
+   ops (OPDF flags 8 and 0x20) stop the search. */
 static int near pascal TREE_USES_REGISTER_MASK(unsigned int mask,unsigned int node)
 {
     register unsigned int offset;
@@ -134,15 +129,15 @@ extern unsigned int far pascal OP3_REGISTER_HINT(unsigned int,unsigned int);
 extern unsigned int far pascal REFINE_KIND_10_OPERAND_STUB(unsigned int,unsigned int);
 extern int far pascal IS_MARKED_MEM_OPERAND(unsigned int,unsigned int);
 
-/* ---- STAOV0A6 (listing ovr_1d83_a6f1:70A0) ---- */
+/* ---- COLLECT_REGISTER_HINTS (ovr154:0180) ---- */
 #define FLAGS(p) (*((unsigned long near *)((p)+OPINFO_FLAGS)))
 
 /* COLLECT_REGISTER_HINTS: walks block 'node''s ops backwards and passes register class
    wishes down to the operand ops (NARROW_REGISTER_HINT): from the operand classes in the
-   table (REFINE_KIND_10_OPERAND for ops with a folded operand), from ?: join ops 3 and
-   carry ops 2 to their values, and, for ops that leave their result in their left
-   operand's register (table flag 0x100), the op's own wanted class to its left operand,
-   unless the right operand needs that register or the class does not fit. */
+   table (REFINE_KIND_10_OPERAND_STUB for ops with a folded operand), from ?: join ops 3 and
+   carry ops 2 to their values, and, for ops that leave their result in their left operand's
+   register (table flag 0x100), the op's own wanted class to its left operand, unless the
+   right operand needs that register or the class does not fit. */
 static void near pascal COLLECT_REGISTER_HINTS(unsigned int node)
 {
     unsigned int count,available,mask,old;
@@ -233,7 +228,7 @@ static void near pascal COLLECT_REGISTER_HINTS(unsigned int node)
 }
 #undef FLAGS
 
-/* ---- STAOV0A7 (listing ovr_1d83_a6f1:7329) ---- */
+/* ---- NARROW_REGISTER_HINT (ovr154:0409) ---- */
 
 /* NARROW_REGISTER_HINT: sets op record 'first''s wanted class to 'second' when it has
    none yet, or when 'second' allows a subset of its current class of the same width. */
@@ -275,7 +270,7 @@ extern int far pascal IS_OP_97_98_OR_LONG_PAIR(unsigned int);
 extern int far pascal IS_LONG_MEM_PAIR(unsigned int);
 extern unsigned char far pascal REGISTER_HINT_CODE(unsigned char,unsigned int);
 
-/* ---- STAOV0A8 (listing ovr_1d83_a6f1:738F) ---- */
+/* ---- ALLOCATE_BLOCK_REGISTERS (ovr154:0469) ---- */
 #define FIELD(n) description[n]
 #define FLAGS (*((unsigned long near *)(description+OPINFO_FLAGS)))
 
@@ -413,7 +408,7 @@ check:
         /* Op 3 (the joined value): takes the register of the first arm's op 2, unless the value
            is an 8087 value. */
         if(ES_B(cursor,COP_OPCODE)==OPC_JOINED_VALUE) {
-            /* 1.01: one step only, no loop over nested op 3s (TCC.EXE has no compare with 3). */
+            /* 1.01: one step only, no loop over nested op 3s . */
             _ES=CODE_OPERAND_POOL_SEG;
             right=ES_W(cursor,OPND_LEFT)*4;
             right=ES_W(right,OPND_LEFT)*4;
@@ -484,7 +479,7 @@ next:
 #undef FIELD
 #undef FLAGS
 
-/* ---- STAOV0A9 (listing ovr_1d83_a6f1:77FF) ---- */
+/* ---- ENSURE_REGISTERS_FREE (ovr154:08CC) ---- */
 
 /* ENSURE_REGISTERS_FREE: spills live values until all registers in 'flags' are free, then
    marks them used for the scope chain without taking them out of the free set. */
@@ -498,7 +493,7 @@ static void near pascal ENSURE_REGISTERS_FREE(unsigned int flags)
     ALLOCATABLE_REGISTER_MASK = saved;
 }
 
-/* ---- STAOV0AA (listing ovr_1d83_a6f1:7838) ---- */
+/* ---- GET_ASSIGNED_REGISTER (ovr154:08FF) ---- */
 
 /* GET_ASSIGNED_REGISTER: the register of op 'value', or 0xFF when there is none or the op
    is folded into its parent's operand. Used by the emitters. */
@@ -516,7 +511,7 @@ unsigned char far pascal GET_ASSIGNED_REGISTER(unsigned int value)
 static void near pascal ADD_NODE_REGISTER_REQUESTS(unsigned int index, unsigned int mode);
 static unsigned char near pascal ACQUIRE_VALUE_REGISTER(unsigned int node,unsigned int hint);
 
-/* ---- STAOV0AB (listing ovr_1d83_a6f1:786D) ---- */
+/* ---- RESOLVE_PENDING_REGISTERS (ovr154:0932) ---- */
 struct Entry {
     unsigned int node;
     signed char reg;
@@ -611,7 +606,7 @@ static void near pascal ADD_OPERAND_REQUEST(register unsigned int first, unsigne
 static void near pascal ADD_REGISTER_REQUEST(unsigned int node,unsigned int mode);
 extern unsigned int far pascal REFINE_KIND_10_OPERAND_STUB(unsigned int, unsigned int);
 
-/* ---- STAOV0AC (listing ovr_1d83_a6f1:7B55) ---- */
+/* ---- ADD_NODE_REGISTER_REQUESTS (ovr154:0C13) ---- */
 #define FLAGS (*((unsigned long near *)(_DI+OPINFO_FLAGS)))
 #define FIELD(n) (*((unsigned char near *)(_DI+(n))))
 
@@ -654,7 +649,7 @@ static void near pascal ADD_NODE_REGISTER_REQUESTS(unsigned int index, unsigned 
         second = _AX;
         _ES = CODE_OPERAND_POOL_SEG;
         ADD_OPERAND_REQUEST(ES_W(_SI, OPND_LEFT), mode, first);
-        /* 1.01: the right operand is requested for op 2 too (TCC.EXE has no opcode test). */
+        /* 1.01: the right operand is requested for op 2 too . */
         _ES = CODE_OPERAND_POOL_SEG;
         ADD_OPERAND_REQUEST(ES_W(_SI, OPND_RIGHT), mode, second);
     }
@@ -662,7 +657,7 @@ static void near pascal ADD_NODE_REGISTER_REQUESTS(unsigned int index, unsigned 
 #undef FLAGS
 #undef FIELD
 
-/* ---- STAOV0AD (listing ovr_1d83_a6f1:7C4D) ---- */
+/* ---- ADD_OPERAND_REQUEST (ovr154:0D00) ---- */
 
 /* ADD_OPERAND_REQUEST: requests register class 'third' for operand op 'first', or looks
    inside it when it is folded; 8087 values need no CPU register. */
@@ -684,7 +679,7 @@ static void near pascal ADD_OPERAND_REQUEST(register unsigned int first,
         ADD_REGISTER_REQUEST(first, third);
 }
 
-/* ---- STAOV0AE (listing ovr_1d83_a6f1:7CA0) ---- */
+/* ---- PICK_FREE_REGISTER (ovr154:0D53) ---- */
 
 /* PICK_FREE_REGISTER: returns the lowest free register in mask 'second', preferring those
    also in 'first' that no pending request holds; spills live values until one is free. */
@@ -722,10 +717,10 @@ static unsigned char near pascal PICK_FREE_REGISTER(unsigned int first,
 
 extern void far cdecl REPORT_FATAL(unsigned int);
 
-/* ---- STAOV0AF (listing ovr_1d83_a6f1:7CFF) ---- */
+/* ---- SPILL_REGISTER (ovr154:0DB2) ---- */
 /* SPILL_REGISTER: frees the register of the oldest unspilled live value: normally by
    PUSHing it (action 1) and moving LIVE_VALUE_SPILL_END past it; when the current op is
-   itself a PUSH (0x93/0x94), which would upset the stack order, the value is moved to
+   itself a PUSH (0x92/0x93), which would upset the stack order, the value is moved to
    another free register instead. */
 static void near pascal SPILL_REGISTER(void)
 {
@@ -758,7 +753,7 @@ static void near pascal SPILL_REGISTER(void)
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *pool,
                                           unsigned int size);
 
-/* ---- STAOV0B0 (listing ovr_1d83_a6f1:7E12) ---- */
+/* ---- RECORD_REGISTER_MOVE (ovr154:0EC5) ---- */
 /* RECORD_REGISTER_MOVE: appends a history entry before the current op: action 'first',
    word flag 'second', target register 'third', value op 'fourth', partner op 'fifth'. */
 static void near pascal RECORD_REGISTER_MOVE(unsigned char first,
@@ -779,7 +774,7 @@ static void near pascal RECORD_REGISTER_MOVE(unsigned char first,
 
 extern void far * far pascal RTL_MEMMOVE(void far *,void far *,unsigned int);
 
-/* ---- STAOV0B1 (listing ovr_1d83_a6f1:7E5A) ---- */
+/* ---- ADD_REGISTER_REQUEST (ovr154:0F0D) ---- */
 /* ADD_REGISTER_REQUEST: adds a request that value op 'node' be in a register of class
    'mode'. A value requested twice for the same op only counts one use less. A live value
    is taken off the live list (its remaining uses go into the request); a spilled one is
@@ -844,7 +839,7 @@ static void near pascal ADD_REGISTER_REQUEST(unsigned int node,unsigned int mode
 
 static unsigned char near pascal FREE_REGISTER_FROM(unsigned int available);
 
-/* ---- STAOV0B2 (listing ovr_1d83_a6f1:7FAC) ---- */
+/* ---- ACQUIRE_VALUE_REGISTER (ovr154:1039) ---- */
 #define SLOT(r) (LVAL_W(r,LVAL_OP))
 
 /* ACQUIRE_VALUE_REGISTER: returns the register value op 'node' will be read from, taking
@@ -899,7 +894,7 @@ static unsigned char near pascal ACQUIRE_VALUE_REGISTER(unsigned int node,unsign
 
 extern void far cdecl REPORT_FATAL(unsigned int);
 
-/* ---- STAOV0B3 (listing ovr_1d83_a6f1:814A) ---- */
+/* ---- FREE_REGISTER_FROM (ovr154:11D7) ---- */
 #define NW(n) (*((unsigned int near *)(_SI+(n))))
 #define NB(n) (*((signed char near *)(_SI+(n))))
 
@@ -972,7 +967,7 @@ static unsigned char near pascal FREE_REGISTER_FROM(unsigned int available)
 #undef NW
 #undef NB
 
-/* ---- STAOV0B4 (listing ovr_1d83_a6f1:838A) ---- */
+/* ---- FIND_VALUE_REGISTER (ovr154:140E) ---- */
 
 /* FIND_VALUE_REGISTER: the register value op 'value' is in now: the latest history entry
    that moved it (following exchanges), else its COP_REGISTER. PEEPHOLE.C has the same
@@ -1002,7 +997,7 @@ static unsigned char near pascal FIND_VALUE_REGISTER(unsigned int value)
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
-/* ---- STAOV0B5 (listing ovr_1d83_a6f1:83F3) ---- */
+/* ---- RESOLVE_PENDING_NEXT_BLOCK (ovr154:1477) ---- */
 /* RESOLVE_PENDING_NEXT_BLOCK: when values are still live at the end of block 'node',
    resolves the requests of the first op of the next non-empty block now, recording the
    moves with the negated op number so they are replayed at the end of 'node'. */
@@ -1019,10 +1014,10 @@ static void near pascal RESOLVE_PENDING_NEXT_BLOCK(register unsigned int node)
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
-/* ---- STAOV0B6 (listing ovr_1d83_a6f1:8431) ---- */
+/* ---- CLAIM_REGISTERS (ovr154:14B5) ---- */
 /* CLAIM_REGISTERS: takes the registers in 'flags' out of the free set and records them as
-   used in the block, the function and every scope from the current one outwards (word 2
-   CNODE_SCOPE_REG_MASK, word 8 CNODE_SCOPE_PARENT). */
+   used in the block, the function and every scope from the current one outwards
+   (CNODE_SCOPE_REG_MASK, along CNODE_SCOPE_PARENT). */
 static void near pascal CLAIM_REGISTERS(register unsigned int flags)
 {
     register unsigned int cursor;
@@ -1036,8 +1031,8 @@ static void near pascal CLAIM_REGISTERS(register unsigned int flags)
     }
 }
 
-/* ---- STAOV0B7 (listing ovr_1d83_a6f1:8467) ---- */
-/* -Z: ES is kept across far stores into the same segment (user-accepted, batch290-admission/policy-Z-extension.json). */
+/* ---- ADD_LIVE_VALUE (ovr154:14EB) ---- */
+/* match: -Z: ES is kept across far stores into the same segment. */
 
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *segment,
                                             unsigned int size);
@@ -1054,7 +1049,7 @@ static void near pascal ADD_LIVE_VALUE(unsigned int value, unsigned char shift)
     LIVE_VALUE_END = entry + LVAL_RECSIZE;
 }
 
-/* ---- STAOV0B8 (listing ovr_1d83_a6f1:84A6) ---- */
+/* ---- HIGH_BIT_INDEX (ovr154:152A) ---- */
 /* HIGH_BIT_INDEX: number of the highest set bit of 'value' (0xFF for 0). */
 unsigned char far pascal HIGH_BIT_INDEX(unsigned int value)
 {
@@ -1068,9 +1063,9 @@ unsigned char far pascal HIGH_BIT_INDEX(unsigned int value)
     return result;
 }
 
-/* 1.01: TCC.EXE has a near function here (ovr154 +0x1544, 0x23 bytes) that nothing in the
-   segment calls and that 2.0 dropped: it counts the set bits of a register mask. The
-   name is ours. */
+/* 1.01: TCC.EXE has a near function here (ovr154:1544, 0x23 bytes) that nothing in the
+   segment calls and that 2.0 dropped: it counts the set bits of a register mask. name:
+   ours. */
 static int near pascal COUNT_MASK_BITS(unsigned int mask)
 {
     register int count;
@@ -1084,7 +1079,7 @@ static int near pascal COUNT_MASK_BITS(unsigned int mask)
     return count;
 }
 
-/* ---- STAOV0B9 (listing ovr_1d83_a6f1:84C0) ---- */
+/* ---- COUNT_REGISTER_USES (ovr154:1567) ---- */
 
 /* COUNT_REGISTER_USES: adds one expected use to the live value of op 'node', or, for an op
    without a register, to the live values in its operand tree. */

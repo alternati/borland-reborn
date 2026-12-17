@@ -11,17 +11,15 @@
    stays valid.  The page's own segment word (+2) is its handle word, so the
    heap's segment updates land in the page itself.  Called by INIT_MAIN_HEAP
    for the first page and by HEAP_ALLOC_ITEM when all pages are full. */
-/* CODE_2:02B1..0349, RH_NEWPAGE: allocate a heap node of ACTIVE_HEAP.page_size
-   bytes and format it as a page of 4-byte items (HEAP_ALLOC_ITEM hands them out).
-   The page header gets the node's segment at +2, and the node's output
-   pointer is aimed there.  The items are 4 bytes from +0Ah; each item's
-   first word links to the next item, and the last link is 0.  Returns the
-   page segment, or 0.
+/* seg002:0294, 0x96 bytes, RH_NEWPAGE: allocate a heap node of ACTIVE_HEAP.page_size bytes
+   and format it as a page of 4-byte items (HEAP_ALLOC_ITEM hands them out). The page header
+   gets the node's segment at +2, and the node's output pointer is aimed there.  The items
+   are 4 bytes from +0Ah; each item's first word links to the next item, and the last link
+   is 0.  Returns the page segment, or 0.
 
-   Compiled through TASM (-B): "jmp short; nop" at 02C8.  The item loop is
-   inline asm (stosw with lea), not BCC output.
-   Documented exception (pseudo-register read): return _ES at 033E, the page
-   segment the asm loop leaves in ES. */
+   match: compiled through TASM (-B), as its "jmp short; nop" shows.  The item loop is
+   inline asm (stosw with lea), not compiler output. match: pseudo-register
+   read: return _ES, the page segment the asm loop leaves in ES. */
 #include <dos.h>
 /* 1.01: compiled by Turbo C 2.01 (TC201-only bytes: see the notes in the code) */
 #include "RHOUT.H"

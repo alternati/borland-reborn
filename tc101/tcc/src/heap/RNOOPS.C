@@ -7,8 +7,7 @@
 /* Overview: bank 5's empty hooks (installed by INIT_NULL_BANK): bank 5 has
    no memory, so writing a block into it, reading it out, moving it and
    finding free space there do nothing. */
-/* Bank5 callbacks: slot28h/2Ah/2Ch use a near node plus a WORD;
-   slot26h uses one WORD. The bank5 paths do not consume an AX result. */
+/* Bank 5's hooks +28h, +2Ah and +2Ch take a near node and a word, +26h one word. */
 struct HeapNode;
 void near pascal BANK5_NOOP_NODE_HOOK(struct HeapNode near *node,unsigned int value)   /* Bank 5's write, read and move hooks: does nothing. */
 {

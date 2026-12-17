@@ -5,18 +5,17 @@
    records. Entry points: REGISTER_NAME, BCC_TOKEN_FLAG, INIT_SEGMENT_NAMES,
    BCC_INTERN_STRING, DEFINE_FAR_SEGMENT, PTR_SCALE_TYPE, EMIT_STARTUP_EXIT_RECORD,
    ADD_STARTUP_ENTRY (+1 more). Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: names and set-up that depend on the memory model and the -z options, done
-   once per module when the back end starts (INIT_SEGMENT_NAMES, called from
-   BEGIN_BACKEND_PHASE in INITPOOL.C), plus a few small services used later.
-   INIT_SEGMENT_NAMES fills the code, data and BSS segment, group and class names
-   (CODE_SEGMENT_NAME ... BSS_CLASS_NAME, all offsets of strings in STRING_POOL_SEG):
-   _TEXT/CODE, _DATA/DGROUP/DATA, _BSS/DGROUP/BSS by default; medium, large and huge
-   models use "<module>_TEXT", and huge also "<module>_DATA" in class FAR_DATA with no
-   group and no separate BSS. A -z option whose text is not "*" overrides a name. The
-   function also defines the predefined macros (__SMALL__ and the like, __MSDOS__,
-   __TURBOC__ 0x0297, __BORLANDC__ 0x0200, __TCPLUSPLUS__ for C++, __OVERLAY__,
-   __CDECL__ ...) and the output file name ASM_OUTPUT_PATH.
-   DEFINE_FAR_SEGMENT makes a new far data segment ("<module><n>_FAR", n counting from
+/* Overview: names and set-up that depend on the memory model and the -z options, done once
+   per module when the back end starts (INIT_SEGMENT_NAMES, called from BEGIN_BACKEND_PHASE
+   in INITPOOL.C), plus a few small services used later. INIT_SEGMENT_NAMES fills the code,
+   data and BSS segment, group and class names (CODE_SEGMENT_NAME ... BSS_CLASS_NAME, all
+   offsets of strings in STRING_POOL_SEG): _TEXT/CODE, _DATA/DGROUP/DATA, _BSS/DGROUP/BSS by
+   default; medium, large and huge models use "<module>_TEXT", and huge also "<module>_DATA"
+   in class FAR_DATA with no group and no separate BSS. A -z option whose text is not "*"
+   overrides a name. The function also defines the predefined macros (__SMALL__ and the
+   like, __MSDOS__, __TURBOC__ 0x0296, __TCPLUSPLUS__ 0x0100 for C++, __OVERLAY__, __CDECL__
+   ...) and the output file name ASM_OUTPUT_PATH. DEFINE_FAR_SEGMENT makes a new far data
+   segment ("<module><n>_FAR", n counting from
    5) for far variables. EMIT_STARTUP_EXIT_RECORD writes one #pragma startup/exit entry
    into the _INIT_ or _EXIT_ segment. REGISTER_NAME and BCC_TOKEN_FLAG read PSEUDO_REGISTER_TABLE,
    the table of pseudo-register variables (_AX, _DX, ... with
@@ -92,7 +91,8 @@ void far pascal INIT_SEGMENT_NAMES(char far *filename)
         BSS_CLASS_NAME=BCC_INTERN_STRING(STR_EMPTY_3);
         DATA_GROUP_NAME=0;
         /* 1.01: the huge model's data keeps class DATA (no FAR_DATA class name here). */
-        /* The original model5 path continues through the model2/4 code-name case. */
+        /* No break: the huge model names its code segment as the medium and large models
+        do. */
     case MM_MEDIUM: case MM_LARGE:
         CODE_SEGMENT_NAME=POOL_ALLOC(&STRING_POOL_SEG,STRING_LENGTH(C52_MODULE_NAME)+6);
         STRING_COPY((char far *)MK_FP(STRING_POOL_SEG,CODE_SEGMENT_NAME),C52_MODULE_NAME);
@@ -106,7 +106,8 @@ void far pascal INIT_SEGMENT_NAMES(char far *filename)
             LOGICAL_LINE=saved_line;
         }
     }
-    /* 1.01: no Windows mode, so no tiny/huge check and no _Windows / __DLL__ macros. */
+    /* 1.01: 2.0 checks the model for its Windows mode here and defines _Windows and
+       __DLL__. */
     /* Model macro, and the model's default pointer sizes: MODEL_FAR_DATA set means data
        pointers are far by default, MODEL_FAR_CODE that functions are far. */
     MACRO_DEFINE(C52_MODEL_INFO[OPTION_MEMORY_MODEL].name,STR_1,-1,0);
@@ -118,8 +119,8 @@ void far pascal INIT_SEGMENT_NAMES(char far *filename)
         if(C52_DLL_OPTION!=0) MACRO_DEFINE(STR___DLL__,STR_XFB,-1,0);
         MACRO_DEFINE(STR___OS2__,STR_1,-1,0);
     } else MACRO_DEFINE(STR___MSDOS__,STR_1,-1,0);
-    /* 1.01: __TURBOC__ is 0x0296 and __TCPLUSPLUS__ 0x0100 (DS:2754, DS:276B); there is
-       no __BORLANDC__ or __BCPLUSPLUS__. */
+    /* 1.01: __TURBOC__ is 0x0296 and __TCPLUSPLUS__ 0x0100 (DS:2754, DS:276B); 2.0 also
+       defines __BORLANDC__ and __BCPLUSPLUS__. */
     MACRO_DEFINE(STR___TURBOC__,STR_0X0296,-1,0);
     if(OPTION_FLAGS!=0) {
         MACRO_DEFINE(STR___TCPLUSPLUS__,STR_0X0100,-1,0);
@@ -157,8 +158,8 @@ void far pascal INIT_SEGMENT_NAMES(char far *filename)
             STRING_COMPARE((char far *)MK_FP(STRING_POOL_SEG,DATA_GROUP_NAME),
                            (char far *)MK_FP(STRING_POOL_SEG,BSS_GROUP_NAME))!=0;
     } else DATA_BSS_GROUPS_DIFFER=0;
-    /* Output name (without extension): -o's name, unless BCC writes a temporary .asm
-       for -B; else output directory + module name. */
+    /* Output name (without extension): -o's name, unless TCC writes a temporary .asm for
+       -B; else output directory + module name. */
     if(OPTION_OBJECT_NAME!=0 && (COMPILER_MODE==0 || OPTION_COMPILE_VIA_ASM==0))
         ASM_OUTPUT_PATH=BCC_INTERN_STRING(OPTION_OBJECT_NAME);
     else {

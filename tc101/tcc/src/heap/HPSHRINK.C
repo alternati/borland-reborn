@@ -4,22 +4,18 @@
 /* 1.01: Turbo C 2.01 without -r- (sub sp,2, node in SI; the _loadds of bc20 is asm here) */
 /* Role: far-memory heap: shrinks the heap to a given size (SHRINK_HEAP_TO). Map of all
    sources: docs/SOURCE-MAP.md. */
-/* Overview: far entry that lowers the top of bank 0 by up to limit
-   paragraphs, probably before TASM or TLINK is run (no C caller names it),
-   so that DOS memory can be given back; GROW_HEAP_TO undoes it.  The
-   current top is saved in HEAP_SAVED_TOP_KEY (a program-DS word, written
-   through ES).  Only when no block is fixed at the high end: blocks are
-   reclaimed if needed, free space
-   is gathered at the top, and the top free node is cut down (at least one
-   paragraph is kept).  Returns the new top paragraph. */
-/* Unbuilt complete proposal for resident0094:1A2F..1AE0, 177 bytes.
-   Real program/bank DS and program ES domains; no source-state fabrication. */
+/* Overview: far entry that lowers the top of bank 0 by up to limit paragraphs, before TASM
+   or TLINK is run (SHRINK_HEAP_FULLY calls it, from EXECMEM.C), so that DOS memory can be
+   given back; GROW_HEAP_TO undoes it.  The current top is saved in HEAP_SAVED_TOP_KEY (a
+   program-DS word, written through ES).  Only when no block is fixed at the high end:
+   blocks are reclaimed if needed, free space is gathered at the top, and the top free node
+   is cut down (at least one paragraph is kept).  Returns the new top paragraph. */
+/* seg002:1652, 0xAA bytes. */
 #include <dos.h>
 /* 1.01: compiled by Turbo C 2.01 (TC201-only bytes: see the notes in the code) */
 #include "RHHEAP.H"
 #include "DATA.H"
-/* Unowned program-DGROUP WORD at06C4. Only its linked offset is used
-   while selected-bank DS is active; the actual store uses selected ES. */
+/* HEAP_SAVED_TOP_KEY is in the program's data; it is stored through ES (DS is a bank's). */
 extern unsigned int near pascal RH_AVAILABLE_SPACE(void);
 extern unsigned int near pascal RECLAIM_FOR_SPACE(unsigned int needed,
     HeapNode near *first,HeapNode near *restart,HeapNode near *stop);

@@ -6,34 +6,32 @@
    docs/SOURCE-MAP.md. */
 /* Overview: Turbo Debugger information (-v) for C++ compiles; OBJSYMS.C does the same for
    C. The records are OMF COMENT records (88h) built with the OMFWRITE.C helpers; in
-   assembly mode they come out as "?debug C" lines. Comment classes used (the word
-   E300h etc. passed to OBJ_PUT_WORD is a 0 attribute byte followed by the class):
-   E2h struct/class members, E3h a type, E4h enum members, E5h scope start, E6h a list
-   of symbols, E7h scope end, EBh external with type, ECh public with type, EDh a class
-   description (bases), F8h the class of the function being compiled.
-   Types: EMIT_DEBUG_TYPE writes a type once, after the types it uses, giving it the next
-   debug id (TYPE_DEBUG_ID_COUNTER; 1.01 keeps the id in word 0 of the type record and
-   reads and sets it in place, where 2.0 calls GET/SET_TYPE_DEBUG_ID). Its
-   mode argument is a scope's symbol list: a class declared in another scope is only
-   marked (bit 15 of the debug class index) and written when its own scope is reached;
-   GLOBAL_SCOPE_TAGS (the global tag list) means file scope. Type codes beyond C's: 2Dh member
-   function, 2Eh class, 30h based pointer, 33h member pointer, 34h/35h near/far
-   reference.
-   Symbols: E6h lists hold name, type id and a storage byte (0 static + group, segment,
-   offset; 2 auto + frame offset; 4 register + register code; 5 constant + long value;
-   6 typedef; 7 tag; with 8 added for a parameter).
-   Whole-module walks (BCC_SYMBOL_SWEEP at the end of the object, EMIT_DEBUG_GLOBALS)
-   visit every name of the name hash table (1024 buckets, chains in HASH_CHAIN_LINK_SEG,
-   symbols of a name linked by word 0), and for C++ functions also each overload (word
-   12h, SYM_NEXT_OVERLOAD). Symbols are read with raw offsets (1.01's: the fields after
-   the flag byte are one lower than 2.0's): 2 SYM_NAME, 4 SYM_TYPE,
-   6 SYM_FLAGS (2 defined, 4 used, 0x10 member, 0x20 not referenced), 7 storage class in
-   bits 3-7 (1 public, 2 extern, 3 defined here, 4 static, 5 auto, 6 parameter, 8 typedef,
-   9 enum constant, 11 tag, 14 member alias, 15 skipped), 8 SYM_STORAGE, 10
+   assembly mode they come out as "?debug C" lines. Comment classes used (the word E300h
+   etc. passed to OBJ_PUT_WORD is a 0 attribute byte followed by the class): E2h
+   struct/class members, E3h a type, E4h enum members, E5h scope start, E6h a list of
+   symbols, E7h scope end, EBh external with type, ECh public with type, EDh a class
+   description (bases), F8h the class of the function being compiled. Types: EMIT_DEBUG_TYPE
+   writes a type once, after the types it uses, giving it the next debug id
+   (TYPE_DEBUG_ID_COUNTER; 1.01 keeps the id in word 0 of the type record and reads and sets
+   it in place, where 2.0 calls GET/SET_TYPE_DEBUG_ID). Its mode argument is a scope's
+   symbol list: a class declared in another scope is only marked (bit 15 of the debug class
+   index) and written when its own scope is reached; GLOBAL_SCOPE_TAGS (the global tag list)
+   means file scope. Type codes beyond C's: 2Dh member function, 2Eh class, 30h based
+   pointer, 33h member pointer, 34h/35h near/far reference. Symbols: E6h lists hold name,
+   type id and a storage byte (0 static + group, segment, offset; 2 auto + frame offset; 4
+   register + register code; 5 constant + long value; 6 typedef; 7 tag; with 8 added for a
+   parameter). Whole-module walks (BCC_SYMBOL_SWEEP at the end of the object,
+   EMIT_DEBUG_GLOBALS) visit every name of the name hash table (1024 buckets, chains in
+   HASH_CHAIN_LINK_SEG, symbols of a name linked by word 0), and for C++ functions also each
+   overload (word 12h, SYM_NEXT_OVERLOAD). Symbols are read with raw offsets : 2 SYM_NAME, 4
+   SYM_TYPE, 6 SYM_FLAGS (2 defined, 4 used, 0x10 member, 0x20 not referenced), 7 storage
+   class in bits 3-7 (1 public, 2 extern, 3 defined here, 4 static, 5 auto, 6 parameter, 8
+   typedef, 9 enum constant, 11 tag, 14 member alias, 15 skipped), 8 SYM_STORAGE, 10
    SYM_FUNC_FLAGS (a byte; bit 2 inline), 0Eh SYM_FUNC_KIND, 14h SYM_VIRTUAL_INDEX. Some
    names: THIS_NAME is the name record of "this", CURRENT_FUNCTION_TYPE the type of the
-   current function, EMIT_DEBUG_METHOD_TYPE writes a member-function type, EMIT_DEBUG_ENUM_MEMBERS an enum
-   member list, EMIT_DEBUG_CLASS a class description, EMIT_DEBUG_PARAM_LIST the parameter list. */
+   current function, EMIT_DEBUG_METHOD_TYPE writes a member-function type,
+   EMIT_DEBUG_ENUM_MEMBERS an enum member list, EMIT_DEBUG_CLASS a class description,
+   EMIT_DEBUG_PARAM_LIST the parameter list. */
 #include <dos.h>
 #include "RTL.H"
 #include "DATA.H"
@@ -49,7 +47,7 @@ extern void far OBJ_WRITE_RECORD(unsigned char value);
 extern void far OBJ_RESET_RECORD(void);
 extern void far OBJ_PUT_WORD(unsigned int value);
 
-/* ---- TMEMCHK (listing B200) ---- */
+/* ---- TYPE_MEMCHECK (ovr119:0000) ---- */
 /* Keeps a COMENT record under about 4000 bytes: when the body is longer, writes it and
    starts a new one with the same attribute/class word value. */
 static void far pascal TYPE_MEMCHECK(unsigned int value)
@@ -69,14 +67,13 @@ extern void far pascal OBJ_PUT_BYTE(unsigned char);
 extern void far pascal OBJ_PUT_INDEX(unsigned int);
 extern void far pascal OBJ_PUT_NAME(char far *);
 
-/* ---- TSWEEP (listing B226) ---- */
-/* 1.01: no GET/SET_TYPE_DEBUG_ID: the debug id is word 0 of the type record, read and
-   written in place (cmp word [es:bx],0 with ES = TYPE_POOL). No tag body pool either: a
-   struct's body is in its type record, so LINK reads the record itself at 1.01's
-   offsets (FIELDS.H's TAG_ names: 8 members, 20h the class flag byte). The symbol
-   record's offsets after the flag byte are one lower (12h next overload, 0Ah its flag
-   byte, where bit 2 is 2.0's inline kind 1). The do-while walks do not test for
-   typedefs (2.0: SYMBOL_CLASS(item)!=8). */
+/* ---- BCC_SYMBOL_SWEEP (ovr119:0026) ---- */
+/* 1.01: the debug id is word 0 of the type record, read and written in place. No tag body
+   pool either: a struct's body is in its type record, so LINK reads the record itself at
+   1.01's offsets (FIELDS.H's TAG_ names: 8 members, 20h the class flag byte). The symbol
+   record's offsets after the flag byte are one lower (12h next overload, 0Ah its flag byte,
+   where bit 2 is 2.0's inline kind 1). The do-while walks do not test for typedefs (2.0:
+   SYMBOL_CLASS(item)!=8). */
 #define SYMBOL_CLASS(n) (SYM_B(n,SYM_STORAGE_CLASS)>>3)   /* SC_ value */
 /* End-of-module debug information for a C++ compile (called from
    EMIT_EXTDEF_PUBDEF_RECORDS under -v): the class types, the types of defined symbols,
@@ -213,7 +210,7 @@ void far pascal EMIT_DEBUG_MEMBER_PTR_TYPE(unsigned int node,unsigned int mode);
 static void near pascal EMIT_DEBUG_ENUM_MEMBERS(unsigned int type);
 static void near pascal EMIT_DEBUG_CLASS(unsigned int type,unsigned int unused,unsigned int count);
 
-/* ---- EMIT_DEBUG_TYPE (listing B885) ---- */
+/* ---- EMIT_DEBUG_TYPE (ovr119:063C) ---- */
 /* 1.01: the body of a struct, union or enum is in its type record (FIELDS.H's TAG_
    offsets): 8 members, 0Ah size, 0Ch the record holding the body (TYPE_TAG_BODY), 0Eh
    tag symbol, 10h debug class index, 14h bases, 20h class flag byte. */
@@ -360,10 +357,8 @@ parameters:
         OBJ_PUT_INDEX(TYPE_W(TYPE_W(node,TYPE_TARGET),TYPE_DEBUG_ID));
         if (flags == 0x30)
             OBJ_PUT_NAME(STRING_COPY(BCC_DEBUG_NAME,
-                /* Documented exception: a dummy read of the same word first, so
-                   ES (TYPE_POOL) is loaded before [STRING_POOL_SEG] is pushed, as in
-                   the original (mov es; push [7372]). 1.01: no POOL_HASH bank; the
-                   base name is in STRING_POOL_SEG (DS:7372). */
+                /* match: a dummy read of the same word first, so ES (TYPE_POOL) is loaded
+                   before [STRING_POOL_SEG] is pushed, as in TCC.EXE. */
                 ((void)*(char near * far *)MK_FP(TYPE_POOL,node+TYPE_PTR_BASE),
                  MK_FP(STRING_POOL_SEG,*(char near * far *)MK_FP(TYPE_POOL,node+TYPE_PTR_BASE)))));
         else if (flags == 0x33)
@@ -396,7 +391,7 @@ parameters:
     OBJ_WRITE_RECORD(0x88);
 }
 
-/* ---- TEMIT2 (listing BD5C) ---- */
+/* ---- EMIT_DEBUG_MEMBER_PTR_TYPE (ovr119:0AB5) ---- */
 
 /* For a pointer to member function: writes the class and the function type node as a
    2Dh member-function record (result type, calling convention, far bit, flags 9, class
@@ -429,7 +424,7 @@ void far pascal EMIT_DEBUG_MEMBER_PTR_TYPE(register unsigned int node, unsigned 
     OBJ_WRITE_RECORD(0x88);
 }
 
-/* ---- TEMIT3 (listing BE43) ---- */
+/* ---- EMIT_DEBUG_METHOD_TYPE (ovr119:0B95) ---- */
 /* Writes the type of function symbol node as a 2Dh member-function record: result type,
    calling convention and far bit, then flags (1 member, 8 inline, 4 when SYM_FUNC_KIND
    is 1), and for a member its class id, its virtual slot ((SYM_VIRTUAL_INDEX - 1) / 2)
@@ -471,12 +466,12 @@ void far pascal EMIT_DEBUG_METHOD_TYPE(unsigned int node,unsigned int mode)
     OBJ_WRITE_RECORD(0x88);
 }
 
-/* ---- TPREP (listing BFA5) ---- */
-/* Writes the E4h member list of enum type: name and value per enumerator, 80h on the
-   last. With TYPE_ATTRS 0x40 the members are member records (mangled names, last one
-   marked by MEMB_FLAGS 0x20); otherwise enumerator symbols chained through word 10,
-   with the value in SYM_STORAGE. 1.01: the members are read from type itself, not
-   through TYPE_TAG_BODY. */
+/* ---- EMIT_DEBUG_ENUM_MEMBERS (ovr119:0CF1) ---- */
+/* Writes the E4h member list of enum type: name and value per enumerator, 80h on the last.
+   With TYPE_ATTRS 0x40 the members are member records (mangled names, last one marked by
+   MEMB_FLAGS 0x20); otherwise enumerator symbols chained through SYM_NEXT_ENUMERATOR, with
+   the value in SYM_STORAGE. 1.01: the members are read from type itself, not through
+   TYPE_TAG_BODY. */
 static void near pascal EMIT_DEBUG_ENUM_MEMBERS(register unsigned int type)
 {
     register unsigned int m;
@@ -503,9 +498,9 @@ static void near pascal EMIT_DEBUG_ENUM_MEMBERS(register unsigned int type)
 }
 extern unsigned int far pascal BCC_MEMBER_LOOKUP(unsigned int);
 
-/* ---- TPARAM0 (listing C0B8) ---- */
-/* Returns MEMB_VALUE (word 3) of the member BCC_MEMBER_LOOKUP finds for class type value,
-   or 0; probably the offset of the virtual table pointer. */
+/* ---- BCC_TYPE_PARAM0 (ovr119:0DF4) ---- */
+/* Returns MEMB_VALUE of the member BCC_MEMBER_LOOKUP finds for class type value, or 0;
+   probably the offset of the virtual table pointer. */
 static unsigned int near pascal BCC_TYPE_PARAM0(unsigned int value)
 {
     register unsigned int member=BCC_MEMBER_LOOKUP(value);
@@ -513,14 +508,13 @@ static unsigned int near pascal BCC_TYPE_PARAM0(unsigned int value)
     return MEMBER_W(member,MEMB_VALUE);
 }
 
-/* ---- TPARAMS (listing C0DD) ---- */
+/* ---- EMIT_DEBUG_CLASS (ovr119:0E19) ---- */
 /* Ends the E3h record of a class with code 2Eh and its class index, then starts an EDh
    class description: class index, BCC_TYPE_PARAM0, flags (1 unless tag flag 20h), the
    number of base classes and one word per base (its class index, bit 15 for a virtual
-   base). The caller writes the record. unused is not read.
-   1.01: no flag 2 for far virtual tables (huge model, OPTION_FLAG, tag flag 100h); the
-   class index, flags (a byte) and bases are read from the type records themselves, not
-   through TYPE_TAG_BODY; type is not a register (DI, param SI). */
+   base). The caller writes the record. unused is not read. 1.01: no flag 2 for far virtual
+   tables as in 2.0; the class index, flags (a byte) and bases are read from the type
+   records themselves, not through TYPE_TAG_BODY; type is not a register (DI, param SI). */
 static void near pascal EMIT_DEBUG_CLASS(unsigned int type,unsigned int unused,unsigned int count)
 {
     unsigned int param;
@@ -542,16 +536,15 @@ static void near pascal EMIT_DEBUG_CLASS(unsigned int type,unsigned int unused,u
 }
 extern char far * far pascal MANGLE_SYMBOL_NAME(unsigned int);
 
-/* ---- EMIT_DEBUG_STRUCT_MEMBERS (listing C1FC) ---- */
-/* Writes the types the members of class node use, then its E2h member list, and returns
-   the DEBUG_MEMBER_COUNTER value before the list. Data members: a byte 0 (or the bit
-   width for a bit field), name and type id; for a struct, gaps are written as 40h
-   entries (new offset) and bit gaps as padding entries. Member functions: 48h ordinary,
-   49h destructor (kind 4), 4Ah constructor (3), 4Bh conversion (2), 4 added if virtual;
-   then the name (mangled unless simple) and type id. Static data: 60h, mangled name,
-   type id. The list ends with C0h and the class size. Members with MEMB_FLAGS 0x80 are
-   skipped. 1.01: no 50h for static member functions; the first member is word 8 of
-   the type record. */
+/* ---- EMIT_DEBUG_STRUCT_MEMBERS (ovr119:0EE8) ---- */
+/* Writes the types the members of class node use, then its E2h member list, and returns the
+   DEBUG_MEMBER_COUNTER value before the list. Data members: a byte 0 (or the bit width for
+   a bit field), name and type id; for a struct, gaps are written as 40h entries (new
+   offset) and bit gaps as padding entries. Member functions: 48h ordinary, 49h destructor
+   (kind 4), 4Ah constructor (3), 4Bh conversion (2), 4 added if virtual; then the name
+   (mangled unless simple) and type id. Static data: 60h, mangled name, type id. The list
+   ends with C0h and the class size. Members with MEMB_FLAGS 0x80 are skipped. 1.01: 2.0
+   also has 50h, for static member functions. */
 static unsigned int near pascal EMIT_DEBUG_STRUCT_MEMBERS(unsigned int node,unsigned int mode)
 {
     unsigned int cursor;
@@ -590,7 +583,7 @@ static unsigned int near pascal EMIT_DEBUG_STRUCT_MEMBERS(unsigned int node,unsi
     saved = DEBUG_MEMBER_COUNTER;
     OBJ_RESET_RECORD();
     OBJ_PUT_WORD(0xE200);
-    /* record 0, not member+4; 1.01: load, and, store (mov al,es:[4]; and al,7Fh) */
+    /* record 0, not the member's; match: load, and, store */
     MEMBER_B(0,MEMB_FLAGS) = MEMBER_B(0,MEMB_FLAGS) & 0x7F;
     bits = 0;
     cursor = distance = 0;
@@ -714,7 +707,7 @@ extern unsigned int (far pascal *GET_SYMBOL_SEGMENT_HOOK)(unsigned int);
 extern unsigned int far pascal FIND_SEGMENT(unsigned int);
 extern int (far pascal *SYMBOL_INDEX_HOOK)(unsigned int);
 
-/* ---- TSPECIAL (listing C667) ---- */
+/* ---- BCC_TYPE_EMIT_SPECIAL (ovr119:1337) ---- */
 /* Appends one static symbol to the pending E6h list: name (without '_' prefix), type id,
    flag byte (18h/98h for functions with prepared flag 0x20), group, segment, offset.
    Functions are skipped in assembly mode. */
@@ -744,7 +737,7 @@ done:
 
 extern unsigned int  CODE_SEGMENT_ID;
 
-/* ---- TFLUSH (listing C744) ---- */
+/* ---- EMIT_DEBUG_BEGIN_SCOPE (ovr119:141B) ---- */
 /* COMENT E5h: a scope begins at offset value of the code segment. */
 void far pascal EMIT_DEBUG_BEGIN_SCOPE(unsigned int value)
 {
@@ -761,7 +754,7 @@ extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int,unsigned int,unsig
 extern unsigned int far pascal GET_PREPARED_FLAGS(unsigned int);
 int far pascal BCC_TOKEN_FLAG(signed char);
 
-/* ---- EMIT_DEBUG_SCOPE_SYMBOLS (listing C772) ---- */
+/* ---- EMIT_DEBUG_SCOPE_SYMBOLS (ovr119:1449) ---- */
 /* Writes the symbols of C++ scope frame as an E6h list and closes the scope with E7h
    (not in assembly mode). frame 0xFFFE only closes. Skipped: externals, defined
    symbols, class 15, unused autos, bit-field aliases, non-integral constants. For "this"
@@ -871,13 +864,12 @@ void far pascal EMIT_DEBUG_SCOPE_SYMBOLS(unsigned int frame)
 
 extern unsigned int far pascal FIND_NAME_IN_LIST(unsigned int,unsigned int);
 
-/* ---- TCOUNT (listing CB2E) ---- */
-/* Appends the parameters from formal list node to the E6h list, in declaration order
-   (the recursion goes to the end of the list first), and returns count plus their
-   number. A float parameter without prototype gets type id 15 (probably double); "this"
-   gets storage 2, others 10; the frame offset comes from the parameter's symbol in the
-   function's scope (BCC_TREE_LINK; in 1.01 the same word, DS:5CE0, as STMT_SCOPE_BLOCK:
-   DATA.H). */
+/* ---- EMIT_DEBUG_PARAM_LIST (ovr119:180C) ---- */
+/* Appends the parameters from formal list node to the E6h list, in declaration order (the
+   recursion goes to the end of the list first), and returns count plus their number. A
+   float parameter without prototype gets type id 15 (probably double); "this" gets storage
+   2, others 10; the frame offset comes from the parameter's symbol in the function's scope
+   (BCC_TREE_LINK, the same word as STMT_SCOPE_BLOCK: DATA.H). */
 static int near pascal EMIT_DEBUG_PARAM_LIST(register unsigned int node,register int count)
 {
     unsigned int handle;
@@ -898,7 +890,7 @@ static int near pascal EMIT_DEBUG_PARAM_LIST(register unsigned int node,register
     return count+1;
 }
 
-/* ---- TEFIN (listing CC31) ---- */
+/* ---- EMIT_DEBUG_TREE_LOCALS (ovr119:1911) ---- */
 
 extern unsigned int  BCC_TREE_SPECIAL;
 /* Debug information for the parameters of the function being compiled: an F8h record
@@ -923,7 +915,7 @@ void far pascal EMIT_DEBUG_TREE_LOCALS(void)
     if (sym != 0 && EMIT_DEBUG_PARAM_LIST(sym, 1) > 1)
         OBJ_WRITE_RECORD(0x88);
 }
-/* ---- EMIT_DEBUG_END_SCOPE (listing CCBC) ---- */
+/* ---- EMIT_DEBUG_END_SCOPE (ovr119:199C) ---- */
 
 /* COMENT E7h with the selected segment's current size: the scope ends here. */
 static void near pascal EMIT_DEBUG_END_SCOPE(void)
@@ -937,7 +929,7 @@ static void near pascal EMIT_DEBUG_END_SCOPE(void)
     OBJ_WRITE_RECORD(0x88);
 }
 
-/* ---- EMIT_DEBUG_GLOBALS (listing CCF4) ---- */
+/* ---- EMIT_DEBUG_GLOBALS (ovr119:19CD) ---- */
 
 /* Module-level debug records without EXTDEF/PUBDEF, probably for assembly output (TASM
    writes those): class types, EBh for used externals, ECh for publics and for defined

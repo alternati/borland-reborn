@@ -1,9 +1,8 @@
 ; /* target: seg009_R12I16 */
 ; /* opts: /ml */
 ;
-; CODE_12:010D..0141, Borland run-time library (hand-written assembly).
-; long pascal (long double far *x): via LD2I64; out of range gives
-; 80000000h.  (Named I16 by the old layout; it returns a long.)
+; seg009:0109, 0x34 bytes, Borland run-time library (hand-written assembly). long pascal
+; (long double far *x): via LD2I64; out of range gives 80000000h.
 
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'
@@ -25,7 +24,7 @@ RTL_LDOUBLE_TO_LONG	proc	far
 		lea	AX,[BP-8]
 		push	AX
 		push	CS
-		call	near ptr $-9Bh	; near call to LD2I64 in another module (push cs / ) (across sources: no fixup, a fixed displacement)
+		call	near ptr $-9Bh	; near call to LD2I64 in another module: no fixup, a fixed displacement
 		mov	AX,word ptr [BP-6]
 		cwd
 		cmp	DX,word ptr [BP-4]

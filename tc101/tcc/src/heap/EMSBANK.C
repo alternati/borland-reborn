@@ -77,18 +77,16 @@ void near pascal CALL_SELF_FOREVER_RG2BEND(void)
     /* 1.01: an empty function (push bp; mov bp,sp; pop bp; ret); 2.0's calls itself */
 }
 
-/* EMS transfers through the page frame, 16K pages.  3955 copies the
-   node's block from EMS to paragraph target, saving and restoring the page
-   map (int 67h AH=47h/48h).  3A04 copies from source to EMS through the
-   same code: it sets its own to_ems byte and calls ems_copy (3961), whose
-   pop ax discards 3A04's return address, so the code finishes in 3955's
-   epilogue and returns straight to 3A04's caller (on 3955's own path the
-   push ax before it balances that pop).  This needs both frames laid out
-   alike (to_ems at bp-1, SI and DI saved); 3A04's mov si,2 / mov di,2 and
-   its epilogue are dead code.  3A20 moves a block within EMS to a new key
-   (source mapped to pages 1-3, copied from frame+400h) without saving the
-   map; 3B23 saves it around its search.  An EMS error goes to the status
-   hook (1, E010h). */
+/* EMS transfers through the page frame, 16K pages.  EMS_READ_NODE copies the node's block
+   from EMS to paragraph target, saving and restoring the page map (int 67h AH=47h/48h).
+   EMS_WRITE_NODE copies from source to EMS through the same code: it sets its own to_ems
+   byte and calls ems_copy, whose pop ax discards the return address, so the code finishes
+   in EMS_READ_NODE's epilogue and returns straight to EMS_WRITE_NODE's caller (on
+   EMS_READ_NODE's own path the push ax before it balances that pop).  This needs both
+   frames laid out alike (to_ems at bp-1, SI and DI saved); EMS_WRITE_NODE's own epilogue is
+   dead code.  EMS_MOVE_NODE moves a block within EMS to a new key (source mapped to pages
+   1-3, copied from frame+400h) without saving the map; EMS_FIND_FREE_NODE saves it around
+   its search.  An EMS error goes to the status hook (1, E010h). */
 void near pascal EMS_READ_NODE(HeapNode near *node,unsigned int target)
 {
     unsigned char to_ems;

@@ -9,10 +9,9 @@
    zeros; as in standard strncpy, the result has no terminator when source
    is n characters or longer.  STRING_COPY is used throughout the compiler;
    RTL_STRNCPY by FNSPLIT and DRVLINK. */
-/* Segment 0B07:0002..0080, Borland run-time library strcpy and strncpy with
-   pascal calling and far pointers (Turbo C 2.01).  strncpy pads the rest of
-   the count with zeros (RTL_MEMSET, RMSET).
-   STRING_COPY = strcpy, RTL_STRNCPY = strncpy. */
+/* seg041:000E, 0x7F bytes, Borland run-time library strcpy and strncpy with pascal calling
+   and far pointers (Turbo C 2.01).  strncpy pads the rest of the count with zeros
+   (RTL_MEMSET, RMSET). STRING_COPY = strcpy, RTL_STRNCPY = strncpy. */
 extern unsigned int far pascal STRING_LENGTH(char far *);
 extern void far pascal RTL_MEMMOVE(void far *,void far *,unsigned int);
 extern void far pascal RTL_MEMSET(void far *,int,unsigned int);

@@ -7,18 +7,18 @@
    CGDRIVER.C, after register allocation and the jump and peephole passes). It walks the
    function's flow-block list from CODE_BLOCK_LIST_HEAD through CNODE_NEXT and, for each
    block, tells the output layer a block starts (BLOCK_START_HOOK), points
-   REGISTER_HISTORY_CURSOR at the block's register history, and emits by block kind:
-   code blocks (0) through EMIT_BLOCK_INSTRUCTIONS plus the block's closing jump, inline
+   REGISTER_HISTORY_CURSOR at the block's register history, and emits by block kind: code
+   blocks (0) through EMIT_BLOCK_INSTRUCTIONS plus the block's closing jump, inline
    assembler blocks (5) through EMIT_ASM_STATEMENT, scope entry (1) and exit (2) blocks as
    debug-information hooks when OPTION_SOURCE_DEBUG is set, and switch blocks (4). Label
    blocks (3) emit nothing here. The EMIT() macro hands the block's jump to BLOCK_JUMP_HOOK
-   (jump kind, target block, and a flag that is true for a conditional jump whose block
-   has CNODE_FLAGS 0x100, 'jump fixed'). The block pointer lives in _SI for the whole loop;
-   the _ES loads and '_AX=_AX' lines are shapes kept for byte matching.
-   Field names to watch: a kind 5 block keeps its asm statement at offset 0x12, read here
-   through CNODE_SCOPE_INFO, and a jump-table switch block keeps its table record (made by
-   LOWER_SWITCH_JUMP_TABLE, SWITCH.C) at offset 0x14, read through CNODE_SCOPE_OWN_REGS;
-   both names belong to scope blocks and only share the offset. */
+   (jump kind, target block, and a flag that is true for a conditional jump whose block has
+   CNODE_FLAGS 0x100, 'jump fixed'). The block pointer lives in _SI for the whole loop.
+   match: the _ES loads and '_AX=_AX' lines. Field names to watch: a kind 5 block keeps its
+   asm statement at offset 0x12, read here through CNODE_SCOPE_INFO, and a jump-table switch
+   block keeps its table record (made by LOWER_SWITCH_JUMP_TABLE, SWITCH.C) at offset 0x14,
+   read through CNODE_SCOPE_OWN_REGS; both names belong to scope blocks and only share the
+   offset. */
 #include <dos.h>
 #include "RTL.H"
 #include "DATA.H"
@@ -89,10 +89,9 @@ void far pascal EMIT_FUNCTION_BODY(void)
                 _AX=_AX;
             }
             break;
-        /* Switch block: its selector code, then either a jump table (CNODE_FLAGS 2: emit 0x45
-           with register 4 and 1, probably SHL BX,1 to scale the index to words, and let
-           RETURN_BLOCK_WORD20_HOOK emit the jump through the table record at offset 0x14)
-           or the ordinary closing jump. */
+        /* Switch block: its selector code, then either a jump table (CNODE_FLAGS 2: emit
+           SHL BX,1 to scale the index to words, and let RETURN_BLOCK_WORD20_HOOK emit the
+           jump through the table record at offset 0x14) or the ordinary closing jump. */
         case CNK_SWITCH:
             EMIT_BLOCK_INSTRUCTIONS_ENTRY(_SI);
             _ES=FLOW_BLOCK_POOL_SEG;

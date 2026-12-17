@@ -50,16 +50,16 @@ extern void far pascal OBJ_RESET_RECORD(void);
 extern void far pascal OBJ_PUT_BYTE(unsigned char);
 extern void far pascal OBJ_WRITE_RECORD(unsigned char);
 
-/* ---- EMIT_EXTDEF_PUBDEF_RECORDS (listing 5C20) ---- */
+/* ---- EMIT_EXTDEF_PUBDEF_RECORDS (ovr112:0000) ---- */
 /* Writes all external, communal and public records of the module. base is added to the
-   offset of class-3 symbols that have no segment yet (placed in the data segment).
-   First pass: EXTDEF/COMDEF entries for used externals, debug records for functions with
-   prepared flag 0x100. If floating point was used (CODE_OUTPUT_FLAGS bit 1) an extra
-   EXTDEF for "__turboFloat" is written, which probably makes the linker pull in the
-   floating-point start-up code. Second pass: PUBDEF for publics; for overlay or Windows
-   code also LPUBDEF for far static functions whose address is taken (SYM_FUNC_FLAGS 8),
-   probably so the linker can make entry thunks for them. Then the -v symbol records
-   (BCC_SYMBOL_SWEEP in DEBUGREC.C). */
+   offset of class-3 symbols that have no segment yet (placed in the data segment). First
+   pass: EXTDEF/COMDEF entries for used externals, debug records for functions with prepared
+   flag 0x100. If floating point was used (CODE_OUTPUT_FLAGS bit 1) an extra EXTDEF for
+   "__turboFloat" is written, which probably makes the linker pull in the floating-point
+   start-up code. Second pass: PUBDEF for publics; for overlay code also LPUBDEF for far
+   static functions whose address is taken (SYM_FUNC_FLAGS 8), probably so the linker can
+   make entry thunks for them. Then the -v symbol records (BCC_SYMBOL_SWEEP in
+   DEBUGREC.C). */
 void far pascal EMIT_EXTDEF_PUBDEF_RECORDS(unsigned int base)
 {
     int mode;
@@ -67,9 +67,7 @@ void far pascal EMIT_EXTDEF_PUBDEF_RECORDS(unsigned int base)
     register unsigned int node,type;
     OBJ_RESET_RECORD();
     PENDING_EXTERN_RECORD_TYPE=0;
-    /* 1.01: the walk counts the records (STORAGE_RECORD_COUNT, DS:6046) instead of
-       comparing the offset with NODE_COUNT (0018 mov [bp-4],1 ... 0098 cmp ax,[6046h];
-       jbe). */
+    /* 1.01: the walk counts the records; 2.0 compares the offset with the end. */
     node=0;   /* record 0 is skipped: the walk starts at node 10 */
     for(node+=CSYM_PREP_RECSIZE,i=1; i<=STORAGE_RECORD_COUNT; i++,node+=CSYM_PREP_RECSIZE) {
         type=GET_PREPARED_SYMBOL(node);
@@ -100,8 +98,7 @@ void far pascal EMIT_EXTDEF_PUBDEF_RECORDS(unsigned int base)
                 SET_SYMBOL_SEGMENT_HOOK(node,DATA_SEGMENT_ID);
                 SET_SYMBOL_OFFSET_HOOK(node,SYMBOL_INDEX_HOOK(node)+base);
             }
-            /* 1.01: no Windows mode (0153 cmp byte [OPTION_OVERLAY_CODE],0), and the
-               flag word is tested as a byte (0184 test byte [es:di+0Ah],8). */
+            /* 1.01: no Windows mode, only overlay code. */
             if(OPTION_OVERLAY_CODE) {
                 if(TYPE_W(SYM_W(type,SYM_TYPE),TYPE_KIND)==TK_FUNCTION && (TYPE_B(SYM_W(type,SYM_TYPE),TYPE_FUNC_FLAGS)&FF_FAR) && (SYM_B(type,SYM_FUNC_FLAGS)&SYMF_ADDRESS_TAKEN))
                     EMIT_PUBDEF_RECORD(node,1);
@@ -119,7 +116,7 @@ extern void far pascal OBJ_PUT_WORD(unsigned int);
 extern void far pascal EMIT_DEBUG_METHOD_TYPE(unsigned int,unsigned int);
 extern void far pascal EMIT_DEBUG_TYPE(unsigned int,unsigned int);
 
-/* ---- EMIT_FUNCTION_DEBUG_RECORD (listing 5DBE) ---- */
+/* ---- EMIT_FUNCTION_DEBUG_RECORD (ovr112:01B9) ---- */
 /* Writes a COMENT class ECh record for function node: name, debug type index and a flag
    byte (18h, or 98h for calling convention 4, when prepared flag 0x20 is set). With -v
    the function's type records come first. Skipped for an unused symbol (SYM_FLAGS 0x20
@@ -142,7 +139,6 @@ static void near pascal EMIT_FUNCTION_DEBUG_RECORD(unsigned int node)
     }
     OBJ_PUT_WORD(0xec00);
     OBJ_PUT_SYMBOL_NAME(type,0);
-    /* 1.01: reads the type's debug id directly (025D mov es,[TYPE_POOL]; push [es:di]). */
     OBJ_PUT_INDEX(TYPE_W(tp,TYPE_DEBUG_ID));
     OBJ_PUT_BYTE((GET_PREPARED_FLAGS(node)&0x20) ? (TYPE_B(tp,TYPE_CALL_CONV)==CC_INTERRUPT ? 0x98 : 0x18) : 0);
     OBJ_WRITE_RECORD(0x88);
@@ -154,7 +150,7 @@ extern unsigned int (far pascal *GET_SYMBOL_SEGMENT_HOOK)(unsigned int);
 extern void (far pascal *SET_SYMBOL_OFFSET_HOOK)(unsigned int,unsigned int);
 extern long far pascal TYPE_SIZE(unsigned int);
 
-/* ---- ADD_EXTDEF_ENTRY (listing 5EAF) ---- */
+/* ---- ADD_EXTDEF_ENTRY (ovr112:02AB) ---- */
 /* Adds external node to the pending EXTDEF record, or to a COMDEF record for a communal
    variable, and gives it the next external index. COMDEF entry: name, type index 0, then
    61h (far: element count and element size) or 62h (near, in BSS: total size); a
@@ -215,14 +211,12 @@ static int near pascal ADD_EXTDEF_ENTRY(unsigned int node)
             EMIT_DEBUG_TYPE(SYM_W(SYM_W(type,SYM_OWNER_CLASS),SYM_TYPE),GLOBAL_SCOPE_TAGS);
         OBJ_RESET_RECORD();
         OBJ_PUT_WORD(0xe000);
-        /* 1.01: the debug id read directly (0494 push [es:di]). */
         OBJ_PUT_INDEX(TYPE_W(tp,TYPE_DEBUG_ID));
         OBJ_WRITE_RECORD(0x88);
         OBJ_RESET_RECORD();
-        /* 1.01: TCC.EXE keeps this arm's write/reset tail apart from the else arm's
-           (04A2..04AD, then jmp 04C5); under -y a statement that makes no code here (its
-           line record) stops the cross-jump. What the original had is unknown; an empty
-           statement is not enough. */
+        /* match: TCC.EXE keeps this arm's write/reset tail apart from the else arm's; under
+           -y a statement that makes no code here (its line record) stops the cross-jump.
+           What the original had is unknown; an empty statement is not enough. */
         tp;
     } else if(!(OBJ_EXTERN_INDEX&0x7f)) {
         OBJ_WRITE_RECORD(mode);
@@ -237,16 +231,14 @@ extern void (far pascal *SET_SYMBOL_OFFSET_HOOK)(unsigned int,unsigned int);
 extern unsigned int (far pascal *SYMBOL_INDEX_HOOK)(unsigned int);
 extern unsigned int far pascal FIND_SEGMENT(unsigned int);
 
-/* ---- EMIT_PUBDEF_RECORD (listing 60E5) ---- */
+/* ---- EMIT_PUBDEF_RECORD (ovr112:04D1) ---- */
 /* Writes one PUBDEF (flag 0) or LPUBDEF (flag 1) record for node: group index (the
-   segment's group, or 0), segment index, name, offset, type 0. A symbol without a
-   segment is placed in the data segment, after the segment's current size. A symbol in a
-   virtual segment (id 4000h and up) gets no PUBDEF here. With -v and flag 0 a
-   COMENT class E1h with the type follows; an exported symbol (prepared flag 0x200) also
-   gets an export COMENT (class A0h, subtype 2). */
-/* 1.01: node is not a register parameter and tp is a register variable (04DA push
-   [bp+6], 05B0 mov di,[es:si+4]); no virtual segments, so the PUBDEF is always written
-   (no value<4000h test), and no _export COMENT (no prepared flag 200h test at the end). */
+   segment's group, or 0), segment index, name, offset, type 0. A symbol without a segment
+   is placed in the data segment, after the segment's current size. With -v and flag 0 a
+   COMENT class E1h with the type follows. */
+/* 1.01: the PUBDEF is always written and there is no export COMENT; 2.0 leaves out symbols
+   in virtual segments, and has _export. node is not a register parameter and tp is a
+   register variable. */
 static void near pascal EMIT_PUBDEF_RECORD(unsigned int node,int flag)
 {
     int count;
@@ -278,7 +270,7 @@ static void near pascal EMIT_PUBDEF_RECORD(unsigned int node,int flag)
             EMIT_DEBUG_TYPE(SYM_W(SYM_W(type,SYM_OWNER_CLASS),SYM_TYPE),GLOBAL_SCOPE_TAGS);
         OBJ_RESET_RECORD();
         OBJ_PUT_WORD(0xe100);
-        OBJ_PUT_INDEX(TYPE_W(tp,TYPE_DEBUG_ID));  /* 1.01: read directly (0617) */
+        OBJ_PUT_INDEX(TYPE_W(tp,TYPE_DEBUG_ID));
         if(TYPE_W(tp,TYPE_KIND)==TK_FUNCTION && (CSYM_W(node,CSYM_PREP_FLAGS)&0x20)) count=TYPE_B(tp,TYPE_CALL_CONV)==CC_INTERRUPT ? 0x98 : 0x18;
         else count=0;
         OBJ_PUT_BYTE(count);
@@ -290,7 +282,7 @@ extern unsigned int NAME_POOL_SEG;
 extern unsigned char OPTION_UNDERSCORES;
 extern char far * far pascal MANGLE_SYMBOL_NAME(unsigned int);
 
-/* ---- OBJ_PUT_SYMBOL_NAME (listing 62C8) ---- */
+/* ---- OBJ_PUT_SYMBOL_NAME (ovr112:0674) ---- */
 /* Adds the object-file spelling of C++ symbol type to the record as a length-prefixed
    name: the mangled name for members and C++-linkage functions (MANGLE_SYMBOL_NAME),
    the upper-case name for pascal names (SYM_FLAGS 0x40), else the name with a leading

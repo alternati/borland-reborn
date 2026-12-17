@@ -5,33 +5,27 @@
    Entry points: PARSE_POINTER_DECLARATOR, PARSE_FUNCTION_DECLARATOR, PARSE_TYPE_MODIFIERS,
    PARSE_DECLARATOR, NEW_RECORD_TYPE, ADD_CV_QUALIFIERS, PARSE_DECL_SPECIFIERS. Map of all
    sources: docs/SOURCE-MAP.md. */
-/* Overview: declaration specifiers and declarators for the C++ front end
-   (also used for C when CPP_MODE, the C++ language flag, is
-   clear).  PARSE_DECL_SPECIFIERS reads the specifiers of a declaration
-   (storage class, friend, virtual, inline, type keywords, a typedef name,
-   a struct/union/class/enum specifier) and returns the base type;
-   PARSE_DECLARATOR then reads one declarator and returns the full type
-   and the declared name.  Unlike the C front end (CDECLR.C), declarators
-   are built directly as type records: pointer, array and function types
-   are created from the outside in with the innermost slot left open, and
-   ATTACH_DECLARATOR_BASE fills it with the base type at the end.
-   Modifiers travel in a struct C16Spec of three bytes: first the calling
-   convention (cdecl 1, pascal 2, interrupt 4), second the distance or
-   segment (_es 1, _cs 2, _ss 3, _ds 4, _seg 7, near 8, far 9, huge 10),
-   third _loadds 2, _saveregs 0x10, _export 0x80.
-   Type record fields (FIELDS.H, 1.01's record): TYPE_KIND (0x0D near
-   pointer, 0x0E _seg pointer, 0x0F far pointer, 0x10 huge pointer, 0x11
-   array, 0x12 function, 0x13 struct or class, 0x14 union, 0x15 enum),
-   TYPE_ATTRS (1 const, 2 volatile, 0x20 reference or runtime array
-   bound, 0x40 old-style function or far array, 0x80 distance given
-   explicitly), TYPE_MEMBER_CLASS, TYPE_TARGET, TYPE_PARAMS (parameter
-   list or array count), TYPE_CALL_CONV (calling convention or member
-   pointer class), TYPE_FUNC_FLAGS, TYPE_PTR_MODE.  A struct's body is in
-   its own type record: TAG_CLASS_FLAGS holds the class flags (0x20
-   declared with "class", 8/0x10 far, near class, 0x80 abstract).
-   1.01: no huge classes, no _export classes, no error mark on a class,
-   no FIND_EQUIVALENT_TYPE in the declarators, no STRIP_CV_QUALIFIERS
-   (TCC.EXE ovr069). */
+/* Overview: declaration specifiers and declarators for the C++ front end (also used for C
+   when CPP_MODE, the C++ language flag, is clear).  PARSE_DECL_SPECIFIERS reads the
+   specifiers of a declaration (storage class, friend, virtual, inline, type keywords, a
+   typedef name, a struct/union/class/enum specifier) and returns the base type;
+   PARSE_DECLARATOR then reads one declarator and returns the full type and the declared
+   name.  Unlike the C front end (CDECLR.C), declarators are built directly as type records:
+   pointer, array and function types are created from the outside in with the innermost slot
+   left open, and ATTACH_DECLARATOR_BASE fills it with the base type at the end. Modifiers
+   travel in a struct C16Spec of three bytes: first the calling convention (cdecl 1, pascal
+   2, interrupt 4), second the distance or segment (_es 1, _cs 2, _ss 3, _ds 4, _seg 7, near
+   8, far 9, huge 10), third _loadds 2, _saveregs 0x10, _export 0x80. Type record fields
+   (FIELDS.H, 1.01's record): TYPE_KIND (0x0D near pointer, 0x0E _seg pointer, 0x0F far
+   pointer, 0x10 huge pointer, 0x11 array, 0x12 function, 0x13 struct or class, 0x14 union,
+   0x15 enum), TYPE_ATTRS (1 const, 2 volatile, 0x20 reference or runtime array bound, 0x40
+   old-style function or far array, 0x80 distance given explicitly), TYPE_MEMBER_CLASS,
+   TYPE_TARGET, TYPE_PARAMS (parameter list or array count), TYPE_CALL_CONV (calling
+   convention or member pointer class), TYPE_FUNC_FLAGS, TYPE_PTR_MODE.  A struct's body is
+   in its own type record: TAG_CLASS_FLAGS holds the class flags (0x20 declared with
+   "class", 8/0x10 far, near class, 0x80 abstract). 1.01: no huge classes, no _export
+   classes, no error mark on a class; a new type record is made without looking for an equal
+   one, and qualifiers are never stripped. */
 #include <dos.h>
 #include "DECLSPEC.H"
 #include "MSG.H"
@@ -48,7 +42,7 @@
 #define TOKEN (*(struct C16Token near *)&CURRENT_TOKEN_RECORD)
 #define CONTEXT (*(struct C16Context near *)&STRUCT_BODY_TYPE)   /* 1.01: 42 bytes (TCC.EXE copies 2Ah) */
 
-/* 0000 */
+/* ---- PARSE_OLD_STYLE_PARAMS (ovr069:0000) ---- */
 /* Reads an old-style identifier list "f(a, b, c)" up to ')' and returns
    it as FORMAL records with names only (types come later, in
    PARSE_KR_PARAMETERS).  A repeated name is reported. */
@@ -96,7 +90,7 @@ static unsigned int near pascal PARSE_OLD_STYLE_PARAMS(void)
         ADVANCE_TOKEN();
     return head;
 }
-/* 00FF */
+/* ---- IS_VOID_PARAM_LIST (ovr069:00FF) ---- */
 /* Nonzero if the current token is void or a typedef name for void (the
    caller then checks that ')' follows, for "f(void)"). */
 static unsigned char near pascal IS_VOID_PARAM_LIST(void)
@@ -104,7 +98,7 @@ static unsigned char near pascal IS_VOID_PARAM_LIST(void)
     return CURRENT_TOKEN==TOK_VOID ||
         (CURRENT_TOKEN==TOK_IDENT && TYPE_W(TYPE_LOOKUP_FAR(CURRENT_TOKEN_VALUE),TYPE_KIND)==TK_VOID);
 }
-/* 0131 */
+/* ---- PARSE_PARAM_LIST (ovr069:0131) ---- */
 /* Parses a prototype parameter list up to and including ')'.  *head
    receives the FORMAL list (type, name, register flag, and in C++ a
    default argument checked against the type and stored packed), *variadic
@@ -231,16 +225,14 @@ parameters_done:
     PARAM_SCOPE_MARK_AUX=0;
     PARAM_SCOPE_MARK=saved;
 }
-/* 04E9: pointer/reference declarator, real three-byte by-value flags. */
-/* At '*' or '&': returns a pointer (or, for '&' in C++, reference) type
-   to type.  The pointer kind comes from the modifier in spec (near, far,
-   huge, _seg, a segment register) or, by default, from the memory model
-   (MODEL_FAR_DATA for data, MODEL_FAR_CODE or the function's own distance
-   for code).  A string literal after '*' names a based pointer's base
-   (FLUSH_PENDING_POOL).  const and volatile after it qualify the pointer.
-   Pointers to references are errors.  1.01: the type is used as it is
-   (no FIND_EQUIVALENT_TYPE), and the pointer mode has no "not yet
-   attached" bit. */
+/* ---- PARSE_POINTER_DECLARATOR (ovr069:04E9) ---- */
+/* At '*' or '&': returns a pointer (or, for '&' in C++, reference) type to type.  The
+   pointer kind comes from the modifier in spec (near, far, huge, _seg, a segment register)
+   or, by default, from the memory model (MODEL_FAR_DATA for data, MODEL_FAR_CODE or the
+   function's own distance for code).  A string literal after '*' names a based pointer's
+   base (FLUSH_PENDING_POOL).  const and volatile after it qualify the pointer. Pointers to
+   references are errors.  1.01: the type is used as it is (2.0 looks for an equal record),
+   and the pointer mode has no "not yet attached" bit. */
 unsigned int far pascal PARSE_POINTER_DECLARATOR(register unsigned int type,struct C16Spec spec)
 {
     unsigned int kind;
@@ -324,7 +316,7 @@ unsigned int far pascal PARSE_POINTER_DECLARATOR(register unsigned int type,stru
     }
     return result;
 }
-/* 06F0 */
+/* ---- PARSE_ARRAY_DECLARATOR (ovr069:06F0) ---- */
 /* At '[': returns an array type.  runtime nonzero (in a new expression)
    allows a non-constant bound, kept as an expression with attribute 0x20;
    otherwise the bound must be a positive constant (zero is allowed in C).
@@ -379,7 +371,7 @@ static unsigned int near pascal PARSE_ARRAY_DECLARATOR(unsigned char runtime,
         TYPE_B(result,TYPE_ATTRS)|=TA_DTOR;
     return result;
 }
-/* 0871 */
+/* ---- PARSE_FUNCTION_DECLARATOR (ovr069:0871) ---- */
 /* At '(': returns a function type with its parameter list.  "()" is an
    unprototyped function in C (flag 8) but an empty list in C++; an
    identifier list is old style (attribute 0x40, a warning in C++).  The
@@ -468,7 +460,7 @@ parameters_done:
     TYPE_B(result,TYPE_FUNC_FLAGS)=flags;
     return result;
 }
-/* 0A6C: attach the base to the complete declarator chain. */
+/* ---- ATTACH_DECLARATOR_BASE (ovr069:0A6C) ---- */
 /* Walks to the innermost type of the declarator chain and makes base its
    target, then applies the rules that depend on the base: pointers to
    members (base with a member class) become near pointers with mode 0x0B,
@@ -570,8 +562,7 @@ static unsigned int near pascal ATTACH_DECLARATOR_BASE(register unsigned int dec
     }
     return result;
 }
-/* 0D1A: genuine three-byte structure return. Borland supplies its hidden
-   FAR destination automatically; it is not an explicit source formal. */
+/* ---- PARSE_TYPE_MODIFIERS (ovr069:0D1A) ---- */
 /* Reads a run of modifier keywords into a copy of value and returns it
    (by value, through a hidden pointer).  Two calling conventions, two
    distances, a repeated flag, or interrupt with near are conflicting
@@ -623,24 +614,21 @@ struct C16Spec far pascal PARSE_TYPE_MODIFIERS(struct C16Spec value)
         ADVANCE_TOKEN();
     }
 }
-/* 0E66 */
-/* Parses one declarator applied to the base type initial.  Outputs: *type
-   the declared type, *name the declared name (0 if none), *scope and
-   *owner the qualifying class or scope when the name is qualified
-   (C++), *spec the modifiers in force.  mode says where the declarator
-   is: 0 an ordinary declaration, 1 a parameter, 2 probably a member, 3 a
-   type name, 4 and 5 the type in a new expression (runtime array bounds;
-   in mode 4 no function suffix), 6 only the leading pointer part (C++).
-   In C++ the pointer part, including qualified names and member pointers,
-   is handled by TYPE_PATH, and operator or destructor names by
-   TYPE_OPERATOR.  "T x(...)" with T a class may be an object with
-   constructor arguments rather than a function: PARSE_STATE_CHECK decides
-   and the parentheses are then left for the initializer (retain).
-   Arrays larger than 64K (16M for far arrays) are errors.
-   1.01: seven parameters and one modifier set less (no scratch, no
-   suffix): the modifiers after TYPE_PATH are read and the pointer loop
-   runs in both languages, a nested declarator's modifiers conflict with
-   any already given, and no type goes through FIND_EQUIVALENT_TYPE. */
+/* ---- PARSE_DECLARATOR (ovr069:0E66) ---- */
+/* Parses one declarator applied to the base type initial.  Outputs: *type the declared
+   type, *name the declared name (0 if none), *scope and *owner the qualifying class or
+   scope when the name is qualified (C++), *spec the modifiers in force.  mode says where
+   the declarator is: 0 an ordinary declaration, 1 a parameter, 2 probably a member, 3 a
+   type name, 4 and 5 the type in a new expression (runtime array bounds; in mode 4 no
+   function suffix), 6 only the leading pointer part (C++). In C++ the pointer part,
+   including qualified names and member pointers, is handled by TYPE_PATH, and operator or
+   destructor names by TYPE_OPERATOR.  "T x(...)" with T a class may be an object with
+   constructor arguments rather than a function: PARSE_STATE_CHECK decides and the
+   parentheses are then left for the initializer (retain). Arrays larger than 64K (16M for
+   far arrays) are errors. 1.01: seven parameters and one modifier set less (no scratch, no
+   suffix): the modifiers after TYPE_PATH are read and the pointer loop runs in both
+   languages, a nested declarator's modifiers conflict with any already given, and no equal
+   type record is looked for. */
 void far pascal PARSE_DECLARATOR(unsigned int initial,register unsigned int mode,
     unsigned int far *type,unsigned int far *name,unsigned int far *scope,
     unsigned int far *owner,struct C16Spec far *spec)
@@ -735,11 +723,10 @@ void far pascal PARSE_DECLARATOR(unsigned int initial,register unsigned int mode
             REPORT_CURRENT_TOKEN(MSG_ARRAY_SIZE_TOO_LARGE);
     }
 }
-/* 11A1 */
-/* Creates a struct (or union, token 0x43) type.  In C++ the class flags
-   record "class" (token 0x68) and a near or far class (access 0x4F,
-   0x50).  1.01: the body is the type record itself (TYPE_TAG_BODY), and
-   there are no huge classes. */
+/* ---- NEW_RECORD_TYPE (ovr069:11A1) ---- */
+/* Creates a struct (or union, TOK_UNION) type.  In C++ the class flags record "class"
+   (TOK_CLASS) and a near or far class (access TOK_NEAR, TOK_FAR). 1.01: the body is the
+   type record itself (TYPE_TAG_BODY), and there are no huge classes. */
 unsigned int far pascal NEW_RECORD_TYPE(unsigned int token,unsigned int access)
 {
     register unsigned int type;
@@ -757,7 +744,7 @@ unsigned int far pascal NEW_RECORD_TYPE(unsigned int token,unsigned int access)
         REPORT_DIAGNOSTIC(MSG_DECLARE_PRIOR_USE,(char far *)FORMAT_TYPE(type),0L);
     return type;
 }
-/* 1229 */
+/* ---- DECLARE_TAG_SYMBOL (ovr069:1229) ---- */
 /* Makes a tag symbol for type (name may be 0 for an anonymous struct),
    storage class 8, name-space kind 2, and chains it into the list headed
    at the name record of the keyword "struct" (TOKEN_NAMES[TOK_STRUCT]),
@@ -778,7 +765,7 @@ static unsigned int near pascal DECLARE_TAG_SYMBOL(unsigned int type,unsigned in
     C0MARK(1);
     return symbol;
 }
-/* 129F */
+/* ---- LOOKUP_OR_DECLARE_TAG (ovr069:129F) ---- */
 /* Reads an optional tag name and returns the tag symbol.  definition
    nonzero means a body (or a forward declaration "struct S;") follows, so
    only the current scope is searched; otherwise the tag is looked up in
@@ -842,7 +829,7 @@ static unsigned int near pascal LOOKUP_OR_DECLARE_TAG(unsigned int token,unsigne
     }
     return symbol;
 }
-/* 145B */
+/* ---- PARSE_RECORD_SPECIFIER (ovr069:145B) ---- */
 /* Parses a struct, union or class specifier after its keyword (with the
    C++ class modifier near or far first) and returns its type.  With a
    body ('{', or ':' for C++ base classes) the members are parsed by
@@ -911,7 +898,7 @@ static unsigned int near pascal PARSE_RECORD_SPECIFIER(unsigned int token,unsign
     BCC_TREE_SPECIAL=saved_special;
     return type;
 }
-/* 1605 */
+/* ---- PARSE_ENUM_SPECIFIER (ovr069:1605) ---- */
 /* Parses an enum specifier after its keyword: a body is built by
    ENUM_BUILD; "enum name" must name an existing enum.  Returns the type
    or 0. */
@@ -949,11 +936,10 @@ static unsigned int near pascal PARSE_ENUM_SPECIFIER(void)
         REPORT_CURRENT_TOKEN(MSG_IDENTIFIER_EXPECTED);
     return 0;
 }
-/* 16D0 */
-/* Returns type with volatile (second) and/or const (first) added.  Basic
-   types (kind 11 and below) come from the fixed table C9_TYPE_GRID, other
-   types are copied with the qualifiers set.  1.01: no interning of
-   qualified types (INTERN_QUALIFIED_TYPE) and no STRIP_CV_QUALIFIERS. */
+/* ---- ADD_CV_QUALIFIERS (ovr069:16D0) ---- */
+/* Returns type with volatile (second) and/or const (first) added.  Basic types (TK_VOID and
+   below) come from the fixed table C9_TYPE_GRID, other types are copied with the qualifiers
+   set.  1.01: 2.0 shares equal qualified types and strips qualifiers first. */
 unsigned int far pascal ADD_CV_QUALIFIERS(register unsigned int type,unsigned char second,
     unsigned char first)
 {
@@ -976,7 +962,7 @@ unsigned int far pascal ADD_CV_QUALIFIERS(register unsigned int type,unsigned ch
     column=first?0:1;
     return C9_TYPE_GRID[row][column][TYPE_W(type,TYPE_KIND)];
 }
-/* 17D7: sparse15-key CS dispatch follows at1A27. */
+/* ---- ACCEPT_TYPE_WORD (ovr069:17D7) ---- */
 /* Adds the current type keyword to words (primary: void, char, int,
    float, double, struct ...; sign: signed, unsigned; size: short, long;
    constant, changing: const, volatile) and consumes it, parsing a
@@ -1066,7 +1052,7 @@ static unsigned char near pascal ACCEPT_TYPE_WORD(unsigned int context,
     }
     return 0;
 }
-/* 1A63: genuine eight-byte by-value type-word record. */
+/* ---- BUILD_BASIC_TYPE (ovr069:1A63) ---- */
 /* Turns the collected type words into a type: the basic type indexed in
    BCC_TYPE_PTR (char kinds 1 and 2, or PLAIN_CHAR_KIND for plain char;
    short 3, int 5, long 7, each +1 for unsigned; float 9, double 10, long
@@ -1122,7 +1108,7 @@ static unsigned int near pascal BUILD_BASIC_TYPE(struct C16TypeWords words,
     }
     return ADD_CV_QUALIFIERS(result,words.changing,words.constant);
 }
-/* 1B82 */
+/* ---- MORE_TYPE_WORDS (ovr069:1B82) ---- */
 /* Nonzero while the current token can continue the specifiers: a type
    start that is not '~', and an identifier only if no type has been seen
    yet (in C++ also not when followed by '::', a qualified name). */
@@ -1135,7 +1121,7 @@ static unsigned char near pascal MORE_TYPE_WORDS(register unsigned int primary)
           (primary==TOK_NONE || primary==TOK_VOID || primary==TOK_CHAR || primary==TOK_INT ||
            primary==TOK_FLOAT || primary==TOK_DOUBLE)));
 }
-/* 1BF4 */
+/* ---- PARSE_DECL_SPECIFIERS (ovr069:1BF4) ---- */
 /* Parses declaration specifiers.  Outputs: *kind the storage-class or
    function-specifier token (TOK_NONE if none; static with inline gives
    inline), *modifier1 friend, *modifier2 virtual, *type the base type (the

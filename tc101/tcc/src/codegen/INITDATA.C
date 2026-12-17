@@ -3,19 +3,17 @@
 /* Role: code generation: emits the bytes of a constant initialiser (integers, float/double
    from long double, addresses through hooks); reports illegal initialisation. Entry points:
    EMIT_INITIALIZER_VALUE_FAR. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: writes the bytes of one constant initialiser value, for static data. The
-   value is an already folded expression node: an integer or pointer constant (EXPR_OP 2),
-   a floating constant (op 3, held as a 10-byte long double in the node from EXPR_LEFT on
+/* Overview: writes the bytes of one constant initialiser value, for static data. The value
+   is an already folded expression node: an integer or pointer constant (EOP_CONST), a
+   floating constant (EOP_REAL, held as a 10-byte long double in the node from EXPR_LEFT on
    and narrowed with RTL_LDOUBLE_TO_FLOAT or RTL_LDOUBLE_TO_DOUBLE), or the address of a
-   symbol (op 0x32 over a symbol node, op 1, possibly under ops 0x35, probably casts),
-   which goes out through WORD_HOOK (near address) or ALT_HOOK (far address) so the output
-   layer can add a fixup. Anything else is reported as MSG_ILLEGAL_INITIALIZATION. Bytes go
-   either to the data byte pool (EMIT_VALUE, BYTEPOOL.C) or to the current output through
-   BYTE_HOOK. Value kinds (KIND.H): 1-2 chars, 3-6 shorts and ints, 13 near pointer, 14 _seg
-   pointer, 21 enum, 7-8 longs, 15-16 far and huge pointers, 9-11 float, double, long double.
-   The expression pool is reset at the end (RESET_EXPR_POOL_HOOK). */
-/* 1.01: carried from bc20/bcc's codegen/INITDATA.C (ovr175_STAOV15F), which the carry
-   survey did not pair (TCC.EXE's ovr171 was listed as code with no BCC module). */
+   symbol (EOP_ADDR over an EOP_SYMBOL node, possibly under EOP_CAST nodes), which goes out
+   through WORD_HOOK (near address) or ALT_HOOK (far address) so the output layer can add a
+   fixup. Anything else is reported as MSG_ILLEGAL_INITIALIZATION. Bytes go either to the
+   data byte pool (EMIT_VALUE, BYTEPOOL.C) or to the current output through BYTE_HOOK. Value
+   kinds (KIND.H): 1-2 chars, 3-6 shorts and ints, 13 near pointer, 14 _seg pointer, 21
+   enum, 7-8 longs, 15-16 far and huge pointers, 9-11 float, double, long double. The
+   expression pool is reset at the end (RESET_EXPR_POOL_HOOK). */
 #include <dos.h>
 #include "MSG.H"
 #include "POOL.H"
@@ -33,10 +31,7 @@ extern void far *far pascal RTL_MEMMOVE(void far *,void far *,unsigned int);
 /* EMIT_INITIALIZER_VALUE_FAR: emits constant expression 'node' as initialiser bytes, low
    byte first; 'direct' non-zero sends them to the data byte pool (EMIT_VALUE), zero to
    BYTE_HOOK. Called by STMTBLK.C and CDECL.C. */
-/* 1.01: public under the stub's name (TCC.EXE's stub entry 09B6:0020 is offset 0 of this
-   overlay; 2.0's source has it static as EMIT_INITIALIZER_VALUE). 2.0's register copy of
-   'node' is not there: TCC.EXE reads [bp+8] each time and keeps only 'value' (DI) and
-   'index' (SI) in registers. */
+/* name: that of its overlay stub entry (2.0's source has it static under another name). */
 void far pascal EMIT_INITIALIZER_VALUE_FAR(unsigned int node,unsigned int direct)
 {
     register unsigned int value;

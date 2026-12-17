@@ -1,10 +1,10 @@
 ; /* target: ovr132_C141UNIT */
 ; /* opts: /ml */
 ;
-; CO04E: LMUL_WITH_OVERFLOW, the signed 32-bit multiply used by constant folding
-; (CONSTFLD's FOLD_CONSTANT_NODE).  Hand-written assembly in the original: the
-; imul-then-jo overflow tests, the xchg and test ax,ax are not BCC idioms,
-; and it reports overflow to its caller in OF, which a C function cannot do.
+; LMUL_WITH_OVERFLOW, the signed 32-bit multiply used by constant folding (CONSTFLD's
+; FOLD_CONSTANT_NODE).  Hand-written assembly in the original: the imul-then-jo overflow
+; tests, the xchg and test ax,ax are not the compiler's idioms, and it reports overflow to
+; its caller in OF, which a C function cannot do.
 ;
 ; Callers declare it   long far pascal LMUL_WITH_OVERFLOW(long a, long b);
 ; Pascal order pushes a first, so b is nearer the frame.
@@ -60,7 +60,7 @@ LMUL_WITH_OVERFLOW	endp
 
 C141UNIT_TEXT	ends
 
-; Empty data segments, as in the original module (reconstructed/STOVR97.ASM).
+; Empty data segments, as in the original module.
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'
 _DATA		ends

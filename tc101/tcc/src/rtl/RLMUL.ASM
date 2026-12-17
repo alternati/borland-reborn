@@ -1,9 +1,9 @@
 ; /* target: seg000_RLMUL */
 ; /* opts: /ml */
 ;
-; CODE_0:03A9..03C2, Borland run-time library (hand-written assembly).
-; F_LXMUL@: DX:AX * CX:BX, the low 32 bits in DX:AX.
-; F_LXMUL@: DX:AX times CX:BX, the low 32 bits of the product in DX:AX.
+; seg000:0365, 0x19 bytes, Borland run-time library (hand-written assembly). F_LXMUL@: DX:AX
+; * CX:BX, the low 32 bits in DX:AX. F_LXMUL@: DX:AX times CX:BX, the low 32 bits of the
+; product in DX:AX.
 
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'

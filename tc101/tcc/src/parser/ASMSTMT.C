@@ -34,7 +34,7 @@
 extern void far pascal REPORT_CURRENT_TOKEN(unsigned int);
 extern void far cdecl REPORT_WARNING(unsigned int,...);
 
-/* ---- R6970 (listing 6970) ---- */
+/* ---- BCC_PARSE_DIAGNOSTIC (ovr114:0000) ---- */
 /* Reports error as an error in C++ and as a warning in C. */
 /* 1.01: error is not a register parameter (TCC.EXE pushes [bp+4]). */
 static void near pascal BCC_PARSE_DIAGNOSTIC(unsigned int error)
@@ -43,7 +43,7 @@ static void near pascal BCC_PARSE_DIAGNOSTIC(unsigned int error)
     else REPORT_WARNING(error);
 }
 
-/* ---- NODEERR (listing 6994) ---- */
+/* ---- BCC_NODE_ERROR (ovr114:0023) ---- */
 #include <dos.h>
 extern void far cdecl REPORT_ERROR(unsigned int);
 /* Reports error, at the current token in C++. */
@@ -56,7 +56,7 @@ static void near pascal BCC_NODE_ERROR(unsigned int error)
 
 extern int far pascal STRING_COMPARE(char far *,char far *);
 
-/* ---- NAMECMP (listing 69B8) ---- */
+/* ---- BCC_NAME_COMPARE (ovr114:0046) ---- */
 /* Comparison function for the binary search of ASM_KEYWORD_TABLE: entry
    points at a table entry whose first word is the keyword text. */
 int far pascal BCC_NAME_COMPARE(char far *name,char near * far *entry)
@@ -64,7 +64,7 @@ int far pascal BCC_NAME_COMPARE(char far *name,char near * far *entry)
     return STRING_COMPARE(name,*entry);
 }
 
-/* ---- LEXSW (listing 69D1) ---- */
+/* ---- SCAN_ASM_TOKEN (ovr114:005F) ---- */
 #include <dos.h>
 struct Keyword { char near *name; unsigned char token,flags; };
 extern char *TOKEN_PTR;
@@ -165,7 +165,7 @@ comment_restart:
 static int near pascal PARSE_ASM_MNEMONIC(void);
 static int near pascal SCAN_ASM_OPERANDS(void);
 
-/* ---- PARSE_ASM_STATEMENT (listing 6D41) ---- */
+/* ---- PARSE_ASM_STATEMENT (ovr114:03D3) ---- */
 #include <dos.h>
 extern unsigned int TOKEN_TYPE;
 extern unsigned long  TOKEN_POSITION;
@@ -293,17 +293,14 @@ static int near pascal SCAN_ASM_OPERANDS(void);
 static void near pascal BCC_LEX_ADVANCE(void);
 extern void (far pascal *ASM_INSTRUCTION_HOOK)(unsigned int);
 
-/* ---- PARSE_ASM_MNEMONIC (listing 6F5F) ---- */
-/* Reads a mnemonic with any prefix (tokens 0x7E to 0x80 add flags 0x100
-   to 0x400, probably rep and segment-override forms).  Inside a function,
-   when the token after the mnemonic is a name or one of the keyword
-   classes listed, the instruction goes to ASM_INSTRUCTION_HOOK instead
-   (probably jumps to C labels, which the compiler must resolve itself);
-   then 0 is returned.  Otherwise the mnemonic is copied
-   to the statement and 1 is returned. */
-/* 1.01: the keyword codes from 0x75 up are one lower (prefixes 0x7F, 0x7E, 0x7D, then
-   0x80; no 2.0 0x75 in the list: cmp/table of 11 values); flags is a register variable
-   (SI), token the second (DI). */
+/* ---- PARSE_ASM_MNEMONIC (ovr114:05E8) ---- */
+/* Reads a mnemonic with any prefix ("short", "near ptr" and "far ptr" add the flags 0x100,
+   0x200 and 0x400).  Inside a function, when the token after the mnemonic is a name or one
+   of the keyword classes listed, the instruction goes to ASM_INSTRUCTION_HOOK instead
+   (probably jumps to C labels, which the compiler must resolve itself); then 0 is returned.
+   Otherwise the mnemonic is copied to the statement and 1 is returned. */
+/* 1.01: 2.0 has one more keyword class in this list, for calls; flags is a register
+   variable (SI), token the second (DI). */
 static int near pascal PARSE_ASM_MNEMONIC(void)
 {
     register unsigned int flags=ASM_MNEMONIC_FLAGS;
@@ -351,11 +348,11 @@ extern int far pascal COMPARE_NAME(char far *,char far *);
 extern void (far pascal *ASM_IDENTIFIER_HOOK)(void);
 extern int (far pascal *ASM_TOKEN_2F_HOOK)(void);
 
-/* ---- SCAN_ASM_OPERANDS (listing 704A) ---- */
-/* Copies operands to the statement text up to the end of the statement.
-   Returns 1 if it ended at '}' (end of an asm block), 0 at a line end or
-   ';'.  A register name (token 0x7A) is looked up as "_XX" in PSEUDO_REGISTER_TABLE
-   (the pseudo-register symbols) to mark the register used. */
+/* ---- SCAN_ASM_OPERANDS (ovr114:06CF) ---- */
+/* Copies operands to the statement text up to the end of the statement. Returns 1 if it
+   ended at '}' (end of an asm block), 0 at a line end or ';'.  A register name
+   (TOK_ASM_REGISTER) is looked up as "_XX" in PSEUDO_REGISTER_TABLE (the pseudo-register
+   symbols) to mark the register used. */
 static int near pascal SCAN_ASM_OPERANDS(void)
 {
     register struct C9Token near *entry;
@@ -404,19 +401,15 @@ static int near pascal SCAN_ASM_OPERANDS(void)
     }
 }
 
-/* ---- LTOKEN (listing 7146) ---- */
-/* context-helper-sparse-switch: 0x5A 0x238 78 */
-/* Classifies the first token of a statement: 0x7C (end of line), 5 or 6
-   ('{', '}') are returned as they are; otherwise 1 for an instruction
-   needing no further check, 2 for a mnemonic whose operands are checked
-   by PARSE_ASM_MNEMONIC, 3 for anything unknown, 4 for a '.' directive.
-   Token 0x7D (probably a label or prefix) is copied first.  Token 0x75
-   marks a group of registers used (mask 0x1055). */
+/* ---- BCC_LEX_TOKEN (ovr114:07CC) ---- */
+/* Classifies the first token of a statement: TOK_ASM_EOL, '{' and '}' are returned as they
+   are; otherwise 1 for an instruction needing no further check, 2 for a mnemonic whose
+   operands are checked by PARSE_ASM_MNEMONIC, 3 for anything unknown, 4 for a '.'
+   directive. A lock prefix is copied first. */
 static int near pascal BCC_LEX_TOKEN(void)
 {
-    /* 1.01: the keyword codes from 0x75 up are one lower, and there is no call class
-       (2.0's 0x75, which marks registers 0x1055 used): TCC.EXE compares 7Bh, 7Ch, 74h,
-       76h, 77h, 75h. */
+    /* 1.01: 2.0 has a class for calls here, which marks the registers of mask 0x1055 as
+       used. */
     char separator=9;
     register int token;
     token=SCAN_ASM_TOKEN();
@@ -456,20 +449,19 @@ return_three:
     return 3;
 }
 
-/* ---- LADV (listing 7210) ---- */
-/* Direct same-overlay entry has its own address, distinct from the FBOV stub. */
+/* ---- BCC_LEX_ADVANCE (ovr114:0886) ---- */
 /* Appends the current asm token's text (TOKEN_TEXT_BUFFER) to the statement. */
 static void near pascal BCC_LEX_ADVANCE(void)
 {
     register char near *cursor;
     cursor=TOKEN_TEXT_BUFFER;
     while(*cursor) {
-        BCC_LEX_SPECIAL(*cursor);   /* 1.01: LEX_SPECIAL_BODY in 2.0 */
+        BCC_LEX_SPECIAL(*cursor);
         cursor++;
     }
 }
 
-/* ---- LSPEC (listing 722C) ---- */
+/* ---- BCC_LEX_SPECIAL (ovr114:08A2) ---- */
 /* Appends one character to ASM_STATEMENT_BUFFER (at most 0x1E0
    characters).  Overflow is reported once the closing 0 is appended. */
 void far pascal BCC_LEX_SPECIAL(char value)
@@ -480,7 +472,7 @@ void far pascal BCC_LEX_SPECIAL(char value)
     } else if(value==0) BCC_NODE_ERROR(MSG_ASSEMBLER_STATEMENT);
 }
 
-/* ---- LSKIP (listing 7258) ---- */
+/* ---- BCC_LEX_SKIP (ovr114:08CE) ---- */
 #include <dos.h>
 #define GETBYTE (INPUT_INDEX>=INPUT_LIMIT ? INPUT_REFILL() : \
     ((unsigned char far *)MK_FP(*(unsigned int near *)INPUT_BUFFER,0))[INPUT_INDEX++])

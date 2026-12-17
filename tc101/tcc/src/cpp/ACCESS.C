@@ -19,17 +19,16 @@
    Access codes, as read from the code: bits 2-4 of MEMB_FLAGS (bits 2-4 of
    SYM_INLINE_ACCESS for a symbol) hold 0 public, 1 protected, 2 private; 3 means not
    accessible at all (private member of a base class) and 4 always accessible.
-   ACCESS_MODE_VIA_BASES recomputes the code as seen through the derivation path
-   (private inheritance turns public into private, a private member of a base becomes 3),
-   unless the member was named in an access declaration of the class (TAG_ACCESS_DECLS).
-   The friend list in RETURN_FORM_SEEN: in C++ that DS word is reused, while a function
-   is compiled, for the list of classes that made the function a friend (set from
-   CACHE_HEAD in FUNCDEF.C and INLINEXP.C); in C it is a byte about return statements
-   (STMTC.C). The name only fits the C use.
-   The code of FIND_MEMBER_IN_BASES works through register pseudo-variables (_SI is the
-   member found so far, _DI walks the base list, _ES/_BX read pool records directly) to
-   match the original's register use. */
-/* Original CO06C (ovr_1db6_af54) as one source. */
+   ACCESS_MODE_VIA_BASES recomputes the code as seen through the derivation path (private
+   inheritance turns public into private, a private member of a base becomes 3), unless the
+   member was named in an access declaration of the class (TAG_ACCESS_DECLS). The friend
+   list in RETURN_FORM_SEEN: in C++ that DS word is reused, while a function is compiled,
+   for the list of classes that made the function a friend (set from CACHE_HEAD in FUNCDEF.C
+   and INLINEXP.C); in C it is a byte about return statements (STMTC.C). The name only fits
+   the C use. The code of FIND_MEMBER_IN_BASES works through register pseudo-variables (_SI
+   is the member found so far, _DI walks the base list, _ES/_BX read pool records directly).
+   match: that fixes the registers TCC.EXE uses. */
+/* The whole of overlay ovr164 (1261 bytes). */
 /* opts: -mm -O -Z -p -Y -a */
 #include <dos.h>
 #include "DATA.H"
@@ -43,7 +42,7 @@
 
 static unsigned int near pascal MEMBER_RESULT_TYPE(unsigned int value);
 
-/* ---- MEMBER_RESULT_TYPE (listing ovr_1db6_af54:F540) ---- */
+/* ---- MEMBER_RESULT_TYPE (ovr164:0000) ---- */
 /* MEMBER_RESULT_TYPE: the class a member belongs to: MEMB_CLASS for a data member or
    enumerator, the owner class of the symbol for a static member or a function. */
 static unsigned int near pascal MEMBER_RESULT_TYPE(register unsigned int value)
@@ -61,7 +60,7 @@ static unsigned int near pascal MEMBER_RESULT_TYPE(register unsigned int value)
 extern unsigned int far pascal FIND_MEMBER_BY_NAME(unsigned int,unsigned int);
 extern unsigned char far pascal IS_BASE_CLASS(unsigned int,unsigned int,unsigned char);
 
-/* ---- STAOV137 (listing ovr_1db6_af54:F585) ---- */
+/* ---- FIND_MEMBER_IN_BASES (ovr164:0045) ---- */
 /* FIND_MEMBER_IN_BASES: looks up name mode in class node. *out gets the member found
    (0 if none), *conflict the class in which two finds clashed (0 if unambiguous), and
    *state is nonzero when the member was reached through a virtual base. Recurses into
@@ -115,7 +114,7 @@ extern void far pascal REPORT_DIAGNOSTIC(unsigned int,long,long);
 extern long far pascal MEMBER_NAME_TEXT(unsigned int);
 extern long far pascal CLASS_NAME_OF_TYPE(unsigned int);
 
-/* ---- STAOV138 (listing ovr_1db6_af54:F6D1) ---- */
+/* ---- FIND_MEMBER_REPORT (ovr164:0189) ---- */
 /* FIND_MEMBER_REPORT: FIND_MEMBER_IN_BASES(name first, class second) that reports an
    ambiguity; returns the member or 0. FIND_MEMBER_QUIET below does the same silently. */
 unsigned int far pascal FIND_MEMBER_REPORT(unsigned int first,unsigned int second)
@@ -127,7 +126,7 @@ unsigned int far pascal FIND_MEMBER_REPORT(unsigned int first,unsigned int secon
     return result;
 }
 
-/* ---- STAOV139 (listing ovr_1db6_af54:F71C) ---- */
+/* ---- FIND_MEMBER_QUIET (ovr164:01DC) ---- */
 /* FIND_MEMBER_QUIET: looks name first up in class second and its bases like FIND_MEMBER_REPORT, but reports no ambiguity; returns the member or 0 (types/TLOOK.C uses it). */
 unsigned int far pascal FIND_MEMBER_QUIET(unsigned int first,unsigned int second)
 {
@@ -141,7 +140,7 @@ static int far pascal ACCESS_MODE_VIA_BASES(int fallback,unsigned int key,unsign
 extern unsigned char far pascal TYPES_COMPATIBLE(unsigned int,unsigned int,unsigned int);
 extern unsigned char far pascal IS_BASE_CLASS(unsigned int,unsigned int,unsigned char);
 
-/* ---- ACCESS_MODE_VIA_BASES (listing ovr_1db6_af54:F744) ---- */
+/* ---- ACCESS_MODE_VIA_BASES (ovr164:020C) ---- */
 /* ACCESS_MODE_VIA_BASES: the access code of member key, declared in class type, as
    seen through class node. Returns fallback (the declared code) when node is type
    itself, when type is not a base of node, or when node has an access declaration
@@ -177,14 +176,13 @@ static int far pascal ACCESS_MODE_VIA_BASES(int fallback,unsigned int key,unsign
 
 extern unsigned int RETURN_FORM_SEEN;
 
-/* ---- STAOV13B (listing ovr_1db6_af54:F833) ---- */
-/* IS_FRIEND: 1 if the class whose tag symbol is value has made the current code its
-   friend: value is on the friend list of the function being compiled
-   (RETURN_FORM_SEEN, see the overview) or on the list at word 0x0A of the current
-   class's tag body (the classes that declared the current class a friend; filled by
-   TYPE_FINALIZE in CLASSDEF.C).
-   Both lists are CONS cells searched with record 0 as a sentinel; the first load of
-   entry is repeated, as in the original. */
+/* ---- IS_FRIEND (ovr164:02E4) ---- */
+/* IS_FRIEND: 1 if the class whose tag symbol is value has made the current code its friend:
+   value is on the friend list of the function being compiled (RETURN_FORM_SEEN, see the
+   overview) or on the list at TAG_FRIENDS of the current class's record (the classes that
+   declared the current class a friend; filled by TYPE_FINALIZE in CLASSDEF.C). Both lists
+   are CONS cells searched with record 0 as a sentinel. match: the first load of entry is
+   repeated, as in TCC.EXE. */
 unsigned char far pascal IS_FRIEND(unsigned int value)
 {
     register unsigned int entry;
@@ -194,8 +192,7 @@ unsigned char far pascal IS_FRIEND(unsigned int value)
     entry = RETURN_FORM_SEEN;
     while (CONS_W(entry,CONS_VALUE) != value)
         entry = CONS_W(entry,CONS_NEXT);
-    /* 1.01: no test of CURRENT_CLASS_TYPE, and the friend list is the word at 0x12 of
-       the class's own record (mov bx,[CURRENT_CLASS_TYPE]; mov si,[es:bx+12h]). */
+    /* 1.01: CURRENT_CLASS_TYPE is not tested for 0 first; 2.0 tests it. */
     if (entry == 0) {
         entry = TAG_W(CURRENT_CLASS_TYPE,TAG_FRIENDS);
         while (CONS_W(entry,CONS_VALUE) != value)
@@ -208,7 +205,7 @@ static unsigned char far pascal ACCESS_ALLOWED(unsigned int key,int mode,unsigne
 extern unsigned char far pascal TYPES_COMPATIBLE(unsigned int,unsigned int,unsigned int);
 extern unsigned char far pascal IS_BASE_CLASS(unsigned int,unsigned int,unsigned char);
 
-/* ---- ACCESS_ALLOWED (listing ovr_1db6_af54:F8A2) ---- */
+/* ---- ACCESS_ALLOWED (ovr164:0344) ---- */
 /* ACCESS_ALLOWED: may member key with access code mode, declared in class node, be
    used through an object of class other? Yes when node is 0 or the code is 4; friends
    of node (when other is 0 or derives from node) and members of node or other may use
@@ -234,7 +231,7 @@ static unsigned char far pascal ACCESS_ALLOWED(unsigned int key,register int mod
 
 unsigned char far pascal MEMBER_ACCESSIBLE(unsigned int node, unsigned int value);
 
-/* ---- MEMBER_ACCESSIBLE (listing ovr_1db6_af54:F9A5) ---- */
+/* ---- MEMBER_ACCESSIBLE (ovr164:0437) ---- */
 /* MEMBER_ACCESSIBLE: may member record node be used through an object of class value
    (usually CURRENT_CLASS_TYPE or the object expression's class)? */
 unsigned char far pascal MEMBER_ACCESSIBLE(register unsigned int node, unsigned int value)
@@ -259,7 +256,7 @@ unsigned char far pascal MEMBER_ACCESSIBLE(register unsigned int node, unsigned 
 unsigned char far pascal SYMBOL_ACCESSIBLE(unsigned int value1,unsigned int value2);
 extern unsigned int far pascal FIND_MEMBER_BY_NAME(unsigned int,unsigned int);
 
-/* ---- SYMBOL_ACCESSIBLE (listing ovr_1db6_af54:FA10) ---- */
+/* ---- SYMBOL_ACCESSIBLE (ovr164:04AB) ---- */
 /* SYMBOL_ACCESSIBLE: the same for a member symbol value1 (a member function or static
    member): finds its member record in its owner class and checks the access code kept
    in SYM_INLINE_ACCESS. */

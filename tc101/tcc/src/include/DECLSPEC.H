@@ -15,7 +15,8 @@ extern unsigned int near C9_TYPE_GRID[2][2][13];
 extern unsigned int far *BCC_TYPE_PTR;
 
 extern struct C16Spec EXPR_TEMP2;
-/* Real saved parser context at STRUCT_BODY_TYPE, copied as 42 bytes in 1.01 (2Ah; 2.0: 44). */
+/* The parser's state for the class body being read, from STRUCT_BODY_TYPE on, saved and
+   restored whole: 42 bytes (2.0: 44). */
 struct C16Context {
     unsigned int body_type,list;         /* STRUCT_BODY_TYPE, ACTIVE_LIST */
     unsigned int size_low,size_high;     /* TYPE_SIZE_LOW, a long */
@@ -24,7 +25,7 @@ struct C16Context {
     unsigned int modifier;               /* near or far token of the class, TOK_NONE without */
     unsigned char rest[4];
 };
-/* Real19-byte token image; name is the unaligned WORD at+9. */
+/* A token as it is saved (CURRENT_TOKEN_RECORD): 20 bytes (2.0: 19). */
 struct C16Token {
     unsigned int kind;
     unsigned char flags;
@@ -32,12 +33,12 @@ struct C16Token {
     unsigned int name;
     unsigned char payload[8];
 };
-/* Genuine eight-byte type-word record passed by value to private helper. */
+/* The type words of a declaration, passed by value. */
 struct C16TypeWords {
     unsigned int primary,sign,size;
     unsigned char constant,changing;
 };
-/* Distinct real declarator kinds share their target field offset. */
+/* Array and function types: the target, at the same offset in both. */
 struct C16Array { unsigned char prefix[7]; unsigned int element; };
 struct C16Function { unsigned char prefix[7]; unsigned int result; };
 
@@ -69,8 +70,7 @@ extern void far pascal PARSE_CONSTANT_EXPR_VALUE(unsigned int,long far *);
 extern unsigned int far pascal COPY_TYPE_RECORD(unsigned int);
 extern void far pascal ADD_THIS_PARAMETER(unsigned int,unsigned int);
 extern long far pascal TYPE_SIZE(unsigned int);
-/* The C++ declarator helpers (CLASSDEF.C), by their 1.01 names (stubs 08C1:0039/0048/0066);
-   1.01: TYPE_PATH has no scratch modifier set. */
+/* The C++ declarator helpers (CLASSDEF.C). 1.01: TYPE_PATH has no scratch modifier set. */
 extern unsigned int far pascal TYPE_PATH(unsigned int,unsigned int,
     unsigned int far *,struct C16Spec far *);
 extern unsigned int far pascal TYPE_OPERATOR(unsigned int,unsigned int,
@@ -89,7 +89,7 @@ extern unsigned int far pascal ENUM_BUILD(void far *,unsigned char);
 extern void far pascal REPORT_TOKEN_DIAGNOSTIC(struct C16Token far *,unsigned int);
 extern unsigned int far pascal LOOKUP_NAME(unsigned int);
 
-/* Entire original-order unit, including real private and struct-return entries. */
+/* The functions of DECLSPEC.C, in their order. */
 static unsigned int near pascal PARSE_OLD_STYLE_PARAMS(void);
 static unsigned char near pascal IS_VOID_PARAM_LIST(void);
 static void near pascal PARSE_PARAM_LIST(unsigned int far *head,unsigned char far *variadic);

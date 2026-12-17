@@ -13,28 +13,26 @@
    bank number and a node offset valid in that bank's DS; RH_HEAP_DISPATCH
    calls a hook of another bank and returns to the caller's bank.  The
    detailed notes follow. */
-/* CODE_2:2DDE..2F09: three small heap helpers, BC 2.0 C with register
-   pseudo-variables and inline asm (written in the run-time's .CAS style).
-   -a word-aligns the dispatcher's jump table with a 0 byte, as the original.
-   RH_HEAP_DISPATCH(bank, operation, first, second), cdecl: calls one of the
-     hooks of descriptor bank `bank' (0: +22h, 1: +24h, which takes a node,
-     2 and 3: the (node, key) hooks +28h and +2Ah) with that bank in DS, and
-     returns the hook's result for 0 and 1, else 0.  A bank whose segment is
-     0 returns 0 without calling anything.  DS is put back to the caller's
-     bank (ACTIVE_HEAP.bank_number at entry) or left at DGROUP.  Cases 2 and 3 set
-     result=0 themselves; BCC tail-merges those stores into the original's
-     jumps.  FP_SEG(&SWAP_GROW_FILE_ALLOWED) is DGROUP as an immediate.
-   RH_UPDATE_NODE_ADDRESS(node, mode), pascal: stores the node's handle at
-     its output pointer: with mode & 2 the descriptor index
-     (node - ACTIVE_HEAP.descriptor_base) / 22, else the node's segment (its key),
-     and then the node's offset at +0Eh of the paragraph below that segment.
+/* seg002:283F, 0x123 bytes: three small heap helpers, C with register pseudo-variables and
+   inline asm (written in the run-time's .CAS style). -a word-aligns the dispatcher's jump
+   table with a 0 byte, as the original. RH_HEAP_DISPATCH(bank, operation, first, second),
+   cdecl: calls one of the hooks of descriptor bank `bank' (0: +22h, 1: +24h, which takes a
+   node, 2 and 3: the (node, key) hooks +28h and +2Ah) with that bank in DS, and returns the
+   hook's result for 0 and 1, else 0.  A bank whose segment is 0 returns 0 without calling
+   anything.  DS is put back to the caller's bank (ACTIVE_HEAP.bank_number at entry) or left
+   at DGROUP.  Cases 2 and 3 set result=0 themselves; the compiler merges those stores into
+   the original's jumps.  FP_SEG(&SWAP_GROW_FILE_ALLOWED) is DGROUP as an immediate.
+   RH_UPDATE_NODE_ADDRESS(node, mode), pascal: stores the node's handle at its output
+   pointer: with mode & 2 the descriptor index (node - ACTIVE_HEAP.descriptor_base) / 22,
+   else the node's segment (its key), and then the node's offset at +0Eh of the paragraph
+   below that segment.
    BCC_POOL_RESOLVE_WORD(handle, far *offset), pascal: the reverse.  A handle
-     of 1000h or more is a segment: its node offset is at +0Eh of the
-     paragraph below, in bank 0.  A smaller handle indexes the 22-byte
-     descriptors of bank 0 from 1E0h; byte +13h of the descriptor gives the
-     bank (low 3 bits), whose offset is 50h less per bank.  Returns the bank
-     (left in AX: documented fall-off-end) and stores the node offset.
-   The register pseudo-variable reads are documented exceptions. */
+     of 1000h or more is a segment: its node offset is at +0Eh of the paragraph below, in
+     bank 0.  A smaller handle indexes the 22-byte descriptors of bank 0 from 1E0h; byte
+     +13h of the descriptor gives the bank (low 3 bits), whose offset is 50h less per bank.
+     Returns the bank (left in AX: the function falls off its end) and stores the node
+     offset.
+   The register pseudo-variable reads are kept for the bytes. */
 /* 1.01: compiled by Turbo C 2.01 (the dispatcher's switch: mov ax,[bp+6];
    cmp ax,3; ja; mov bx,ax; jmp cs:[bx+table] with the table right after
    the jump, no -a pad, and locals laid out in reverse order of declaration

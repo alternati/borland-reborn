@@ -38,13 +38,12 @@ struct ExtControl {
     unsigned long base;
 };
 
-/* Transfers between conventional memory and the extended-memory bank
-   through the block move at 43AE (source DX:AX, destination CX:BX, as
-   linear byte addresses; SI bytes; carry set on error): 3CEF reads the
-   node's block into paragraph target, 3D35 writes it out from there, 3D7F
-   moves the block to a new key.  The bank's base address is the long at
-   ACTIVE_HEAP+30h (ExtControl.base; the asm reaches it through the
-   page_segment/page_size words at the same offsets).  An error goes to the
+/* Transfers between conventional memory and the extended-memory bank through the block move
+   MOVE_EXTENDED_MEMORY (source DX:AX, destination CX:BX, as linear byte addresses; SI
+   bytes; carry set on error): EXT_READ_NODE reads the node's block into paragraph target,
+   EXT_WRITE_NODE writes it out from there, EXT_MOVE_NODE moves the block to a new key.  The
+   bank's base address is the long at ACTIVE_HEAP+30h (ExtControl.base; the asm reaches it
+   through the page_segment/page_size words at the same offsets).  An error goes to the
    status hook (1, E020h). */
 #define EXT_MOVE_ERROR \
     asm jae moved; \

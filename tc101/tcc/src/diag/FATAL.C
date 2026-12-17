@@ -3,11 +3,11 @@
 /* Role: diagnostics: REPORT_FATAL, prints a fatal message and ends the compilation. Entry
    points: REPORT_FATAL. Map of all sources: docs/SOURCE-MAP.md. */
 /* Overview: REPORT_FATAL is the printer for messages that end the compile of the current
-   file. REPORT_DIAGNOSTIC_AT (DIAG.C) sends message numbers below 10 here; other code
-   calls it directly (for example "Out of memory" in BEGIN_SESSION). It prints the line
-   through BCC_FORMAT_DIAGNOSTIC (DIAGFMT.C), counts it as an error and long-jumps with
-   code 2 to ERROR_JUMP_BUFFER, set by COMPILE_ONE_FILE (OPTIONS.C), which then gives up
-   on the file. It never returns. */
+   file. REPORT_DIAGNOSTIC_AT (DIAG.C) sends message numbers below 9 here; other code calls
+   it directly (for example "Out of memory" in BEGIN_SESSION). It prints the line through
+   BCC_FORMAT_DIAGNOSTIC (DIAGFMT.C), counts it as an error and long-jumps with code 2 to
+   ERROR_JUMP_BUFFER, set by COMPILE_ONE_FILE (OPTIONS.C), which then gives up on the file.
+   It never returns. */
 #include "DATA.H"
 extern unsigned int ERROR_COUNT,DIAGNOSTIC_COUNT;
 extern unsigned char ERROR_JUMP_BUFFER[];

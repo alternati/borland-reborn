@@ -2,16 +2,16 @@
 /* opts: -mm -G -O -Z -p -Y -a */
 /* Role: code generation: replaces a code node with a call to a named run-time helper and
    emits the near or far call. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: part of the instruction emitter overlay (ovr162). Some code ops have no inline
+/* Overview: part of the instruction emitter overlay (ovr159). Some code ops have no inline
    x86 form and are done by a call to a run-time helper (CODE_OP_INFO_TABLE flag 0x1000,
    tested in EMIT_BLOCK_INSTRUCTIONS). This file turns such a code op into a call: it makes
-   the op a leaf op (16) naming the helper symbol, emits the call, then puts back the op's
-   assigned register. 'Descriptor' is the op's CODE_OP_INFO_TABLE entry seen from 3 bytes
-   earlier (the caller passes CODE_OP_INFO_TABLE-3+opcode*19), so 'prefix' is the word at
-   +0Eh of the 20-byte entry: the helper's number in a table of near name pointers at DS:5338.
-   Instruction numbers used: 0x94 probably PUSH, 0x77 near CALL, 0x78 far CALL; register 14
-   is probably CS (see EMIT_INSN_REG_REG, which moves segment registers 12 and up through
-   the stack). */
+   the op a leaf op (OPC_VAR_W) naming the helper symbol, emits the call, then puts back the
+   op's assigned register. 'Descriptor' is the op's CODE_OP_INFO_TABLE entry seen from 4
+   bytes earlier (the caller passes CODE_OP_INFO_TABLE-4+opcode*20), so 'prefix' is the word
+   at +0Eh: the helper's number in the table of near name pointers at STR_SLXMUL (a table,
+   whatever the name says). Instruction numbers used: 0x93 PUSH, 0x76 near CALL, 0x77 far
+   CALL; register 14 is CS (see EMIT_INSN_REG_REG, which moves segment registers 12 and up
+   through the stack). */
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
@@ -31,11 +31,8 @@ extern void far pascal EMIT_INSN_REG(unsigned int,unsigned char);
    DECLARE_NAMED_GLOBAL_HOOK and entered in the variable table by FIND_OR_ADD_VARIABLE.
    The op's opcode and operands are overwritten for good; only COP_REGISTER is restored.
    Called from EMIT_BLOCK_INSTRUCTIONS (through EMIT_HELPER_CALL_FOR_NODE_ENTRY). */
-/* 1.01: 'descriptor' is not a register parameter (TCC.EXE reads it from [bp+4]), the
-   opcode is set to 16 before the register is saved (mov byte [es:si],10h first), the
-   index word is at +0Eh of the 20-byte entry (2.0: +0Dh of 19), and the instruction
-   numbers are one lower than 2.0's (PUSH 0x93, CALL near 0x76, far 0x77: 2.0 inserted
-   0x74). */
+/* 1.01: 'descriptor' is not a register parameter (TCC.EXE reads it from [bp+4]), and the
+   opcode is set to OPC_VAR_W before the register is saved. */
 static void near pascal EMIT_HELPER_CALL_FOR_NODE(register unsigned int node,
                                struct Descriptor near *descriptor)
 {

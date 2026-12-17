@@ -1,10 +1,8 @@
 ; /* target: seg008_R11P64 */
 ; /* opts: /ml */
 ;
-; CODE_11:012B..01D5, Borland run-time library (hand-written assembly).
-; pascal (long double far *src, double far *dst): calls LDRNDDBL, rebias
-; -3C00h.  The epilogue (mov sp,bp / pop bp / retf 8) lay at the start of
-; the old CODE_12 block (the deleted R12TAIL).
+; seg008:0127, 0xAB bytes, Borland run-time library (hand-written assembly). pascal (long
+; double far *src, double far *dst): calls LDRNDDBL, rebias -3C00h.
 
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'
@@ -35,7 +33,7 @@ RTL_LDOUBLE_TO_DOUBLE	proc	far
 		lea	AX,[BP-0Ah]
 		push	AX
 		push	CS
-		call	near ptr $-74h	; near call to LDRNDDBL in another module (push cs / ) (across sources: no fixup, a fixed displacement)
+		call	near ptr $-74h	; near call to LDRNDDBL in another module: no fixup, a fixed displacement
 		mov	AX,word ptr [BP-9]
 		mov	DI,word ptr [BP-7]
 		mov	CX,word ptr [BP-5]

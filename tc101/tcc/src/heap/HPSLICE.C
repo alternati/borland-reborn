@@ -19,22 +19,15 @@
    the same for space outside the movable area, which is not on the list.
    Merged-away nodes give their descriptors back (RRETNDES, which callers
    name UNLINK_HEAP_NODE). */
-/* CODE_2:05D5..077F: splitting and merging heap nodes.
-   RHSLICE cuts a node to size bytes, putting the rest in a new free node,
-   and returns that node (or the original node when nothing was left over);
-   RH_COALESCE_FREE and RH_MARK_FREE_AND_MERGE merge a node with free
-   (flag 4) neighbours.
+/* seg002:0569, 0x12A bytes: splitting and merging heap nodes. RHSLICE cuts a node to size
+   bytes, putting the rest in a new free node, and returns that node (or the original node
+   when nothing was left over); RH_COALESCE_FREE and RH_MARK_FREE_AND_MERGE merge a node
+   with free (flag 4) neighbours.
 
-   Compiled through TASM (-B), because RHSLICE reads the program's
-   HEAP_DEFAULT_OWNER_TAG through ES with inline asm.  That asm is why BCC reloads BX
-   at 066F and does not share the two "mov [1Ch],ax" tails (0647, 065C);
-   plain C gives neither: a far pointer from MK_FP, and an _es pointer
-   (as in HPSHRINK) both let BCC keep BX and merge the tails.
-   Documented exceptions:
-   - _ES=ACTIVE_HEAP.program_segment at 0667: segment set-up, as in HPALLOCH.
-   - _AL at 0672 (pseudo-register read): the byte the asm loaded.
-   - In both merge functions, "else (void)0;" (dummy statement) keeps the
-     then-arm's jmp at 06A3/0738 ahead of the goto's own jmp (06A5/073A).
+   Compiled through TASM (-B), because RHSLICE reads the program's HEAP_DEFAULT_OWNER_TAG
+   through ES with inline asm.  match: that asm is why the compiler reloads BX and does not
+   share the two "mov [1Ch],ax" tails; plain C gives neither.
+   - _AL (pseudo-register read): the byte the asm loaded.
    - Shape gotos: the loop test is written as statements after a label
      (goto test / goto merge) because the original stores next and reloads
      it before the test.  A while condition gives "mov bx,ax"; the comma

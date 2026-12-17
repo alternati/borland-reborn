@@ -35,7 +35,7 @@
 #include "SYMKIND.H"
 
 
-/* 0000..002A: discard a parsed tree while suppressing ordinary call handling. */
+/* ---- C11FLUSH (ovr064:0000) ---- */
 /* C11FLUSH: skips a parenthesized argument list after an error: parses it with
    IN_ERROR_RECOVERY set (so no calls are processed, probably) and frees it. */
 static void near pascal C11FLUSH(void)
@@ -48,7 +48,7 @@ static void near pascal C11FLUSH(void)
     IN_ERROR_RECOVERY=saved;
 }
 
-/* 002A..00C2: direct bases precede recursive searches through their bases. */
+/* ---- CTORBODY (ovr064:002A) ---- */
 /* CTORBODY: finds the base-list entry for class target among the bases of owner:
    first the direct bases, then, recursively, deeper bases, but a deeper one is only
    accepted when it is a virtual base (only virtual bases may be initialized by a more
@@ -57,8 +57,8 @@ static void near pascal C11FLUSH(void)
 static unsigned int near pascal CTORBODY(unsigned int owner,
     unsigned int target)
 {
-    /* 1.01: owner stays on the stack, found is DI, the base list is read straight from
-       the type record and a base matches by its type, not its body (TCC.EXE 002A). */
+    /* 1.01: owner stays on the stack, found is DI, the base list is read straight from the
+       type record and a base matches by its type, not its body. */
     register unsigned int parameter;
     register unsigned int found;
 
@@ -79,7 +79,7 @@ static unsigned int near pascal CTORBODY(unsigned int owner,
 }
 
 
-/* 00C2 */
+/* ---- C11MEMBER (ovr064:009F) ---- */
 /* C11MEMBER: one mem-initializer member(args): parses the arguments and adds an entry
    with this->member initialized from them (BUILD_INIT_CALL) in front of list. Reports a
    name that is not a data member (MSG_NOT_DATA_MEMBER_CAN_T) and a member initialized
@@ -111,7 +111,7 @@ static unsigned int near pascal C11MEMBER(register unsigned int member,
     return entry;
 }
 
-/* 017F */
+/* ---- C11BASE (ovr064:015C) ---- */
 /* C11BASE: one mem-initializer Base(args) for base entry parameter: parses the
    arguments and adds an entry for the base class to list. A base with constructors is
    initialized by a base-constructor call on this; one without is assigned at its
@@ -154,7 +154,7 @@ static unsigned int near pascal C11BASE(unsigned int parameter,
     return entry;
 }
 
-/* 02AE */
+/* ---- C11UNNAMED (ovr064:0288) ---- */
 /* C11UNNAMED: an old-style mem-initializer with no name, (args), which initializes the
    first base class; reports MSG_MULTIPLE_BASE_CLASSES when the class has more than one
    base, else MSG_BASE_INITIALIZATION (probably an anachronism warning). */
@@ -168,7 +168,7 @@ static unsigned int near pascal C11UNNAMED(unsigned char hidden,
     return result;
 }
 
-/* 030B: first genuine overlay export. */
+/* ---- PARSE_MEMBER_INITIALIZERS (ovr064:02D1) ---- */
 /* PARSE_MEMBER_INITIALIZERS: parses an optional ": init, init ..." list of the
    constructor of CURRENT_CLASS_TYPE, sorting the entries into members, ordinary bases
    and virtual bases, and returns the whole initialization expression: virtual bases
@@ -239,7 +239,7 @@ unsigned int far pascal PARSE_MEMBER_INITIALIZERS(unsigned char hidden,unsigned 
     return result;
 }
 
-/* 04E0 */
+/* ---- COMPILE_CONSTRUCTOR (ovr064:049E) ---- */
 /* COMPILE_CONSTRUCTOR: compiles a constructor body (see the overview for the shape).
    The pieces are built as statement blocks first (first: allocate if this is 0;
    second: jump to begin if this is not 0; third: return this; finish: the
@@ -249,7 +249,7 @@ unsigned int far pascal PARSE_MEMBER_INITIALIZERS(unsigned char hidden,unsigned 
    does not. CTOR_DTOR_MODE is 1 while compiling. */
 void far pascal COMPILE_CONSTRUCTOR(void)
 {
-    /* 1.01: begin is DI and insertion a stack local (TCC.EXE 049E). */
+    /* 1.01: begin is DI and insertion a stack local. */
     unsigned int insertion;
     unsigned int first;
     unsigned int second;
@@ -270,7 +270,7 @@ void far pascal COMPILE_CONSTRUCTOR(void)
     initial=FIND_NAME_IN_LIST(VTABLE_PTR_NAME,SCOPE_W(BCC_TREE_LINK,SCOPE_NAMES));
     expression=PARSE_MEMBER_INITIALIZERS(hidden,initial);
     CTOR_THIS_ASSIGNED=0;
-    REQUIRE_TOKEN_ELSE_ERROR(TOK_LBRACE,MSG_EXPECTED_216);   /* 1.01: 2.0's 0xD8 */
+    REQUIRE_TOKEN_ELSE_ERROR(TOK_LBRACE,MSG_EXPECTED_216);
     ++BLOCK_NEST_LEVEL;
     expression=SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(expression,VOID_TYPE),1);
     begin=NEW_LABEL_IF_ENABLED();
@@ -322,7 +322,7 @@ void far pascal COMPILE_CONSTRUCTOR(void)
     CTOR_DTOR_MODE=0;
 }
 
-/* 0764 */
+/* ---- COMPILE_DESTRUCTOR (ovr064:0721) ---- */
 /* COMPILE_DESTRUCTOR: compiles a destructor body (see the overview). CTOR_DTOR_MODE is
    2 while compiling. CTOR_THIS_ASSIGNED, set if the body assigned to this, is passed
    to BUILD_DESTRUCTOR_BODY so the whole tail is then guarded by this != 0. */
@@ -332,7 +332,7 @@ void far pascal COMPILE_DESTRUCTOR(void)
     unsigned int member;
     register unsigned int begin;
 
-    REQUIRE_TOKEN_ELSE_ERROR(TOK_LBRACE,MSG_EXPECTED_216);   /* 1.01: 2.0's 0xD8 */
+    REQUIRE_TOKEN_ELSE_ERROR(TOK_LBRACE,MSG_EXPECTED_216);
     ++BLOCK_NEST_LEVEL;
     CTOR_DTOR_MODE=2;
     CPP_BODY_END_LABEL=NEW_LABEL_IF_ENABLED();

@@ -5,15 +5,12 @@
    SET_FUNCTION_SYMBOL_TYPE, MERGE_FUNCTION_DECLARATION, DECLARE_FUNCTION, DECLARE_TYPEDEF,
    DECLARE_VARIABLE, PARSE_DECL_INITIALIZER, PARSE_EXTERNAL_DECLARATIONS. Map of all
    sources: docs/SOURCE-MAP.md. */
-/* Original CO000 (record ovr_1b9b_5000, 6313 bytes) as one source file.
-   -Z: ES is kept across far stores into the same segment (user-accepted,
-   batch290-admission/policy-Z-extension.json).
-   "friend"/"virtual" (DS:0702/0709) are formed as MK_FP(_DS,offset): the original
-   loads DS before the offset and the inversion of the jump at 12E4 requires an
-   address the compiler sizes as a constant.
-   1.01: -a (C0SELECT and later functions move without it) and -y (without it
-   C0SELECT's two "class 3" stores are cross-jumped into one; TCC.EXE keeps
-   both); the "no storage class" token is 0x81 (2.0 0x82) throughout. */
+/* The whole of overlay ovr053. match: -Z keeps ES across far stores into the same segment.
+   match: "friend" and "virtual" are formed as MK_FP(_DS,offset): TCC.EXE loads DS before
+   the offset, and one inverted jump needs an address the compiler sizes as a constant.
+   1.01: -a (C0SELECT and later functions move without it) and -y (without it C0SELECT's two
+   "class 3" stores are cross-jumped into one; TCC.EXE keeps both); "no storage class" is
+   TOK_NONE throughout. */
 #include <dos.h>
 #include "EXTDECL.H"
 #include "MSG.H"
@@ -355,7 +352,7 @@ unsigned int far pascal DECLARE_VARIABLE(unsigned int input,unsigned int name,
             SYM_B(record,SYM_FLAGS)|=SYF_FAR;
         }
         if(!defining && CPP_MODE && token==TOK_NONE) {
-            /* 1.01: prepares the symbol first, no Windows mode */
+            /* 1.01: prepares the symbol first */
             temporary=PREPARE_SYMBOL(record);
             SYM_B(record,SYM_FLAGS)|=3;
             if(TYPE_W(type,TYPE_KIND)==TK_ARRAY && TYPE_SIZE(type)==0L) REPORT_NAME_DIAGNOSTIC(MSG_SIZE_UNKNOWN_ZERO,name);
@@ -612,9 +609,8 @@ next:
     }
 }
 
-/* extern "C" (or the other language name at DS:0715): pushes
-   CURRENT_LINKAGE and sets it from the string literal just read (1 or 2;
-   any other name is an error and gives 0). */
+/* extern "C" (or extern "C++"): pushes CURRENT_LINKAGE and sets it from the string literal
+   just read (1 C++, 2 C; any other name is an error and gives 0). */
 static void near pascal C0LINKAGE(void)
 {
     char text[10];

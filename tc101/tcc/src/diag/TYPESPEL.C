@@ -11,45 +11,40 @@
 #include "TOKEN.H"
 #include "POOL.H"
 #include "FIELDS.H"
-/* Overview: turns types and symbols into readable text for message arguments, such as
-   "int far *", "X::f(int,char *) const" or "operator =". Used by the parser and the C++
-   code when a message names a type or a function.
-   Every public FORMAT_* function appends its text to DIAG_NAME_BUFFER (shared with
-   DIAG.C; its text is the memory of BCC_DEBUG_NAME), adds a 0 and returns a far pointer
-   to where its text starts. Several texts can thus be built for one message; the buffer
-   is emptied after the message is printed (REPORT_DIAGNOSTIC_AT). Some return the
-   pointer as a long, the form REPORT_DIAGNOSTIC takes its arguments in. Text beyond
-   511 bytes is dropped.
-   The work is done by APPEND_TYPE_SPELLING, which spells a type recursively, and
-   APPEND_PARAM_LIST and APPEND_FUNCTION_NAME. Records are read with raw offsets through
-   the macros below. The ones used here, with their FIELDS.H names:
-   (1.01: these are 1.01's offsets, 2.0's in brackets. 1.01 has no tag body pool: the
-   tag symbol and class flags are in the struct's own type record, read straight from
-   it, so 2.0's LINK macro is gone.)
-   type: 2 [0] TYPE_KIND, 4 [2] TYPE_ATTRS (1 const, 2 volatile, 0x20 reference), 6 [3]
-   TYPE_MEMBER_CLASS, 0x0C [5] TYPE_TAG_BODY, 8 [7] TYPE_TARGET, 0x0A [9] TYPE_PARAMS
-   or TYPE_ARRAY_COUNT, 0x0D [12] TYPE_FUNC_FLAGS (1 far, 4 ellipsis, 8 no prototype),
-   0x0E [13] TYPE_PTR_MODE (11 member pointer), 0x0E TAG_SYMBOL [tag body 6],
-   0x20 TAG_CLASS_FLAGS (a byte; 4 virtual bases) [tag body 24, a word];
-   symbol: 0 SYM_OWNER_CLASS, 2 SYM_NAME, 4 SYM_TYPE, 6 SYM_FLAGS (0x10 member),
-   7 SYM_STORAGE_CLASS (class 11 in bits 3-7 = a tag name, 9 probably typedef),
-   0x0E [15] SYM_FUNC_KIND;
-   member: 2 MEMB_NAME, 4 MEMB_FLAGS, 6 MEMB_VALUE, 10 MEMB_CLASS; formal (PARAM): 0
-   FORMAL_NEXT, 2 FORMAL_TYPE; expression: 8 EXPR_TYPE, 10 EXPR_LEFT, 12 EXPR_RIGHT,
-   14 EXPR_SCOPE_CLASS.
-   Type kinds are those of KIND.H (13..16 pointers, 17 array, 18 function, 19 struct,
-   20 union, 21 enum); C33_TYPE_NAMES holds the word for each kind. CPP_MODE is
-   the C++ mode flag: in C, "struct", "union", "enum" and "void" are spelled as C needs. */
+/* Overview: turns types and symbols into readable text for message arguments, such as "int
+   far *", "X::f(int,char *) const" or "operator =". Used by the parser and the C++ code
+   when a message names a type or a function. Every public FORMAT_* function appends its
+   text to DIAG_NAME_BUFFER (shared with DIAG.C; its text is the memory of BCC_DEBUG_NAME),
+   adds a 0 and returns a far pointer to where its text starts. Several texts can thus be
+   built for one message; the buffer is emptied after the message is printed
+   (REPORT_DIAGNOSTIC_AT). Some return the pointer as a long, the form REPORT_DIAGNOSTIC
+   takes its arguments in. Text beyond 511 bytes is dropped. The work is done by
+   APPEND_TYPE_SPELLING, which spells a type recursively, and APPEND_PARAM_LIST and
+   APPEND_FUNCTION_NAME. Records are read with raw offsets through the macros below. The
+   ones used here, with their FIELDS.H names (2.0's offsets in brackets; 2.0 keeps the tag
+   symbol and the class flags in a separate tag body record, 1.01 in the struct's own type
+   record): type: 2 [0] TYPE_KIND, 4 [2] TYPE_ATTRS (1 const, 2 volatile, 0x20 reference), 6
+   [3] TYPE_MEMBER_CLASS, 0x0C [5] TYPE_TAG_BODY, 8 [7] TYPE_TARGET, 0x0A [9] TYPE_PARAMS or
+   TYPE_ARRAY_COUNT, 0x0D [12] TYPE_FUNC_FLAGS (1 far, 4 ellipsis, 8 no prototype), 0x0E
+   [13] TYPE_PTR_MODE (11 member pointer), 0x0E TAG_SYMBOL [tag body 6], 0x20
+   TAG_CLASS_FLAGS (a byte; 4 virtual bases) [tag body 24, a word]; symbol: 0
+   SYM_OWNER_CLASS, 2 SYM_NAME, 4 SYM_TYPE, 6 SYM_FLAGS (0x10 member), 7 SYM_STORAGE_CLASS
+   (class 11 in bits 3-7 = a tag name, 9 SC_CONSTANT), 0x0E [15] SYM_FUNC_KIND; member: 2
+   MEMB_NAME, 4 MEMB_FLAGS, 6 MEMB_VALUE, 10 MEMB_CLASS; formal (PARAM): 0 FORMAL_NEXT, 2
+   FORMAL_TYPE; expression: 8 EXPR_TYPE, 10 EXPR_LEFT, 12 EXPR_RIGHT, 14 EXPR_SCOPE_CLASS.
+   Type kinds are those of KIND.H (13..16 pointers, 17 array, 18 function, 19 struct, 20
+   union, 21 enum); C33_TYPE_NAMES holds the word for each kind. CPP_MODE is the C++ mode
+   flag: in C, "struct", "union", "enum" and "void" are spelled as C needs. */
 #define NAME(n) (*(struct C33Name far *)MK_FP(NAME_POOL_SEG,(n)))
 
-/* 0000: bounded append consumes a BYTE and advances the actual WORD count. */
+/* ---- APPEND_CHAR (ovr086:0000) ---- */
 /* Appends one byte to out; bytes past 511 are dropped. */
 static void near pascal APPEND_CHAR(unsigned char value,struct C33Buffer far *out)
 {
     if(out->count<511)
         out->text[out->count++]=value;
 }
-/* 0022: the source FAR pointer advances even when the destination is full. */
+/* ---- APPEND_TEXT (ovr086:0022) ---- */
 /* Appends a 0-terminated text (without the 0). */
 static void near pascal APPEND_TEXT(char far *text,struct C33Buffer far *out)
 {
@@ -57,7 +52,7 @@ static void near pascal APPEND_TEXT(char far *text,struct C33Buffer far *out)
     while((value=*text++)!=0)
         APPEND_CHAR(value,out);
 }
-/* 004E: name offset plus a NEAR pointer to a segment WORD, not a FAR text field. */
+/* ---- APPEND_SYMBOL_NAME (ovr086:004E) ---- */
 /* Appends the name of symbol, if it has one. */
 static void near pascal APPEND_SYMBOL_NAME(register unsigned int symbol,struct C33Buffer far *out)
 {
@@ -71,7 +66,7 @@ static void near pascal APPEND_SYMBOL_NAME(register unsigned int symbol,struct C
             APPEND_CHAR(value,out);
     }
 }
-/* 00B0: preserve the optional two parameter-list skips and the native varargs flag. */
+/* ---- APPEND_PARAM_LIST (ovr086:00B3) ---- */
 /* Appends "(t1,t2,...)" for function type type. For a C++ member function (it has a
    class, TYPE_MEMBER_CLASS) the first parameter is the hidden this and is left out;
    skip set leaves out one more (the extra hidden parameter of a constructor of a class
@@ -104,11 +99,11 @@ static void near pascal APPEND_PARAM_LIST(unsigned int type,unsigned char skip,
         APPEND_TEXT(STR_DOT_DOT_DOT,out);
     APPEND_CHAR(')',out);
 }
-/* 0185: complete recursive type formatter, including pointer/function qualifiers. */
+/* ---- APPEND_TYPE_SPELLING (ovr086:0188) ---- */
 /* Appends the spelling of type: qualifiers, then by kind: enum/struct/union tag names,
-   pointers ("int near *", function pointers as "int (far *)(int)", member pointers as
-   "int (near X::*)()" with "pascal" when needed), references with '&', arrays with their
-   count, functions with their parameters, and plain kinds by name. 0 is spelled "?". */
+   pointers ("int near *", function pointers as "int (far *)(int)", member pointers as "int
+   (near X::*)()"), references with '&', arrays with their count, functions with their
+   parameters, and plain kinds by name. 0 is spelled "?". */
 static void near pascal APPEND_TYPE_SPELLING(register unsigned int type,struct C33Buffer far *out)
 {
     register unsigned int function;
@@ -117,8 +112,8 @@ static void near pascal APPEND_TYPE_SPELLING(register unsigned int type,struct C
         APPEND_CHAR('?',out);
         return;
     }
-    /* Leading const/volatile, except for kinds with EXPR_FLAGS bit 0x14 (probably the
-       pointer kinds, whose qualifiers are written after the '*' below). */
+    /* Leading const/volatile, except for the pointer kinds (KF_PTR_OR_SEG), whose
+       qualifiers are written after the '*' below. */
     if(!(EXPR_FLAGS[TYPE_W(type,TYPE_KIND)]&KF_PTR_OR_SEG)) {
         if(TYPE_B(type,TYPE_ATTRS)&TA_CONST)
             APPEND_TEXT(STR_CONST,out);
@@ -177,7 +172,8 @@ static void near pascal APPEND_TYPE_SPELLING(register unsigned int type,struct C
     case TK_ARRAY:
         APPEND_TYPE_SPELLING(TYPE_W(type,TYPE_TARGET),out);
         APPEND_CHAR('[',out);
-            /* An array with attribute 0x20 is printed as "[]", probably one of unknown size. */
+            /* An array whose size is still an expression (TA_DIM_EXPR) is printed as
+               "[]". */
         if(!(TYPE_B(type,TYPE_ATTRS)&TA_DIM_EXPR))
             APPEND_DECIMAL((unsigned long)TYPE_L(type,TYPE_ARRAY_COUNT),out);
         APPEND_CHAR(']',out);
@@ -201,15 +197,13 @@ static void near pascal APPEND_TYPE_SPELLING(register unsigned int type,struct C
         break;
     }
 }
-/* 0552: operator/constructor/destructor spelling and actual hidden-object flag. */
-/* Appends the name of a function symbol. In C++ the class owner (or the symbol's own
-   class when it is a member) comes first as "X::". Then by SYM_FUNC_KIND: 0 the plain
-   name, 1 "operator " and the name, 2 "operator " and the result type (a conversion
-   operator), 3 the class name (constructor; *skip is set when the class has virtual
-   bases, so callers drop the extra hidden argument), 4 "~" and the class name. Typedef
-   symbols (class 9) and non-functions just give their name. Note that FIELDS.H describes
-   SYM_FUNC_KIND as 1 ordinary, 2 conversion, 3 constructor, 4 destructor; this switch
-   treats 0 as ordinary and 1 as an operator function. */
+/* ---- APPEND_FUNCTION_NAME (ovr086:0529) ---- */
+/* Appends the name of a function symbol. In C++ the class owner (or the symbol's own class
+   when it is a member) comes first as "X::". Then by SYM_FUNC_KIND: 0 the plain name, 1
+   "operator " and the name, 2 "operator " and the result type (a conversion operator), 3
+   the class name (constructor; *skip is set when the class has virtual bases, so callers
+   drop the extra hidden argument), 4 "~" and the class name. Symbols of class SC_CONSTANT
+   and non-functions just give their name. */
 static void near pascal APPEND_FUNCTION_NAME(register unsigned int symbol,register unsigned int owner,
     unsigned char far *skip,struct C33Buffer far *out)
 {
@@ -250,21 +244,20 @@ static void near pascal APPEND_FUNCTION_NAME(register unsigned int symbol,regist
     }
     APPEND_SYMBOL_NAME(symbol,out);
 }
-/* 0684: print call-argument types after the original implicit-argument removals. */
+/* ---- FORMAT_CALL_SIGNATURE (ovr086:0641) ---- */
 /* Spells a call as written: the called function's name and the types of the actual
-   arguments, "f(int,char *)", for messages such as "could not find a match". expression
-   is the call node: its left operand is the function node (whose left is the symbol and
-   whose EXPR_SCOPE_CLASS, if set, replaces owner), its right operand the argument list
-   (each list node: next in EXPR_LEFT, the argument in EXPR_RIGHT). For a member call
-   the hidden this argument (and the virtual-base argument of a constructor) is skipped;
-   for a destructor no arguments are shown. */
+   arguments, "f(int,char *)", for messages such as "could not find a match". expression is
+   the call node: its left operand is the function node (whose left is the symbol), its
+   right operand the argument list (each list node: next in EXPR_LEFT, the argument in
+   EXPR_RIGHT). For a member call the hidden this argument (and the virtual-base argument of
+   a constructor) is skipped; for a destructor no arguments are shown. */
 char far * far pascal FORMAT_CALL_SIGNATURE(unsigned int expression,unsigned int owner)
 {
     register unsigned int argument;
     unsigned char skip;
     char far *start;
     start=BCC_DEBUG_NAME+DIAG_NAME_BUFFER.count;
-    /* 1.01: no EXPR_SCOPE_CLASS override of owner (2.0's first test). */
+    /* 1.01: 2.0 first lets the function node's EXPR_SCOPE_CLASS replace owner. */
     APPEND_FUNCTION_NAME(EXPR_W(EXPR_W(expression,EXPR_LEFT),EXPR_LEFT),owner,&skip,&DIAG_NAME_BUFFER);
     APPEND_CHAR('(',&DIAG_NAME_BUFFER);
     if(!CPP_MODE || SYM_W(EXPR_W(EXPR_W(expression,EXPR_LEFT),EXPR_LEFT),SYM_FUNC_KIND)!=FK_DTOR) {
@@ -286,7 +279,7 @@ char far * far pascal FORMAT_CALL_SIGNATURE(unsigned int expression,unsigned int
     APPEND_CHAR(0,&DIAG_NAME_BUFFER);
     return start;
 }
-/* 0780: append one complete symbol spelling and return its borrowed buffer slice. */
+/* ---- FORMAT_SYMBOL (ovr086:0723) ---- */
 /* Spells symbol: "name", or in C++ for a function "X::name(params) const". */
 char far * far pascal FORMAT_SYMBOL(register unsigned int symbol)
 {
@@ -309,7 +302,7 @@ char far * far pascal FORMAT_SYMBOL(register unsigned int symbol)
     APPEND_CHAR(0,&DIAG_NAME_BUFFER);
     return start;
 }
-/* 0862: actual member-kind closure is0..3; cases2/3 delegate to the symbol printer. */
+/* ---- FORMAT_MEMBER (ovr086:0805) ---- */
 /* Spells a class member as "X::name". Static members and member functions (kinds 2 and
    3 in MEMB_FLAGS) are spelled through their symbol (FORMAT_SYMBOL). */
 long far pascal FORMAT_MEMBER(register unsigned int member)
@@ -340,7 +333,7 @@ long far pascal FORMAT_MEMBER(register unsigned int member)
     APPEND_CHAR(0,&DIAG_NAME_BUFFER);
     return (long)start;
 }
-/* 0936: restore the real symbol type after formatting through the temporary override. */
+/* ---- SPELL_SYMBOL_WITH_TYPE (ovr086:08D3) ---- */
 /* Spells symbol as if its type were type (for example to show the other one of two
    clashing overloads), then puts the real type back. No expression is built. */
 long far pascal SPELL_SYMBOL_WITH_TYPE(register unsigned int symbol,unsigned int type)
@@ -358,10 +351,11 @@ long far pascal CLASS_NAME_OF_TYPE(unsigned int type) /* 1.01: not register */
 {
     return (long)SYMBOL_NAME_TEXT(TAG_W(type,TAG_SYMBOL));
 }
-/* 0996: common construction spelling; canonical LONG transports the FAR slice. */
-/* Spells a compiler-generated special member of class type: kind 11 "X::operator=(...)",
-   kind 6 the destructor "X::~X(...)", else the constructor "X::X(...)". reference set
-   puts "X&" between the parentheses (copy constructor or assignment). */
+/* ---- FORMAT_SPECIAL_MEMBER (ovr086:0922) ---- */
+/* Spells a compiler-generated special member of class type: kind TOK_ASSIGN
+   "X::operator=(...)", kind TOK_DTOR the destructor "X::~X(...)", else the constructor
+   "X::X(...)". reference set puts "X&" between the parentheses (copy constructor or
+   assignment). */
 long far pascal FORMAT_SPECIAL_MEMBER(unsigned int kind,unsigned int reference,unsigned int type)
 {
     char far *start;
@@ -395,7 +389,7 @@ long far pascal FORMAT_TYPE(unsigned int type)
     APPEND_CHAR(0,&DIAG_NAME_BUFFER);
     return (long)start;
 }
-/* 0A80: sparse semantic-category words are real CS switch keys. */
+/* ---- REQUIRED_TYPE_TEXT (ovr086:0A01) ---- */
 /* Text for messages saying what kind of type an operator needs: "an integral type",
    "a pointer type", ... by category code; anything else "a simple type". */
 char far * far pascal REQUIRED_TYPE_TEXT(unsigned int category)
@@ -418,7 +412,7 @@ long far pascal LINKAGE_NAME(unsigned int language)
     }
     return (long)(char far *)STR_C_3;
 }
-/* 0B0A: operator/name formatting retains branch-specific null and argument cases. */
+/* ---- FORMAT_MEMBER_NAME (ovr086:0A84) ---- */
 /* Spells a member name that may not have a symbol yet (for "not a member" and similar
    messages). kind as SYM_FUNC_KIND: 0 the name, 1 "operator " and the name, 2 "operator "
    and the target of type (or just "type conversion" when type is 0), 3 the class name

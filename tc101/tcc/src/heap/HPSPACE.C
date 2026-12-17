@@ -9,13 +9,13 @@
 /* Overview: far entry for the compiler: how many bytes of bank 0 are free or
    could be freed by moving out or discarding reclaimable (tracked) blocks,
    less the 400h reserve overlay_reserve. */
-/* CODE_2:2DB7..2DDE, HEAP_SPACE_BELOW_LIMIT: the heap space still available below
-   the memory limit, in bytes: (free_size + tracked_size - overlay_reserve) * 16
-   as a long.  The paragraphs-to-bytes conversion is inline asm (rol by 4,
-   then split into DX:AX), not BCC's long-shift helper, so the value is left
-   in DX:AX by asm: a documented exception (fall-off-end).  DS is bank 0
-   (HEAP_DESCRIPTOR_SEGMENTS[0]) there, so the DGROUP: overrides only give
-   the field offsets.  Callers declare it long (FLOWBLK, SYMSCANC). */
+/* seg002:2818, 0x27 bytes, HEAP_SPACE_BELOW_LIMIT: the heap space still available below the
+   memory limit, in bytes: (free_size + tracked_size - overlay_reserve) * 16 as a long.  The
+   paragraphs-to-bytes conversion is inline asm (rol by 4, then split into DX:AX), not the
+   compiler's long-shift helper, so the value is left in DX:AX by asm: a documented
+   exception (fall-off-end).  DS is bank 0 (HEAP_DESCRIPTOR_SEGMENTS[0]) there, so the
+   DGROUP: overrides only give the field offsets.  Callers declare it long (FLOWBLK,
+   SYMSCANC). */
 #include "RHHEAP.H"
 #include "DATA.H"
 /* Returns, in bytes, the bank-0 space free or reclaimable, less the 400h reserve. */

@@ -3,7 +3,7 @@
    EMIT_CODE_WORD, DEFINE_ASM_LABEL, ADD_ASM_JUMP, EMIT_THIS_ADJUST_THUNK, OPEN_OUTPUT_FILE,
    EMIT_SWITCH_JUMP, EMIT_SWITCH_TABLE_LOAD (+5 more). Map of all sources:
    docs/SOURCE-MAP.md. */
-/* Original CO054 record142: STOVR142..STOVR167 (inline assembler encoder). */
+/* The whole of overlay ovr139. */
 /* opts: -mm -G -O -Z -p -Y -a -y */
 #include <dos.h>
 #include "DATA.H"
@@ -20,28 +20,27 @@
 extern char near STR_FIARQQ[],near STR_FJARQQ[],near STR_FIERQQ[],near STR_FISRQQ[],near STR_FJSRQQ[],
     near STR_FICRQQ[],near STR_FJCRQQ[],near STR_FIDRQQ[],near STR_FIWRQQ[];
 
-/* Overview: the machine-code side of instruction output, used when BCC writes an object
-   file directly. The code generator (EMITINSN.C) and the inline assembler describe each
-   instruction the same way: an opcode number (an index into OPCODE_DESCRIPTOR_TABLE)
-   and two operand records, FIRST_ASM_OPERAND (LEFT) and SECOND_ASM_OPERAND (RIGHT). In
-   object mode the output hook table points here and ENCODE_ASM_INSTRUCTION turns that
-   description into bytes; in assembly mode the same calls reach ASMTEXT.C, which prints
-   the instruction instead. Most functions here have such a text twin (EMIT_SWITCH_JUMP
-   and EMIT_SWITCH_JUMP_ASM, OPEN_OUTPUT_FILE and CREATE_ASM_OUTPUT, ...).
-   Code bytes go to the code buffer CODE_BYTE_POOL_SEG (EMIT_CODE_BYTE/WORD), which grows
-   past OUTPUT_BUFFER_LIMIT through POOL_ALLOC, and the selected segment's size grows
-   with them. Addresses not known yet become fixups (ADD_FIXUP, by kind: 1 offset of a
-   symbol, 3 its segment, 5 offset of a code label or switch table, 6 near call
-   (self-relative), 7 far address, 10 the data group's segment, 11 a named external,
-   16 the location's own offset).
-   Operand record: kind (1 register, 2 offset of a symbol, 3 segment of a symbol,
-   4 immediate, 5 memory), seg_reg (segment override register), index_reg (index register),
-   reg (register, or base register), value (immediate or displacement), symbol.
-   Register numbers 12..15 are ES, DS, CS, SS (see SEGMENT_PREFIX_OFFSET);
-   REGISTER_ENCODING_TABLE maps a register number to its 3-bit machine encoding.
-   x87 instructions (descriptor flag 2) under the emulator get an FWAIT (9Bh) and named
-   fixups to FIDRQQ, FIERQQ, FIARQQ/FJARQQ and similar symbols in front, so that the
-   emulator library can patch them at link time. */
+/* Overview: the machine-code side of instruction output, used when the compiler writes an
+   object file directly. The code generator (EMITINSN.C) describes each instruction so: an
+   opcode number (an index into OPCODE_DESCRIPTOR_TABLE) and two operand records,
+   FIRST_ASM_OPERAND (LEFT) and SECOND_ASM_OPERAND (RIGHT). In object mode the output hook
+   table points here and ENCODE_ASM_INSTRUCTION turns that description into bytes; in
+   assembly mode the same calls reach ASMTEXT.C, which prints the instruction instead. Most
+   functions here have such a text twin (EMIT_SWITCH_JUMP and EMIT_SWITCH_JUMP_ASM,
+   OPEN_OUTPUT_FILE and CREATE_ASM_OUTPUT, ...). Code bytes go to the code buffer
+   CODE_BYTE_POOL_SEG (EMIT_CODE_BYTE/WORD), which grows past OUTPUT_BUFFER_LIMIT through
+   POOL_ALLOC, and the selected segment's size grows with them. Addresses not known yet
+   become fixups (ADD_FIXUP, by kind: 1 offset of a symbol, 3 its segment, 5 offset of a
+   code label or switch table, 6 near call (self-relative), 7 far address, 10 the data
+   group's segment, 11 a named external, 16 the location's own offset). Operand record: kind
+   (1 register, 2 offset of a symbol, 3 segment of a symbol, 4 immediate, 5 memory), seg_reg
+   (segment override register), index_reg (index register), reg (register, or base
+   register), value (immediate or displacement), symbol. Register numbers 12..15 are ES, DS,
+   CS, SS (see SEGMENT_PREFIX_OFFSET); REGISTER_ENCODING_TABLE maps a register number to its
+   3-bit machine encoding. x87 instructions (descriptor flag
+   2) under the emulator get an FWAIT (9Bh) and named fixups to FIDRQQ, FIERQQ,
+   FIARQQ/FJARQQ and similar symbols in front, so that the emulator library can patch them
+   at link time. */
 
 extern unsigned int CODE_BYTE_POOL_SEG;
 extern unsigned int STRING_POOL_SEG;
@@ -231,7 +230,7 @@ void far pascal EMIT_PUSH_RETURN_ADDRESS(void)
         EMIT_CODE_BYTE(0xB9);
         ADD_FIXUP_KIND(FIX_OWN_OFFSET,0);
         EMIT_CODE_WORD(6);
-        EMIT_INSN_REG(OPC_PUSH_W,REG_CX); /* 1.01: push is op 0x93 */
+        EMIT_INSN_REG(OPC_PUSH_W,REG_CX);
     } else {
         EMIT_CODE_BYTE(0x68);
         ADD_FIXUP_KIND(FIX_OWN_OFFSET,0);
@@ -540,7 +539,7 @@ static int near pascal ENCODE_IMMEDIATE_FORM(int opcode,struct Descriptor far *d
     int mode;
     switch(SECOND_ASM_OPERAND.kind) {
     case OPK_OFFSET: case OPK_SEGMENT: case OPK_IMMEDIATE:
-        /* The original tests reg==0 twice (cmp/je then cmp/jne at 0ECC/0ED3). */
+        /* match: TCC.EXE tests reg==0 twice. */
         if(FIRST_ASM_OPERAND.kind==OPK_REGISTER && (FIRST_ASM_OPERAND.reg==REG_AX || FIRST_ASM_OPERAND.reg==REG_AX)) {
             EMIT_CODE_BYTE(desc->mode);
             mode=desc->opcode&1;
@@ -550,7 +549,7 @@ static int near pascal ENCODE_IMMEDIATE_FORM(int opcode,struct Descriptor far *d
                 mode=2;
             else mode=0;
             mode=mode+(desc->opcode&1);
-            if(opcode>=OPC_TEST_B) {   /* 1.01: test is op 0x84 */
+            if(opcode>=OPC_TEST_B) {
                 EMIT_CODE_BYTE((unsigned char)mode+0xF6);
                 EMIT_MODRM(&FIRST_ASM_OPERAND,0);
             } else {

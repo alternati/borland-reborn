@@ -1,8 +1,8 @@
 ; /* target: seg009_R12FROMI */
 ; /* opts: /ml */
 ;
-; CODE_12:016F..019D, Borland run-time library (hand-written assembly).
-; pascal (long v, long double far *dst): sign-extends to int64, calls I642LD.
+; seg009:016B, 0x2E bytes, Borland run-time library (hand-written assembly). pascal (long v,
+; long double far *dst): sign-extends to int64, calls I642LD.
 
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'

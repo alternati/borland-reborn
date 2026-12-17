@@ -1,28 +1,28 @@
 /* target: ovr169_C101UNIT */
 /* Role: peephole pass over the code-node list: tracks register contents, drops redundant
    loads. Entry points: ELIMINATE_REDUNDANT_LOADS. Map of all sources: docs/SOURCE-MAP.md. */
-/* Original CO071 (ovr_1dc8_b159) as one source. */
+/* The whole of overlay ovr169 (1663 bytes). */
 /* opts: -mm -G -O -Z -p -Y -a -y */
 /* Overview: the redundant-load pass, run by GENERATE_FUNCTION_CODE after register
    allocation when optimising. It walks the function's code ops in block order and keeps,
-   for each of the 16 registers, a slot (struct Slot at DS:8762, 4 bytes each: the op
-   whose value the register holds and the store stamp at that moment). An op whose value
-   is already in its register is marked dead (COP_FLAGS 0x40) so no load is emitted; a
-   memory operand folded into an instruction (COP_FLAGS 1) whose value already sits in a
-   register the instruction accepts is turned into that register (MARK_REDUNDANT_OPERAND).
-   Validity is tracked with stamps: PEEPHOLE_STORE_STAMP counts stores, each variable
-   keeps the stamp of its last store (VAR_STORE_STAMP) and PEEPHOLE_MEMORY_STORE_STAMP
-   that of the last store through a pointer, which may change any variable kept in memory
-   unless OPTION_SUPPRESS_RELOADS (probably -Z, 'suppress redundant loads') says to assume
-   it does not. All slots are forgotten at a block whose register contents are unknown
-   (CNODE_FLAGS 0x10, e.g. a jump target), at inline-assembler blocks (kind 5) and after
-   an op with table flag 0x400 (probably a call or another op that destroys everything);
-   other ops forget the registers they destroy (REGISTER_MASK_TABLE[bytes8[5]]). Register
-   history entries (pops, moves, exchanges) also overwrite slots. Table entry bytes used:
-   flags (1 variable leaf, 8 constant, 0x20 raw word operand, 4 writes its left operand,
-   0x100, 0x400), bytes8[2]/bytes8[3] the register classes allowed for the left/right operand
-   (REG_CLASS_MASK_TABLE), bytes8[5] the destroyed-register set. The _SI/_DI/_ES register
-   code is a shape kept for byte matching. */
+   for each of the 16 registers, a slot (struct Slot, 4 bytes each: the op whose value the
+   register holds and the store stamp at that moment). An op whose value is already in its
+   register is marked dead (COP_FLAGS 0x40) so no load is emitted; a memory operand folded
+   into an instruction (COP_FLAGS 1) whose value already sits in a register the instruction
+   accepts is turned into that register (MARK_REDUNDANT_OPERAND). Validity is tracked with
+   stamps: PEEPHOLE_STORE_STAMP counts stores, each variable keeps the stamp of its last
+   store (VAR_STORE_STAMP) and PEEPHOLE_MEMORY_STORE_STAMP that of the last store through a
+   pointer, which may change any variable kept in memory unless OPTION_SUPPRESS_RELOADS
+   (probably -Z, 'suppress redundant loads') says to assume it does not. All slots are
+   forgotten at a block whose register contents are unknown (CNODE_FLAGS 0x10, e.g. a jump
+   target), at inline-assembler blocks (kind 5) and after an op with table flag 0x400
+   (probably a call or another op that destroys everything); other ops forget the registers
+   they destroy (REGISTER_MASK_TABLE[bytes8[5]]). Register history entries (pops, moves,
+   exchanges) also overwrite slots. Table entry bytes used: flags (1 variable leaf, 8
+   constant, 0x20 raw word operand, 4 writes its left operand, 0x100, 0x400),
+   bytes8[2]/bytes8[3] the register classes allowed for the left/right operand
+   (REG_CLASS_MASK_TABLE), bytes8[5] the destroyed-register set. match: the _SI/_DI/_ES
+   register code. */
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
@@ -41,9 +41,9 @@ struct Slot { unsigned int value,stamp; };
 
 static void near pascal CLEAR_REGISTER_SLOTS(void);
 
-/* ---- CLEAR_REGISTER_SLOTS (listing ovr_1dc8_b159:1590) ---- */
-/* CLEAR_REGISTER_SLOTS: forgets the contents of all 16 register slots (the value words
-   from DS:8762 to DS:879E) and the last pointer store. */
+/* ---- CLEAR_REGISTER_SLOTS (ovr169:0000) ---- */
+/* CLEAR_REGISTER_SLOTS: forgets the contents of all 16 register slots (their value words)
+   and the last pointer store. */
 static void near pascal CLEAR_REGISTER_SLOTS(void)
 {
     register struct Slot near *cursor;
@@ -52,7 +52,7 @@ static void near pascal CLEAR_REGISTER_SLOTS(void)
     PEEPHOLE_MEMORY_STORE_STAMP=0;
 }
 
-/* ---- CLEAR_SLOTS_BY_MASK (listing ovr_1dc8_b159:15B1) ---- */
+/* ---- CLEAR_SLOTS_BY_MASK (ovr169:0021) ---- */
 /* CLEAR_SLOTS_BY_MASK: forgets the slots of the registers whose bits are set in 'mask'. */
 static void near pascal CLEAR_SLOTS_BY_MASK(unsigned int mask)
 {
@@ -70,7 +70,7 @@ static void near pascal CLEAR_SLOTS_BY_MASK(unsigned int mask)
 static int near pascal REGISTER_HOLDS_VALUE(unsigned int left,unsigned int right,unsigned int limit);
 extern unsigned int VARIABLE_TABLE_SEG;
 
-/* ---- REGISTER_HOLDS_VALUE (listing ovr_1dc8_b159:15D9) ---- */
+/* ---- REGISTER_HOLDS_VALUE (ovr169:0049) ---- */
 /* REGISTER_HOLDS_VALUE: true when op 'right' computes the same value as op 'left', the
    value a register was loaded with when the store stamp was 'limit'. Only leaves count:
    the same opcode (not a table flag 0x400 op) and either the same variable and offset
@@ -119,7 +119,7 @@ failed:
 static unsigned char near pascal FIND_ASSIGNED_REGISTER(unsigned int value);
 
 
-/* ---- FIND_ASSIGNED_REGISTER (listing ovr_1dc8_b159:170B) ---- */
+/* ---- FIND_ASSIGNED_REGISTER (ovr169:017B) ---- */
 /* FIND_ASSIGNED_REGISTER: the register op 'value' occupies at its own position: the last
    history entry at or before it that moves the value (following exchanges, action 6,
    backwards to the partner op), or else its COP_REGISTER. REGALLOC.C has the same search. */
@@ -148,7 +148,7 @@ static unsigned char near pascal FIND_ASSIGNED_REGISTER(unsigned int value)
 
 static void far pascal MARK_REDUNDANT_OPERAND(unsigned int second, unsigned int first);
 
-/* ---- MARK_REDUNDANT_OPERAND (listing ovr_1dc8_b159:1774) ---- */
+/* ---- MARK_REDUNDANT_OPERAND (ovr169:01E4) ---- */
 /* MARK_REDUNDANT_OPERAND: folded operand op 'second' may use registers of class 'first'.
    If one of them already holds its value, the operand becomes that register: COP_REGISTER
    is set and the op is marked dead (0x40) apart from its folded flag, so it is emitted as
@@ -180,7 +180,7 @@ static void far pascal MARK_REDUNDANT_OPERAND(unsigned int second, unsigned int 
 
 extern unsigned int FLOW_BLOCK_POOL_SEG; extern unsigned int VARIABLE_TABLE_SEG;
 
-/* ---- STAOV15E (listing ovr_1dc8_b159:17E6) ---- */
+/* ---- ELIMINATE_REDUNDANT_LOADS (ovr169:0260) ---- */
 extern signed char far pascal GET_ASSIGNED_REGISTER(unsigned int);
 #define SLOT(n) (REGISTER_SLOTS+(n))
 /* ELIMINATE_REDUNDANT_LOADS: the pass described in the overview, over the current
@@ -234,9 +234,9 @@ void far pascal ELIMINATE_REDUNDANT_LOADS(void)
                 if (ES_B(_SI,COP_FLAGS)&COPF_NO_CODE) goto advance;
                 _ES=CODE_OP_POOL_SEG;
                 entry=&OPCODE_DESCRIPTOR_TABLE[ES_B(_SI,COP_OPCODE)];
-                /* An op computed into a register: if the register already holds the same value, drop the
-                   op; otherwise the register now holds it. For the register-copy ops 0x96-0x98 (2.0: 0x97-0x99) the value
-                   compared is their left operand. */
+                /* An op computed into a register: if the register already holds the same
+                   value, drop the op; otherwise the register now holds it. For the
+                   register-copy ops 0x96-0x98 the value compared is their left operand. */
                 if (ES_B(_SI,COP_REGISTER)!=REG_NONE) {
                     unsigned int value;
                     value=index;

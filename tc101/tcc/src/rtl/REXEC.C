@@ -2,17 +2,15 @@
 /* compiler: TC201 */
 /* opts: -mm -G -Z -p */
 /* Role: run-time library. Entry points: RTL_EXEC. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: the C library's internal _exec, the DOS "load and execute"
-   call behind spawnl and friends.  mode is the DOS 4Bh subfunction (0 =
-   load and run) and parameters the DOS parameter block (environment
-   segment, command tail and FCBs).  BCC's only caller is RUN_PROGRAM in
-   driver/RDRV388.C, which finds TASM or TLINK with RTL_SEARCHPATH, shrinks
-   memory (EXECMEM.C) and restores the original interrupt vectors around
-   this call.  The path is copied into the PSP's command-tail area at
-   offset 80h, so it must fit in the 128 bytes there. */
-/* Segment 0A80:0001..0061 (CODE_24 through CODE_25:0001), Borland run-time library: load and run a
-   program through DOS 4Bh.
-     int pascal _exec(char far *path, char mode, void far *parameters)
+/* Overview: the C library's internal _exec, the DOS "load and execute" call behind spawnl
+   and friends.  mode is the DOS 4Bh subfunction (0 = load and run) and parameters the DOS
+   parameter block (environment segment, command tail and FCBs).  Its only caller is
+   RUN_PROGRAM in driver/RMAIN13C.C, which finds TASM or TLINK with RTL_SEARCHPATH, shrinks
+   memory (EXECMEM.C) and restores the original interrupt vectors around this call.  The
+   path is copied into the PSP's command-tail area at offset 80h, so it must fit in the 128
+   bytes there. */
+/* seg022:000D, 0x61 bytes, Borland run-time library: load and run a program through DOS
+   4Bh. int pascal _exec(char far *path, char mode, void far *parameters)
    The program path is copied (STRING_COPY) to PSP:80h and passed to DOS as
    DS:DX.  SS:SP (taken after push bp) is saved in DGROUP across the call,
    because DOS 2.x destroys all registers in function 4Bh (Ralf Brown's
@@ -24,9 +22,9 @@
 #pragma inline
 #include <dos.h>
 extern int errno;                       /* DS:0000 */
-extern unsigned int _psp;               /* DS:0012, program segment prefix */
-extern unsigned int SAVE_SS;            /* DS:8B4A */
-extern unsigned int SAVE_SP;            /* DS:8B4C */
+extern unsigned int _psp;               /* DS:0020, program segment prefix */
+extern unsigned int SAVE_SS;            /* DS:8568 */
+extern unsigned int SAVE_SP;            /* DS:856A */
 extern char far * far pascal STRING_COPY(char far *,char far *);
 /* Loads and runs path through DOS function 4Bh; returns the child's exit code (mode 0), 0, or -1 with errno set. */
 int far pascal RTL_EXEC(char far *path,char mode,void far *parameters)
@@ -55,7 +53,7 @@ int far pascal RTL_EXEC(char far *path,char mode,void far *parameters)
     asm sti
     asm mov bp,sp
     asm jae loaded
-    errno=_AX;      /* DOS error code (documented pseudo-register read) */
+    errno=_AX;      /* DOS error code (a pseudo-register read) */
     return -1;
 loaded:
     /* After a load-and-run, DOS 4Dh returns the child's exit code in AL and
@@ -63,7 +61,7 @@ loaded:
     if(mode==0) {
         asm mov ah,4Dh
         asm int 21h
-        return _AX; /* the child's return code (documented pseudo-register read) */
+        return _AX; /* the child's return code (a pseudo-register read) */
     }
     return 0;
 }

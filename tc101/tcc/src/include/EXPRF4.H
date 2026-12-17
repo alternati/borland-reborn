@@ -3,5 +3,5 @@
 #include "DATA.H"
 #include "OVL.H"
 extern unsigned int EXPR_POOL_SEG;
-/* Authentic native PUBLICs, with original-stub bindings proposed privately. */
+/* Functions of other modules. */
 #endif

@@ -26,7 +26,7 @@
 #include "FRONTEND.H"
 #include "SYMKIND.H"
 
-/* ---- PARSE_MEMBER_SELECTOR (listing 5A60) ---- */
+/* ---- PARSE_MEMBER_SELECTOR (ovr072:0000) ---- */
 #include <dos.h>
 extern unsigned int TOKEN_TYPE; extern unsigned int CURRENT_TOKEN_RECORD; extern unsigned int CURRENT_TOKEN_VALUE;
 extern unsigned int EXPR_POOL_SEG;
@@ -129,7 +129,7 @@ check:
     return node;
 }
 
-/* ---- PARSE_QUALIFIED_NAME (listing 5D01) ---- */
+/* ---- PARSE_QUALIFIED_NAME (ovr072:029F) ---- */
 #include <dos.h>
 #include "BCCREC6.H"
 
@@ -302,13 +302,13 @@ unsigned int far pascal PARSE_QUALIFIED_NAME(void)
         result=MAKE_INT_CONSTANT(MEMBER_W(member,MEMB_TYPE),(long)(int)MEMBER_W(member,MEMB_VALUE));
         inherited=0;
         if(!MEMBER_ACCESSIBLE(member,CURRENT_CLASS_TYPE))
-            REPORT_DIAGNOSTIC(MSG_NOT_ACCESSIBLE,FORMAT_MEMBER(member),0L);   /* 1.01: 2.0's 0xB6 */
+            REPORT_DIAGNOSTIC(MSG_NOT_ACCESSIBLE,FORMAT_MEMBER(member),0L);
         break;
     case MBK_STATIC:
         inherited=0;
         result=MAKE_SYMBOL_NODE(MEMBER_W(member,MEMB_VALUE));
         if(!MEMBER_ACCESSIBLE(member,CURRENT_CLASS_TYPE))
-            REPORT_DIAGNOSTIC(MSG_NOT_ACCESSIBLE,FORMAT_MEMBER(member),0L);   /* 1.01: 2.0's 0xB6 */
+            REPORT_DIAGNOSTIC(MSG_NOT_ACCESSIBLE,FORMAT_MEMBER(member),0L);
         break;
     case MBK_FUNCTION:
         if(!CTOR_THIS_SYMBOL || !inherited) {
@@ -328,7 +328,7 @@ unsigned int far pascal PARSE_QUALIFIED_NAME(void)
 }
 #undef TOKEN
 
-/* ---- PARSE_TYPE_CONSTRUCTOR_CALL (listing 6246) ---- */
+/* ---- PARSE_TYPE_CONSTRUCTOR_CALL (ovr072:07F0) ---- */
 #include <dos.h>
 
 extern unsigned int far pascal PARSE_ARGUMENT_LIST(unsigned int);
@@ -367,7 +367,7 @@ unsigned int far pascal PARSE_TYPE_CONSTRUCTOR_CALL(void)
     return expression;
 }
 
-/* ---- PARSE_NEW_EXPRESSION (listing 631C) ---- */
+/* ---- PARSE_NEW_EXPRESSION (ovr072:08C6) ---- */
 #include <dos.h>
 extern unsigned char far pascal IS_PAREN_TYPE_NAME(void);   /* 1.01: no argument (parser/OPPREC.C) */
 extern unsigned int far pascal PARSE_TYPE_NAME(unsigned int);
@@ -397,7 +397,7 @@ unsigned int far pascal PARSE_NEW_EXPRESSION(void)
     if(CURRENT_TOKEN==TOK_LPAREN) {
         ADVANCE_TOKEN();
         type=PARSE_TYPE_NAME(5);
-        REQUIRE_TOKEN_ELSE_ERROR(TOK_RPAREN,MSG_EXPECTED_233);   /* 1.01: 2.0's 0xE9 */
+        REQUIRE_TOKEN_ELSE_ERROR(TOK_RPAREN,MSG_EXPECTED_233);
     } else {
         type=PARSE_TYPE_NAME(4);
     }

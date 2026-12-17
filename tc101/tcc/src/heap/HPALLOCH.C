@@ -4,20 +4,18 @@
 /* 1.01: Turbo C 2.01 -B without -r- (sub sp,4 for the far item, node in SI; mov si,ax; mov ax,si) */
 /* Role: far-memory heap: the far allocation entry: allocates a node and a handle item
    pointing at it. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: HEAP_ALLOC_HANDLE, the far allocation entry for blocks that get
-   a heap-owned handle (see HPGETITM.C for handle items).  It makes sure
-   there are spare descriptors, takes a handle item, allocates a bank-0 node
-   of request bytes (HEAP_ALLOC_NODE), points the node's output at the item,
-   writes the block's segment into it and flags the node 4000h.  It returns
-   the item's far address, which the caller keeps (for example OBJSEGS.C's
-   object segment buffers).  When there is no room the status hook is
-   called with (1, 100h); if it frees memory (HEAP_STATUS back to 0) the
-   allocation is retried, else the item is given back, HEAP_STATUS is set to
-   1000h, the hook is called with (1, 1000h) and 0 is returned. */
-/* Complete181-byte reconstruction for resident0094:1B9A..1C4F.
-   Both genuine CS-to-DS loads remain explicit hardware interop. The hook
-   declaration describes its physical caller protocol, not a universal
-   ordinary-returning ABI of the installed CDECL/nonlocal handler. */
+/* Overview: HEAP_ALLOC_HANDLE, the far allocation entry for blocks that get a heap-owned
+   handle (see HPGETITM.C for handle items).  It makes sure there are spare descriptors,
+   takes a handle item, allocates a bank-0 node of request bytes (HEAP_ALLOC_NODE), points
+   the node's output at the item, writes the block's segment into it and flags the node
+   4000h.  It returns the item's far address, which the caller keeps (for example
+   OBJSEGS.C's object segment buffers).  When there is no room the status hook is called
+   with (1, 100h); if it frees memory (HEAP_STATUS back to 0) the allocation is retried,
+   else HEAP_STATUS is set to 1000h, the hook is called with (1, 1000h) and 0 is returned;
+   the handle item is not given back. */
+/* seg002:17B1, 0x9A bytes.  DS is set from the CS word HEAP_PROGRAM_DS in asm.  The status
+   hook is declared as this caller pushes its arguments; the handler installed
+   (OUT_OF_MEMORY_HANDLER) is cdecl and does not return. */
 #include <dos.h>
 /* 1.01: compiled by Turbo C 2.01 (TC201-only bytes: see the notes in the code) */
 #include "RHOUT.H"

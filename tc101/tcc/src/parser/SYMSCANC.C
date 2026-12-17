@@ -2,12 +2,11 @@
 /* opts: -mm -O -Z -p -Y -y -a */
 /* Role: end-of-file symbol scan (C mode); initialisation. Entry points: COMPILE_C_SOURCE,
    FINISH_COMPILATION, BEGIN_BACKEND_OUTPUT. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: start and end of a compilation by the C-mode front end.  BCC
-   2.0 has two front ends: the C front end (this directory's CDECL.C,
-   CDECLR.C and STMTC.C, with C symbol records CSYM_* and scopes
-   C_GLOBAL_SCOPE / C_FUNCTION_SCOPE) and the C++ front end (STMTCPP.C,
-   DECLSPEC.C and the rest).  The driver (OPTIONS.C) calls
-   COMPILE_C_SOURCE for a C compile.  The order is:
+/* Overview: start and end of a compilation by the C-mode front end.  TCC has two front
+   ends: the C front end (this directory's CDECL.C, CDECLR.C and STMTC.C, with C symbol
+   records CSYM_* and scopes C_GLOBAL_SCOPE / C_FUNCTION_SCOPE) and the C++ front end
+   (STMTCPP.C, DECLSPEC.C and the rest).  The driver (OPTIONS.C) calls COMPILE_C_SOURCE for
+   a C compile.  The order is:
      COMPILE_C_SOURCE -> BEGIN_SOURCE_FILE -> INIT_COMPILER_TABLES
        (pools, keyword names, pseudo-register symbols _AX.., intrinsics),
        then BCC_STATEMENT_MAIN, which parses the file;
@@ -18,11 +17,9 @@
      FINISH_COMPILATION -> SCAN_FILE_SYMBOLS_C reports unused and undefined
        names and reserves storage for tentative definitions, then shuts the
        back end down and frees the compile's memory.
-   SESSION_PHASE tracks progress: 1 after the source is open, 2 once the
-   back end has been started (BEGIN_BACKEND_OUTPUT returns at once if it
-   is already 2).  The C++ front end has its own scan, CHECK_FILE_SYMBOLS
-   in SYMSCAN.C.  The "row" and "listing" comments record where each
-   function sat in the original overlay. */
+   SESSION_PHASE tracks progress: 1 after the source is open, 2 once the back end has been
+   started (BEGIN_BACKEND_OUTPUT returns at once if it is already 2).  The C++ front end has
+   its own scan, CHECK_FILE_SYMBOLS in SYMSCAN.C. */
 #include <dos.h>
 #include "RTL.H"
 #include "DATA.H"
@@ -37,13 +34,11 @@
 extern struct C31Dispatch  OBJ_RECORD_HOOK,C_FRONTEND_HOOK_TABLE;
 static void near pascal BEGIN_SOURCE_FILE(char far *);
 
-/* ---- COMPILE_C_SOURCE (row 0000, listing D5A0) ---- */
-/* row X045_02 (offset 0x0000): stub 0CED:0020 = COMPILE_C_SOURCE */
+/* ---- COMPILE_C_SOURCE (ovr123:0000) ---- */
 /* Entry point of the C front end for one source file (name is its path):
    installs the C front end's hook table into OBJ_RECORD_HOOK, opens the
    file and initialises every table, then parses the whole file. */
-/* 1.01: no TRY_PCH_LOAD call (precompiled headers are 2.0's): TCC.EXE
-   goes from the near call at +1B straight to BCC_STATEMENT_MAIN at +1E. */
+/* 1.01: 2.0 tries to load a precompiled header before BCC_STATEMENT_MAIN. */
 void far pascal COMPILE_C_SOURCE(char far *name)
 {
     OBJ_RECORD_HOOK=C_FRONTEND_HOOK_TABLE;
@@ -60,8 +55,7 @@ extern void far pascal FREE_TAG_NODES(unsigned int);
 extern void far pascal FREE_OWNER_TAG(unsigned int);
 extern unsigned int far pascal RESTORE_MALLOC_POOL_MARK(void);
 
-/* ---- FINISH_COMPILATION (listing D5CC) ---- */
-/* row FINISH_COMPILATION (offset 0x002C): stub 0CED:0025 = FINISH_COMPILATION */
+/* ---- FINISH_COMPILATION (ovr123:0027) ---- */
 /* End of a C compile.  status is the error count (0 means success).
    Records the lowest free heap seen (MIN_FREE_HEAP, for statistics),
    and on success makes sure the back end is open and runs the
@@ -86,10 +80,7 @@ void far pascal FINISH_COMPILATION(unsigned int status)
 
 static void near pascal INIT_COMPILER_TABLES(void);
 
-/* ---- SCAN_FILE_SYMBOLS_C (listing D63F) ---- */
-/* row SCAN_FILE_SYMBOLS_C (offset 0x009F): static, no stub; also holds static BEGIN_SOURCE_FILE (0x02F7) */
-/* This row holds two private near functions: D63F (row offset 009F)
-   and D897 (row offset 02F7, after D63F's switch table). */
+/* ---- SCAN_FILE_SYMBOLS_C (ovr123:0099) ---- */
 extern unsigned int SCOPE_POOL_SEG; extern unsigned int NAME_POOL_SEG; extern unsigned int HASH_CHAIN_LINK_SEG;
 extern unsigned int DIAG_NAME_BUFFER;
 extern unsigned int near  NAME_HASH_TABLE[];
@@ -199,8 +190,7 @@ static void near pascal BEGIN_SOURCE_FILE(char far *name)
     C_UNNAMED_GLOBAL_LIST=0;
     INIT_COMPILER_TABLES();
     INIT_LEXER_STATE();
-    /* 1.01: no INIT_PCH_STATE call (one far call at +2FC, then the
-       name's length). */
+    /* 1.01: 2.0 resets its precompiled-header state here. */
     CURRENT_FILE_NAME=POOL_ALLOC(&STRING_POOL_SEG,STRING_LENGTH(name)+1);
     STRING_COPY((char far *)MK_FP(STRING_POOL_SEG,CURRENT_FILE_NAME),name);
     SOURCE_FILE_LIST=0;
@@ -221,8 +211,7 @@ extern unsigned int far pascal DECLARE_SYMBOL(unsigned int,unsigned int,unsigned
 extern void far pascal INIT_BACKEND(char far *);
 extern unsigned int far pascal DEFINE_SEGMENT(unsigned int,unsigned int,unsigned int,unsigned int);
 
-/* ---- BEGIN_BACKEND_OUTPUT (listing D91C) ---- */
-/* row BEGIN_BACKEND_OUTPUT (offset 0x037C): stub 0CED:002A = BEGIN_BACKEND_OUTPUT */
+/* ---- BEGIN_BACKEND_OUTPUT (ovr123:036A) ---- */
 /* Starts the back end once per compile (no-op when SESSION_PHASE is
    already 2).  Builds the types the C parser needs later
    (IMPLICIT_FUNCTION_TYPE for calls to undeclared functions,
@@ -276,8 +265,7 @@ extern void far pascal RESET_WARNINGS_TO_DEFAULT(void);
 extern void far pascal CLEAR_BACKEND_STATE(void);
 extern void far pascal INIT_LEXER_POOLS(void);
 
-/* ---- INIT_COMPILER_TABLES (listing DAA4) ---- */
-/* row INIT_COMPILER_TABLES (offset 0x0504): static, no stub */
+/* ---- INIT_COMPILER_TABLES (ovr123:04E6) ---- */
 /* Clears and initialises everything the C front end keeps per compile:
    the name hash table, the option set (SET_DEFAULT_OWNER_TAG), every record pool
    (types start from the fixed INITIAL_TYPE_POOL_IMAGE of 0x9C bytes holding
@@ -326,11 +314,9 @@ static void near pascal INIT_COMPILER_TABLES(void)
     POOL_DESC(HASH_CHAIN_LINK_SEG).unit=POOL_DESC(HASH_CHAIN_LINK_SEG).step=2;
     POOL_DESC(HASH_CHAIN_LINK_SEG).used=0;
     POOL_INIT(&POOL_DESC(HASH_CHAIN_LINK_SEG).segment,2);
-    /* 1.01: no POOL_HASH bank (2.0 initialises it here with 1; TCC.EXE
-       goes from HASH_CHAIN_LINK_SEG's POOL_INIT at +5E4 to C31_BANKS[0]). */
-    /* Documented exception (undefined behaviour in standard C, predictable in
-       BC): the original's macro sets CURRENT_BANK_INDEX on every use of the bank,
-       storing it four times (05EB, 05FF, 0611, 0625). */
+    /* 1.01: 2.0 sets up one more pool here. */
+    /* match: the macro sets CURRENT_BANK_INDEX on every use of the bank, as TCC.EXE stores
+       it four times (undefined behaviour in standard C, predictable in this compiler). */
 #define CURRENT_BANK(i) C31_BANKS[CURRENT_BANK_INDEX=(i)]
     CURRENT_BANK(0).unit=CURRENT_BANK(0).step=1;
     CURRENT_BANK(0).used=0;
@@ -360,9 +346,8 @@ static void near pascal INIT_COMPILER_TABLES(void)
             else if(CSYM_W(record,CSYM_OFFSET)==11) PSEUDO_REG_SP_SYMBOL=record;
         }
     }
-    /* Intrinsics: memory models from 3 up (probably compact, large, huge)
-       have far data pointers, so pointer parameters become kind 15
-       (TK_FAR_PTR) instead of 13 (TK_NEAR_PTR). */
+    /* Intrinsics: memory models from 3 up (probably compact, large, huge) have far data
+       pointers, so pointer parameters become TK_FAR_PTR instead of TK_NEAR_PTR. */
     extended=OPTION_MEMORY_MODEL>=MM_COMPACT;
     for(entry=INTRINSIC_TABLE,number=0;entry->name;entry++,number++) {
         for(index=0;index<entry->count;index++) {

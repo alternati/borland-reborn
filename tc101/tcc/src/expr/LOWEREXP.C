@@ -9,11 +9,11 @@
    place where possible:
    - enum types become their underlying integer type; member function pointers become
      the struct MEMBER_PTR_CLASS_TYPE;
-   - operator 0x42 (probably dereferencing a reference) becomes EOP_DEREF;
+   - EOP_ADDRESS_OF (operator 0x42) becomes EOP_DEREF;
    - "." with a bitfield member becomes a bitfield node (0x33);
-   - symbol leaves become the back end's leaf kinds (5 for automatic and register
-     variables, 4 with a segment for storage class 7) and point at the symbol's prepared
-     storage record (PREPARE_SYMBOL);
+   - symbol leaves become the back end's leaf kinds (5 for automatic and register variables,
+     4 with a segment for SC_PSEUDO_REG) and point at the symbol's prepared storage record
+     (PREPARE_SYMBOL);
    - ++ / -- become x++ / x-- (EOP_POSTINC/EOP_POSTDEC) or x += step / x -= step;
    - pointer minus pointer gets its own operator 0x2C;
    - assignment of arrays is marked as a struct copy;
@@ -22,7 +22,6 @@
      MEMBER_PTR_CLASS_TYPE whose initialiser is queued on PENDING_INIT_LIST (emitted
      later by cpp/CPPFINAL.C).
    Finally every node gets EXPR_KIND set from its type and its flag bytes cleared. */
-/* Lower expression forms and their saved symbol argument streams. */
 /* opts: -mm -G- -O -Z -p -Y -a -y */
 #include <dos.h>
 #include "BUILD.H"
@@ -127,7 +126,7 @@ static unsigned int far pascal LOWER_EXPR_TREE(unsigned int expression)
     }
     case EOP_MEMBER_PTR:
         LOWER_OP48_TO_TEMP_SYMBOL(expression);
-        /* The original kind48 lowers to the same symbol operations as kind1. */
+        /* Now it is a symbol, lowered as one: no break. */
     case EOP_SYMBOL:
         switch(SYM_B(EXPR_W(expression,EXPR_LEFT),SYM_STORAGE_CLASS)>>3) {
         case SC_AUTO:case SC_PARAM:
@@ -161,9 +160,9 @@ static unsigned int far pascal LOWER_EXPR_TREE(unsigned int expression)
                 EXPR_W(previous,EXPR_LEFT)=node;node=previous;
             }
             EXPR_W(result,EXPR_RIGHT)=node;
-            /* 1.01: TCC.EXE keeps this store (ovr095 04A4..04AF) instead of
-               cross-jumping it into EOP_DEC's identical store: built with -y, whose
-               line-number ops keep the two apart (without -y they are merged). */
+            /* 1.01: TCC.EXE keeps this store instead of cross-jumping it into EOP_DEC's
+               identical store: built with -y, whose line-number ops keep the two apart
+               (without -y they are merged). */
         }
         break;
     /* an assignment of an array type is a block copy: mark it as a struct assignment */
@@ -196,7 +195,7 @@ static unsigned int far pascal LOWER_EXPR_TREE(unsigned int expression)
     case EOP_SUB:
         if((EXPR_FLAGS[TYPE_W(EXPR_W(EXPR_W(expression,EXPR_LEFT),EXPR_TYPE),TYPE_KIND)]&KF_PTR_OR_SEG)&&
            (EXPR_FLAGS[TYPE_W(EXPR_W(EXPR_W(expression,EXPR_RIGHT),EXPR_TYPE),TYPE_KIND)]&KF_PTR_OR_SEG)) EXPR_W(result,EXPR_OP)=EOP_PTR_DIFF;
-        /* Both outcomes enter the original common right-before-left recursion. */
+        /* No break: the operands are lowered as any other operator's, right before left. */
     default:
         EXPR_W(result,EXPR_RIGHT)=LOWER_EXPR_TREE(EXPR_W(expression,EXPR_RIGHT));
         EXPR_W(result,EXPR_LEFT)=LOWER_EXPR_TREE(EXPR_W(expression,EXPR_LEFT));

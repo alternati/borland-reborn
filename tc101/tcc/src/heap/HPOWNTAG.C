@@ -15,20 +15,17 @@
    every block with a tag and CHANGE_TAG_NODES_MODE (RHAPI.C) changes their
    mode.  This file hands tags out and takes them back.  Owner tags are
    unrelated to the "tagged" flag 800h of the handle ring (HPRING.C). */
-/* CODE_2:2BD3..2C48: the owner-tag allocator and its release.
-   ALLOCATE_OWNER_TAG allocates an owner tag (the byte stored in
-   a heap node's owner_tag; see HPFREETG and RHAPI's CHANGE_TAG_NODES_MODE).  OWNER_TAG_BITMAP
-   holds 256 bits, one per tag, set while the tag is in use.  The first clear
-   bit is set and its tag number returned in AL; 0 when every tag is in use
-   (words of FFFFh are skipped).  Tag 0 is reserved: bit 0 is set in the
-   initial data.
-   BC 2.0 C with _loadds, register pseudo-variables and inline asm for the
-   string and rotate instructions.  The register moves are C (BCC's own
-   encodings) and the leas inline asm (BCC's built-in assembler keeps lea for
-   a global, which TASM's smart mode would turn into mov).
-   FREE_OWNER_TAG(tag) frees a tag: it releases every heap node the tag owns
-   (FREE_TAG_NODES), then clears the tag's bit (rol builds the mask; C has no
-   rotate operator).  The two were one module in an earlier stage of the recovery. */
+/* seg002:2641, 0x74 bytes: the owner-tag allocator and its release. ALLOCATE_OWNER_TAG
+   allocates an owner tag (the byte stored in a heap node's owner_tag; see HPFREETG and
+   RHAPI's CHANGE_TAG_NODES_MODE).  OWNER_TAG_BITMAP holds 256 bits, one per tag, set while
+   the tag is in use.  The first clear bit is set and its tag number returned in AL; 0 when
+   every tag is in use (words of FFFFh are skipped).  Tag 0 is reserved: bit 0 is set in the
+   initial data. C with _loadds, register pseudo-variables and inline asm for the string and
+   rotate instructions.  match: the register moves are C (the compiler's own encodings) and
+   the leas inline asm, kept as lea by -TjNOSMART (TASM's smart mode would turn them into
+   mov). FREE_OWNER_TAG(tag) frees a tag: it releases every heap node the tag owns
+   (FREE_TAG_NODES), then clears the tag's bit (rol builds the mask; C has no rotate
+   operator).  */
 #include "DATA.H"
 /* 1.01: the tag is passed as a word (push word [bp+6], no mov al / push ax) */
 extern void far pascal FREE_TAG_NODES(unsigned int tag);
@@ -65,7 +62,7 @@ found:
     _AX=_SI;
     _AX+=16;
     _AX-=_BX;
-    return _AL;     /* documented pseudo-register read */
+    return _AL;     /* pseudo-register read */
 }
 /* Frees every block owned by tag, then marks the tag free again. */
 void far pascal _loadds FREE_OWNER_TAG(unsigned int tag)

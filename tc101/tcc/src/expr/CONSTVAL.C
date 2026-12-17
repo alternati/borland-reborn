@@ -2,15 +2,15 @@
 /* opts: -mm -G- -O -Z -p -a */
 /* Role: expressions: parses a constant expression and returns its long value, else reports
    "Constant expression required". Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: evaluates an integer constant expression, probably for the
-   places the grammar needs a number (array bounds, enumerator values, bitfield widths,
-   case labels). CONST_EXPR_VALUE_BODY parses one assignment-expression, analyses it
-   with "int" as the expected type (INT_TYPE is BCC_TYPE_PTR[5], the int type),
-   simplifies it so constants fold, and stores the long result. If the
-   tree is not a constant it reports MSG_CONSTANT_EXPRESSION; an operator-0 node
-   (probably an expression that already failed with an error) quietly gives 1 so one
-   mistake does not cause a second message. The tree is freed in every case.
-   The function is static: it is reached from the other code of overlay ovr118. */
+/* Overview: evaluates an integer constant expression, probably for the places the grammar
+   needs a number (array bounds, enumerator values, bitfield widths, case labels).
+   CONST_EXPR_VALUE_BODY parses one assignment-expression, analyses it with "int" as the
+   expected type (INT_TYPE is BCC_TYPE_PTR[5], the int type), simplifies it so constants
+   fold, and stores the long result. If the tree is not a constant it reports
+   MSG_CONSTANT_EXPRESSION; an operator-0 node (probably an expression that already failed
+   with an error) quietly gives 1 so one mistake does not cause a second message. The tree
+   is freed in every case. The function is static: it is reached from the other code of
+   overlay ovr115. */
 
 #include <dos.h>
 #include "DATA.H"

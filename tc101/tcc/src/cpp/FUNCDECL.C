@@ -6,9 +6,8 @@
    BCC_TYPE_VALIDATE, TYPE_BUILD, BCC_TYPE_NORMALIZE. Map of all sources:
    docs/SOURCE-MAP.md. */
 /* Overview: C++ checks on declarations, called by the external-declaration parser
-   (parser/EXTDECL.C), the function-definition code (parser/FUNCDEF.C) and CLASSDEF.C.
-   The function names (BCC_TYPE_*, TYPE_BUILD, from the original TREL, TMETHOD, TLINK,
-   TCOMP, TMATCH, TVALID, TBIND, TNORM) do not say what they do:
+   (parser/EXTDECL.C), the function-definition code (parser/FUNCDEF.C) and CLASSDEF.C. The
+   function names (BCC_TYPE_*, TYPE_BUILD) do not say what they do:
    - BCC_TYPE_RELATION: a declaration with no declarator (a bare struct/union): an
      anonymous union's members become names in the current scope;
    - DEFINE_STATIC_DATA_MEMBER: the definition of a static data member X::m outside its class;
@@ -18,15 +17,11 @@
      constructors;
    - TYPE_BUILD: finds the member function X::f that an out-of-class definition defines;
    - BCC_TYPE_NORMALIZE: fixes up the type of a constructor or destructor being defined.
-   Several functions read records through raw offsets and register pseudo-variables
-   (_ES, _BX, _SI, _DI as in the original's register use, and do-nothing _AX=_AX or
-   _DI=_DI statements kept for byte matching). Offsets: symbol 0 SYM_OWNER_CLASS, 2
-   SYM_NAME, 4 SYM_TYPE, 6 SYM_FLAGS, 7 SYM_STORAGE_CLASS (11 a class name), 10
-   SYM_FUNC_FLAGS, 15 SYM_FUNC_KIND, 17 SYM_LINKAGE, 19 SYM_NEXT_OVERLOAD; type 0 kind
-   (0x11 array, 0x13 struct, 0x14 union), 2 attributes, 3 member class, 5 tag body, 7
-   target, 9 parameters, 12 function flags; tag body 2 members, 6 tag symbol, 24 class
-   flags; member 0 next, 2 name, 4 flags, 6 value. */
-/* Original CO03E (ovr_1cce_8758) as one source. */
+   Several functions read records through raw offsets and register pseudo-variables (_ES,
+   _BX, _SI, _DI; match: and do-nothing _AX=_AX or _DI=_DI statements). Offsets used: symbol
+   0 SYM_OWNER_CLASS, 2 SYM_NAME, 4 SYM_TYPE, 6 SYM_FLAGS, 7 SYM_STORAGE_CLASS; member 0
+   next, 2 name, 4 flags, 6 value; the other fields are named as in FIELDS.H. */
+/* The whole of overlay ovr116 (3344 bytes). */
 /* opts: -mm -G -O -Z -p -Y -a -y */
 #include <dos.h>
 #include "DATA.H"
@@ -38,18 +33,14 @@
 #include "POOL.H"
 #include "FIELDS.H"
 
-/* 1.01: the records are 1.01's (FIELDS.H names instead of 2.0's raw offsets): type kind
-   at 2, attributes 4, member class 6, target 8, parameters 0Ah, function flags 0Dh; a
-   class keeps its members (TAG_MEMBERS), tag symbol (TAG_SYMBOL) and class flags (a
-   byte, TAG_CLASS_FLAGS) in its own type record; symbol function flags (a byte) 0Ah,
-   function kind 0Eh, linkage 10h, next overload 12h. Token 0x82 (no storage class) is
-   0x81, and literal message numbers above 9 are one lower. */
+/* 1.01: a class keeps its members (TAG_MEMBERS), tag symbol (TAG_SYMBOL) and class flags (a
+   byte, TAG_CLASS_FLAGS) in its own type record; 2.0 has a record apart for them. */
 
 extern void far pascal REPORT_CURRENT_TOKEN(unsigned int);
 extern void far pascal REPORT_NAME_DIAGNOSTIC(unsigned int,unsigned int);
 extern unsigned int far pascal CREATE_TEMP_SYMBOL(unsigned int,unsigned char);
 
-/* ---- TREL (listing ovr_1cce_8758:7580) ---- */
+/* ---- BCC_TYPE_RELATION (ovr116:0000) ---- */
 /* BCC_TYPE_RELATION: type is the type of a declaration that declares no name, op its
    storage class token. An unnamed union becomes an anonymous union: a temporary object
    is created and each data member is declared as an alias of its member
@@ -101,7 +92,7 @@ extern void far pascal EMIT_ZERO_BYTES(unsigned int);
 extern void far pascal SET_STREAM(unsigned int);
 extern void (far pascal *SET_SYMBOL_SEGMENT_HOOK)(unsigned int,unsigned int);
 
-/* ---- TMETHOD (listing ovr_1cce_8758:7671) ---- */
+/* ---- DEFINE_STATIC_DATA_MEMBER (ovr116:00DB) ---- */
 /* DEFINE_STATIC_DATA_MEMBER: defines the static data member name of class context, declared
    type base (token is the storage class; any is an error). The class must have a
    static member of that name and type, else MSG_NOT_MEMBER or MSG_MULTIPLE_DECLARATION
@@ -154,7 +145,7 @@ unsigned int far pascal DEFINE_STATIC_DATA_MEMBER(unsigned int base,unsigned int
 
 extern void far pascal REPORT_CURRENT_TOKEN(unsigned int);
 
-/* ---- TLINK (listing ovr_1cce_8758:7804) ---- */
+/* ---- BCC_TYPE_LINK (ovr116:0267) ---- */
 /* BCC_TYPE_LINK: merges the default arguments of a redeclaration: left is the new
    function type, right the old one. A parameter defaulted in both is an error (0xA0);
    a default of the old declaration is copied into the new one. */
@@ -169,7 +160,7 @@ void far pascal BCC_TYPE_LINK(unsigned int left,unsigned int right)
     while(old) {
         if(FORMAL_W(old,FORMAL_DEFAULT_ARG)!=0) {
             if(FORMAL_W(new,FORMAL_DEFAULT_ARG)!=0)
-                REPORT_CURRENT_TOKEN(MSG_DEFAULT_ARG_CHANGED);     /* 1.01: 2.0's 0xA1 */
+                REPORT_CURRENT_TOKEN(MSG_DEFAULT_ARG_CHANGED);
             else
                 FORMAL_W(new,FORMAL_DEFAULT_ARG)=FORMAL_W(old,FORMAL_DEFAULT_ARG);
         }
@@ -178,7 +169,7 @@ void far pascal BCC_TYPE_LINK(unsigned int left,unsigned int right)
     }
 }
 
-/* ---- TCOMP (listing ovr_1cce_8758:78CD) ---- */
+/* ---- BCC_TYPE_COMPARE (ovr116:02BD) ---- */
 /* BCC_TYPE_COMPARE: 1 if two function types differ in their parameters, so the
    functions can be overloaded. When only one is a member function its this parameter
    is skipped. Parameters match when compatible (BCC_TYPE_PRED) or when one is an
@@ -228,7 +219,7 @@ extern long far pascal SPELL_SYMBOL_WITH_TYPE(unsigned int,unsigned int);
 extern long far pascal FORMAT_SYMBOL(unsigned int);
 extern long far pascal LINKAGE_NAME(unsigned int);
 
-/* ---- TMATCH (listing ovr_1cce_8758:7A0F) ---- */
+/* ---- BCC_TYPE_MATCH (ovr116:040F) ---- */
 /* BCC_TYPE_MATCH: a function named like the existing overload chain node is declared
    with type value and linkage mode. Walks the chain: a compatible type means a
    redeclaration (*selected gets it, default arguments are merged, the linkage must
@@ -289,7 +280,7 @@ extern void far pascal REPORT_CURRENT_TOKEN(unsigned int);
 extern unsigned char far pascal TYPES_COMPATIBLE(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int,unsigned int,unsigned char);
 
-/* ---- TVALID (listing ovr_1cce_8758:7BE1) ---- */
+/* ---- BCC_TYPE_VALIDATE (ovr116:05D1) ---- */
 /* BCC_TYPE_VALIDATE: checks function record of type type when it is declared. Marks
    it (SYM_FUNC_FLAGS 1) unless it is a conversion function. By the token its name
    stands for (TOKEN_FROM_NAME):
@@ -299,8 +290,8 @@ extern unsigned int far pascal MAKE_POINTER_TYPE(unsigned int,unsigned int,unsig
      class or pointer), destructors (6) and conversion functions (0x37) must be
      members; a constructor (5) that takes its own class by value is not allowed
      (MSG_CONSTRUCTOR_NOT) and the parameter is made a reference;
-   - other operators must have one (mode 1: unary) or two (mode 2: binary) operands
-     counting this; + - * & and token 42 may have either.
+   - other operators must have one (mode 1: unary) or two (mode 2: binary) operands counting
+     this; + - * & and token 0x2A (TOK_NOT) may have either.
    Wrong operand counts report 0x8F..0x91. has_result means "is a member function"
    (TYPE_MEMBER_CLASS set); a non-member operator needs a class (or reference to
    class) operand (MSG_MUST_MEMBER_FUNCTION). count includes this and, for a
@@ -423,7 +414,7 @@ extern unsigned char far pascal TYPES_COMPATIBLE(unsigned int,unsigned int,unsig
 extern void far pascal ADD_THIS_PARAMETER(unsigned int,unsigned int);
 extern void far pascal DECLARE_FUNCTION(unsigned int,unsigned int,unsigned int,unsigned int,unsigned int far *,unsigned char far *);
 
-/* ---- TBIND (listing ovr_1cce_8758:80A0) ---- */
+/* ---- TYPE_BUILD (ovr116:0A95) ---- */
 /* TYPE_BUILD: finds the member function of class scope that the out-of-class
    definition X::name with function type type defines; kind is the special kind (3
    constructor when name is the class name, which is then replaced by the constructor
@@ -483,7 +474,7 @@ finish:
 extern unsigned int far pascal LOOKUP_NAME(unsigned int);
 extern void far pascal ADD_HIDDEN_PARAMETER(unsigned int, unsigned int);
 
-/* ---- TNORM (listing ovr_1cce_8758:82D2) ---- */
+/* ---- BCC_TYPE_NORMALIZE (ovr116:0C3C) ---- */
 /* BCC_TYPE_NORMALIZE: prepares the type node of member function owner of class
    current before its definition: sets CURRENT_CLASS_TYPE, recognizes a constructor (a
    name equal to the class name; *kind becomes 3), gives constructors a result type of

@@ -14,16 +14,13 @@
    NAME_POOL_SEG and HASH_CHAIN_LINK_SEG described below, and the text banks C31_BANKS
    with CURRENT_BANK_INDEX, which this file advances when a bank is nearly full (64K
    segments, so text never crosses a segment). Names are never removed. */
-/* 1.01: carried from bc20/bcc's types/NAMEPOOL.C (ovr104_C140UNIT), which the carry
-   survey did not pair (TCC.EXE's ovr101 was listed as code with no BCC module): 2.0
-   rewrote both functions with inline assembly (strlen, block copy and compare loops; -B),
-   so no instruction of theirs is left to align. 1.01's file is plain C: it measures,
-   copies and compares the text with the run-time helpers STRING_LENGTH, STRING_COPY and
-   COMPARE_NAME, and needs neither -B nor TASM.
-   Built with -G- (as CPPFINAL.C): BCC_SYMBOL_CREATE's 'return node' in the chain search
-   is cross-jumped into the one after the first allocation (TCC.EXE: jne +2; jmp 0178h).
-   CROSS_JUMP_PASS (CROSSJMP.C) stops at a jumping predecessor when optimising for speed,
-   so under -G the two returns stay apart. */
+/* 1.01: 2.0 rewrote both functions with inline assembly (strlen, block copy and compare
+   loops; -B). 1.01's file is plain C: it measures, copies and compares the text with the
+   run-time helpers STRING_LENGTH, STRING_COPY and COMPARE_NAME, and needs neither -B nor
+   TASM. match: built with -G-: BCC_SYMBOL_CREATE's 'return node' in the chain search is
+   cross-jumped into the one after the first allocation. CROSS_JUMP_PASS (CROSSJMP.C) stops
+   at a jumping predecessor when optimising for speed, so under -G the two returns stay
+   apart. */
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"

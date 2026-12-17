@@ -1,9 +1,8 @@
 ; /* target: seg000_RLSHL */
 ; /* opts: /ml */
 ;
-; CODE_0:036C..038B, Borland run-time library (hand-written assembly).
-; F_LXLSH@: long DX:AX <<= CL (register call), result in DX:AX.
-; F_LXLSH@: DX:AX shifted left by CL.
+; seg000:0328, 0x1F bytes, Borland run-time library (hand-written assembly). F_LXLSH@: long
+; DX:AX <<= CL (register call), result in DX:AX. F_LXLSH@: DX:AX shifted left by CL.
 
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'

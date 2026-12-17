@@ -1,8 +1,8 @@
 #ifndef RHENTRY_H
 #define RHENTRY_H
 #include "RHHEAP.H"
-/* Unowned two-slot view of actual initializer stores at22/24.
-   No storage, common-layout rewrite or historical full-size assertion. */
+/* The two hooks of the heap control block that the initialisation stores, at +22h and
+   +24h. */
 typedef HeapNode near * (near pascal *HeapAllocateEntry)(unsigned int request);
 typedef unsigned int (near pascal *HeapReleaseEntry)(HeapNode near *node);
 struct HeapEntryBankView {

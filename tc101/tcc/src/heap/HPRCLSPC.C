@@ -14,20 +14,18 @@
    (ring entries newer than the tag cursor; see HPRING.C).  Reclaiming a node
    may free and merge descriptors, so after each attempt the walk checks
    whether the node was released (previous 0) and steps on from a live one. */
-/* CODE_2:0E22..0F0A, RECLAIM_FOR_SPACE: try to reclaim nodes until RH_AVAILABLE_SPACE
-   reaches needed.  It walks the node chain from first to stop, then once
-   more from restart to stop, skipping nodes flagged 801Ch and nodes in the
-   handle ring that are newer than the HANDLE_RING_TAG_CURSOR cursor.  Then it walks
-   the whole handle ring (as HPDESC's RH_RELEASE_FLAGGED does), skipping nodes
-   flagged 8018h.  Returns 0 once enough space is free, else 1000h.
+/* seg002:0C5E, 0xF4 bytes, RECLAIM_FOR_SPACE: try to reclaim nodes until RH_AVAILABLE_SPACE
+   reaches needed.  It walks the node chain from first to stop, then once more from restart
+   to stop, skipping nodes flagged 801Ch and nodes in the handle ring that are newer than
+   the HANDLE_RING_TAG_CURSOR cursor.  Then it walks the whole handle ring (as HPDESC's
+   RH_RELEASE_FLAGGED does), skipping nodes flagged 8018h.  Returns 0 once enough space is
+   free, else 1000h.
 
-   Compiled through TASM (-B).  Inline asm does the ring-age test and the
-   ring walk, because the ring is in the program's DS (through ES).
-   The age test's "mov al,[bx+0Dh]" reads node->ring_slot through the BX the
-   preceding C test left loaded with node, as the original does (0E43).
-   Segment set-up: _ES=ACTIVE_HEAP.program_segment (0E46, 0EB8), as in HPALLOCH.
-   Documented exception (pseudo-register read): _CX at 0ED2, the ring slot's
-   node the asm loaded. */
+   Compiled through TASM (-B).  Inline asm does the ring-age test and the ring walk, because
+   the ring is in the program's DS (through ES). The age test's "mov al,[bx+0Dh]" reads
+   node->ring_slot through the BX the preceding C test left loaded with node, as the
+   original does. match: pseudo-register read: _CX, the ring slot's node the
+   asm loaded. */
 #include <dos.h>
 /* 1.01: compiled by Turbo C 2.01 (TC201-only bytes: see the notes in the code) */
 #include "RHHEAP.H"

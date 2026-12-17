@@ -1,35 +1,34 @@
 /* target: seg002_RG2BTAIL */
 /* compiler: TC201 */
 /* opts: -mm -G -O -Z -p -B -k -a */
-/* 1.01: Turbo C 2.01 has no _loadds: the far entries are huge, which gives the same
-   push ds / mov ax,DGROUP / mov ds,ax frame; -k for the empty stubs' frames.  1.01's
-   code: no SWAP_PREPARE_FILE (INIT_SWAP_BANK grows the file at once), the swap
-   transfer splits FFFFh-byte nodes (FE00h + 200h), PIN_SEGMENT raises the limit by
-   paragraphs, the self-calling stubs are empty; locals TC201 would put in registers
-   are volatile, as in the other TC201 heap files. */
+/* 1.01: Turbo C 2.01 has no _loadds: the far entries are huge, which gives the same push ds
+   / mov ax,DGROUP / mov ds,ax frame; -k for the empty stubs' frames.  1.01's code:
+   INIT_SWAP_BANK grows the swap file at once (2.0 does it in a function of its own), the
+   swap transfer splits FFFFh-byte nodes (FE00h + 200h), PIN_SEGMENT raises the limit by
+   paragraphs, the self-calling stubs are empty; locals TC201 would put in registers are
+   volatile, as in the other TC201 heap files. */
 /* Role: far-memory heap: main heap set-up (INIT_MAIN_HEAP), conventional bank, swap-file
    bank, handle pointers, segment pinning and block moves. Entry points:
    HANDLE_ITEM_POINTER, PIN_SEGMENT, UNPIN_SEGMENT, CONV_FIND_FREE_NODE, RH_ROUND_REQUEST,
    RH_SELF_CALL_BEFORE_MOVES, RH_MOVE_BLOCK_UP, RH_MOVE_BLOCK_DOWN (+11 more). Map of all
    sources: docs/SOURCE-MAP.md. */
-/* Overview: this file sets up the far-memory heap that holds all of BCC's
-   large data (record pools, buffers, overlay code), and holds the code of two of
-   its banks: bank 0 (conventional memory) and the swap-file banks 1 and 2.
-   It runs at start-up (INIT_HEAP in RHINIT.C calls INIT_MAIN_HEAP and, with a
-   swap path, INIT_SWAP_BANK) and then whenever a block must be moved.
+/* Overview: this file sets up the far-memory heap that holds all of TCC's large data
+   (record pools, buffers, overlay code), and holds the code of two of its banks: bank 0
+   (conventional memory) and the swap-file banks 1 and 2. It runs at start-up (INIT_HEAP in
+   RHINIT.C calls INIT_MAIN_HEAP and, with a swap path, INIT_SWAP_BANK) and then whenever a
+   block must be moved.
 
    The heap model, used by every file in src/heap:
-   - Banks.  Memory is split into six banks: 0 conventional memory, 1 and 2 swap
-     files, 3 EMS, 4 extended memory, 5 an empty bank that only keeps the
-     descriptors of discarded blocks.  Each bank has a 50h-byte control record
-     (struct HeapControl, always reached as ACTIVE_HEAP at DS:0).  The six
-     records sit one after another at the start of bank 0's descriptor segment,
-     so HEAP_DESCRIPTOR_SEGMENTS[bank] (in the program's DS) is that segment plus
-     5 paragraphs per bank, or 0 when the bank is not set up.  Code selects a
-     bank by loading DS with that word; HEAP_PROGRAM_DS (a word in CODE_2) gets
-     the program's DS back.  Each bank has hooks in its record: +22h allocate,
-     +24h release, +26h find or make free space, +28h write a block into the
-     bank, +2Ah read a block out of it, +2Ch/+2Eh move a block within it.
+   - Banks.  Memory is split into six banks: 0 conventional memory, 1 and 2 swap files, 3
+     EMS, 4 extended memory, 5 an empty bank that only keeps the descriptors of discarded
+     blocks.  Each bank has a 50h-byte control record (struct HeapControl, always reached as
+     ACTIVE_HEAP at DS:0).  The six records sit one after another at the start of bank 0's
+     descriptor segment, so HEAP_DESCRIPTOR_SEGMENTS[bank] (in the program's DS) is that
+     segment plus 5 paragraphs per bank, or 0 when the bank is not set up.  Code selects a
+     bank by loading DS with that word; HEAP_PROGRAM_DS (a word in seg002's code) gets the
+     program's DS back.  Each bank has hooks in its record: +22h allocate, +24h release,
+     +26h find or make free space, +28h write a block into the bank, +2Ah read a block out
+     of it, +2Ch/+2Eh move a block within it.
    - Nodes (descriptors).  Every block, used or free, is described by a 22-byte
      HeapNode.  All nodes live in one table, from offset 1E0h in bank 0's
      descriptor segment (the descriptor block, itself a heap block); a bank n
@@ -84,8 +83,8 @@ struct HeapOutputWords {
     unsigned char preceding_observed_fields[0x0e];
     unsigned int offset,segment;
 };
-/* Far call vector in CODE_2 at 445D (RH_DISPATCH_NODE's), whose segment
-   word is filled with CS at start-up. */
+/* Segment word of RH_DISPATCH_NODE's far call vector, which lies in seg002's code; filled
+with CS at start-up. */
 extern unsigned int far CALLBACK_TABLE_PTR_SEG;
 extern unsigned int near pascal RH_DISPATCH_NODE(HeapNode near *node,
     unsigned int operation,void far *metadata,unsigned int option);
@@ -222,8 +221,8 @@ unsigned int near pascal RH_ROUND_REQUEST(unsigned int request)
     asm div word ptr DGROUP:ACTIVE_HEAP.unit_size;
 }
 
-/* Empty in 1.01 (2.0's calls itself forever); nothing is known to call it (one of
-   several such stubs in CODE_2, probably placeholders kept from Borland's source). */
+/* Empty in 1.01 (2.0's calls itself forever); nothing is known to call it (one of several
+   such stubs in seg002, probably placeholders kept from Borland's source). */
 void near pascal RH_SELF_CALL_BEFORE_MOVES(void)
 {
 }
@@ -439,9 +438,9 @@ unsigned int near pascal INIT_MAIN_HEAP(unsigned int start_seg,unsigned int end_
     ACTIVE_HEAP.bank_flags|=6;
     ACTIVE_HEAP.descriptor_block=(HeapNode near *)(entry=(HeapDescriptor near *)
         HEAP_ALLOC_NODE((unsigned int)end));
-    /* The block's output points at the bank table in the program's DS:
-       offset in C, segment (DGROUP) in asm through the BX the C store left
-       loaded with entry, as the original does at 33B2/33B7. */
+    /* The block's output points at the bank table in the program's DS: offset in C, segment
+       (DGROUP) in asm through the BX the C store left loaded with entry, as the original
+       does. */
     _BX=(unsigned int)entry;
     asm mov word ptr [bx+0Eh],offset DGROUP:HEAP_DESCRIPTOR_SEGMENTS;
     asm mov word ptr [bx+10h],DGROUP;
@@ -471,15 +470,12 @@ void near pascal RH_SELF_CALL_BEFORE_SWAP(void)
 unsigned int near pascal SWAP_EXTEND_FILE(unsigned long size);
 HeapNode near * near pascal SWAP_MAKE_ROOM(unsigned int size);
 
-/* 1.01 has no SWAP_PREPARE_FILE: INIT_SWAP_BANK grows the new file by 128K at
-   once. */
 
-/* Grow the active swap bank's file by size bytes: seek to its end and write
-   size bytes in pieces of at most 32K taken from whatever memory is at
-   4000:0000 (the contents do not matter, only the length).  Then duplicate
-   and close the handle, which makes DOS record the new length.  Returns 0,
-   or 1003h on any error.  The code after "ok:" can never run; it is in the
-   original. */
+/* Grow the active swap bank's file by size bytes: seek to its end and write size bytes in
+   pieces of at most 32K taken from whatever memory is at 4000:0000 (the contents do not
+   matter, only the length).  Then duplicate and close the handle, which makes DOS record
+   the new length.  Returns 0, or 1003h on any error.  The code at "dead:" can never run; it
+   is in the original. */
 unsigned int near pascal SWAP_EXTEND_FILE(unsigned long size)
 {
     volatile unsigned int buffer;
@@ -504,11 +500,11 @@ dead:
     return 0x1003;
 }
 
-/* Page a node in from (34FB) or out to (3574) the swap file: seek to the
-   node's key times the unit (unit_size), then read or write the node's request_size
-   bytes at segment target; a node of FFFFh bytes (the 64K save area) goes in
-   two pieces, FE00h bytes and then 200h at offset FE00h.  An I/O
-   error is reported through the status hook (1, E000h/E001h). */
+/* SWAP_READ_NODE and SWAP_WRITE_NODE: page a node in from or out to the swap file: seek to
+   the node's key times the unit (unit_size), then read or write the node's request_size
+   bytes at segment target; a node of FFFFh bytes (the 64K save area) goes in two pieces,
+   FE00h bytes and then 200h at offset FE00h.  An I/O error is reported through the status
+   hook (1, E000h/E001h). */
 #define SWAP_TRANSFER(io,code) \
     RH_DOS_SEEK(ACTIVE_HEAP.page_segment,(unsigned long)node->key*ACTIVE_HEAP.unit_size,0); \
     asm push word ptr DGROUP:ACTIVE_HEAP.page_segment; \

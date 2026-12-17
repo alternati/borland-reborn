@@ -1,9 +1,9 @@
 ; /* target: seg000_RSHAR */
 ; /* opts: /ml */
 ;
-; CODE_0:038B..03A9, Borland run-time library (hand-written assembly).
-; F_LXRSH@: signed long DX:AX >>= CL, result in DX:AX.
-; F_LXRSH@: DX:AX shifted right arithmetically by CL.
+; seg000:0347, 0x1E bytes, Borland run-time library (hand-written assembly). F_LXRSH@:
+; signed long DX:AX >>= CL, result in DX:AX. F_LXRSH@: DX:AX shifted right arithmetically by
+; CL.
 
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'

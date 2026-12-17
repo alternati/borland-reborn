@@ -9,10 +9,9 @@
    more character.  Callers: driver/SEGNAMES.C, which builds the output
    path from the -n directory, and DRVLINK.  For an empty path end points
    before the buffer, but the length test keeps it from being read. */
-/* Segment 0A3F:0003..005E, run-time path helper (Turbo C 2.01): upper-cases
-   the path (RTL_STRUPR, strupr; RSTRUPR.C) and
-   appends a '\' unless the path is
-   empty or already ends in '\', '/' or ':'. */
+/* seg013:000F, 0x5C bytes, run-time path helper (Turbo C 2.01): upper-cases the path
+   (RTL_STRUPR, strupr; RSTRUPR.C) and appends a '\' unless the path is empty or already
+   ends in '\', '/' or ':'. */
 extern void far pascal RTL_STRUPR(char far *text);
 extern unsigned int far pascal STRING_LENGTH(char far *);
 /* Upper-cases path and adds a '\' unless it is empty or already ends in '\', '/' or ':'. */

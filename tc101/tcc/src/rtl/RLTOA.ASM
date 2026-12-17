@@ -1,13 +1,11 @@
 ; /* target: seg038_RLTOA */
 ; /* opts: /ml */
 ;
-; CODE_40:0084..00CC, Borland run-time library (hand-written assembly):
-; number-to-decimal wrappers around RAHELP's cores (RTL_ULTOA_CORE unsigned,
-; RTL_LTOA_CORE signed), which take the value in DX:AX and the buffer in
-; ES:DI.  Far pascal.
-;   RTL_ULTOA10  ultoa10(char far *buf, unsigned long v); retf 8
-;   RTL_LTOA10  ltoa10(char far *buf, long v); retf 8
-;   RTL_UTOA10  utoa10(char far *buf, unsigned v); retf 6
+; seg038:0090, 0x48 bytes, Borland run-time library (hand-written assembly):
+; number-to-decimal wrappers around RAHELP's cores (RTL_ULTOA_CORE unsigned, RTL_LTOA_CORE
+; signed), which take the value in DX:AX and the buffer in ES:DI.  Far pascal. RTL_ULTOA10
+; ultoa10(char far *buf, unsigned long v); retf 8 RTL_LTOA10 ltoa10(char far *buf, long v);
+; retf 8 RTL_UTOA10 utoa10(char far *buf, unsigned v); retf 6
 
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'

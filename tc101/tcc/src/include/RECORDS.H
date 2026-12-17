@@ -1,12 +1,16 @@
-/* RECORDS.H: the layout of BCC's pool records as C structs, for reading and for a port.
-   Generated from FIELDS.H and the access widths the code uses
-   (generated during the readability pass).  The recovered sources do not use these
-   structs: they read records with the POOL.H accessors and the FIELDS.H offsets, because
-   that is how the original reached them -- rewriting the reads as struct members compiles
-   to different code in 65 of the 89 files that read records (tested), so the
-   original evidently used offsets, not members.  Members sharing an offset are a union;
-   a field that would overlap another member is left out.  FAM_AT(r) is record r of the
-   family's pool and FAM_ES(r) the same record reached through ES.  Byte-packed. */
+/* RECORDS.H: the layout of the pool records as C structs, for reading and for a port.
+   Generated from FIELDS.H and the access widths the code uses during bc20/bcc's readability
+   pass. The recovered sources do not use these structs: they read records with the POOL.H
+   accessors and the FIELDS.H offsets, because that is how the original reached them (in
+   2.0, rewriting the reads as struct members compiled to different code in 65 of the 89
+   files that read records, so the original evidently used offsets, not members). Members
+   sharing an offset are a union; a field that would overlap another member is left out.
+   NAME_AT(r) is record r of the pool and NAME_ES(r) the same record reached through ES,
+   with the prefix of each struct's fields for NAME. The offsets in the comments are 1.01's.
+   Compiled with -a, as TCC.EXE was, the members fall at those offsets, except in three
+   structs, which keep 2.0's order: Symbol from func_flags on (a byte in 1.01), TagBody
+   (1.01 keeps the body in the type record) and TypeRec's kind, attrs, member_class,
+   free_next, tag_body and debug_id. */
 #ifndef RECORDS_H
 #define RECORDS_H
 #include <dos.h>
@@ -136,10 +140,10 @@ struct Declarator {
     signed char distance;              /* 0x07 DCLR_DISTANCE */
     signed char extra_mods;            /* 0x08 DCLR_EXTRA_MODS */
     union {
-        unsigned int params;            /* 0x09 DCLR_PARAMS */
-        unsigned int ptr_base;          /* 0x09 DCLR_PTR_BASE */
+        unsigned int params;            /* 0x0A DCLR_PARAMS */
+        unsigned int ptr_base;          /* 0x0A DCLR_PTR_BASE */
     } u09;
-    unsigned int child;                 /* 0x0B DCLR_CHILD */
+    unsigned int child;                 /* 0x0C DCLR_CHILD */
 };
 #define DCLR_AT(r) ((struct Declarator far *)MK_FP(DECLARATOR_NODE_POOL_SEG,(r)))
 #define DCLR_ES(r) ((struct Declarator far *)MK_FP(_ES,(r)))
@@ -239,7 +243,7 @@ struct Label {
         unsigned int goto_temps;        /* 0x08 GOTO_TEMPS */
     } u08;
     unsigned char defined;               /* 0x0A LABEL_DEFINED */
-    unsigned int temps;                 /* 0x0B LABEL_TEMPS */
+    unsigned int temps;                 /* 0x0C LABEL_TEMPS */
 };
 #define LABEL_AT(r) ((struct Label far *)MK_FP(LABEL_POOL_SEG,(r)))
 #define LABEL_ES(r) ((struct Label far *)MK_FP(_ES,(r)))
@@ -365,9 +369,9 @@ struct RegHistory {
     unsigned char action;                /* 0x00 RHIST_ACTION */
     unsigned char is_word;               /* 0x01 RHIST_IS_WORD */
     unsigned char register_;             /* 0x02 RHIST_REGISTER */
-    unsigned int insn_index;            /* 0x03 RHIST_INSN_INDEX */
-    unsigned int value_op;              /* 0x05 RHIST_VALUE_OP */
-    unsigned int partner;               /* 0x07 RHIST_PARTNER */
+    unsigned int insn_index;            /* 0x04 RHIST_INSN_INDEX */
+    unsigned int value_op;              /* 0x06 RHIST_VALUE_OP */
+    unsigned int partner;               /* 0x08 RHIST_PARTNER */
 };
 #define RHIST_AT(r) ((struct RegHistory far *)MK_FP(REG_HISTORY_POOL_SEG,(r)))
 #define RHIST_ES(r) ((struct RegHistory far *)MK_FP(_ES,(r)))
@@ -410,10 +414,10 @@ struct SegDef {
     unsigned int class_name;            /* 0x0A SEGDEF_CLASS_NAME */
     long size;                  /* 0x0C SEGDEF_SIZE */
     unsigned char align;                 /* 0x10 SEGDEF_ALIGN */
-    unsigned int name;                  /* 0x11 SEGDEF_NAME */
+    unsigned int name;                  /* 0x12 SEGDEF_NAME */
     char pad_13[4];
-    unsigned int buffer_base;           /* 0x17 SEGDEF_BUFFER_BASE */
-    unsigned int parent_id;             /* 0x19 SEGDEF_PARENT_ID */
+    unsigned int buffer_base;           /* 0x18 SEGDEF_BUFFER_BASE */
+    unsigned int parent_id;             /* 0x1A SEGDEF_PARENT_ID */
 };
 #define SEGDEF_AT(r) ((struct SegDef far *)MK_FP(SEGDEF_POOL_SEG,(r)))
 #define SEGDEF_ES(r) ((struct SegDef far *)MK_FP(_ES,(r)))
@@ -454,37 +458,37 @@ struct Symbol {
         unsigned int alias_object;      /* 0x0A SYM_ALIAS_OBJECT */
         unsigned int global_flags;      /* 0x0A SYM_GLOBAL_FLAGS */
     } u0A;
-    unsigned char inline_access;         /* 0x0C SYM_INLINE_ACCESS */
+    unsigned char inline_access;         /* 0x0B SYM_INLINE_ACCESS */
     union {
-        unsigned int intrinsic_num;     /* 0x0D SYM_INTRINSIC_NUM */
-        unsigned int special_kind;      /* 0x0D SYM_SPECIAL_KIND */
-        unsigned int inline_pos;        /* 0x0D SYM_INLINE_POS */
+        unsigned int intrinsic_num;     /* 0x0C SYM_INTRINSIC_NUM */
+        unsigned int special_kind;      /* 0x0C SYM_SPECIAL_KIND */
+        unsigned int inline_pos;        /* 0x0C SYM_INLINE_POS */
     } u0D;
-    unsigned int func_kind;             /* 0x0F SYM_FUNC_KIND */
-    unsigned int linkage;               /* 0x11 SYM_LINKAGE */
-    unsigned int next_overload;         /* 0x13 SYM_NEXT_OVERLOAD */
-    unsigned int virtual_index;         /* 0x15 SYM_VIRTUAL_INDEX */
+    unsigned int func_kind;             /* 0x0E SYM_FUNC_KIND */
+    unsigned int linkage;               /* 0x10 SYM_LINKAGE */
+    unsigned int next_overload;         /* 0x12 SYM_NEXT_OVERLOAD */
+    unsigned int virtual_index;         /* 0x14 SYM_VIRTUAL_INDEX */
 };
 #define SYM_AT(r) ((struct Symbol far *)MK_FP(SYMBOL_POOL_SEG,(r)))
 #define SYM_ES(r) ((struct Symbol far *)MK_FP(_ES,(r)))
 struct TagBody {
     unsigned int debug_id;              /* 0x00 TAG_DEBUG_ID */
-    unsigned int members;               /* 0x02 TAG_MEMBERS */
+    unsigned int members;               /* 0x08 TAG_MEMBERS */
     union {
-        unsigned int enum_base;         /* 0x04 TAG_ENUM_BASE */
-        unsigned int size;              /* 0x04 TAG_SIZE */
+        unsigned int enum_base;         /* 0x0A TAG_ENUM_BASE */
+        unsigned int size;              /* 0x0A TAG_SIZE */
     } u04;
-    unsigned int symbol;                /* 0x06 TAG_SYMBOL */
-    unsigned int debug_class_index;     /* 0x08 TAG_DEBUG_CLASS_INDEX */
+    unsigned int symbol;                /* 0x0E TAG_SYMBOL */
+    unsigned int debug_class_index;     /* 0x10 TAG_DEBUG_CLASS_INDEX */
     char pad_0A[2];
-    unsigned int bases;                 /* 0x0C TAG_BASES */
-    unsigned int access_decls;          /* 0x0E TAG_ACCESS_DECLS */
-    unsigned int vtable_size;           /* 0x10 TAG_VTABLE_SIZE */
-    unsigned int vtable_symbol;         /* 0x12 TAG_VTABLE_SYMBOL */
-    unsigned int this_type;             /* 0x14 TAG_THIS_TYPE */
-    unsigned int own_size;              /* 0x16 TAG_OWN_SIZE */
-    unsigned int class_flags;           /* 0x18 TAG_CLASS_FLAGS */
-    unsigned int word_1a;               /* 0x1A TAG_DDVT_COUNT */
+    unsigned int bases;                 /* 0x14 TAG_BASES */
+    unsigned int access_decls;          /* 0x16 TAG_ACCESS_DECLS */
+    unsigned int vtable_size;           /* 0x18 TAG_VTABLE_SIZE */
+    unsigned int vtable_symbol;         /* 0x1A TAG_VTABLE_SYMBOL */
+    unsigned int this_type;             /* 0x1C TAG_THIS_TYPE */
+    unsigned int own_size;              /* 0x1E TAG_OWN_SIZE */
+    unsigned int class_flags;           /* 0x20 TAG_CLASS_FLAGS */
+    unsigned int word_1a;               /* 2.0 only: TAG_DDVT_COUNT */
 };
 #define TAG_AT(r) ((struct TagBody far *)MK_FP(TAG_BODY_POOL_SEG,(r)))
 #define TAG_ES(r) ((struct TagBody far *)MK_FP(_ES,(r)))
@@ -496,36 +500,36 @@ struct TempDtor {
 #define TDTOR_AT(r) ((struct TempDtor far *)MK_FP(TEMP_ENTRY_POOL_SEG,(r)))
 #define TDTOR_ES(r) ((struct TempDtor far *)MK_FP(_ES,(r)))
 struct TypeRec {
-    unsigned int kind;                  /* 0x00 TYPE_KIND */
-    unsigned char attrs;                 /* 0x02 TYPE_ATTRS */
+    unsigned int kind;                  /* 0x02 TYPE_KIND */
+    unsigned char attrs;                 /* 0x04 TYPE_ATTRS */
     union {
-        unsigned int member_class;      /* 0x03 TYPE_MEMBER_CLASS */
-        unsigned int free_next;         /* 0x03 TYPE_FREE_NEXT */
-        unsigned int c_size;            /* 0x03 TYPE_C_SIZE */
-        unsigned int c_target;          /* 0x03 TYPE_C_TARGET */
+        unsigned int member_class;      /* 0x06 TYPE_MEMBER_CLASS */
+        unsigned int free_next;         /* 0x06 TYPE_FREE_NEXT */
+        unsigned int c_size;            /* 0x04 TYPE_C_SIZE */
+        unsigned int c_target;          /* 0x04 TYPE_C_TARGET */
     } u03;
     union {
-        unsigned int tag_body;          /* 0x05 TYPE_TAG_BODY */
-        unsigned int debug_id;          /* 0x05 TYPE_DEBUG_ID */
-        unsigned int c_params;          /* 0x05 TYPE_C_PARAMS */
-        unsigned int c_ptr_base;        /* 0x05 TYPE_C_PTR_BASE */
-        unsigned int c_members;         /* 0x05 TYPE_C_MEMBERS */
+        unsigned int tag_body;          /* 0x0C TYPE_TAG_BODY */
+        unsigned int debug_id;          /* 0x00 TYPE_DEBUG_ID */
+        unsigned int c_params;          /* 0x06 TYPE_C_PARAMS */
+        unsigned int c_ptr_base;        /* 0x06 TYPE_C_PTR_BASE */
+        unsigned int c_members;         /* 0x06 TYPE_C_MEMBERS */
     } u05;
     union {
-        unsigned int target;            /* 0x07 TYPE_TARGET */
-        signed char c_ptr_quals;       /* 0x07 TYPE_C_PTR_QUALS */
-        unsigned char c_call_conv;       /* 0x07 TYPE_C_CALL_CONV */
-        unsigned int c_tag_symbol;      /* 0x07 TYPE_C_TAG_SYMBOL */
+        unsigned int target;            /* 0x08 TYPE_TARGET */
+        signed char c_ptr_quals;       /* 0x08 TYPE_C_PTR_QUALS */
+        unsigned char c_call_conv;       /* 0x08 TYPE_C_CALL_CONV */
+        unsigned int c_tag_symbol;      /* 0x08 TYPE_C_TAG_SYMBOL */
     } u07;
     union {
-        unsigned int params;            /* 0x09 TYPE_PARAMS */
-        unsigned int ptr_base;          /* 0x09 TYPE_PTR_BASE */
-        long array_count;       /* 0x09 TYPE_ARRAY_COUNT */
-        unsigned char c_byte9;           /* 0x09 TYPE_C_BYTE9 */
+        unsigned int params;            /* 0x0A TYPE_PARAMS */
+        unsigned int ptr_base;          /* 0x0A TYPE_PTR_BASE */
+        long array_count;       /* 0x0A TYPE_ARRAY_COUNT */
+        unsigned char c_byte9;           /* 0x0A TYPE_C_BYTE9 */
     } u09;
     union {
-        unsigned char ptr_mode;          /* 0x0D TYPE_PTR_MODE */
-        unsigned int dim_expr;          /* 0x0D TYPE_DIM_EXPR */
+        unsigned char ptr_mode;          /* 0x0E TYPE_PTR_MODE */
+        unsigned int dim_expr;          /* 0x0E TYPE_DIM_EXPR */
     } u0D;
 };
 #define TYPE_AT(r) ((struct TypeRec far *)MK_FP(TYPE_POOL,(r)))
@@ -537,17 +541,17 @@ struct Variable {
     unsigned char type_kind;             /* 0x06 VAR_TYPE_KIND */
     unsigned char register_;             /* 0x07 VAR_REGISTER */
     unsigned char preferred_reg;         /* 0x08 VAR_PREFERRED_REG */
-    unsigned int segment;               /* 0x09 VAR_SEGMENT */
-    unsigned int type;                  /* 0x0B VAR_TYPE */
-    unsigned char symbol_kind;           /* 0x0D VAR_SYMBOL_KIND */
-    unsigned char flags;                 /* 0x0E VAR_FLAGS */
-    unsigned int frame_offset;          /* 0x0F VAR_FRAME_OFFSET */
-    unsigned int use_count;             /* 0x11 VAR_USE_COUNT */
-    unsigned int es_class_weight;       /* 0x13 VAR_ES_CLASS_WEIGHT */
-    unsigned int index_weight;          /* 0x15 VAR_INDEX_WEIGHT */
-    unsigned int shift_count_uses;      /* 0x17 VAR_SHIFT_COUNT_USES */
-    unsigned int store_stamp;           /* 0x19 VAR_STORE_STAMP */
-    unsigned int excluded_regs;         /* 0x1B VAR_EXCLUDED_REGS */
+    unsigned int segment;               /* 0x0A VAR_SEGMENT */
+    unsigned int type;                  /* 0x0C VAR_TYPE */
+    unsigned char symbol_kind;           /* 0x0E VAR_SYMBOL_KIND */
+    unsigned char flags;                 /* 0x0F VAR_FLAGS */
+    unsigned int frame_offset;          /* 0x10 VAR_FRAME_OFFSET */
+    unsigned int use_count;             /* 0x12 VAR_USE_COUNT */
+    unsigned int es_class_weight;       /* 0x14 VAR_ES_CLASS_WEIGHT */
+    unsigned int index_weight;          /* 0x16 VAR_INDEX_WEIGHT */
+    unsigned int shift_count_uses;      /* 0x18 VAR_SHIFT_COUNT_USES */
+    unsigned int store_stamp;           /* 0x1A VAR_STORE_STAMP */
+    unsigned int excluded_regs;         /* 0x1C VAR_EXCLUDED_REGS */
 };
 #define VAR_AT(r) ((struct Variable far *)MK_FP(VARIABLE_TABLE_SEG,(r)))
 #define VAR_ES(r) ((struct Variable far *)MK_FP(_ES,(r)))

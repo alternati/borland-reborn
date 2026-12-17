@@ -66,9 +66,9 @@ static unsigned char far pascal IS_STANDARD_CONVERSION(register unsigned int lef
     return 0;
 }
 /* IS_PROMOTION: 1 if right promotes to left: the same integral kind, int from char,
-   unsigned char or short (kinds below 4), unsigned int from unsigned short, or a
-   floating type to a larger one other than long double. An enum counts as its
-   underlying type (TAG_ENUM_BASE, tag word 4). */
+   unsigned char or short (kinds below 4), unsigned int from unsigned short, or a floating
+   type to a larger one other than long double. An enum counts as its underlying type
+   (TAG_ENUM_BASE). */
 /* 1.01: the enum's underlying type is in its own record (mov ax,[es:bx+0Ah]), and kind
    and other are the register variables (SI, DI), right not (TCC keeps it in DX). */
 static unsigned char near pascal IS_PROMOTION(unsigned int left,unsigned int right)
@@ -386,8 +386,7 @@ static unsigned int near pascal FIND_CONVERSION_FUNCTION(unsigned int desired,un
         symbol=SYM_W(symbol,SYM_NEXT_OVERLOAD);
     }
     if(!count) {
-        /* 1.01: the base list is read from the class's own record (+14h), and a base's
-           function is counted even when it is first (no cmp di,[bp-4]). */
+        /* 1.01: a base's function is counted even when it is first (no cmp di,[bp-4]). */
         base=TYPE_W(type,TAG_BASES);
         while(base) {
             symbol=FIND_CONVERSION_FUNCTION(desired,BASE_W(base,BASE_TYPE),exact,mask,line,column,reported);

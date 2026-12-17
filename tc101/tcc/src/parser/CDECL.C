@@ -4,7 +4,7 @@
    BCC_STATEMENT_MAIN, TOKEN_STARTS_TYPE, BCC_STMT_BUILD, REPORT_AND_SKIP,
    BCC_STMT_DECL_PARSE, BCC_STMT_FUNCTION_NEAR, BCC_STMT_BIND_FIELD, STBEGIN (+3 more). Map
    of all sources: docs/SOURCE-MAP.md. */
-/* Original CO046 (ovr_1cf2_9000) as one source. */
+/* The whole of overlay ovr124 (10808 bytes). */
 /* opts: -mm -G -O -Z -p -Y -y -a */
 /* Overview: declarations in the C front end (COMPILE_C_SOURCE, for .c
    files).  BCC_STATEMENT_MAIN is the top of the C parse: it reads external
@@ -59,7 +59,7 @@ extern int far pascal LEX_NEXT_TOKEN(void);
 extern void far pascal NESTING_CHECK(void);
 extern void far pascal PARSE_ASM_STATEMENT(void);
 
-/* ---- STMAIN (listing ovr_1cf2_9000:0000) ---- */
+/* ---- BCC_STATEMENT_MAIN (ovr124:0000) ---- */
 /* Parses a whole C file: external declarations, file-level asm
    statements, stray '}' errors.  A declaration without storage class is a
    global definition (class 1); auto and register are not allowed here.
@@ -105,7 +105,7 @@ next:
 static unsigned int near pascal BCC_STMT_SPECIAL_CHECK(unsigned int name);
 extern long TOKEN_CONST_VALUE;
 
-/* ---- STCLASS (listing ovr_1cf2_9000:0118) ---- */
+/* ---- TOKEN_STARTS_TYPE (ovr124:00FF) ---- */
 /* Nonzero if token kind can start declaration specifiers: a keyword with
    flag 0x30 in TOKEN_START_FLAGS, or an identifier naming a typedef
    (BCC_STMT_SPECIAL_CHECK reads the identifier from TOKEN_CONST_VALUE). */
@@ -125,7 +125,7 @@ extern unsigned int (far pascal *MODE_HOOK)(unsigned int);
 extern struct C16Spec far pascal BCC_STMT_BEGIN(struct C16Spec);
 extern int far pascal LEX_NEXT_TOKEN(void);
 
-/* ---- STBUILD (listing ovr_1cf2_9000:0147) ---- */
+/* ---- BCC_STMT_BUILD (ovr124:012E) ---- */
 /* Parses declaration specifiers and returns the base type (0 after an
    error).  Leaves the storage class in C_DECL_STORAGE_CLASS (0 if none),
    const and volatile in C_DECL_SYMBOL_FLAGS and modifiers in
@@ -221,7 +221,7 @@ conflict:
 extern struct C16Spec C_DECL_MODIFIERS;
 extern unsigned int far pascal LOOKUP_SYMBOL(unsigned int,unsigned int,unsigned char);
 
-/* ---- LG0BB (listing ovr_1cf2_9000:053C) ---- */
+/* ---- BCC_STMT_SPECIAL_CHECK (ovr124:050E) ---- */
 /* If name is a typedef in scope, returns its type (a typedef declared with
    far data, flag 0x10, also sets the far modifier); else 0. */
 static unsigned int near pascal BCC_STMT_SPECIAL_CHECK(unsigned int name)
@@ -247,7 +247,7 @@ extern unsigned int far pascal LOOKUP_SYMBOL(unsigned int,unsigned int,unsigned 
 extern unsigned int far pascal DECLARE_SYMBOL(unsigned int,unsigned int,unsigned char,unsigned int,unsigned int,unsigned int,unsigned int);
 extern char far *far pascal NAME_TEXT_COPY(unsigned int);
 
-/* ---- STALLOC (listing ovr_1cf2_9000:0592) ---- */
+/* ---- BCC_STMT_ALLOC (ovr124:0564) ---- */
 void far cdecl REPORT_AND_SKIP(unsigned int error,char far *text);
 extern unsigned int far pascal PARSE_CONSTANT_EXPR(unsigned int);
 extern unsigned int (far pascal *MODE_HOOK)(unsigned int);
@@ -444,7 +444,7 @@ extern unsigned int far pascal DECLARE_SYMBOL(unsigned int,unsigned int,unsigned
 extern unsigned int far pascal PARSE_CONSTANT_EXPR(unsigned int);
 void far cdecl REPORT_AND_SKIP(unsigned int error,char far *text);
 
-/* ---- STLOOK (listing ovr_1cf2_9000:0C48) ---- */
+/* ---- BCC_STMT_LOOKUP (ovr124:0BF4) ---- */
 /* Parses an enum specifier after its keyword and returns the type.  Each
    enumerator becomes a class 9 symbol holding its value; values count up
    from the previous one unless given.  An enum whose values fit in a
@@ -531,7 +531,7 @@ extern unsigned char TOKEN_PUSHED_BACK;
 extern int far pascal LEX_NEXT_TOKEN(void);
 extern void far pascal BCC_LEX_RESTORE(unsigned int);
 
-/* ---- STERR (listing ovr_1cf2_9000:0EEF) ---- */
+/* ---- REPORT_AND_SKIP (ovr124:0E9B) ---- */
 /* Reports error (with text) and recovers: skips tokens up to ';' or a '}'
    (left pushed back), stepping over whole brace groups and draining the
    characters of string literals.  In MACRO_MODE (inside #if) it skips to
@@ -572,7 +572,7 @@ void far cdecl REPORT_AND_SKIP(unsigned int error,char far *text)
 
 extern unsigned int C_DECL_STORAGE_CLASS,TOKEN_TYPE;
 
-/* ---- STWRAP (listing ovr_1cf2_9000:0FDE) ---- */
+/* ---- BCC_STMT_DECL_PARSE (ovr124:0F8A) ---- */
 /* Parses one local declaration (no storage class means auto). */
 void far pascal BCC_STMT_DECL_PARSE(void)
 {
@@ -591,7 +591,7 @@ extern unsigned char LANGUAGE_MODE; extern unsigned char TOKEN_PUSHED_BACK; exte
 extern signed char OPTION_AUTO_FAR_DATA;
 extern unsigned int far pascal DECLARE_SYMBOL(unsigned int,unsigned int,unsigned char,unsigned int,unsigned int,unsigned int,unsigned int);
 
-/* ---- STPARSE (listing ovr_1cf2_9000:100E) ---- */
+/* ---- BCC_STMT_PARSE_NEXT (ovr124:0FBA) ---- */
 extern char far * far pascal NAME_TEXT_COPY(unsigned int);
 extern int far pascal LEX_NEXT_TOKEN(void);
 extern unsigned int far pascal DEFINE_FAR_SEGMENT(void);
@@ -604,20 +604,16 @@ extern void (far pascal *STREAM_HOOK)(unsigned int);
 extern void (far pascal *ALIGN_OUTPUT_HOOK)(unsigned int);
 extern void (far pascal *DEFINE_SYMBOL_HERE_HOOK)(unsigned int);
 extern void (far pascal *RESERVE_BYTES_HOOK)(unsigned int);
-/* Parses the declarators of one declaration with storage class kind and
-   base type base.  allowed is nonzero at file level (function definitions
-   and old-style parameter lists allowed).  For each declarator: a function
-   is declared (class 2 or 3; a definition goes to BCC_STMT_MEMBER_NEAR);
-   an object gets its class, its segment (linkage: BSS, data, a far
-   segment, or 0xFFFF for a communal variable with -Fc, OPTION_COMDEFS)
-   and its flag word (_DI: 4 near data, 0x10 far data, 0x20 initialised or
-   local, 0x400 pascal naming, 8 register), possibly moved to far data by
-   automatic far data (-Ff, FAR_DATA_THRESHOLD).  Then the initializer: a
-   static object is written as data by STINIT (char arrays of strings with
-   -d, OPTION_MERGE_STRINGS, go to the merged string pool instead), an auto or
-   register object is initialised by code (BCC_STMT_FINISH_NEAR); a block
-   static without initializer reserves its storage at once.  Returns 1 if
-   the declaration ended with ';'. */
+/* Parses the declarators of one declaration with storage class kind and base type base.
+   allowed is nonzero at file level (function definitions and old-style parameter lists
+   allowed).  For each declarator: a function is declared (class 2 or 3; a definition goes
+   to BCC_STMT_MEMBER_NEAR); an object gets its class, its segment (linkage: BSS, data or a
+   far segment) and its flag word (_DI: 4 near data, 0x10 far data, 0x20 initialised or
+   local, 0x400 pascal naming, 8 register). Then the initializer: a static object is written
+   as data by STINIT (char arrays of strings with -d, OPTION_MERGE_STRINGS, go to the merged
+   string pool instead), an auto or register object is initialised by code
+   (BCC_STMT_FINISH_NEAR); a block static without initializer reserves its storage at once.
+   Returns 1 if the declaration ended with ';'. */
 static int near pascal BCC_STMT_PARSE_NEXT(unsigned int kind,unsigned int base,unsigned int allowed)
 {
     unsigned int type,mode,decl,saved,flags,linkage,result,temporary,output,buffer;
@@ -700,8 +696,8 @@ again:
         break;
     }
 define:
-    /* 1.01: no automatic far data (-Ff, OPTION_AUTO_FAR_DATA): the symbol
-       is declared straight after the switch */
+    /* 1.01: no automatic far data (2.0's -Ff): the symbol is declared straight after the
+       switch */
     _SI=DECLARE_SYMBOL(C_DECLARATOR_NAME,C_DECL_SCOPE,0,mode,type,linkage,flags|_DI|C_DECL_SYMBOL_FLAGS);
     if(mode==SC_AUTO || mode==SC_PARAM) {
         _AX=FIND_OR_ADD_VARIABLE(_SI,(_ES=TYPE_POOL,_BX=type,ES_B(_BX,TYPE_C_KIND)),(_ES=CSYM_POOL_SEG,ES_B(_SI,CSYM_FLAGS)));
@@ -767,7 +763,7 @@ extern char far * far pascal NAME_TEXT_COPY(unsigned int);
 extern void far pascal POOL_TRIM(unsigned int far *,unsigned int);
 extern unsigned int far pascal INIT_FUNCTION_STATE(unsigned int,unsigned int,unsigned int,unsigned char,unsigned char,unsigned int,unsigned int,unsigned int,unsigned int,unsigned int);
 
-/* ---- STMEMBER (listing ovr_1cf2_9000:16CB) ---- */
+/* ---- BCC_STMT_MEMBER_NEAR (ovr124:1556) ---- */
 extern int far pascal LEX_NEXT_TOKEN(void);
 extern unsigned int far pascal NEW_SCOPE_ENTER_BLOCK(unsigned int,unsigned int);
 extern void far pascal APPEND_BLOCK_CHAIN(unsigned int,unsigned int,unsigned int);
@@ -830,7 +826,7 @@ static int near pascal BCC_STMT_MEMBER_NEAR(unsigned int kind,unsigned int bindi
     APPEND_BLOCK_CHAIN(BCC_TREE_SPECIAL,STMT_SCOPE_BLOCK=NEW_SCOPE_ENTER_BLOCK(C_FUNCTION_SCOPE,0),LOOP_BLOCK_WEIGHT);
     count=BCC_STMT_COUNT_NEAR(parameters);
     _ES=CSYM_POOL_SEG;
-    if(ES_W(_SI,CSYM_NAME)==MAIN_SYMBOL && count>0) { /* 1.01: no Windows mode test */
+    if(ES_W(_SI,CSYM_NAME)==MAIN_SYMBOL && count>0) { /* 2.0: not in Windows mode */
         DECLARE_NAMED_GLOBAL_HOOK(OPTION_UNDERSCORES?STR_SETARGV:STR_SETARGV_2,0);
         if(count>=3) DECLARE_NAMED_GLOBAL_HOOK(OPTION_UNDERSCORES?STR_SETENVP:STR_SETENVP_2,0);
     }
@@ -858,7 +854,7 @@ extern unsigned int (far pascal *MODE_HOOK)(unsigned int);
 extern int far pascal TYPE_RECORDS_COMPATIBLE(unsigned int,unsigned int,unsigned char);
 extern char far *far pascal NAME_TEXT_COPY(unsigned int);
 
-/* ---- STEND (listing ovr_1cf2_9000:19D1) ---- */
+/* ---- BCC_STMT_END_NEAR (ovr124:185D) ---- */
 /* Checks old-style parameter types left (after the default promotions:
    float to double, small integers by INTEGRAL_PROMOTION_KIND) against the
    prototype parameter list right of function record, then the counts:
@@ -908,7 +904,7 @@ extern unsigned int far pascal PTR_TYPE_FOR_MODIFIER(unsigned int,unsigned char,
 extern unsigned int far pascal DECLARE_SYMBOL(unsigned int,unsigned int,unsigned char,unsigned int,unsigned int,unsigned int,unsigned int);
 extern int far pascal LEX_NEXT_TOKEN(void);
 
-/* ---- STCTYPE (listing ovr_1cf2_9000:1B3B) ---- */
+/* ---- BCC_STMT_CHECK_TYPE_NEAR (ovr124:19C8) ---- */
 /* Parses the declarators of one old-style parameter declaration ("int a,
    *b;") and gives each named parameter its type (functions become
    pointers); a typedef here (kind 8) is declared globally instead.
@@ -943,7 +939,7 @@ static unsigned int near pascal BCC_STMT_CHECK_TYPE_NEAR(unsigned int kind,unsig
 extern unsigned int SCOPE_POOL_SEG;
 extern unsigned int BCC_TREE_SPECIAL;
 
-/* ---- STFUNC (listing ovr_1cf2_9000:1C05) ---- */
+/* ---- BCC_STMT_FUNCTION_NEAR (ovr124:1A8E) ---- */
 /* Begins a function's parameter scope: clears the per-function state and
    makes C_FUNCTION_SCOPE (emptied) the current scope.  An old-style
    parameter list inside a block is an error. */
@@ -964,7 +960,7 @@ extern unsigned int DIAG_NAME_BUFFER;
 extern unsigned int far pascal PTR_TYPE_FOR_MODIFIER(unsigned int,unsigned char,unsigned int,unsigned char);
 extern char far *far pascal NAME_TEXT_COPY(unsigned int);
 
-/* ---- STFIELD (listing ovr_1cf2_9000:1C5D) ---- */
+/* ---- BCC_STMT_BIND_FIELD (ovr124:1AE6) ---- */
 /* Sets the type of parameter name in the old-style list field (arrays and
    functions become pointers; flag 8, register, marks it 0xFE).  A name not
    in the list, or declared twice, is an error. */
@@ -1001,7 +997,7 @@ void far pascal BCC_STMT_BIND_FIELD(unsigned int field,unsigned int name,unsigne
     REPORT_ERROR(MSG_NOT_PARAMETER,NAME_TEXT_COPY(name));
 }
 
-/* ---- STBEGIN (listing ovr_1cf2_9000:1CF8) ---- */
+/* ---- STBEGIN (ovr124:1B81) ---- */
 /* Gives every old-style parameter that was never declared the type int. */
 void far pascal STBEGIN(register unsigned int node)
 {
@@ -1014,7 +1010,7 @@ void far pascal STBEGIN(register unsigned int node)
 extern unsigned int far pascal POOL_ALLOC_REUSE(char far *,unsigned int);
 extern unsigned int far pascal PTR_TYPE_FOR_MODIFIER(unsigned int,unsigned char,unsigned int,unsigned char);
 
-/* ---- STADD (listing ovr_1cf2_9000:1D24) ---- */
+/* ---- BCC_STMT_ADD_FIELD (ovr124:1BAD) ---- */
 /* Appends a parameter (name, type adjusted as for BCC_STMT_BIND_FIELD,
    register mark 0xFE if flags has 8, else 0xFF) to the C_PARAM_POOL_SEG
    list head and returns the list.  A repeated name is reported. */
@@ -1068,7 +1064,7 @@ extern unsigned int far pascal NEW_POINTER_TYPE(unsigned int,unsigned char,unsig
 extern unsigned int far pascal DECLARE_SYMBOL(unsigned int,unsigned int,unsigned char,unsigned int,unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal FIND_OR_ADD_VARIABLE(unsigned int,unsigned char,unsigned char);
 
-/* ---- STCOUNT (listing ovr_1cf2_9000:1E03) ---- */
+/* ---- BCC_STMT_COUNT_NEAR (ovr124:1C8C) ---- */
 /* Declares the parameters in list item as class 6 symbols of the current
    function (flag 64, plus 8 for register) with their variable entries,
    and returns their count.  A function returning a struct not of size 1,
@@ -1101,7 +1097,7 @@ unsigned int far pascal BCC_STMT_COUNT_NEAR(register unsigned int item)
 extern unsigned int DIAG_NAME_BUFFER;
 extern char far * far pascal NAME_TEXT_COPY(unsigned int);
 
-/* ---- LG0BC (listing ovr_1cf2_9000:1F1E) ---- */
+/* ---- BCC_STMT_CHECK_NEAR (ovr124:1DA7) ---- */
 /* Reports "multiple declaration" of name. */
 static void near pascal BCC_STMT_CHECK_NEAR(unsigned int name)
 {
@@ -1109,7 +1105,7 @@ static void near pascal BCC_STMT_CHECK_NEAR(unsigned int name)
     REPORT_ERROR(MSG_MULTIPLE_DECLARATION,NAME_TEXT_COPY(name));
 }
 
-/* ---- STFLUSH (listing ovr_1cf2_9000:1F43) ---- */
+/* ---- BCC_STMT_FLUSH_NEAR (ovr124:1DCC) ---- */
 #pragma option -G- -k-   /* STFLUSH was compiled without -G and with -k- */
 extern unsigned int SCOPE_POOL_SEG; extern unsigned int DIAG_NAME_BUFFER;
 extern char far * far pascal NAME_TEXT_COPY(unsigned int);
@@ -1136,7 +1132,7 @@ extern unsigned int TOKEN_TYPE;
 extern unsigned char  TOKEN_PUSHED_BACK;
 extern int far pascal LEX_NEXT_TOKEN(void);
 
-/* ---- STINIT (listing ovr_1cf2_9000:1F8F) ---- */
+/* ---- STINIT (ovr124:1E18) ---- */
 extern void far pascal BCC_LEX_RESTORE(unsigned int);
 extern void far pascal EMIT_VALUE(unsigned char);
 extern unsigned int far pascal NEW_ARRAY_TYPE(unsigned long,unsigned int,unsigned int);
@@ -1331,7 +1327,7 @@ extern int far pascal LEX_NEXT_TOKEN(void);
 extern unsigned int far pascal PARSE_EXPRESSION(unsigned int,unsigned int);
 extern unsigned int far pascal FOLD_EXPRESSION(unsigned int);
 
-/* ---- STBITS (listing ovr_1cf2_9000:27CA) ---- */
+/* ---- BCC_STMT_BITFIELD_NEAR (ovr124:2653) ---- */
 /* Parses the constant value of bitfield member and adds it, masked to its
    width and shifted to its bit position, into BITFIELD_INIT_BITS (the
    bitfield's byte offset goes to BITFIELD_INIT_OFFSET). */
@@ -1363,7 +1359,7 @@ static unsigned int near pascal BCC_STMT_BITFIELD_NEAR(unsigned int member)
 extern void (far pascal *STREAM_HOOK)(unsigned int);
 extern void (far pascal *BYTE_HOOK)(unsigned char);
 
-/* ---- STOUT (listing ovr_1cf2_9000:28C6) ---- */
+/* ---- BCC_STMT_OUTPUT_NEAR (ovr124:274F) ---- */
 /* Writes one byte of initialised data to the data segment. */
 static void near pascal BCC_STMT_OUTPUT_NEAR(unsigned char value)
 {
@@ -1390,7 +1386,7 @@ extern unsigned int (far pascal *NEW_CONST_NODE_HOOK)(unsigned int,unsigned long
 extern unsigned int (far pascal *SIZE_OF_TYPE_CHECKED_HOOK)(unsigned int);
 extern unsigned int (far pascal *MODE_HOOK)(unsigned int);
 
-/* ---- STFIN (listing ovr_1cf2_9000:28DF) ---- */
+/* ---- BCC_STMT_FINISH_NEAR (ovr124:2768) ---- */
 /* Initialises the local (auto or register) variable record.  An array or
    struct with a brace or string initializer is built as an unnamed static
    copy in the data segment and copied in at run time ("record = copy",
@@ -1455,7 +1451,7 @@ extern unsigned int EXPR_POOL_SEG;
 extern int far pascal TYPE_RECORDS_COMPATIBLE(unsigned int,unsigned int,unsigned char);
 extern unsigned int (far pascal *NEW_EXPR_NODE_HOOK)(unsigned int,unsigned int,unsigned int,unsigned int);
 
-/* ---- STCONV (listing ovr_1cf2_9000:2B00) ---- */
+/* ---- BCC_STMT_CONVERT_NEAR (ovr124:2989) ---- */
 /* Builds the assignment node "left = right" for an initialisation,
    converting right to left's type (STASSIGN); struct values must have
    compatible types.  Error nodes (kind TK_UNDEFINED) pass through. */

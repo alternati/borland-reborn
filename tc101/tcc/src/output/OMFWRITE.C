@@ -1,30 +1,30 @@
 /* target: ovr141_C117UNIT */
 /* Role: OMF object-file writer (OBJ_*). Entry points: OBJ_RESET_RECORD, OBJ_PUT_BYTE,
-   OBJ_PUT_INDEX, OBJ_RECORD_LENGTH, OBJ_PUT_NAME, OBJ_PUT_WORD, OBJ_WRITE_RECORD,
-   OBJ_QUEUE_WORD (+7 more). Map of all sources: docs/SOURCE-MAP.md. */
-/* Original CO055 (ovr_1d43_9eb4) as one source. */
+   OBJ_PUT_INDEX, OBJ_RECORD_LENGTH, OBJ_PUT_NAME, OBJ_PUT_WORD, OBJ_WRITE_RECORD (+6 more).
+   Map of all sources: docs/SOURCE-MAP.md. */
+/* The whole of overlay ovr141 (3424 bytes). */
 /* opts: -mm -G -O -Z -p -Y -a -y */
 /* Overview: the OMF (Intel/Microsoft object module format) writer that produces the .obj
-   file when BCC compiles straight to an object (COMPILER_MODE 0).
-   Building records: a record body is collected in a near buffer that reuses TOKEN_TEXT_BUFFER
-   (OBJ_RECORD_BUFFER returns it); OBJ_RESET_RECORD empties it, OBJ_PUT_BYTE / WORD /
-   INDEX / NAME append, and OBJ_WRITE_RECORD(type) writes "type, length, body, checksum"
-   through the buffered output file (OUTPUT_CHAR). When assembly text is written instead
+   file when the compiler compiles straight to an object (COMPILER_MODE 0). Building
+   records: a record body is collected in a near buffer that reuses TOKEN_TEXT_BUFFER
+   (OBJ_RECORD_BUFFER returns it); OBJ_RESET_RECORD empties it, OBJ_PUT_BYTE / WORD / INDEX
+   / NAME append, and OBJ_WRITE_RECORD(type) writes "type, length, body, checksum" through
+   the buffered output file (OUTPUT_CHAR). When assembly text is written instead
    (COMPILER_MODE set) OBJ_WRITE_RECORD hands the body to OBJ_RECORD_HOOK, which writes it
    as a "?debug C" line (EMIT_HEX_BYTE_LIST), so debug records reach TASM unchanged.
    OBJ_BEGIN_RECORD / OBJ_OUT_BYTE / OBJ_END_RECORD write a record directly to the file,
-   keeping the checksum, for records too big for the buffer (LEDATA, file stamps).
-   Record types used: 80h THEADR, 88h COMENT, 8Ah MODEND, 94h LINNUM, 96h LNAMES,
-   98h SEGDEF, 9Ah GRPDEF, 9Ch FIXUPP, A0h LEDATA, B0h COMDEF. COMENT classes (the second
-   byte; the first, attribute, is 0): 00h translator name, E8h source file, E9h
-   dependency (file time and name), EAh Turbo Debugger version and memory model, EEh a
-   list of code offsets, A1h written for overlay code.
-   OBJ_WRITE_MODULE writes the whole module at the end: the string literals into the data
-   segment, LNAMES, SEGDEF, GRPDEF, the external and public records (OBJ_WRITE_MODULE_HOOK,
-   probably EMIT_EXTDEF_PUBDEF_RECORDS of OBJPUBS.C or its C twin), the data of every segment with its
-   fixups, the line numbers, and MODEND. The segment records are FIELDS.H SEGDEF_*;
-   NAME(n,o) reads a string-pool name whose offset is at offset o of segment record n
-   (17 = SEGDEF_NAME, 10 = SEGDEF_CLASS_NAME, 4 = a group's name). */
+   keeping the checksum, for records too big for the buffer (LEDATA, file stamps). Record
+   types used: 80h THEADR, 88h COMENT, 8Ah MODEND, 94h LINNUM, 96h LNAMES, 98h SEGDEF, 9Ah
+   GRPDEF, 9Ch FIXUPP, A0h LEDATA, B0h COMDEF. COMENT classes (the second byte; the first,
+   attribute, is 0): 00h translator name, E8h source file, E9h dependency (file time and
+   name), EAh Turbo Debugger version and memory model, EEh a list of code offsets, A1h
+   written for overlay code. OBJ_WRITE_MODULE writes the whole module at the end: the string
+   literals into the data segment, LNAMES, SEGDEF, GRPDEF, the external and public records
+   (OBJ_WRITE_MODULE_HOOK, probably EMIT_EXTDEF_PUBDEF_RECORDS of OBJPUBS.C or its C twin),
+   the data of every segment with its fixups, the line numbers, and MODEND. The segment
+   records are FIELDS.H SEGDEF_*; NAME(n,o) reads a string-pool name whose offset is at
+   offset o of segment record n (17 = SEGDEF_NAME, 10 = SEGDEF_CLASS_NAME, 4 = a group's
+   name). */
 #include <dos.h>
 #include "RTL.H"
 #include "DATA.H"
@@ -38,21 +38,21 @@
 #include "POOL.H"
 #include "FIELDS.H"
 
-/* ---- OUTRESET (listing ovr_1d43_9eb4:EB40) ---- */
+/* ---- OBJ_RESET_RECORD (ovr141:0000) ---- */
 /* Starts a new record body at the start of the buffer. */
 void far pascal OBJ_RESET_RECORD(void)
 {
     OBJ_RECORD_CURSOR=(unsigned char near *)TOKEN_TEXT_BUFFER;
 }
 
-/* ---- STOVR168 (listing ovr_1d43_9eb4:EB4B) ---- */
+/* ---- OBJ_PUT_BYTE (ovr141:000B) ---- */
 void far pascal OBJ_PUT_BYTE(unsigned char value)   /* Appends a byte to the object record body. */
 {
     *OBJ_RECORD_CURSOR=value;
     ++OBJ_RECORD_CURSOR;
 }
 
-/* ---- STOVR169 (listing ovr_1d43_9eb4:EB5F) ---- */
+/* ---- OBJ_PUT_INDEX (ovr141:001F) ---- */
 /* Appends an OMF index: one byte below 128, else two bytes with bit 7 set in the first
    (high byte first). */
 void far pascal OBJ_PUT_INDEX(unsigned int value)
@@ -64,14 +64,14 @@ void far pascal OBJ_PUT_INDEX(unsigned int value)
     OBJ_PUT_BYTE((unsigned char)value);
 }
 
-/* ---- STOVR170 (listing ovr_1d43_9eb4:EB89) ---- */
+/* ---- OBJ_RECORD_LENGTH (ovr141:0049) ---- */
 /* Number of bytes in the record body so far. */
 int far pascal OBJ_RECORD_LENGTH(void)
 {
     return OBJ_RECORD_CURSOR-(unsigned char near *)TOKEN_TEXT_BUFFER;
 }
 
-/* ---- STOVR171 (listing ovr_1d43_9eb4:EB94) ---- */
+/* ---- OBJ_PUT_NAME (ovr141:0054) ---- */
 /* Appends a length-prefixed name. */
 void far pascal OBJ_PUT_NAME(char far *text)
 {
@@ -79,7 +79,7 @@ void far pascal OBJ_PUT_NAME(char far *text)
     while(*text) OBJ_PUT_BYTE(*text++);
 }
 
-/* ---- STOVR172 (listing ovr_1d43_9eb4:EBBF) ---- */
+/* ---- OBJ_PUT_WORD (ovr141:007F) ---- */
 void far pascal OBJ_PUT_WORD(unsigned int value)   /* Appends a word, low byte first, to the object record body. */
 {
     OBJ_PUT_BYTE((unsigned char)value);
@@ -92,7 +92,7 @@ static void near pascal OBJ_END_RECORD(void);
 extern unsigned char COMPILER_MODE;
 extern void (far pascal *OBJ_RECORD_HOOK)(unsigned int);
 
-/* ---- STOVR173 (listing ovr_1d43_9eb4:EBDA) ---- */
+/* ---- OBJ_WRITE_RECORD (ovr141:009A) ---- */
 /* Writes the collected body as a record of type type (nothing if the body is empty).
    The length field counts the body plus the checksum byte. In assembly mode the body
    goes to OBJ_RECORD_HOOK with its length instead. Does not reset the buffer. */
@@ -114,13 +114,12 @@ void far pascal OBJ_WRITE_RECORD(unsigned char type)
     }
 }
 
-/* 1.01: no OBJ_QUEUE_WORD / OBJ_FLUSH_QUEUED_WORDS (STOVR174-175, the COMENT class EEh
-   list of code offsets): TCC.EXE's ovr141 goes from OBJ_WRITE_RECORD straight on to
-   OBJ_WRITE_FILE_ENTRY. */
+/* 1.01: 2.0 has two more functions here, for a COMENT (class EEh) that lists code
+   offsets. */
 
 extern unsigned int STRING_POOL_SEG; extern unsigned int SRCFILE_POOL_SEG;
 
-/* ---- STOVR176 (listing ovr_1d43_9eb4:ECEE) ---- */
+/* ---- OBJ_WRITE_FILE_ENTRY (ovr141:00EF) ---- */
 /* Writes a COMENT class E8h naming source file record node (a SRCFILE_POOL_SEG record;
    the first record of the same file is used). The first time: byte 0, the name and the
    file's time stamp, and the file gets the next free debug index (largest so far + 1);
@@ -154,7 +153,7 @@ void far pascal OBJ_WRITE_FILE_ENTRY(register unsigned int node)
 extern unsigned int SRCFILE_POOL_SEG; extern unsigned int NODE_SERIAL_COUNTER;
 extern unsigned int far pascal FIND_SEGMENT(unsigned int);
 
-/* ---- STOVR177 (listing ovr_1d43_9eb4:EDE8) ---- */
+/* ---- OBJ_WRITE_LINE_NUMBERS (ovr141:01E9) ---- */
 /* Writes the LINNUM records: code segments in ascending order; for each source file
    record with lines in that segment, a file entry and then (line, offset) pairs, at most
    1000 per record, preceded by group and segment index. Clears each record's line count
@@ -221,10 +220,10 @@ static void near pascal OBJ_WRITE_LINE_NUMBERS(void)
 
 extern unsigned char OPTION_OVERLAY_CODE;
 
-/* ---- STOVR178 (listing ovr_1d43_9eb4:EF87) ---- */
-/* Starts the object file: THEADR with the module name text, a translator COMENT
-   "TC86 Borland Turbo C++ 2.0", and for overlay code a COMENT class A1h with the bytes
-   01h, 'T', 'D'. Called from ASMCODE.C when the object file is created. */
+/* ---- OBJ_WRITE_MODULE_HEADER (ovr141:0388) ---- */
+/* Starts the object file: THEADR with the module name text, a translator COMENT "TC86
+   Borland Turbo C++ 1.01", and for overlay code a COMENT class A1h with the bytes 01h, 'T',
+   'D'. Called from ASMCODE.C when the object file is created. */
 void far pascal OBJ_WRITE_MODULE_HEADER(char far *text)
 {
     OBJ_RECORD_CURSOR=TOKEN_TEXT_BUFFER;
@@ -247,7 +246,7 @@ void far pascal OBJ_WRITE_MODULE_HEADER(char far *text)
     }
 }
 
-/* ---- STOVR179 (listing ovr_1d43_9eb4:F001) ---- */
+/* ---- OBJ_WRITE_FILE_STAMP (ovr141:0402) ---- */
 /* Writes a dependency COMENT (class E9h: file time, name length, name) for source file
    text, unless auto-dependencies are off (OPTION_NO_AUTODEPEND). */
 void far pascal OBJ_WRITE_FILE_STAMP(char far *text)
@@ -282,7 +281,7 @@ extern void (far pascal *OBJ_WRITE_MODULE_HOOK)(unsigned int);
 extern void far pascal SET_SYMBOL_AT_CURRENT_POS(unsigned int);
 extern void far pascal SELECT_SEGMENT(unsigned int);
 
-/* ---- STOVR180 (listing ovr_1d43_9eb4:F099) ---- */
+/* ---- OBJ_WRITE_MODULE (ovr141:049A) ---- */
 #define NAME(n,o) ((char far *)MK_FP((_ES=SEGDEF_POOL_SEG,STRING_POOL_SEG),ES_W(n,o)))
 /* Writes everything after the code (see the overview). Details: the literal pool
    (DATA_BYTE_POOL_SEG) is appended to the data segment and the string-literal symbol
@@ -385,7 +384,7 @@ void far pascal OBJ_WRITE_MODULE(void)
 }
 #undef NAME
 
-/* ---- STOVR181 (listing ovr_1d43_9eb4:F3FD) ---- */
+/* ---- OBJ_NOP (ovr141:07FE) ---- */
 /* Empty hook entry. */
 void far pascal OBJ_NOP(void)
 {
@@ -393,7 +392,7 @@ void far pascal OBJ_NOP(void)
 
 static void near pascal OBJ_WRITE_FIXUP(unsigned int record,unsigned int block,unsigned int link);
 
-/* ---- STOVR182 (listing ovr_1d43_9eb4:F402) ---- */
+/* ---- OBJ_WRITE_SEGMENT_DATA (ovr141:0803) ---- */
 /* Writes the data of segment record node, one LEDATA per data block (at most 1 KB):
    first the block's fixups are built in the record buffer (OBJ_WRITE_FIXUP, which may
    also patch the data bytes), then the LEDATA is written directly from the segment's
@@ -432,7 +431,7 @@ static void near pascal OBJ_WRITE_SEGMENT_DATA(unsigned int node)
     }
 }
 
-/* ---- STOVR183 (listing ovr_1d43_9eb4:F515) ---- */
+/* ---- OBJ_PATCH_FIXUP_WORD (ovr141:0916) ---- */
 /* Adds amount to the data word at offset of data block block in segment node (the bytes
    live in a heap buffer reached through SEGDEF_BUFFER_HANDLE, starting at segment offset
    SEGDEF_BUFFER_BASE). Used to put the known part of a fixup's value into the data. */
@@ -458,18 +457,18 @@ extern unsigned int (far pascal *TYPE_HOOK)(unsigned int);
 extern unsigned int (far pascal *FLAG_HOOK)(unsigned int);
 extern unsigned int far pascal FIND_SEGMENT(unsigned int);
 
-/* ---- STOVR184 (listing ovr_1d43_9eb4:F553) ---- */
+/* ---- OBJ_WRITE_FIXUP (ovr141:094E) ---- */
 #define EMIT(v) { *OBJ_RECORD_CURSOR=(unsigned char)(v); ++OBJ_RECORD_CURSOR; }
 /* Adds one FIXUPP entry for relocation link of data block block in segment record. By
    RELOC_KIND: 6 is self-relative (a near call or jump): a target in the same segment is
-   resolved here and needs no fixup; 1 and 7 add a non-external target's offset to the
-   data; 16 adds the location's own offset; 5 adds a constant (then has no symbol). The
-   locat byte comes from FIXUP_CODE_TABLE[kind], with the high bits of the offset; for
-   overlay or Windows code a far pointer to a far function uses D4h instead, probably so
-   the linker can route it through an overlay or entry thunk. The fix data byte then
-   picks frame and target: 14h group + segment, 54h segment, 16h group + external,
-   56h external, 46h external with the location as frame; kind 10 uses the data segment
-   (DS) as target. GET_SYMBOL_KIND_HOOK: 2 external, 1/3/4 defined in a segment. */
+   resolved here and needs no fixup; 1 and 7 add a non-external target's offset to the data;
+   16 adds the location's own offset; 5 adds a constant (then has no symbol). The locat byte
+   comes from FIXUP_CODE_TABLE[kind], with the high bits of the offset; for overlay code a
+   far pointer to a far function uses D4h instead, probably so the linker can route it
+   through an overlay stub. The fix data byte then picks frame and target: 14h group +
+   segment, 54h segment, 16h group + external, 56h external, 46h external with the location
+   as frame; kind 10 uses the data segment (DS) as target. GET_SYMBOL_KIND_HOOK: 2 external,
+   1/3/4 defined in a segment. */
 static void near pascal OBJ_WRITE_FIXUP(register unsigned int current,unsigned int block,unsigned int link)
 {
     unsigned int kind;
@@ -497,7 +496,7 @@ static void near pascal OBJ_WRITE_FIXUP(register unsigned int current,unsigned i
         symbol=0;
     }
     code=FIXUP_CODE_TABLE[kind];
-    /* 1.01: no Windows mode, only overlay code (cmp byte [OPTION_OVERLAY_CODE],0; je) */
+    /* 1.01: no Windows mode, only overlay code */
     if(OPTION_OVERLAY_CODE && kind==FIX_OFFSET && SYMBOL_ELEMENT_KIND_HOOK(symbol)==TK_FUNCTION && (FLAG_HOOK(TYPE_HOOK(symbol))&1))
         code=0xD4;
     EMIT((unsigned char)code|(offset>>8));
@@ -550,7 +549,7 @@ static void near pascal OBJ_WRITE_FIXUP(register unsigned int current,unsigned i
 }
 #undef EMIT
 
-/* ---- STOVR185 (listing ovr_1d43_9eb4:F87F) ---- */
+/* ---- OBJ_BEGIN_RECORD (ovr141:0C73) ---- */
 /* Starts writing a record directly to the file: type and length (body + checksum). */
 static void near pascal OBJ_BEGIN_RECORD(unsigned char type,unsigned int length)
 {
@@ -560,7 +559,7 @@ static void near pascal OBJ_BEGIN_RECORD(unsigned char type,unsigned int length)
     OBJ_OUT_BYTE(length>>8);
 }
 
-/* ---- STOVR186 (listing ovr_1d43_9eb4:F8A9) ---- */
+/* ---- OBJ_OUT_BYTE (ovr141:0C9D) ---- */
 /* Writes one byte of a directly written record and adds it to the checksum. */
 static void near pascal OBJ_OUT_BYTE(unsigned char value)
 {
@@ -568,7 +567,7 @@ static void near pascal OBJ_OUT_BYTE(unsigned char value)
     OUTPUT_CHAR(value);
 }
 
-/* ---- STOVR187 (listing ovr_1d43_9eb4:F8C4) ---- */
+/* ---- OBJ_END_RECORD (ovr141:0CB8) ---- */
 /* Writes the checksum byte that makes the record's bytes sum to 0. */
 static void near pascal OBJ_END_RECORD(void)
 {
@@ -594,7 +593,7 @@ static void near pascal OBJ_WRITE_RAW_RECORD(unsigned char far *record)
     for(p=record;p<record+count;++p) OUTPUT_CHAR(*p);
 }
 
-/* ---- STOVR188 (listing ovr_1d43_9eb4:F8E1) ---- */
+/* ---- OBJ_RECORD_BUFFER (ovr141:0D58) ---- */
 /* The original far entry returns a DS-relative pointer in AX. */
 char near * far pascal OBJ_RECORD_BUFFER(void)
 {

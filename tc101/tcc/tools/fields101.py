@@ -32,8 +32,8 @@ the record sizes), the name is laid out here and --write adds its #define; --wri
 It prints 2.0 and 1.01 offsets per record. --write rewrites src/include/FIELDS.H: the records
 named by --records (default: all but those in KEEP_20) take 1.01's offsets, every other name
 2.0's (bc20/bcc's value), so the file is a function of the arguments; names, comments, spacing
-and line endings are kept, and the comments still describe 2.0 (the note at the head of the
-file says what differs).
+and line endings are kept (a comment is corrected in FIELDS.H itself, that of a NEW101 or RECSIZES
+name here too), and the note at the head of the file is written from here.
 """
 import argparse, os, re, sys
 
@@ -264,12 +264,11 @@ ODD_BYTES = {
 # `value`: a field that is in no 2.0 layout here, at its 1.01 offset whatever --records says.
 NEW101 = {
     'TYPE_C_KIND': {'as20': 'TYPE_KIND', 'before': 'TYPE_ATTRS',
-                    'comment': 'kind byte (C layout); 2.0 reads it as TYPE_KIND, which is the C++ '
-                               'record\'s kind (at 2 in 1.01)'},
+                    'comment': 'kind byte (C layout); the C++ record\'s kind is the word TYPE_KIND'},
     # The C layout's array and struct fields that bc20/bcc names by the C++ layout (the element)
     # or by their 2.0 byte number (TYPE_C_BYTE9).
     'TYPE_C_ELEMENT': {'value': 0x08, 'before': 'TYPE_C_CALL_CONV',
-                       'comment': 'C layout: array element type (2.0 reads it as TYPE_TARGET)',
+                       'comment': 'C layout: array element type',
                        'where': 'TCC.EXE ovr133 NEW_ARRAY_TYPE; parser/STMTC.C'},
     'TYPE_C_ARRAY_HUGE': {'value': 0x0A, 'before': 'TYPE_C_BYTE9',
                           'comment': 'C layout: array: not 0 for a huge array, which may pass 64K',
@@ -582,8 +581,8 @@ def main(argv):
         changed.append(n)
     note = ('   Turbo C++ 1.01: TCC.EXE was built with -a, and the offsets of the records whose\n'
             '   layout word alignment changes are 1.01\'s, written by tools/fields101.py --write\n'
-            '   (src/include/README.md); the comments describe 2.0\'s layouts and record sizes;\n'
-            '   the NAME_RECSIZE names are 1.01\'s record sizes.\n'
+            '   (src/include/README.md); the NAME_RECSIZE names are 1.01\'s record sizes. Names of\n'
+            '   fields that only 2.0 has keep 2.0\'s offsets and say so; no source uses them.\n'
             '   The C++ type record\'s head is 1.01\'s own: 0 debug id (of every kind), 2 kind, 4\n'
             '   attribute byte, 6 member class, 8 target. 1.01 has no tag body pool: the body of\n'
             '   a struct, union or enum is in its type record, which TYPE_TAG_BODY (0x0C) names\n'

@@ -20,6 +20,6 @@ extern void far pascal ADVANCE_TOKEN(void);
 extern unsigned int far pascal PARSE_ASSIGNMENT_EXPR(unsigned int);
 extern unsigned int far pascal POP_INPUT_CONTEXT(unsigned int);
 extern unsigned int far pascal MAKE_BINARY_NODE(unsigned int,unsigned int,unsigned int);
-/* The last actual body is genuinely forward-referenced in this translation unit. */
+/* Defined last in its file, and used before. */
 unsigned int far pascal APPLY_BASED_POINTER(unsigned int);
 #endif

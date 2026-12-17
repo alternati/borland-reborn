@@ -1,27 +1,26 @@
 /* target: ovr153_C212UNIT */
 /* Role: register variable allocation. Entry points: ASSIGN_REGISTER_VARIABLES,
    FIND_OR_ADD_VARIABLE, RELEASE_VARIABLE_TABLE. Map of all sources: docs/SOURCE-MAP.md. */
-/* Original CO060 (ovr_1d80_a69d) as one source. */
+/* The whole of overlay ovr153 (1482 bytes). */
 /* opts: -mm -G -O -Z -p -Y -a */
-/* Overview: the code generator's variable table and the choice of register variables.
-   The variable table (VARIABLE_TABLE_SEG, 29-byte entries (1.01: 30) from offset 2 up to
-   VARIABLE_TABLE_END, fields VAR_*) has one entry per variable a function's code ops
-   name: FIND_OR_ADD_VARIABLE creates it the first time a front-end symbol is used (the
-   symbol remembers its entry through GET/SET_SYMBOL_VARIABLE_HOOK) or makes an unnamed
-   temporary; RELEASE_VARIABLE_TABLE forgets all entries after the function. VAR_FLAGS
-   bits: 1 (from flag 0x10 at creation), 2 lives in a register (VAR_REGISTER), 4 must stay
-   in memory, 8 probably declared 'register', 0x20 assigned, 0x40 read, 0x80 (from flag 2 at
-   creation, probably volatile).
-   ASSIGN_REGISTER_VARIABLES (called by GENERATE_FUNCTION_CODE) repeatedly picks the
-   variable with the best score among those of the scope tree and gives it a register,
-   until no candidate is left. Scores come from the loop-weighted counts of VARUSES.C;
-   which registers a variable may take depends on its type and on how it is used. Scope
-   entry blocks record the registers taken: CNODE_SCOPE_OWN_REGS for the scope's own
-   variables, CNODE_SCOPE_REG_MASK for registers used in it or in nested scopes.
-   Field names to watch: on scope blocks FIND_BEST_REGISTER_VARIABLE reads offset 4
-   through CNODE_FIRST_OP (really CNODE_SCOPE_REG_MASK, the same offset) and the sibling
-   link through CNODE_SWITCH_HIGH_OP (really CNODE_SCOPE_SIBLING); MARK_BLOCK_TREE_REGISTERS
-   uses raw word indexes 2, 10, 11, 12 for the same scope fields. */
+/* Overview: the code generator's variable table and the choice of register variables. The
+   variable table (VARIABLE_TABLE_SEG, 30-byte entries from offset 2 up to
+   VARIABLE_TABLE_END, fields VAR_*) has one entry per variable a function's code ops name:
+   FIND_OR_ADD_VARIABLE creates it the first time a front-end symbol is used (the symbol
+   remembers its entry through GET/SET_SYMBOL_VARIABLE_HOOK) or makes an unnamed temporary;
+   RELEASE_VARIABLE_TABLE forgets all entries after the function. VAR_FLAGS bits: 1 (from
+   flag 0x10 at creation), 2 lives in a register (VAR_REGISTER), 4 must stay in memory, 8
+   probably declared 'register', 0x20 assigned, 0x40 read, 0x80 (from flag 2 at creation,
+   probably volatile). ASSIGN_REGISTER_VARIABLES (called by GENERATE_FUNCTION_CODE)
+   repeatedly picks the variable with the best score among those of the scope tree and gives
+   it a register, until no candidate is left. Scores come from the loop-weighted counts of
+   VARUSES.C; which registers a variable may take depends on its type and on how it is used.
+   Scope entry blocks record the registers taken: CNODE_SCOPE_OWN_REGS for the scope's own
+   variables, CNODE_SCOPE_REG_MASK for registers used in it or in nested scopes. Field names
+   to watch: on scope blocks FIND_BEST_REGISTER_VARIABLE reads offset 4 through
+   CNODE_FIRST_OP (really CNODE_SCOPE_REG_MASK, the same offset) and the sibling link
+   through CNODE_SWITCH_HIGH_OP (really CNODE_SCOPE_SIBLING); MARK_BLOCK_TREE_REGISTERS uses
+   raw word indexes 2, 10, 11, 12 for the same scope fields. */
 #include <dos.h>
 #include "RTL.H"
 #include "DATA.H"
@@ -37,7 +36,7 @@ static void near pascal MARK_BLOCK_TREE_REGISTERS(register unsigned int node, re
 extern unsigned int FLOW_BLOCK_POOL_SEG; extern unsigned int VARIABLE_TABLE_SEG;
 extern void (far pascal *REGVAR_ASSIGNED_HOOK)(unsigned int,int);
 
-/* ---- STAOV09D (listing ovr_1d80_a69d:69D0) ---- */
+/* ---- ASSIGN_REGISTER_VARIABLES (ovr153:0000) ---- */
 /* ASSIGN_REGISTER_VARIABLES: assigns registers to the best-scoring variables of the
    current function, one at a time, while FREE_REGISTER_MASK leaves registers. For each
    winner: VAR_FLAGS 2 and VAR_REGISTER are set, the front end is told
@@ -84,7 +83,7 @@ void far pascal ASSIGN_REGISTER_VARIABLES(void)
 static unsigned int near pascal REGISTER_VARIABLE_SCORE(register unsigned int symbol,signed char far *flag, register unsigned int mask);
 extern unsigned int FLOW_BLOCK_POOL_SEG; extern unsigned int VARIABLE_TABLE_SEG;
 
-/* ---- STAOV09E (listing ovr_1d80_a69d:6A8A) ---- */
+/* ---- FIND_BEST_REGISTER_VARIABLE (ovr153:00BF) ---- */
 /* FIND_BEST_REGISTER_VARIABLE: walks the scope tree from scope entry block 'root'
    (children and siblings, recursively) and, for each variable owned by a scope, computes
    REGISTER_VARIABLE_SCORE over the registers still free in that scope. The best so far
@@ -119,8 +118,8 @@ static void near pascal FIND_BEST_REGISTER_VARIABLE(unsigned int root,unsigned i
     }
 }
 
-/* ---- STAOV09F (listing ovr_1d80_a69d:6B38) ---- */
-/* -Z: ES is kept across far stores into the same segment (user-accepted, batch290-admission/policy-Z-extension.json). */
+/* ---- MARK_BLOCK_TREE_REGISTERS (ovr153:016D) ---- */
+/* match: -Z: ES is kept across far stores into the same segment. */
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
@@ -137,7 +136,7 @@ static void near pascal MARK_BLOCK_TREE_REGISTERS(register unsigned int node, re
     }
 }
 
-/* ---- STAOV0A0 (listing ovr_1d80_a69d:6B6D) ---- */
+/* ---- LOWEST_SET_BIT_INDEX (ovr153:01A2) ---- */
 /* LOWEST_SET_BIT_INDEX: number of the lowest set bit of 'value' (which must not be 0),
    i.e. the first register in a register mask. */
 static int near pascal LOWEST_SET_BIT_INDEX(unsigned int value)
@@ -155,18 +154,17 @@ static int near pascal LOWEST_SET_BIT_INDEX(unsigned int value)
 extern unsigned int VARIABLE_TABLE_SEG;
 extern unsigned int far pascal BYTE_REGISTERS_MASK(void);
 
-/* ---- STAOV0A1 (listing ovr_1d80_a69d:6B8F) ---- */
+/* ---- REGISTER_VARIABLE_SCORE (ovr153:01C4) ---- */
 /* REGISTER_VARIABLE_SCORE: the benefit of keeping variable entry 'symbol' in one of the
-   registers in 'mask'; 0 means 'not a candidate'. Sets *flag to the register chosen.
-   Not candidates: entries already in a register, forced to memory or flagged 0x80, an
-   entry with flag 1 that repeats the previous entry's symbol (probably the second word of
-   a split variable), and types other than char, short, int, near or _seg pointer, enum.
-   Chars need a byte register (BYTE_REGISTERS_MASK) and prefer CX when used as a shift
-   count. Word variables prefer BX/SI/DI when used as addresses, the ES class when used
-   more often as a segment, and never take the ES class otherwise. The score is the use
-   count plus the weights that fit the register chosen, +0x8000 for a variable declared
-   'register' (VAR_FLAGS 8), +2 when its preferred register (VAR_PREFERRED_REG) is free; minus 1 for an
-   auto, or 2 for a parameter without a preferred register (it must be loaded first). */
+   registers in 'mask'; 0 means 'not a candidate'. Sets *flag to the register chosen. Not
+   candidates: entries already in a register, forced to memory or flagged 0x80, and types
+   other than char, short, int, near or _seg pointer, enum. Chars need a byte register
+   (BYTE_REGISTERS_MASK) and prefer CX when used as a shift count. Word variables prefer
+   BX/SI/DI when used as addresses, the ES class when used more often as a segment, and
+   never take the ES class otherwise. The score is the use count plus the weights that fit
+   the register chosen, +0x8000 for a variable declared 'register' (VAR_FLAGS 8), +2 when it
+   is not and its preferred register (VAR_PREFERRED_REG) is in 'mask'; minus 1 for an auto,
+   or 2 for a parameter (it must be loaded first). */
 static unsigned int near pascal REGISTER_VARIABLE_SCORE(register unsigned int symbol,signed char far *flag,
                                      register unsigned int mask)
 {
@@ -217,13 +215,12 @@ static unsigned int near pascal REGISTER_VARIABLE_SCORE(register unsigned int sy
     return total-adjustment;
 }
 
-/* 1.01: TCC.EXE has one more static near function here (ovr153:03AD, 0xAF bytes), which
-   2.0 does not have and nothing in this segment calls; its name is not known.
+/* 1.01: TCC.EXE has one more static near function here (ovr153:03AD, 0xAF bytes), which 2.0
+   does not have and nothing in this segment calls; name: descriptive, not recovered.
    FPU_REGISTER_VARIABLE_SCORE: REGISTER_VARIABLE_SCORE for a floating variable (EXPR_FLAGS
-   bit 2) and the registers in 'mask': without OPTION_FAST_FLOAT (DS:1684, read as a signed
-   char) only long double (kind 0Bh) qualifies; the register is the lowest in 'mask'; the
-   score is the use count, +0x8000 for 'register', minus 5 for a parameter and 3 for an
-   auto. */
+   bit 2) and the registers in 'mask': without OPTION_FAST_FLOAT only long double (kind 0Bh)
+   qualifies; the register is the lowest in 'mask'; the score is the use count, +0x8000 for
+   'register', minus 5 for a parameter and 3 for an auto. */
 static unsigned int near pascal FPU_REGISTER_VARIABLE_SCORE(register unsigned int symbol,signed char far *flag,
                                      unsigned int mask)
 {
@@ -251,7 +248,7 @@ extern unsigned int (far pascal *GET_SYMBOL_SEGMENT_HOOK)(unsigned int);
 extern int (far pascal *GET_SYMBOL_KIND_HOOK)(unsigned int);
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *, unsigned int);
 
-/* ---- STAOV0A2 (listing ovr_1d80_a69d:6DA5) ---- */
+/* ---- FIND_OR_ADD_VARIABLE (ovr153:045C) ---- */
 /* FIND_OR_ADD_VARIABLE: returns the variable-table entry of front-end symbol 'name',
    creating it on first use, or a new unnamed temporary of type kind 'kind' when 'name' is
    0 (owned by the outermost scope, symbol kind 5). A new named entry records the
@@ -330,7 +327,7 @@ automatic:
 extern unsigned int VARIABLE_TABLE_SEG;
 extern void (far pascal *SET_SYMBOL_VARIABLE_HOOK)(unsigned int, unsigned int);
 
-/* ---- STAOV0A3 (listing ovr_1d80_a69d:6ECA) ---- */
+/* ---- RELEASE_VARIABLE_TABLE (ovr153:0590) ---- */
 /* RELEASE_VARIABLE_TABLE: clears the symbol-to-entry links of all entries, empties the
    variable table and resets the temporary pool. Called at the end of
    GENERATE_FUNCTION_CODE. */

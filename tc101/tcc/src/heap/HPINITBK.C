@@ -16,14 +16,12 @@
    leaves DS at the new bank; callers rely on that to fill in the rest of
    the record.  Called by INIT_MAIN_HEAP, INIT_SWAP_BANK, INIT_EMS_BANK,
    INIT_EXT_BANK and INIT_NULL_BANK. */
-/* Unbuilt complete proposal for original resident0094:1893..19BD.
-   One genuine DS-domain selection; all initialization remains typed C. */
+/* seg002:14DB, 0x10E bytes. */
 #include <dos.h>
 /* 1.01: compiled by Turbo C 2.01 (TC201-only bytes: see the notes in the code) */
 #include "RHENTRY.H"
 #include "DATA.H"
-/* Existing real far program byte supplies only its fixed DGROUP segment.
-   Its value/offset play no algorithmic role in this initializer. */
+/* A byte of the program's data, named here only for its segment (DGROUP). */
 extern unsigned char far SWAP_GROW_FILE_ALLOWED;
 extern HeapNode near * near pascal HEAP_ALLOC_NODE(unsigned int request);
 extern unsigned int near pascal RH_RELEASE_DESCRIPTOR(HeapNode near *node);

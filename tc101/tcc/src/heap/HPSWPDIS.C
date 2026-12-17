@@ -3,14 +3,12 @@
 /* opts: -mm -G -O -Z -p -r- -a */
 /* Role: far-memory heap: DISCARD_SWAP_BANK closes and deletes a swap-file bank. Entry
    points: DISCARD_SWAP_BANK. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: closes a swap-file bank's file and deletes it.  A swap bank's
-   record keeps the file handle in page_segment and the far pointer to the
-   file's path at +34h (where other banks have overlay_size/overlay_reserve), set by
-   INIT_SWAP_BANK.  Called by SWAP_PREPARE_FILE when the file cannot be grown
-   and by SHUTDOWN_HEAP_BANKS.  The caller clears the bank's
-   HEAP_DESCRIPTOR_SEGMENTS entry when needed. */
-/* Complete reconstruction of original0094:38C7..38FB/full52.
-   Only the actual DS save/select/restore uses hardware interoperation. */
+/* Overview: closes a swap-file bank's file and deletes it.  A swap bank's record keeps the
+   file handle in page_segment and the far pointer to the file's path at +34h (where other
+   banks have overlay_size/overlay_reserve), set by INIT_SWAP_BANK.  Called by
+   INIT_SWAP_BANK when the new file cannot be grown and by SHUTDOWN_HEAP_BANKS.  The caller
+   clears the bank's HEAP_DESCRIPTOR_SEGMENTS entry when needed. */
+/* seg002:328C, 0x31 bytes. */
 #include <dos.h>
 /* 1.01: compiled by Turbo C 2.01 (TOOLCHAIN.md Experiment 4: only it gives these bytes,
    e.g. the locals in reverse order of declaration) */

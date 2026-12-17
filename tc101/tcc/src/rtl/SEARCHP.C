@@ -3,30 +3,28 @@
 /* opts: -mm -G -O -Z -p */
 /* Role: run-time library: searchpath(); finds a file in the current directory or along
    PATH. Entry points: RTL_SEARCHPATH. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: RTL_SEARCHPATH is the C library's searchpath (dir.h).  Its
-   only caller is RUN_PROGRAM in driver/RDRV388.C, which uses it to find
-   TASM.EXE or TLINK.EXE before running them.  The result is always the
-   static SEARCH_BUFFER, overwritten by the next call.  One quirk, kept
-   from the original: when PATH does not end in ';', path is left one past
-   the value's terminator after the last directory, so the loop test reads
-   the next byte of RTL_GETENV's static buffer (probably 0 or text left
-   from an earlier, longer value). */
-/* Segment 0AF5:0001..0121, Borland run-time library searchpath(), built by
-   Turbo C 2.01 like the rest of the library BCC.EXE links.  If the file
-   exists (_chmod(file,0) != -1) its name is copied to the static buffer;
-   otherwise each ';'-separated directory of PATH is copied there, a '\' is
-   added unless it already ends in ':', '/' or '\' (or is at most one
-   character), the file name appended and _chmod tried again.  Returns the
-   buffer, or NULL. */
+/* Overview: RTL_SEARCHPATH is the C library's searchpath (dir.h).  Its only caller is
+   RUN_PROGRAM in driver/RMAIN13C.C, which uses it to find TASM.EXE or TLINK.EXE before
+   running them.  The result is always the static SEARCH_BUFFER, overwritten by the next
+   call.  One quirk, kept from the original: when PATH does not end in ';', path is left one
+   past the value's terminator after the last directory, so the loop test reads the next
+   byte of RTL_GETENV's static buffer (probably 0 or text left from an earlier, longer
+   value). */
+/* seg040:000D, 0x121 bytes, Borland run-time library searchpath(), built by Turbo C 2.01
+   like the rest of the library TCC.EXE links.  If the file exists (_chmod(file,0) != -1)
+   its name is copied to the static buffer; otherwise each ';'-separated directory of PATH
+   is copied there, a '\' is added unless it already ends in ':', '/' or '\' (or is at most
+   one character), the file name appended and _chmod tried again.  Returns the buffer, or
+   NULL. */
 extern int cdecl _chmod(char far *path,int func,...);   /* RCHMOD */
 extern char far * far pascal RTL_GETENV(char far *name);   /* getenv */
 extern void far pascal RTL_MEMMOVE(void far *,void far *,unsigned int);   /* memmove */
 extern unsigned int far pascal STRING_LENGTH(char far *);
 extern char far * far pascal STRING_APPEND(char far *,char far *);
 extern char far * far pascal STRING_COPY(char far *,char far *);
-extern char near SEARCH_BUFFER[];       /* DS:8BCE */
-extern char near SEARCH_PATH_NAME[];    /* DS:5C8E, "PATH" */
-extern char near SEARCH_SEPARATOR[];    /* DS:5C93, "\\" */
+extern char near SEARCH_BUFFER[];       /* DS:85EC */
+extern char near SEARCH_PATH_NAME[];    /* DS:5892, "PATH" */
+extern char near SEARCH_SEPARATOR[];    /* DS:5897, "\\" */
 
 char far * far pascal RTL_SEARCHPATH(char far *file)
 {

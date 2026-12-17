@@ -1,7 +1,7 @@
 #ifndef EMIT045_H
 #define EMIT045_H
 #include "DATA.H"
-/* Actual DX:AX result carrier: two independent16-bit emission handles, not a FAR pointer. */
+/* A result in DX:AX: two op numbers, for the low and the high word. */
 typedef union EmissionPair {
     unsigned long value;
     struct { unsigned int low,high; } words;
@@ -23,7 +23,6 @@ extern unsigned long near pascal GEN_DEREF_FAR_ADD_ASSIGN(unsigned int);
 extern unsigned long near pascal GENERATE_ADDRESS_OF(unsigned int,unsigned char);
 extern unsigned long near pascal GENERATE_POST_INCREMENT(unsigned int);
 extern unsigned long near pascal GENERATE_POST_DECREMENT(unsigned int);
-/* Existing physical caller views: WORD opcode plus32-bit payload; WORD+BYTE-slot+twoWORDs. */
 extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int,unsigned long);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int,unsigned char,unsigned int,unsigned int);
 extern unsigned int far pascal GEN_FLOAT_POSTINC_DEC(unsigned int,unsigned int);
@@ -32,7 +31,7 @@ extern unsigned int far pascal NEW_BRANCH_BLOCK(unsigned int,unsigned int,unsign
 extern void far pascal JOIN_BLOCK_CHAINS(unsigned int,unsigned int);
 extern unsigned int far pascal NEW_BLOCK(void);
 extern unsigned int far pascal NEW_JUMP_BLOCK(unsigned int,unsigned int,unsigned int,unsigned int,unsigned int);
-/* Canonical DWORD forwarding facet independently proved and adopted by parent gate233. */
+/* These return two op numbers in DX:AX (EmissionPair). */
 extern unsigned long far pascal GENERATE_BITFIELD_OP_ASSIGN(unsigned int,unsigned int);
 extern unsigned long far pascal GENERATE_BITFIELD_LOAD(unsigned int);
 extern unsigned long far pascal GENERATE_BITFIELD_STORE(unsigned int,unsigned int,unsigned int);

@@ -2,18 +2,17 @@
 /* opts: -mm -G -O -Z -p -Y -a */
 /* Role: code generation: replays the register history entries for an instruction (register
    moves, pushes, pops, spills) before emitting it. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: part of the instruction emitter overlay (ovr162). The register allocator
-   (REGALLOC.C RECORD_REGISTER_MOVE) and the 8087 stack code (SAVEREGS.C) do not change
-   the code ops when a value has to move; they append 9-byte entries to
-   REG_HISTORY_POOL_SEG, each tagged with the op number before which it happens
-   (RHIST_INSN_INDEX). While emitting, REGISTER_HISTORY_CURSOR walks these entries in
-   step with the ops: EMIT_FUNCTION_BODY sets it to a block's CNODE_HISTORY and
-   EMIT_BLOCK_INSTRUCTIONS calls EMIT_REGISTER_HISTORY before each op and once more with
-   the negated last op number for the block's closing entries. Replaying an entry emits
-   the x86 instruction and updates COP_REGISTER of the moved op so later operands see the
-   new place. Instruction numbers used, probably: 0x9A XCHG, 0x94 PUSH, 0x7F POP, 0x9B/0x9C
-   MOV byte/word, 0x6C store and 0x67 load of an 8087 value to/from a temporary (both
-   through EMIT_INSN_LOCAL). */
+/* Overview: part of the instruction emitter overlay (ovr159). The register allocator
+   (REGALLOC.C RECORD_REGISTER_MOVE) and the 8087 stack code (SAVEREGS.C) do not change the
+   code ops when a value has to move; they append 10-byte entries to REG_HISTORY_POOL_SEG,
+   each tagged with the op number before which it happens (RHIST_INSN_INDEX). While
+   emitting, REGISTER_HISTORY_CURSOR walks these entries in step with the ops:
+   EMIT_FUNCTION_BODY sets it to a block's CNODE_HISTORY and EMIT_BLOCK_INSTRUCTIONS calls
+   EMIT_REGISTER_HISTORY before each op and once more with the negated last op number for
+   the block's closing entries. Replaying an entry emits the x86 instruction and updates
+   COP_REGISTER of the moved op so later operands see the new place. Instruction numbers
+   used, probably: 0x99 XCHG, 0x93 PUSH, 0x7E POP, 0x9A/0x9B MOV byte/word, 0x6C store and
+   0x67 load of an 8087 value to/from a temporary (both through EMIT_INSN_LOCAL). */
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
@@ -42,8 +41,6 @@ static void near pascal EMIT_REGISTER_HISTORY(unsigned int index)
         switch((int)ES_B(_BX,RHIST_ACTION)) {
         /* Exchange: swap the registers of the value op and its partner op (RHIST_PARTNER). */
         case RHA_EXCHANGE:
-            /* 1.01: instruction numbers above 0x73 are one lower than 2.0's (2.0 inserted
-               0x74): XCHG 0x99, PUSH 0x93, POP 0x7E, MOV 0x9A/0x9B. */
             EMIT_INSN_REG_REG(OPC_XCHG,saved,(_ES=CODE_OP_POOL_SEG,ES_B(node,COP_REGISTER)));
             _ES=CODE_OP_POOL_SEG;
             _AL=ES_B(node,COP_REGISTER);

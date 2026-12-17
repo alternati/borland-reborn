@@ -19,7 +19,7 @@ void far pascal DISCARD_OUTPUT_FILE(void);                                    /*
 void far pascal BCC_OUTPUT_STRING(char far *text);                     /* RFILEIO.C */
 void far pascal OUTPUT_CHAR(char value);                               /* RFILEIO.C */
 int far pascal FNSPLIT(char far *path,char far *drive,char far *dir,char far *name,char far *ext); /* RFNSPLIT.C */
-void far pascal LINE_HOOK(void);                                       /* RINIT.C */
+void far pascal LINE_HOOK(void);                                       /* driver/RMAIN13C.C */
 long far pascal RTL_LSEEK(int handle,long position,int whence);     /* RLSEEK.C */
 void far pascal RTL_MEMMOVE(void far *destination,void far *source,unsigned count); /* RMMOVE.C */
 void far * far pascal RTL_MEMSET(void far *destination,int c,unsigned count); /* RMSET.C */
@@ -37,8 +37,8 @@ unsigned int far pascal TOLOWER(int value);                            /* TOLOWE
 /* RPUTS.C: run-time library */
 void far pascal PRINT_USAGE_AND_EXIT(void);
 
-/* SETTOP.C: run-time library: SET_PROGRAM_TOP resizes BCC's memory block (DOS 4Ah, or the
-   DOS extender's call) so the program ends at a paragraph */
+/* SETTOP.C: run-time library: SET_PROGRAM_TOP resizes the program's memory block (DOS 4Ah)
+   so that it ends at a paragraph */
 unsigned int near pascal SET_PROGRAM_TOP(unsigned int top);
 
 #endif

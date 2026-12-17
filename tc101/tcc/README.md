@@ -1,7 +1,11 @@
 # tc101/tcc: Turbo C++ 1.01's TCC.EXE, as source
 
 Every byte of TCC.EXE comes from this tree: the sources compile to its code and link to it
-byte for byte ("The exact link" below). Readability is to come.
+byte for byte ("The exact link" below). The functions, files, constants and record fields have
+names, and the comments say what the code does in 1.01: most names come from bc20/bcc's readability
+pass on 2.0, which 2.0's and TCC.EXE's code suggested, and only a few are Borland's own. Where a
+comment compares with 2.0, it says so (`1.01:` marks a difference); `match:` marks a shape kept
+for the bytes, and `name:` the evidence for a name.
 
 ## The original
 
@@ -51,6 +55,10 @@ functions compare with 2.0's, and why the name fits in 1.01. `tools/filenames.py
 with `--write` works out again what comes from the sources and tables. Two files have another name
 here, as bcc's was wrong: `rtl/RSTRUPR.C` (strupr; bcc's RSTRLOW.C) and `rtl/RITOA10.ASM` (int to
 decimal; bcc's RMSET0.ASM). Their targets keep the old names.
+
+No compile can show a comment that still names 2.0's things. `tools/commentnames.py` finds the
+ones it can: a name or a file that does not exist here, a data address that is not symbols.tsv's,
+a function marker (`/* ---- NAME (ovr088:0132) ---- */`) that is not the target table's.
 
 ## Carrying bc20/bcc back: the survey
 

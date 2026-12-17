@@ -19,23 +19,21 @@
    manager's probation area.  The third cursor untags (UNTAG_NODE) the node
    it reaches.  Callers: CHANGE_HEAP_NODE_MODE and ADOPT_EXTERNAL_REGIONS
    (RHAPI.C) push nodes; RH_TRY_FLAG20/40 (HPEVICT.C) advance the cursor. */
-/* CODE_2:0CCC..0D8E: the program's 256-slot handle ring (HANDLE_RING_NODES,
-   indexed by bytes in program DS).  Three byte cursors trail each other:
-   HANDLE_RING_NEWEST (newest), HANDLE_RING_TAG_CURSOR and HANDLE_RING_UNTAG_CURSOR.
-   RING_PUSH_NODE(node, force) steps each cursor back one slot, handing the node it
-   lands on to RH_CLEAR_TAG_ENTRY, TAG_NODE and UNTAG_NODE respectively (the 06C7
-   step only when force is set or 06C8 is within 3 slots of 06C7).  It then
-   stores node at the newest slot, records the slot in node->ring_slot and
-   sets flag 1000h.  RING_ADVANCE_CURSOR steps HANDLE_RING_TAG_CURSOR back one slot when it is 3 or
-   more slots ahead of the newest cursor.
+/* seg002:0B22, 0xC2 bytes: the program's 256-slot handle ring (HANDLE_RING_NODES, indexed
+   by bytes in program DS).  Three byte cursors trail each other: HANDLE_RING_NEWEST
+   (newest), HANDLE_RING_TAG_CURSOR and HANDLE_RING_UNTAG_CURSOR. RING_PUSH_NODE(node,
+   force) steps each cursor back one slot, handing the node it lands on to
+   RH_CLEAR_TAG_ENTRY, TAG_NODE and UNTAG_NODE respectively (the tag cursor's step only when
+   force is set or the untag cursor is within 3 slots of it).  It then stores node at the
+   newest slot, records the slot in node->ring_slot and sets flag 1000h.
+   RING_ADVANCE_CURSOR steps HANDLE_RING_TAG_CURSOR back one slot when it is 3 or more slots
+   ahead of the newest cursor.
 
-   Inline asm (compiled through TASM, -B): the ring lives in the program's
-   DS, reached through ES = ACTIVE_HEAP.program_segment (C assignments to
-   _ES, as in HPALLOCH).  The asm is for what BCC does not generate: the byte
-   cursor arithmetic in BL, jcxz on the slot, and the node carried in CX into
-   push cx / call, with ES reloaded after each call.
-   Documented exception (pseudo-register read): _CL at 0D53, the slot index
-   the asm left in CL. */
+   Inline asm (compiled through TASM, -B): the ring lives in the program's DS, reached
+   through ES = ACTIVE_HEAP.program_segment (C assignments to _ES, as in HPALLOCH).  The asm
+   is for what the compiler does not generate: the byte cursor arithmetic in BL, jcxz on the
+   slot, and the node carried in CX into push cx / call, with ES reloaded after each call.
+   match: pseudo-register read: _CL, the slot index the asm left in CL. */
 #include <dos.h>
 #include "RHHEAP.H"
 #include "DATA.H"

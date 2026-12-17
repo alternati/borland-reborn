@@ -11,8 +11,7 @@
    the movable area, the used part is swapped above the leftover (RHSWAP) so
    it sits at the very top, and end moves down to it.  The caller sets flag
    10h.  Used by ALLOC_BANK0_NODE.  Returns the node, or 0. */
-/* Complete zero-build proposal for original resident0094:12D3..1399.
-   Caller-selected heap DS; observed views, not owned storage or full sizes. */
+/* seg002:1047, 0xAA bytes.  The caller has set DS to the bank's descriptor segment. */
 /* 1.01: compiled by Turbo C 2.01 (TC201-only bytes: see the notes in the code) */
 #include "RHHEAP.H"
 extern unsigned int near pascal RH_ROUND_REQUEST(unsigned int request);

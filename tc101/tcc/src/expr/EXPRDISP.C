@@ -20,7 +20,7 @@
    for a returned structure, for others probably similar).
    The stack check at the top of ANALYZE_EXPRESSION stops very deep recursion with
    MSG_OUT_MEMORY instead of running out of stack. */
-/* Complete CO003 expression dispatch and type reconciliation. */
+/* The whole of overlay ovr056. */
 #include <dos.h>
 #include "BUILD.H"
 #include "EXPRDISP.H"
@@ -33,7 +33,7 @@
    symbol's type. In C++ RESOLVE_SYMBOL_NODE does the work (overloads, members, wanted
    type "type"); in C a symbol of storage class 0x0F (probably an enumerator) is
    replaced by an int constant of its value. A leaf without symbol is returned as is. */
-/* 0000: resolve a symbol reference, then mark its resulting expression. */
+/* ---- RESOLVE_SYMBOL_REFERENCE (ovr056:0000) ---- */
 unsigned int far pascal RESOLVE_SYMBOL_REFERENCE(unsigned int expression,unsigned int type)
 {
     unsigned int symbol;
@@ -52,7 +52,7 @@ unsigned int far pascal RESOLVE_SYMBOL_REFERENCE(unsigned int expression,unsigne
 /* C78_special_symbol: 1 for a symbol leaf of storage class 6 with SYM_FLAGS bit 0x20
    (probably a parameter with some special property); such arms of ?: are always read
    as rvalues. */
-/* 0088: a full-WORD Boolean; its callers consume the low-BYTE view. */
+/* ---- C78_special_symbol (ovr056:008D) ---- */
 static int near pascal C78_special_symbol(unsigned int expression)
 {
     if(EXPR_W(expression,EXPR_OP)==EOP_SYMBOL && (SYM_B(EXPR_W(expression,EXPR_LEFT),SYM_STORAGE_CLASS)>>3)==SC_PARAM &&
@@ -69,7 +69,7 @@ static int near pascal C78_special_symbol(unsigned int expression)
    arms are balanced to a common type (BALANCE_BINARY_OPERANDS), pointer arms must have
    compatible targets (MSG_TWO_OPERANDS_MUST), and a pointer result gets the union of
    both targets' const/volatile bits. The node always ends as EOP_QUESTION. */
-/* 00D3: reconcile the two children and propagate their common type. */
+/* ---- C78_reconcile_pair (ovr056:00D8) ---- */
 static unsigned int near pascal C78_reconcile_pair(unsigned int parent,unsigned int type)
 {
     unsigned int second;
@@ -164,7 +164,7 @@ static unsigned int near pascal C78_reconcile_pair(unsigned int parent,unsigned 
    C++ CAST_EXPRESSION may handle it (class conversions); otherwise the operand is
    analysed with the target type as wanted type, read as an rvalue unless casting to a
    reference, and CHECK_CAST validates the conversion. */
-/* 04E5: obtain an existing value or lower and attach its child. */
+/* ---- C78_lower_value (ovr056:04FF) ---- */
 static unsigned int near pascal C78_lower_value(unsigned int expression,unsigned int type)
 {
     unsigned int result=0;
@@ -182,7 +182,7 @@ static unsigned int near pascal C78_lower_value(unsigned int expression,unsigned
 /* C78_apply_value_type: an int constant wanted as a smaller integer type (char, short)
    takes that type when its value survives the truncation (TOKEN_CONVERT), so that for
    example c == 'a' can be done on bytes. */
-/* 056A: change type only when conversion preserves the complete value. */
+/* ---- C78_apply_value_type (ovr056:0585) ---- */
 static unsigned int near pascal C78_apply_value_type(unsigned int expression,unsigned int type)
 {
     long converted;
@@ -198,14 +198,14 @@ static unsigned int near pascal C78_apply_value_type(unsigned int expression,uns
    analysed tree (possibly a different node, an error node, or 0 for 0). The case list
    maps each operator to its checker; operators listed with the default are already in
    their final form when they reach here. */
-/* 05F4: all original kinds 1..74, with a single selected case action. */
+/* ---- ANALYZE_EXPRESSION (ovr056:0618) ---- */
 /* 1.01: expression in SI and type in DI (mov si,[bp+0Ah]; mov di,[bp+8]): with context
    passed on only three times, both need `register` to get SI and DI in that order. */
 unsigned int far pascal ANALYZE_EXPRESSION(register unsigned int expression,register unsigned int type,unsigned int context)
 {
     unsigned int result,child,child_type;
 
-    /* A genuine architectural query, not automatic -N instrumentation. */
+    /* The stack check is in the source, not put in by -N. */
     if(_SP<STACK_FLOOR) REPORT_FATAL(MSG_OUT_MEMORY);
     if(!expression || ((EXPR_B(expression,EXPR_NODE_FLAGS)&ENF_ANALYZED) && EXPR_W(expression,EXPR_OP)!=EOP_CONST)) return expression;
     /* 1.01: the unary builders and the EXPRCHK.C checkers take no context (OVL.H) */
@@ -354,7 +354,7 @@ unsigned int far pascal ANALYZE_EXPRESSION(register unsigned int expression,regi
 
 /* ANALYZE_AND_DECAY: ANALYZE_EXPRESSION followed by CONVERT_TO_RVALUE unless the value
    is discarded (type VOID_TYPE): the usual entry point when a value is needed. */
-/* 0982: dispatch first, then normalize against the freshly read default type. */
+/* ---- ANALYZE_AND_DECAY (ovr056:097C) ---- */
 unsigned int far pascal ANALYZE_AND_DECAY(unsigned int expression,unsigned int type)
 {
     unsigned int result;

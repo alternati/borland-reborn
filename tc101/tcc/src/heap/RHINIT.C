@@ -4,31 +4,26 @@
 /* 1.01: Turbo C 2.01 -B (les bx for the far hook copy, mov dx,2; xor ax,ax for 20000h, xor ax,ax pushed twice for the null far pointer) */
 /* Role: far-memory heap: INIT_HEAP, the heap's start-up entry (banks, handle-item pages,
    hooks). Entry points: INIT_HEAP. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: INIT_HEAP is the far entry that INIT_MEMORY_MANAGER (MEMINIT.C)
-   calls once at start-up; see HEAPMAIN.C's overview for the heap itself.
-   start_seg..end_seg are the paragraphs given to bank 0, count the size of a
-   handle-item page, hook the status hook (OUT_OF_MEMORY_HANDLER), and extra,
-   when not 0, the path of a swap file for bank 1.  60 (3Ch) descriptors are
-   made to begin with.  The detailed notes follow; the routines at 32F0,
-   3911, 37C2 and 469F that they mention are now source: INIT_MAIN_HEAP and
-   INIT_SWAP_BANK (HEAPMAIN.C), INIT_NULL_BANK (EMSBANK.C), and __OVRINIT,
-   which starts the overlay manager. */
-/* CODE_2:2CAF..2D67 (no listing; the old linkgroup gap LG003),
-   INIT_HEAP: heap start-up.  It clears HEAP_DEFAULT_OWNER_TAG, installs the
-   caller's status hook (HEAP_HOOK_CALLSITE), records the CPU type in
-   HEAP_CPU_TYPE, then sets up the heap in the paragraphs start_seg..end_seg
-   through the CODE_2 routines at 32F0, 3911, 37C2 and 469F (__OVRINIT),
-   not yet source.  Returns 0, or 1002h on failure.
+/* Overview: INIT_HEAP is the far entry that INIT_MEMORY_MANAGER (MEMINIT.C) calls once at
+   start-up; see HEAPMAIN.C's overview for the heap itself. start_seg..end_seg are the
+   paragraphs given to bank 0, count the size of a handle-item page, hook the status hook
+   (OUT_OF_MEMORY_HANDLER), and extra, when not 0, the path of a swap file for bank 1.  60
+   (3Ch) descriptors are made to begin with.  The work is done by INIT_MAIN_HEAP and
+   INIT_SWAP_BANK (HEAPMAIN.C), INIT_NULL_BANK (EMSBANK.C), and __OVRINIT, which starts the
+   overlay manager. */
+/* seg002:2719, 0xAF bytes, INIT_HEAP: heap start-up.  It clears HEAP_DEFAULT_OWNER_TAG,
+   installs the caller's status hook (HEAP_HOOK_CALLSITE), records the CPU type in
+   HEAP_CPU_TYPE, then sets up the heap in the paragraphs start_seg..end_seg.  Returns 0, or
+   1002h on failure.
 
-   CPU probe (inline asm): 1 = 8086/88, 80186/188 or V20/V30 (push sp
-   pushes the new SP), 2 = 286, 3 = 386 or later.  A 286 is told from a 386 by running "mov eax,ebx"
-   with the invalid-opcode vector (int 6) pointed at trap; there, "add sp,6"
-   drops the interrupt frame.  On a 386 the instruction runs, CPU_TYPE is
-   raised again and "sub sp,6" balances the same add.  DS is CS while the
-   handler is installed; the 386 path reloads it from cs:HEAP_PROGRAM_DS,
-   the 286 path gets it back from the final pop ds.  The vector is restored
-   either way.  The store of 1 is in asm: TASM gives it the nop that follows
-   at 2CCF (a forward-referenced extern whose size it does not yet know). */
+   CPU probe (inline asm): 1 = 8086/88, 80186/188 or V20/V30 (push sp pushes the new SP), 2
+   = 286, 3 = 386 or later.  A 286 is told from a 386 by running "mov eax,ebx" with the
+   invalid-opcode vector (int 6) pointed at trap; there, "add sp,6" drops the interrupt
+   frame.  On a 386 the instruction runs, HEAP_CPU_TYPE is raised again and "sub sp,6"
+   balances the same add.  DS is CS while the handler is installed; the 386 path reloads it
+   from cs:HEAP_PROGRAM_DS, the 286 path gets it back from the final pop ds.  The vector is
+   restored either way.  The store of 1 is in asm: TASM gives it the nop that follows (a
+   forward-referenced extern whose size it does not yet know). */
 #include <dos.h>
 /* 1.01: compiled by Turbo C 2.01 (TC201-only bytes: see the notes in the code) */
 #include "RHOUT.H"

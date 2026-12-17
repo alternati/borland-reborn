@@ -1,20 +1,20 @@
 /* target: ovr178_C214UNIT */
 /* Role: intrinsic calls, __emit__. Entry points: CHECK_EMIT_ARGUMENTS. Map of all sources:
    docs/SOURCE-MAP.md. */
-/* Original CO078 (ovr_1dea_b42c) as one source. */
+/* The whole of overlay ovr178 (1934 bytes). */
 /* opts: -mm -G -O -Z -p -Y -a -y */
 /* Overview: inline code for calls of intrinsic functions (symbols of kind 10, numbered by
-   SYMBOL_INDEX_HOOK) and for __emit__. GENERATE_INTRINSIC_CALL checks the call against
-   the intrinsic's INTRINSIC_TABLE entry (result kind, argument count and argument kinds;
-   arguments arrive as a left-leaning chain of EXPR_OP 0x2B nodes), generates the
-   arguments in register-need order and builds the code ops for the intrinsic. Intrinsic
-   numbers seen here: 0 interrupt call (INT n for a constant n below 256, otherwise PUSHF
-   and a far call through the vector at 0:n*4), 1 probably abs (sign word by CWD, XOR,
-   SUB), 2 to 5 single string-instruction ops (0x6E, 0x70, 0x6F, 0x71; probably the
-   string and memory intrinsics), 6 __emit__, whose arguments become raw bytes in the code
-   (code ops 0x7A byte and 0x79 word, 1.01 0x79 and 0x78, emitted by EMIT_BLOCK_INSTRUCTIONS).
-   CHECK_EMIT_ARGUMENTS is the front end's check of __emit__ arguments, called before any
-   code is made. Any mismatch is MSG_BAD_CALL_INTRINSIC, a fatal error. */
+   SYMBOL_INDEX_HOOK) and for __emit__. GENERATE_INTRINSIC_CALL checks the call against the
+   intrinsic's INTRINSIC_TABLE entry (result kind, argument count and argument kinds;
+   arguments arrive as a left-leaning chain of EOP_LIST nodes), generates the arguments in
+   register-need order and builds the code ops for the intrinsic. Intrinsic numbers seen
+   here: 0 interrupt call (INT n for a constant n below 256, otherwise PUSHF and a far call
+   through the vector at 0:n*4), 1 probably abs (sign word by CWD, XOR, SUB), 2 to 5 single
+   string-instruction ops (0x6E, 0x70, 0x6F, 0x71: OUT byte, IN byte, OUT word, IN word), 6
+   __emit__, whose arguments become raw bytes in the code (code ops 0x79 byte and 0x78 word,
+   emitted by EMIT_BLOCK_INSTRUCTIONS). CHECK_EMIT_ARGUMENTS is the front end's check of
+   __emit__ arguments, called before any code is made. Any mismatch is
+   MSG_BAD_CALL_INTRINSIC, a fatal error. */
 #include <dos.h>
 #include <stdlib.h>
 #include "RTL.H"
@@ -32,7 +32,7 @@
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned long far pascal GENERATE_EXPRESSION(unsigned int,unsigned int);
 
-/* ---- GENERATE_ARGUMENTS_BY_WEIGHT (listing ovr_1dea_b42c:42C0) ---- */
+/* ---- GENERATE_ARGUMENTS_BY_WEIGHT (ovr178:0000) ---- */
 #define LOW(v) (((volatile unsigned int far *)&(v))[0])
 #define HIGH(v) (((volatile unsigned int far *)&(v))[1])
 /* GENERATE_ARGUMENTS_BY_WEIGHT: generates the 'count' argument expressions in 'nodes',
@@ -64,7 +64,7 @@ static void near pascal GENERATE_ARGUMENTS_BY_WEIGHT(int count,unsigned int far 
 
 static void near pascal EMIT_INLINE_ARGUMENTS(unsigned int value);
 
-/* ---- GENERATE_INTRINSIC_CALL (listing ovr_1dea_b42c:43B2) ---- */
+/* ---- GENERATE_INTRINSIC_CALL (ovr178:00F2) ---- */
 struct Node {unsigned int kind,type,padding[3],left,right;};
 struct Builtin {unsigned char prefix[2];signed char result;unsigned char byte3;signed char count; signed char types[5];};
 extern unsigned int EXPR_POOL_SEG;
@@ -122,8 +122,6 @@ static long far pascal GENERATE_INTRINSIC_CALL(unsigned int input,unsigned int u
         return result;
     }
     flag=0;
-    /* 1.01: code ops 0x75 and above are one lower than 2.0's (0xAB, 0xC1, 0xA5, 0x75,
-       0x7E, 0xC6 here; TCC.EXE's mov ax,imm before each NEW_CODE_NODE/NEW_CONSTANT_NODE) */
     GENERATE_ARGUMENTS_BY_WEIGHT(count,args,values);
     switch(SYMBOL_INDEX_HOOK(symbol)) {
     case 1:
@@ -173,8 +171,8 @@ static long far pascal GENERATE_INTRINSIC_CALL(unsigned int input,unsigned int u
     default:
         REPORT_FATAL(MSG_BAD_CALL_INTRINSIC);
     }
-    /* 'flag' is never set above, so this POP DS (0x7F of register 13) is never generated. A
-       far pointer result (kind 15) takes its high word from op 0xC7. */
+    /* 'flag' is never set above, so this POP DS (0x7E of register 13) is never generated. A
+       far pointer result (kind 15) takes its high word from OPC_FROM_ES. */
     if(flag) NEW_CODE_NODE(OPC_POP,0,NEW_CODE_NODE(OPC_REG_W,0,REG_DS,0),0);
     if(description->result==15) HIGH_WORD(result)=NEW_CONSTANT_NODE(OPC_FROM_ES,0L);
     return result;
@@ -185,15 +183,15 @@ extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int,long);
 extern unsigned int far pascal NEW_VARIABLE_NODE(unsigned int,unsigned int,unsigned int,unsigned char);
 
-/* ---- EMIT_INLINE_ARGUMENTS (listing ovr_1dea_b42c:47A7) ---- */
-/* EMIT_INLINE_ARGUMENTS: turns the __emit__ argument list 'value' (0x2B chain, handled
+/* ---- EMIT_INLINE_ARGUMENTS (ovr178:04E8) ---- */
+/* EMIT_INLINE_ARGUMENTS: turns the __emit__ argument list 'value' (EOP_LIST chain, handled
    left to right by recursion) into raw-byte code ops. An int or short constant from 0 to
-   255 counts as a byte. Accepted: '&auto' or '&parameter' (EXPR_OP 50 = 0x32 over op 5
-   or 6), which emits the variable's frame offset as one byte or, when it does not fit in
-   a signed byte, a word; the address of a global as its offset (0x7B), segment (0x7A) or
-   both, by pointer kind; constants as a byte, a word, or two words for longs and far
-   pointers. 1.01: raw-byte ops are 0x79 byte and 0x78 word (2.0 0x7A, 0x79), code ops
-   0x75 and above being one lower (TCC.EXE's mov ax,imm before each call). */
+   255 counts as a byte. Accepted: '&auto' or '&parameter' (EOP_ADDR over EOP_AUTO or
+   EOP_PARAM), which emits one byte or, when the variable's frame offset does not fit in a
+   signed byte, a word (the size is chosen from the variable's node, but the value is read
+   from the EOP_ADDR node above it); the address of a global as its offset (OPC_DW_OFF),
+   segment (OPC_DW_SEG) or both, by pointer kind; constants as a byte, a word, or two words
+   for longs and far pointers. The raw-byte ops are OPC_DB and OPC_DW. */
 static void near pascal EMIT_INLINE_ARGUMENTS(unsigned int value)
 {
     unsigned char type;
@@ -267,7 +265,7 @@ done:
 
 static void near pascal CHECK_EMIT_ARGUMENT_LIST(register unsigned int value);
 
-/* ---- CHECK_EMIT_ARGUMENTS (listing ovr_1dea_b42c:49FD) ---- */
+/* ---- CHECK_EMIT_ARGUMENTS (ovr178:0705) ---- */
 /* CHECK_EMIT_ARGUMENTS: for intrinsic number 'kind' 6 (__emit__) checks the argument list
    'value': at least one argument, and each a constant or an address, possibly cast. */
 void far pascal CHECK_EMIT_ARGUMENTS(unsigned int kind, unsigned int value)
@@ -281,7 +279,7 @@ void far pascal CHECK_EMIT_ARGUMENTS(unsigned int kind, unsigned int value)
 
 extern unsigned int EXPR_POOL_SEG;
 
-/* ---- CHECK_EMIT_ARGUMENT_LIST (listing ovr_1dea_b42c:4A28) ---- */
+/* ---- CHECK_EMIT_ARGUMENT_LIST (ovr178:072F) ---- */
 /* CHECK_EMIT_ARGUMENT_LIST: checks each argument of the 0x2B chain 'value': constants
    (EXPR_OP 2, 3) and addresses (0x32) pass, casts (0x35) are looked through. Note that
    after MSG_ILLEGAL_PARAMETER_EMIT the loop runs again on the same node, so it repeats

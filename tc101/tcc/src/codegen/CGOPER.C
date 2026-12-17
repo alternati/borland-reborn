@@ -9,26 +9,18 @@
    one first when EXPR_NODE_FLAGS is negative, see LABEL_REGISTER_NEED; unary operators
    0x2E..0x32 the left one), then looks up a rule number in OPERATOR_RULES
    (operator*21+value kind) and builds the code ops for that rule. Results are op pairs
-   (EmissionPair, EMITMAIN.H): words.low the value or low word, words.high the high word
-   or segment.
-   Probable meanings of the code ops used: 0x1D/0x24 and 0x26/0x30 the low and high halves
-   of a 32-bit add (ADD/ADC) and subtract (SUB/SBB), with COP_FLAGS 0x10 on the low half
-   and 0x20 on the high half (2 added for in-place forms); 0x9B/0x9C MOV byte/word;
-   0x97/0x98 a copy into a register; 0xAA/0xAB/0xAC zero extension, CBW and CWD; 0x45 SHL
-   word; 0x51 NEG, 0x59 INC, 0x52 and 0x54 NOT; 0xB5 and 0xB6 load a 32-bit pair into DX:AX
-   and CX:BX, 0xBD a count into CL, for run-time helper calls whose result comes back in
-   AX (op 0xC2) and DX (op 0xC3). Register ops 8 with 13 and 15 are DS and SS, register op 7
-   with 1 is AH. Helper names are near pointers into DS (0x3F5C probably __AHSHIFT, the
-   huge-pointer segment step used when HUGE_PTR_AHSHIFT_MODE is set; 0x3F66..0x3F8A the
-   huge-pointer and struct-copy helpers); 0x1055 and 0x1040 are probably the registers each
-   helper call destroys.
-   2.0's source has the six helper names chosen by ?: (0x3F66..0x3F84) as numbers, since
-   names change BC 2.0's code there; 1.01's compiler gives the same code for both. */
-/* 1.01: the op numbers above are 2.0's; in this file every op >= 0x75 is one lower (2.0
-   inserted op 0x74). 1.01 has no __AHSHIFT mode: huge pointer arithmetic always calls a
-   helper, and the helper names are padd@, psub@, psba@, pada@, psbp@ and scopy@ at
-   DS:3B7A..3B98 (one psbp@, no __AHSHIFT string). */
-/* Complete main emitter, including its genuine 100-byte switch suffix. */
+   (EmissionPair, EMITMAIN.H): words.low the value or low word, words.high the high word or
+   segment. Code ops used: 0x1D/0x24 and 0x26/0x30 the low and high halves of a 32-bit add
+   (ADD/ADC) and subtract (SUB/SBB), with COPF_PAIR_FIRST on the low half and
+   COPF_PAIR_SECOND on the high half (COPF_IN_PLACE added for in-place forms); 0x9A/0x9B MOV
+   byte/word; 0x96/0x97 a copy into a register; 0xA9/0xAA/0xAB zero extension, CBW and CWD;
+   0x45 SHL word; 0x51 NEG, 0x59 INC, 0x52 FCHS, 0x54 NOT; 0xB4 and 0xB5 load a 32-bit pair
+   into DX:AX and CX:BX, 0xBC a count into CL, for run-time helper calls whose result comes
+   back in AX (OPC_FROM_AX) and DX (OPC_FROM_DX). Register ops 8 with 13 and 15 are DS and
+   SS, register op 7 with 1 is AH. Helper names are near pointers into DS (STR_PADD and the
+   others); 0x1055 and 0x1040 are probably the registers each helper call destroys. */
+/* 1.01: huge pointer arithmetic always calls a helper: padd@, psub@, psba@, pada@ or psbp@.
+   2.0 can also do it inline with __AHSHIFT. */
 #include <dos.h>
 #include "EMITMAIN.H"
 #include "MSG.H"
@@ -39,7 +31,7 @@
 #include "FIELDS.H"
 extern char near STR_PADD[],near STR_PSUB[],near STR_PSBA[],near STR_PADA[],near STR_PSBP[];
 
-/* GENERATE_OPERATOR: generates operator or leaf node 'input' (casts, op 0x35, go to
+/* GENERATE_OPERATOR: generates operator or leaf node 'input' (casts, EOP_CAST, go to
    GENERATE_CONVERSION) and returns its result op pair packed in a long. Unknown rules
    report MSG_IRREDUCIBLE_EXPRESSION. */
 unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
@@ -80,12 +72,13 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
         REPORT_FATAL(MSG_IRREDUCIBLE_EXPRESSION);
         /* fall through */
     /* Leaves. 2: a variable, as a leaf op of its kind; when EXPR_QUAL_FLAGS has 0x10 it is
-       read indirectly through its offset (op 13) and segment (op 12). 3: a 32-bit variable,
-       two words (the high word at offset +2). 4: a register pseudo-variable (_AX and the
-       like; SYMBOL_INDEX_HOOK gives the register, 0xFFFF for _FLAGS, which is read by
-       PUSHF): a register op 7 (byte) or 8 (word), and the register is marked used. 5: the far
-       address of a static (offset and segment). 6-8: integer, long and floating constants.
-       9: the far address of a stack variable (offset and SS). */
+       read indirectly through its offset (OPC_ADDR_OFF) and segment (OPC_ADDR_SEG). 3: a
+       32-bit variable, two words (the high word at offset +2). 4: a register
+       pseudo-variable (_AX and the like; SYMBOL_INDEX_HOOK gives the register, 0xFFFF for
+       _FLAGS, which is read by PUSHF): a register op 7 (byte) or 8 (word), and the register
+       is marked used. 5: the far address of a static (offset and segment). 6-8: integer,
+       long and floating constants. 9: the far address of a stack variable (offset and
+       SS). */
     case 2:
         if(EXPR_W(node,EXPR_QUAL_FLAGS)&0x10) {
             first=NEW_VARIABLE_NODE(OPC_ADDR_OFF,EXPR_W(node,EXPR_LEFT),EXPR_W(node,EXPR_RIGHT),EXPR_B(node,EXPR_QUAL_FLAGS));
@@ -107,8 +100,8 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
         break;
     case 4:
         first=SYMBOL_INDEX_HOOK(EXPR_W(node,EXPR_LEFT));
-        /* Original BC20/8086 count behavior: the low-byte shift precedes the
-           FFFF sentinel test, including count FF; this is target dependent. */
+        /* The low-byte shift comes before the 0xFFFF sentinel test; with a count of 0xFF
+           the result depends on the CPU (the 8086 does not mask shift counts). */
         CODEGEN_USED_REG_MASK|=1U<<(unsigned char)first;
         if(first==0xFFFF)
             result.words.low=NEW_CODE_NODE(OPC_PUSHF,0,0,0);
@@ -135,12 +128,12 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
         result.words.low=NEW_VARIABLE_NODE(OPC_ADDR_OFF,EXPR_W(node,EXPR_LEFT),EXPR_W(node,EXPR_RIGHT),EXPR_B(node,EXPR_QUAL_FLAGS));
         result.words.high=NEW_CODE_NODE(OPC_REG_W,0,REG_SS,0);
         break;
-    /* Arithmetic. 10: one op for the whole value. 11: 32-bit add. 12: 8087 operation. 13: an
-       op working in place on its left operand. 14: an op on the low words that keeps
+    /* Arithmetic. 10: one op for the whole value. 11: 32-bit add. 12: 8087 operation. 13:
+       an op working in place on its left operand. 14: an op on the low words that keeps
        whichever operand's high word exists (probably far pointer plus integer). 15: huge
-       pointer plus or minus an integer, inline with __AHSHIFT or through a helper. 16: 32-bit
-       subtract. 17: op 0x32 (probably multiply); on the 8086 the operands are swapped when
-       the right one was generated first. 18: a 32-bit operation through a helper chosen by
+       pointer plus or minus an integer, through a helper. 16: 32-bit subtract. 17:
+       OPC_IMUL_W (multiply); on the 8086 the operands are swapped when the right one was
+       generated first. 18: a 32-bit operation through a helper chosen by
        EMIT_OPERATOR_HELPER. 19-21: division and remainder: DX is filled by CWD (signed) or
        set to 0 (unsigned), then the divide op. 22: 32-bit shift through a helper (count in
        CL). 23: shifts (OPER_OPCODE_KIND_OFFSET + 0x48). 24: a bitwise op on both words. */
@@ -174,9 +167,8 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
             pointer_operand.value=right.value;
             integer_operand.value=left.value;
         }
-        /* 1.01: no inline __AHSHIFT form (HUGE_PTR_AHSHIFT_MODE is never read in
-           ovr172); huge pointer arithmetic always goes through the helper. Ops >= 0x75 one
-           lower; helper names padd@/psub@ at DS:3B7A/3B80. */
+        /* 1.01: always through the helper; HUGE_PTR_AHSHIFT_MODE is never read in this
+           overlay. */
         if(EXPR_SC(node,EXPR_NODE_FLAGS)<0) {
             NEW_CODE_NODE(OPC_TO_BX_CX,0,integer_operand.words.low,integer_operand.words.high);
             NEW_CODE_NODE(OPC_TO_AX_DX,0,pointer_operand.words.low,pointer_operand.words.high);
@@ -271,8 +263,7 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
         result.words.high=left.words.high;
         break;
     case 31:
-        /* 1.01: no inline __AHSHIFT form, always the helper (psba@/pada@ at
-           DS:3B86/3B8C); ops >= 0x75 one lower. */
+        /* 1.01: always the helper (psba@ or pada@). */
         if(left.words.high==0)
             left.words.high=NEW_CODE_NODE(OPC_REG_W,0,REG_DS,0);
         if(EXPR_SC(node,EXPR_NODE_FLAGS)<0) {
@@ -290,11 +281,11 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
         result.words.low=NEW_CODE_NODE(OPC_SUB_LOW_W,0x12,left.words.low,right.words.low);
         result.words.high=NEW_CODE_NODE(OPC_SBB_W,0x22,left.words.high,right.words.high);
         break;
-    /* 33-38: compound assignment on a byte (or word) done in a register: copy the target into
-       a register, operate, store back with MOV; the target's 'written' flag (COP_FLAGS 4) is
-       cleared because the store is a separate op. 35-38 widen a char first (CBW, or zero
-       extension for unsigned with op 0x3E) for byte division; 36 and 38 take the remainder
-       from AH (register op 7 with register 1). */
+    /* 33-38: compound assignment on a byte (or word) done in a register: copy the target
+       into a register, operate, store back with MOV; the target's 'written' flag (COP_FLAGS
+       4) is cleared because the store is a separate op. 35-38 widen a char first (CBW, or
+       zero extension for unsigned, divided with OPC_DIV_B) for byte division; 36 and 38
+       take the remainder from AH (OPC_REG_B with register 1). */
     case 33:
         first=NEW_CODE_NODE(OPC_COPY_B,0,left.words.low,0);
         right.words.low=NEW_CODE_NODE(CODE_OP_FOR_NODE(node),0,first,right.words.low);
@@ -309,8 +300,8 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
         break;
     case 35:
         first=NEW_CODE_NODE(OPC_COPY_B,0,left.words.low,0);
-        /* 1.01: the CBW's result is not kept; the divide takes the register copy
-           (no store after the call at TCC.EXE 0x09DC). */
+        /* 1.01: the CBW's result is not kept; the divide takes the register copy (TCC.EXE
+           does not store it). */
         NEW_CODE_NODE(OPC_CBW,COPF_PAIR_FIRST,first,0);
         right.words.low=NEW_CODE_NODE(CODE_OP_FOR_NODE(node),COPF_PAIR_SECOND,first,right.words.low);
         result.words.low=NEW_CODE_NODE(OPC_MOV_B,COPF_IN_PLACE,left.words.low,right.words.low);
@@ -340,10 +331,10 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
         COP_B(((left.words.low))*4,COP_FLAGS)&=0xFB;
         break;
     /* 39: in-place shift. 40/41: the value of the left or right operand as it is. 42: SUB
-       word. 43: pointer difference: huge pointers through a helper; otherwise the difference
-       of the offsets as a long (high word 'SBB 0,0' of two zero constants). 44: a far pointer
-       from a segment (left) and an offset (right). 45: unary op on a word. 46: 32-bit negate.
-       47: op 0x52 on a word (probably NOT). 48: 32-bit complement. */
+       word. 43: pointer difference: huge pointers through a helper; otherwise the
+       difference of the offsets as a long (high word 'SBB 0,0' of two zero constants). 44:
+       a far pointer from a segment (left) and an offset (right). 45: unary op on a word.
+       46: 32-bit negate. 47: OPC_FCHS, a floating value negated. 48: 32-bit complement. */
     case 39:
         result.words.low=NEW_CODE_NODE(OPER_OPCODE_KIND_OFFSET[EXPR_W(node,EXPR_KIND)]+0x48,COPF_IN_PLACE,left.words.low,right.words.low);
         break;
@@ -358,8 +349,7 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
         break;
     case 43:
         if(EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_KIND)==TK_HUGE_PTR) {
-            /* 1.01: one helper, psbp@ at DS:3B92 (no __AHSHIFT variant); ops >= 0x75
-               one lower. */
+            /* 1.01: one helper, psbp@. */
             if(EXPR_SC(node,EXPR_NODE_FLAGS)<0) {
                 NEW_CODE_NODE(OPC_TO_AX_DX,0,left.words.low,left.words.high);
                 NEW_CODE_NODE(OPC_TO_BX_CX,0,right.words.low,right.words.high);
@@ -403,14 +393,15 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
         first=left.words.low;
         if((int)EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_KIND)<=TK_UCHAR)
             first=NEW_CODE_NODE(OPC_CBW,0,first,0);
-        /* The original deliberately overwrites the temporary using left. */
+        /* NEG takes the operand itself, not the CBW op above. */
         first=NEW_CODE_NODE(OPC_NEG_W,COPF_PAIR_FIRST,left.words.low,0);
         first=NEW_CODE_NODE(OPC_SBB_W,COPF_PAIR_SECOND,first,first);
         result.words.low=NEW_CODE_NODE(OPC_INC_W,0,first,0);
         break;
     /* 50: struct copy through a helper: pushes the far addresses of the destination (SS and
-       offset) and the source (DS and offset), puts the size in CX (op 0xB6), calls the helper
-       named at DS:3F8A, which removes the 8 bytes of arguments itself (op 0xAE, no code). */
+       offset) and the source (DS and offset), puts the size in CX (OPC_TO_BX_CX), calls
+       STR_SCOPY_2, which removes the 8 bytes of arguments itself (OPC_CALLEE_POPPED, no
+       code). */
     case 50:
         chain=EXPR_W(node,EXPR_LEFT);
         NEW_CODE_NODE(OPC_PUSH_W,0,NEW_CODE_NODE(OPC_REG_W,0,REG_SS,0),0);
@@ -433,13 +424,12 @@ unsigned long far pascal GENERATE_OPERATOR(unsigned int input)
     return result.value;
 }
 
-/* ---- bc20's CGCONV.C (CODE_7_R7HELP), part of this file in 1.01. */
+/* ---- GENERATE_CONVERSION and what it needs: a file of its own (CGCONV.C) in bc20, part of
+   this one in 1.01 ---- */
 /* 1.01: GENERATE_CONVERSION is in the same object as GENERATE_OPERATOR, static: TCC.EXE's
-   overlay stub has no entry for it (ovr172 +FA5), and its switch table follows an -a pad
-   byte (00 at +1621h, table at +1622h) that appears only when the function starts at an
-   odd offset of its object (+FA5 here; a separate CGCONV.OBJ starting at 0 has no pad).
-   Its code op literals above 0x73 are one lower than 2.0's (2.0 inserted op 0x74): CBW
-   0xAA, CWD 0xAB, zero extension 0xA9, 0x9B, 0xB3, AX/DX results 0xC1/0xC2. */
+   overlay stub has no entry for it (ovr172:0FA5), and its switch table follows an -a pad
+   byte that appears only when the function starts at an odd offset of its object; a
+   separate object would have no pad. */
 extern unsigned int (far pascal *GET_TYPE_FLAGS_ALT_HOOK)(unsigned int);
 extern unsigned int far pascal FLOAT_TEMP_NODE(int,unsigned int);
 extern unsigned char far pascal SEGMENT_REGISTER_CODE(unsigned int);
@@ -447,26 +437,24 @@ extern unsigned char far pascal SEGMENT_REGISTER_CODE(unsigned int);
    through the CONVERSION_RULES table. Entry points: GENERATE_CONVERSION. Map of all
    sources: docs/SOURCE-MAP.md. */
 /* Overview: code for one conversion (cast) node. GENERATE_EXPRESSION (CGEXPR.C) or
-   GENERATE_OPERATOR (CGOPER.C) sends conversion nodes here. The operand is generated
-   first; then CONVERSION_RULES (a byte table, 17 value kinds by 17, indexed by
-   source_kind*17+destination_kind, kinds as in KIND.H) gives the rule number, and each
-   case builds the code ops that turn the operand into the result. A value is returned as
-   a pair of op numbers (EmissionPair, EMIT7.H): words.low for the value or its low word,
+   GENERATE_OPERATOR (CGOPER.C) sends conversion nodes here. The operand is generated first;
+   then CONVERSION_RULES (a byte table, 17 value kinds by 17, indexed by
+   source_kind*17+destination_kind, kinds as in KIND.H) gives the rule number, and each case
+   builds the code ops that turn the operand into the result. A value is returned as a pair
+   of op numbers (EmissionPair, EMITMAIN.H): words.low for the value or its low word,
    words.high for the high word of a long or the segment of a far pointer (0 when there is
    none). The rules seen here, probably: plain reuse (1, 9, 15: same or narrower integer);
    float narrowing through a memory temporary unless OPTION_FAST_FLOAT (2); sign extension
-   with 0xAB (probably CBW) and 0xAC (probably CWD, high word in DX, op 0xC3) (3, 4, 10);
-   zero extension with 0xAA and constant 0 high words (6, 7, 13); integer to 8087 by
-   storing the words into FLOAT_TEMP_NODE temporaries and loading them with 0x5C/0x5D/0x5E
-   (probably FILD word, dword, qword; unsigned values get a zero high part) (5, 8, 11, 12,
-   14, 17, 18, 20); the high word only (16, far pointer to _seg); a near pointer made far
-   with the segment register its type implies (19, SEGMENT_REGISTER_CODE); a _seg value
-   made far with offset 0 (21); 8087 to integer through the run-time helper named at
-   DS:3F91, result in AX (op 0xC2) and/or DX (op 0xC3) (22-24). Rule 0, 25 and unknown
-   rules report MSG_IRREDUCIBLE_EXPRESSION. The 0x1055 passed to EMIT_HELPER_CALL is
-   probably the mask of registers a helper call destroys (CGCALL.C and CGEXPR.C pass the
-   same value). */
-/* Conversion emitter, including its 50-byte compiler switch table. */
+   with 0xAA (CBW) and 0xAB (CWD, high word in DX, OPC_FROM_DX) (3, 4, 10); zero extension
+   with 0xA9 and constant 0 high words (6, 7, 13); integer to 8087 by storing the words into
+   FLOAT_TEMP_NODE temporaries and loading them with 0x5C/0x5D/0x5E (FILD word, dword,
+   qword; unsigned values get a zero high part) (5, 8, 11, 12, 14, 17, 18, 20); the high
+   word only (16, far pointer to _seg); a near pointer made far with the segment register
+   its type implies (19, SEGMENT_REGISTER_CODE); a _seg value made far with offset 0 (21);
+   8087 to integer through the run-time helper named by STR_FTOL, result in AX (OPC_FROM_AX)
+   and/or DX (OPC_FROM_DX) (22-24). Rule 0, 25 and unknown rules report
+   MSG_IRREDUCIBLE_EXPRESSION. The 0x1055 passed to EMIT_HELPER_CALL is probably the mask of
+   registers a helper call destroys (CGCALL.C and CGEXPR.C pass the same value). */
 
 /* GENERATE_CONVERSION: generates conversion node 'input' (its value kind EXPR_KIND, the
    operand EXPR_LEFT) and returns the result op pair packed in a long (low word: value or

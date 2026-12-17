@@ -1,11 +1,10 @@
 ; /* target: seg006_R9UNPACK */
 ; /* opts: /ml */
 ;
-; CODE_9:000B, hand-written assembly.  Unpacks an 80-bit extended real at
-; DS:SI into the 12-byte work format at SS:DI used by LDARITH: the 64-bit
-; mantissa, then the exponent with the sign bit removed, then the sign in
-; the last word (0 or 1).  Register arguments; SI and DI are preserved,
-; ES is set to SS, and AX, CX and DX are changed.
+; seg006:0007, 0x19 bytes, hand-written assembly.  Unpacks an 80-bit extended real at DS:SI
+; into the 12-byte work format at SS:DI used by LDARITH: the 64-bit mantissa, then the
+; exponent with the sign bit removed, then the sign in the last word (0 or 1).  Register
+; arguments; SI and DI are preserved, ES is set to SS, and AX, CX and DX are changed.
 
 CODE9		segment byte public 'CODE'
 		assume	cs:CODE9

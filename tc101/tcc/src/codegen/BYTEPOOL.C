@@ -2,7 +2,7 @@
 /* Role: code generation: the data byte pool: appends bytes and merges a byte string with an
    earlier identical copy (probably string literals). Entry points: BYTE_POOL_LENGTH,
    EMIT_VALUE, MERGE_DUPLICATE_BYTES. Map of all sources: docs/SOURCE-MAP.md. */
-/* Original CO05A (ovr_1d64_a3bb) as one source. */
+/* The whole of overlay ovr146 (175 bytes). */
 /* opts: -mm -G -O -Z -p -Y -y -a */
 /* 1.01: no -B -TjNOSMART -Tm2: MERGE_DUPLICATE_BYTES is plain C in 1.01 (TCC.EXE 2B-AE is
    compiled code with far-pointer compares, no repne scasb), so the file has no asm.
@@ -20,7 +20,7 @@
 
 
 
-/* ---- STAOV068 (listing ovr_1d64_a3bb:3BB0) ---- */
+/* ---- BYTE_POOL_LENGTH (ovr146:0000) ---- */
 
 /* BYTE_POOL_LENGTH: returns the number of bytes in the data byte pool, which is also the
    offset the next byte will get. */
@@ -32,7 +32,7 @@ unsigned int far pascal BYTE_POOL_LENGTH(void)
 extern unsigned int far POOL_ALLOC(unsigned int far *pool, unsigned int size);
 extern unsigned int DATA_BYTE_POOL_SEG;
 
-/* ---- STAOV069 (listing ovr_1d64_a3bb:3BB8) ---- */
+/* ---- EMIT_VALUE (ovr146:0008) ---- */
 /* EMIT_VALUE: appends one byte to the data byte pool. */
 void far pascal EMIT_VALUE(char value)
 {
@@ -44,7 +44,7 @@ void far pascal EMIT_VALUE(char value)
 
 extern unsigned int DATA_BYTE_POOL_SEG;
 
-/* ---- STAOV06A (listing ovr_1d64_a3bb:3BDB) ---- */
+/* ---- MERGE_DUPLICATE_BYTES (ovr146:002B) ---- */
 /* Look the byte string at offset `value` in segment DATA_BYTE_POOL_SEG up among the
    bytes before it (it ends at DATA_BYTE_POOL_LENGTH).  If an earlier copy exists, the
    pool is cut back to `value` (DATA_BYTE_POOL_LENGTH = value, DATA_BYTE_POOL_WORD6 = 0) and the

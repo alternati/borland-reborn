@@ -4,7 +4,7 @@
    test. Entry points: EXPR_POOL_IS_RESET, RESET_EXPR_POOL, NEW_EXPR_NODE, NEW_EXPR_LEAF,
    NEW_EXPR_NODE_MODE, NEW_CONSTANT_EXPR, NEW_REAL_CONSTANT_NODE, NEW_BITFIELD_NODE (+7
    more). Map of all sources: docs/SOURCE-MAP.md. */
-/* Original CO04C (ovr_1d13_99b3) as one source. */
+/* The whole of overlay ovr130 (3980 bytes). */
 /* opts: -mm -G -O -Z -p -Y -a */
 /* Overview: expression-node building for the C-mode front end (the STMTC.C side; the
    C++-mode front end uses expr/EXPRPOOL.C). Here nodes are 20-byte records taken from EXPR_POOL_SEG with
@@ -47,7 +47,7 @@
    it (tools/fields101.py). */
 /* 1.01: the message number is 1.01's, from MSG.H. */
 
-/* ---- STOVR58 (listing ovr_1d13_99b3:9B30) ---- */
+/* ---- EXPR_POOL_IS_RESET (ovr130:0000) ---- */
 /* EXPR_POOL_IS_RESET: 1 when nothing has been allocated in the expression pool since
    the last reset. */
 int far pascal EXPR_POOL_IS_RESET(void)
@@ -56,7 +56,7 @@ int far pascal EXPR_POOL_IS_RESET(void)
     return 1;
 }
 
-/* ---- STOVR59 (listing ovr_1d13_99b3:9B43) ---- */
+/* ---- RESET_EXPR_POOL (ovr130:0013) ---- */
 /* RESET_EXPR_POOL: frees every expression node at once. */
 void far pascal RESET_EXPR_POOL(void)
 {
@@ -68,7 +68,7 @@ extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *,unsigned int);
 extern unsigned char (far pascal *GET_TYPE_KIND_HOOK)(unsigned int);
 
-/* ---- STOVR60 (listing ovr_1d13_99b3:9B54) ---- */
+/* ---- NEW_EXPR_NODE (ovr130:0024) ---- */
 /* NEW_EXPR_NODE: node with operator kind, type (the value kind EXPR_KIND is taken from
    the type) and two operands. */
 unsigned int far pascal NEW_EXPR_NODE(signed char kind,register unsigned int type,unsigned int left,unsigned int right)
@@ -91,7 +91,7 @@ extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *,unsigned int);
 extern unsigned char (far pascal *GET_TYPE_KIND_HOOK)(unsigned int);
 
-/* ---- STOVR61 (listing ovr_1d13_99b3:9BC4) ---- */
+/* ---- NEW_EXPR_LEAF (ovr130:0094) ---- */
 /* NEW_EXPR_LEAF: leaf with operator kind and type; value goes to EXPR_RIGHT and
    EXPR_LEFT is 0. */
 unsigned int far pascal NEW_EXPR_LEAF(signed char kind,unsigned int type,unsigned int value)
@@ -115,7 +115,7 @@ extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *,unsigned int);
 extern unsigned char (far pascal *GET_TYPE_KIND_HOOK)(unsigned int);
 
-/* ---- STOVR62 (listing ovr_1d13_99b3:9C33) ---- */
+/* ---- NEW_EXPR_NODE_MODE (ovr130:0103) ---- */
 /* NEW_EXPR_NODE_MODE: like NEW_EXPR_NODE, also setting EXPR_QUAL_FLAGS to mode. */
 unsigned int far pascal NEW_EXPR_NODE_MODE(signed char kind,register unsigned int type,unsigned int left,unsigned int right,signed char mode)
 {
@@ -137,7 +137,7 @@ extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *,unsigned int);
 extern unsigned char (far pascal *GET_TYPE_KIND_HOOK)(unsigned int);
 
-/* ---- STOVR63 (listing ovr_1d13_99b3:9CA5) ---- */
+/* ---- NEW_CONSTANT_EXPR (ovr130:0175) ---- */
 /* NEW_CONSTANT_EXPR: integer constant node of type with the long value. */
 unsigned int far pascal NEW_CONSTANT_EXPR(register unsigned int type,long value)
 {
@@ -158,7 +158,7 @@ extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *,unsigned int);
 extern unsigned char (far pascal *GET_TYPE_KIND_HOOK)(unsigned int);
 
-/* ---- STOVR64 (listing ovr_1d13_99b3:9D13) ---- */
+/* ---- NEW_REAL_CONSTANT_NODE (ovr130:01E3) ---- */
 /* NEW_REAL_CONSTANT_NODE: floating constant (operator 3) from 10 bytes at value. */
 /* 1.01: type is a plain parameter, not register: TCC.EXE reads it from [bp+6] each
    time and saves no DI. */
@@ -180,7 +180,7 @@ extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *,unsigned int);
 extern unsigned char (far pascal *GET_TYPE_KIND_HOOK)(unsigned int);
 
-/* ---- STOVR65 (listing ovr_1d13_99b3:9D78) ---- */
+/* ---- NEW_BITFIELD_NODE (ovr130:0248) ---- */
 /* NEW_BITFIELD_NODE: bitfield access (operator 0x33) of the object value; left is the
    width and right the shift. */
 /* 1.01: type is a plain parameter, not register: TCC.EXE reads it from [bp+0Ah] each
@@ -215,7 +215,7 @@ extern unsigned int (far pascal *NEW_EXPR_NODE_HOOK)(unsigned int,unsigned int,u
 extern unsigned int far pascal FOLD_EXPRESSION(unsigned int);
 extern int far pascal TYPE_RECORDS_COMPATIBLE(unsigned int,unsigned int,signed char);
 
-/* ---- STOVR66 (listing ovr_1d13_99b3:9DD9) ---- */
+/* ---- CONVERT_EXPRESSION_TYPE (ovr130:02A9) ---- */
 /* CONVERT_EXPRESSION_TYPE: converts node to type and returns the new tree, or 0 when the
    conversion is impossible (to an array, function, struct or union; between a pointer
    and a floating type; from void, struct or union); the caller reports the error. An
@@ -333,7 +333,7 @@ extern signed char KIND_INFO_TABLE[];
 extern unsigned int (far pascal *MODE_HOOK)(unsigned int);
 extern long (far pascal *TOKEN_CONVERT)(long,int);
 
-/* ---- STOVR68 (listing ovr_1d13_99b3:A275) ---- */
+/* ---- RETYPE_EXPR_TREE (ovr130:0746) ---- */
 /* RETYPE_EXPR_TREE: gives the tree node the integer kind "kind" (narrower than its own),
    pushing the new type down into operands as the shape table allows; operands that
    cannot be retyped get a real conversion. */
@@ -367,7 +367,7 @@ extern unsigned int EXPR_POOL_SEG;
 extern signed char KIND_INFO_TABLE[];
 extern struct Range TYPE_RANGE_TABLE[];
 
-/* ---- STOVR70 (listing ovr_1d13_99b3:A3A9) ---- */
+/* ---- NARROWEST_EXPR_KIND (ovr130:087B) ---- */
 /* NARROWEST_EXPR_KIND: smallest integer kind (by kind number) that can represent the
    value of the tree item: a constant uses TYPE_RANGE_TABLE (min/max per kind) to find
    the smallest kind holding it; a widening cast looks through to its operand; other
@@ -414,7 +414,7 @@ static unsigned char near pascal NARROWEST_EXPR_KIND(unsigned int item)
 
 extern unsigned int EXPR_POOL_SEG;
 
-/* ---- STOVR71 (listing ovr_1d13_99b3:A5D4) ---- */
+/* ---- NARROW_INTEGER_EXPR (ovr130:0AA6) ---- */
 /* NARROW_INTEGER_EXPR: if node is an int or long expression that could be computed in a
    narrower kind, retypes it to that kind. */
 unsigned int far pascal NARROW_INTEGER_EXPR(register unsigned int node)
@@ -430,7 +430,7 @@ unsigned int far pascal NARROW_INTEGER_EXPR(register unsigned int node)
 
 extern unsigned int EXPR_POOL_SEG;
 
-/* ---- STOVR72 (listing ovr_1d13_99b3:A62B) ---- */
+/* ---- IS_ADDRESSABLE_NODE (ovr130:0AFD) ---- */
 #define KIND(n) (EXPR_W(n,EXPR_OP))
 /* IS_ADDRESSABLE_NODE: 1 for operators 1, 4, 5, 6 (symbol leaves) and 0x31 (EOP_DEREF),
    i.e. nodes that name memory. */
@@ -448,7 +448,7 @@ static unsigned int near pascal HOIST_LVALUE_ADDR_TO_TEMP(register unsigned int 
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int (far pascal *NEW_EXPR_NODE_HOOK)(unsigned int,unsigned int,unsigned int,unsigned int);
 
-/* ---- STOVR73 (listing ovr_1d13_99b3:A660) ---- */
+/* ---- EXPAND_COMPOUND_ASSIGN (ovr130:0B32) ---- */
 /* EXPAND_COMPOUND_ASSIGN: turns "x op= y" (node) into "x = x op y". The operator is
    changed in place (op= minus 11 gives op, e.g. EOP_ADD_ASSIGN to EOP_ADD). If x
    contains a call, its address is computed once into a temporary (see
@@ -470,7 +470,7 @@ unsigned int far pascal EXPAND_COMPOUND_ASSIGN(register unsigned int node)
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int (far pascal *NEW_EXPR_NODE_HOOK)(unsigned int,unsigned int,unsigned int,unsigned int);
 
-/* ---- STOVR74 (listing ovr_1d13_99b3:A6B8) ---- */
+/* ---- EXPAND_POST_INC_DEC (ovr130:0B8A) ---- */
 /* EXPAND_POST_INC_DEC: turns x++ / x-- (node) into x += 1 / x -= 1 (operator minus 16)
    wrapped in operator 0x29 together with a copy of x, probably a sequence node that
    yields its left operand, so the old value is the result. */
@@ -490,7 +490,7 @@ unsigned int far pascal EXPAND_POST_INC_DEC(register unsigned int node)
 
 extern unsigned int EXPR_POOL_SEG;
 
-/* ---- STOVR75 (listing ovr_1d13_99b3:A712) ---- */
+/* ---- EXPR_CONTAINS_CALL (ovr130:0BE4) ---- */
 /* EXPR_CONTAINS_CALL: 1 when the tree contains a call (operator 0x36). Leaves are the
    operators up to 7. */
 static int near pascal EXPR_CONTAINS_CALL(register unsigned int node)
@@ -505,7 +505,7 @@ static int near pascal EXPR_CONTAINS_CALL(register unsigned int node)
 static unsigned int near pascal DUPLICATE_EXPR_NODE(unsigned int node);
 extern unsigned int EXPR_POOL_SEG;
 
-/* ---- STOVR76 (listing ovr_1d13_99b3:A77D) ---- */
+/* ---- COPY_TREE_SKIP_POSTINC (ovr130:0C4F) ---- */
 /* COPY_TREE_SKIP_POSTINC: copies a tree, replacing each x++ / x-- by x. */
 static unsigned int near pascal COPY_TREE_SKIP_POSTINC(register unsigned int node)
 {
@@ -525,7 +525,7 @@ static unsigned int near pascal COPY_TREE_SKIP_POSTINC(register unsigned int nod
 
 extern unsigned int EXPR_POOL_SEG;
 
-/* ---- STOVR77 (listing ovr_1d13_99b3:A7F6) ---- */
+/* ---- COPY_TREE_SKIP_ASSIGNS (ovr130:0CC8) ---- */
 /* COPY_TREE_SKIP_ASSIGNS: copies a tree, replacing each assignment by its left side. */
 static unsigned int near pascal COPY_TREE_SKIP_ASSIGNS(register unsigned int node)
 {
@@ -546,7 +546,7 @@ static unsigned int near pascal COPY_TREE_SKIP_ASSIGNS(register unsigned int nod
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *,unsigned int);
 
-/* ---- STOVR78 (listing ovr_1d13_99b3:A86B) ---- */
+/* ---- DUPLICATE_EXPR_NODE (ovr130:0D3D) ---- */
 /* DUPLICATE_EXPR_NODE: shallow copy of one node. */
 static unsigned int near pascal DUPLICATE_EXPR_NODE(unsigned int node)
 {
@@ -561,7 +561,7 @@ extern unsigned int (far pascal *NEW_SYMBOL_NODE_HOOK)(unsigned int,unsigned int
 extern unsigned int (far pascal *NEW_EXPR_NODE_HOOK)(unsigned int,unsigned int,unsigned int,unsigned int);
 extern unsigned int (far pascal *NEW_BITFIELD_NODE_HOOK)(unsigned int,unsigned int,unsigned char,unsigned char);
 
-/* ---- STOVR79 (listing ovr_1d13_99b3:A89C) ---- */
+/* ---- HOIST_LVALUE_ADDR_TO_TEMP (ovr130:0D6E) ---- */
 /* HOIST_LVALUE_ADDR_TO_TEMP: node is *p (operator 49, EOP_DEREF), possibly inside a
    bitfield node (operator 51, 0x33). Creates a temporary t for p, changes node in place
    to read *t, and returns a new tree *(t = p) (with the same bitfield wrapper). Using
@@ -587,7 +587,7 @@ static unsigned int near pascal HOIST_LVALUE_ADDR_TO_TEMP(unsigned int node)
 extern unsigned int EXPR_POOL_SEG;
 extern int (far pascal *TREE_HAS_SIDE_EFFECTS_HOOK)(unsigned int);
 
-/* ---- STOVR80 (listing ovr_1d13_99b3:A96D) ---- */
+/* ---- TREE_HAS_SIDE_EFFECTS (ovr130:0E3F) ---- */
 /* TREE_HAS_SIDE_EFFECTS: 1 when the tree contains an assignment, x++/x-- or a call
    (operator 54). Leaves (operators 1-7) have none. Walks the left spine in a loop and
    recurses into right operands through TREE_HAS_SIDE_EFFECTS_HOOK. */
@@ -617,7 +617,7 @@ extern unsigned int (far pascal *NEW_CONST_NODE_HOOK)(unsigned int,long);
 extern unsigned int (far pascal *NEW_EXPR_NODE_HOOK)(unsigned int,unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal FOLD_EXPRESSION(unsigned int);
 
-/* ---- STOVR82 (listing ovr_1d13_99b3:AA2E) ---- */
+/* ---- SEG_PTR_FROM_FAR_ADJUST (ovr130:0F01) ---- */
 /* SEG_PTR_FROM_FAR_ADJUST: when a far or huge pointer object is read as a _seg pointer
    (kind 14), the segment is the high word: for a symbol leaf the offset in EXPR_RIGHT
    is moved up by 2, for *p the pointer becomes p + 2. */

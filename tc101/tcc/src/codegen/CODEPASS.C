@@ -3,28 +3,27 @@
    RESERVE_ALL_REGISTERS, RESTORE_RESERVED_REGISTERS, FREE_REGISTER_MASK,
    BLOCK_FREE_REGISTERS, ALL_REGISTERS_MASK, BYTE_REGISTERS_MASK, REGISTER_HINT_CODE (+5
    more). Map of all sources: docs/SOURCE-MAP.md. */
-/* Original CO05F (ovr_1d79_a596) as one source. */
+/* The whole of overlay ovr152 (4413 bytes). */
 /* opts: -mm -G -O -Z -p -Y -a */
 /* Overview: passes over the code ops that run before register allocation
-   (GENERATE_FUNCTION_CODE, CGDRIVER.C), and the register masks the allocators use.
-   Register masks have bit n for register n (0 AX, 1 AH, 2 DX, 3 DH, 4 BX, 5 BH, 6 CX,
-   7 CH, 8 SI, 9 DI, 10 BP, 11 SP, 12 ES, 13 DS, 14 CS, 15 SS, probably; a word register's
-   low byte shares its number). 0x1355 (AX, DX, BX, CX, SI, DI, ES) are the registers the
-   allocator may hand out, 0x55 those with byte halves. CODEGEN_USED_REG_MASK collects the
-   registers the function uses (SI/DI, bits 0x300, decide the prologue's pushes).
+   (GENERATE_FUNCTION_CODE, CGDRIVER.C), and the register masks the allocators use. Register
+   masks have bit n for register n (0 AX, 1 AH, 2 DX, 3 DH, 4 BX, 5 BH, 6 CX, 7 CH, 8 SI, 9
+   DI, 10 BP, 11 SP, 12 ES, 13 DS, 14 CS, 15 SS, probably; a word register's low byte shares
+   its number). 0x1355 (AX, DX, BX, CX, SI, DI, ES) are the registers the allocator may hand
+   out, 0x55 those with byte halves. CODEGEN_USED_REG_MASK collects the registers the
+   function uses (SI/DI, bits 0x300, decide the prologue's pushes).
    SIMPLIFY_ZERO_CONST_INSNS removes AND/OR/XOR with a zero constant (with
    OPTIMIZE_ENABLED). MAP_SEGMENTS_MARK_OPERANDS replaces 'segment of symbol' ops by the
-   segment register that already holds it, then decides for every op which operands the
-   x86 instruction can take directly (a register variable, an immediate, one memory
-   operand, a segment register) instead of a separate load: such operand ops are marked
-   folded (COP_FLAGS 1) and emitted inside their parent's instruction (OPERAND_FROM_NODE,
+   segment register that already holds it, then decides for every op which operands the x86
+   instruction can take directly (a register variable, an immediate, one memory operand, a
+   segment register) instead of a separate load: such operand ops are marked folded
+   (COP_FLAGS 1) and emitted inside their parent's instruction (OPERAND_FROM_NODE,
    EMITINSN.C). Address arithmetic under an indirect access is folded into the x86
-   addressing mode [BX|BP + SI|DI + displacement] by MARK_ADDRESS_REGISTERS.
-   The 'mode' masks passed to MARK_OPERAND_FOR_MODE are, probably: 1 register operand, 2
-   immediate, 4 memory, 8 segment register; it returns the forms still allowed for the
-   other operand (an x86 instruction has at most one memory operand). Several functions
-   here were compiled without -O (see the #pragma lines) and use _SI/_ES register code;
-   those shapes are kept for byte matching. */
+   addressing mode [BX|BP + SI|DI + displacement] by MARK_ADDRESS_REGISTERS. The 'mode'
+   masks passed to MARK_OPERAND_FOR_MODE are, probably: 1 register operand, 2 immediate, 4
+   memory, 8 segment register; it returns the forms still allowed for the other operand (an
+   x86 instruction has at most one memory operand). Several functions here were compiled
+   without -O (see the #pragma lines). match: the _SI/_ES register code. */
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
@@ -39,9 +38,9 @@
 static void near pascal SIMPLIFY_BLOCK_ZERO_CONSTS(unsigned int node);
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
-/* ---- STAOV088 (listing ovr_1d79_a596:5960) ---- */
-/* SIMPLIFY_ZERO_CONST_INSNS: runs SIMPLIFY_BLOCK_ZERO_CONSTS on every code and switch
-   block of the current function (word 6 is CNODE_NEXT). */
+/* ---- SIMPLIFY_ZERO_CONST_INSNS (ovr152:0000) ---- */
+/* SIMPLIFY_ZERO_CONST_INSNS: runs SIMPLIFY_BLOCK_ZERO_CONSTS on every code and switch block
+   of the current function (CNODE_NEXT). */
 void far pascal SIMPLIFY_ZERO_CONST_INSNS(void)
 {
     register unsigned int node;
@@ -56,17 +55,17 @@ void far pascal SIMPLIFY_ZERO_CONST_INSNS(void)
     }
 }
 
-/* ---- STAOV089 (listing ovr_1d79_a596:598F) ---- */
-#pragma option -O-   /* STAOV089 was compiled without -O */
+/* ---- SIMPLIFY_BLOCK_ZERO_CONSTS (ovr152:002F) ---- */
+#pragma option -O-   /* match: TCC.EXE's code from here on was compiled without -O */
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
 /* SIMPLIFY_BLOCK_ZERO_CONSTS: walks the ops of block 'node' from the last to the first,
    skipping ops that work in place (COP_FLAGS 2). 'x AND 0' (ops 0x4A/0x4B) becomes the
-   constant 0 itself, and 'x OR 0' / 'x XOR 0' (0x4D/0x4F) a plain copy of x (op 0x99 for
-   words, 0x97 for bytes, by the size byte at description+7); the zero constant is marked
-   dead and x no longer counts as used where it disappears. The block's first op
-   (count 1) is left alone. Op 14 (the parameter area address) sets ASM_OUTPUT_FLAGS bit
-   4, which makes EMIT_PROLOGUE build a BP frame. */
+   constant 0 itself, and 'x OR 0' / 'x XOR 0' (0x4D/0x4F) a plain copy of x (OPC_COPY_ANY_W
+   for words, 0x96 for bytes, by the size byte of the op's table entry); the zero constant
+   is marked dead and x no longer counts as used where it disappears. The block's first op
+   (count 1) is left alone. OPC_PARAMS_ADDR sets ASM_OUTPUT_FLAGS bit 4, which makes
+   EMIT_PROLOGUE build a BP frame. */
 static void near pascal SIMPLIFY_BLOCK_ZERO_CONSTS(unsigned int node)
 {
     unsigned char near *description; /* 1.01: declared first ([bp-2]) */
@@ -78,7 +77,7 @@ static void near pascal SIMPLIFY_BLOCK_ZERO_CONSTS(unsigned int node)
     count = ES_W(_BX, CNODE_OP_COUNT);
     _SI = (index = ES_W(_BX, CNODE_FIRST_OP) + count - 1) * 4;
     while (count) {
-        /* 1.01: the description is taken before the in-place test (20-byte entries) */
+        /* 1.01: the description is taken before the in-place test */
         _ES = CODE_OP_POOL_SEG;
         description = CODE_OP_INFO_TABLE - OPINFO_FLAGS + ES_B(_SI, COP_OPCODE) * OPINFO_RECSIZE;
         if (ES_B(_SI, COP_FLAGS) & COPF_IN_PLACE)
@@ -128,8 +127,7 @@ static void near pascal SIMPLIFY_BLOCK_ZERO_CONSTS(unsigned int node)
         case OPC_OR_W: case OPC_XOR_W:
             if (count <= 1)
                 break;
-            /* 1.01: right in DI, left in CX; ops 0x98/0x96 (2.0 0x99/0x97); the size
-               byte at description+8 (2.0 +7) */
+            /* 1.01: right in DI, left in CX */
             _ES = CODE_OPERAND_POOL_SEG;
             _DI = ES_W(_SI, OPND_RIGHT) * 4;
             _CX = ES_W(_SI, OPND_LEFT) * 4;
@@ -181,7 +179,7 @@ next:
 }
 
 #pragma option -O
-/* ---- STAOV08A (listing ovr_1d79_a596:5B9E) ---- */
+/* ---- RESERVE_ALL_REGISTERS (ovr152:0262) ---- */
 
 /* RESERVE_ALL_REGISTERS: marks every register but SI and DI as used and returns the old
    mask. GENERATE_FUNCTION_CODE calls it around the first ASSIGN_REGISTER_VARIABLES, so
@@ -195,7 +193,7 @@ unsigned int far pascal RESERVE_ALL_REGISTERS(void)
     return value;
 }
 
-/* ---- STAOV08B (listing ovr_1d79_a596:5BB3) ---- */
+/* ---- RESTORE_RESERVED_REGISTERS (ovr152:0275) ---- */
 
 /* RESTORE_RESERVED_REGISTERS: puts back the mask saved by RESERVE_ALL_REGISTERS, keeping
    the SI/DI bits the register-variable round set. */
@@ -205,7 +203,7 @@ void far pascal RESTORE_RESERVED_REGISTERS(unsigned int value)
     CODEGEN_USED_REG_MASK |= value;
 }
 
-/* ---- STAOV08C (listing ovr_1d79_a596:5BC7) ---- */
+/* ---- FREE_REGISTER_MASK (ovr152:0289) ---- */
 
 /* FREE_REGISTER_MASK: allocatable registers (0x1355) not used yet. A used high byte marks
    its whole register used, and the registers never handed out (high bytes, BP, SP, DS,
@@ -219,29 +217,29 @@ unsigned int far pascal FREE_REGISTER_MASK(void)
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
-/* ---- STAOV08D (listing ovr_1d79_a596:5BEA) ---- */
+/* ---- BLOCK_FREE_REGISTERS (ovr152:02AC) ---- */
 /* BLOCK_FREE_REGISTERS: allocatable registers not taken by the register variables of scope
-   block 'node' (word 10, offset 0x14, CNODE_SCOPE_OWN_REGS). */
+   block 'node' (CNODE_SCOPE_OWN_REGS). */
 unsigned int far pascal BLOCK_FREE_REGISTERS(unsigned int node)
 {
     return 0x1355 & ~CNODE_W(node, CNODE_SCOPE_OWN_REGS); /* 1.01: offset before segment */
 }
 
-/* ---- STAOV08E (listing ovr_1d79_a596:5C07) ---- */
+/* ---- ALL_REGISTERS_MASK (ovr152:02C7) ---- */
 /* ALL_REGISTERS_MASK: the allocatable registers: AX, DX, BX, CX, SI, DI, ES. */
 int far pascal ALL_REGISTERS_MASK(void)
 {
     return 0x1355;
 }
 
-/* ---- STAOV08F (listing ovr_1d79_a596:5C0F) ---- */
+/* ---- BYTE_REGISTERS_MASK (ovr152:02CF) ---- */
 /* BYTE_REGISTERS_MASK: the registers with byte halves: AX, DX, BX, CX. */
 int far pascal BYTE_REGISTERS_MASK(void)
 {
     return 0x55;
 }
 
-/* ---- STAOV090 (listing ovr_1d79_a596:5C17) ---- */
+/* ---- REGISTER_HINT_CODE (ovr152:02D7) ---- */
 /* REGISTER_HINT_CODE: the register class meaning 'exactly register 'value'': value+1 for
    a 1-byte operand ('mode' 1), value+9 otherwise (used by REGALLOC.C for hints). */
 int far pascal REGISTER_HINT_CODE(char value, unsigned int mode)
@@ -251,10 +249,10 @@ int far pascal REGISTER_HINT_CODE(char value, unsigned int mode)
     return value + 9;
 }
 
-/* ---- STAOV091 (listing ovr_1d79_a596:5C33) ---- */
-/* OP3_REGISTER_HINT: register class for an op of size 'mode' whose class was 'value'
-   (used as an index into REG_CLASS_IS_WORD at DS:4FBC): 11 for operands bigger than a
-   byte, else 9 when class 'value' is a word class, else 1. */
+/* ---- OP3_REGISTER_HINT (ovr152:02F2) ---- */
+/* OP3_REGISTER_HINT: register class for an op of size 'mode' whose class was 'value' (used
+   as an index into REG_CLASS_IS_WORD): 11 for operands bigger than a byte, else 9 when
+   class 'value' is a word class, else 1. */
 int far pascal OP3_REGISTER_HINT(int mode, unsigned char near *value)
 {
     /* 1.01: no register copy of 'value' (mov bx,[bp+6]) */
@@ -265,7 +263,7 @@ int far pascal OP3_REGISTER_HINT(int mode, unsigned char near *value)
     return 1;
 }
 
-/* ---- STAOV092 (listing ovr_1d79_a596:5C59) ---- */
+/* ---- IS_MARKED_MEM_OPERAND (ovr152:0316) ---- */
 
 /* IS_MARKED_MEM_OPERAND: true when op 'value' is a folded indirect memory operand (ops
    0x15-0x1B, COP_FLAGS 1) and 'mode' has any of bits 0x310. */
@@ -281,19 +279,19 @@ unsigned int far pascal IS_MARKED_MEM_OPERAND(unsigned int mode, unsigned int va
     return 0;
 }
 
-/* ---- STAOV093 (listing ovr_1d79_a596:5C90) ---- */
-#pragma option -O-   /* STAOV093 was compiled without -O */
+/* ---- IS_OP_97_98_OR_LONG_PAIR (ovr152:034D) ---- */
+#pragma option -O-   /* match: TCC.EXE's code from here on was compiled without -O */
 #define B(n) (*((unsigned char far *)MK_FP(_ES, _SI+(n))))
 
-/* IS_OP_97_98_OR_LONG_PAIR: for op record 'node': true for the register copies 0x97/0x98,
+/* IS_OP_97_98_OR_LONG_PAIR: for op record 'node': true for the register copies 0x96/0x97,
    and for a live pair 'high word 0x1B, low word 0x16' of an indirect long read when one of
-   them is folded or the first one's register class is not 0x15. Otherwise it falls off
-   the end with AX set to 0 (false), a shape kept for byte matching. */
+   them is folded or the first one's register class is not 0x15. match: otherwise it falls
+   off the end with AX set to 0 (false). */
 unsigned int far pascal IS_OP_97_98_OR_LONG_PAIR(unsigned int node)
 {
     _SI = node;
     _ES = CODE_OP_POOL_SEG;
-    if (B(COP_OPCODE) == OPC_COPY_W || B(COP_OPCODE) == OPC_COPY_B) /* 1.01: 2.0's 0x98/0x97 */
+    if (B(COP_OPCODE) == OPC_COPY_W || B(COP_OPCODE) == OPC_COPY_B)
         return 1;
     _ES = CODE_OP_POOL_SEG;
     if (B(COP_OPCODE) != OPC_IND_W_NEXT)
@@ -322,8 +320,8 @@ unsigned int far pascal IS_OP_97_98_OR_LONG_PAIR(unsigned int node)
 #undef B
 
 #pragma option -O
-/* ---- STAOV094 (listing ovr_1d79_a596:5D1E) ---- */
-#pragma option -O-   /* STAOV094 was compiled without -O */
+/* ---- IS_LONG_MEM_PAIR (ovr152:03DB) ---- */
+#pragma option -O-   /* match: TCC.EXE's code from here on was compiled without -O */
 
 /* IS_LONG_MEM_PAIR: the same test for the 0x1B/0x16 pair alone. */
 unsigned int far pascal IS_LONG_MEM_PAIR(unsigned int node)
@@ -357,11 +355,11 @@ extern unsigned int VARIABLE_TABLE_SEG;
 extern unsigned int CODE_SEGMENT_ID;
 extern unsigned char OPTION_OVERLAY_CODE;
 
-/* ---- STAOV095 (listing ovr_1d79_a596:5D78) ---- */
-/* MAP_SEGMENTS_MARK_OPERANDS: first, every 'segment of symbol' op (12) whose symbol lives
-   in the code segment becomes register op CS (14; not with overlays, where code can
-   move), and one in DGROUP data or BSS becomes DS (13), unless the variable has flag 1.
-   Then MARK_BLOCK_OPERANDS runs on every code and switch block. */
+/* ---- MAP_SEGMENTS_MARK_OPERANDS (ovr152:0435) ---- */
+/* MAP_SEGMENTS_MARK_OPERANDS: first, every 'segment of symbol' op (OPC_ADDR_SEG) whose
+   symbol lives in the code segment becomes register op CS (14; not with overlays, where
+   code can move), and one in DGROUP data or BSS becomes DS (13), unless the variable has
+   flag 1. Then MARK_BLOCK_OPERANDS runs on every code and switch block. */
 void far pascal MAP_SEGMENTS_MARK_OPERANDS(void)
 {
     /* 1.01: the op count and the block are stack locals, and the variable's flag 1 is
@@ -426,22 +424,22 @@ static void near pascal MARK_ADDRESS_REGISTERS(unsigned int node);
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern unsigned char OPTION_TARGET_CPU;
 
-/* ---- STAOV096 (listing ovr_1d79_a596:5E3D) ---- */
+/* ---- MARK_BLOCK_OPERANDS (ovr152:0516) ---- */
 #define INFO description[9] /* 1.01: [9] (2.0 [8]): 20-byte entries */
-/* Explicit AX uses retain the original call-tail boundaries. */
+/* Uses MARK_BLOCK_OPERANDS's own 'flags' and INFO (the op's operand size, as a word). */
 #define CALL(v,m) MARK_OPERAND_FOR_MODE((v),(m),flags,(unsigned int)INFO)
 
-/* MARK_BLOCK_OPERANDS: for each op of block 'node' (last to first): clears its register
-   and register class for the allocator, then (unless it is folded, dead, a leaf, a
-   constant or a raw-word op) marks the operands its instruction can take directly. INFO
-   is the op's operand size byte (description[9]); operands of another small size are not
-   folded. The cases: 8087 ops take one memory operand; indirect accesses fold their
-   address and segment parts; shifts fold a constant count (any count on a 186, up to 3
-   on the 8086 where each is one shift) or a count in CL; POP, PUSH (an immediate only on
-   a 186), calls, LEA and MOV allow the forms the x86 has; the two halves of a far pointer
-   called through (0x76) stay folded only when both are the two words of the same
-   variable; compares take the operand with the higher op number first; other ops fold
-   the left operand first when they work in place, else the right one. */
+/* MARK_BLOCK_OPERANDS: for each op of block 'node' (last to first): clears its register and
+   register class for the allocator, then (unless it is folded, dead, a leaf, a constant or
+   a raw-word op) marks the operands its instruction can take directly. INFO is the op's
+   operand size byte; operands of another small size are not folded. The cases: 8087 ops
+   take one memory operand; indirect accesses fold their address and segment parts; shifts
+   fold a constant count (any count on a 186, up to 3 on the 8086 where each is one shift)
+   or a count in CL; POP, PUSH (an immediate only on a 186), calls, LEA and MOV allow the
+   forms the x86 has; the two halves of a far pointer called through (0x75) stay folded only
+   when both are the two words of the same variable; compares take the operand with the
+   higher op number first; other ops fold the left operand first when they work in place,
+   else the right one. */
 static void near pascal MARK_BLOCK_OPERANDS(unsigned int node)
 {
     unsigned int left,right,count,mode,index,flags; /* 1.01: this order ([bp-2]..[bp-0Ch]) */
@@ -463,7 +461,7 @@ static void near pascal MARK_BLOCK_OPERANDS(unsigned int node)
         mode=7;
         _ES=CODE_OP_POOL_SEG;
         switch((int)ES_B(cursor,COP_OPCODE)) {
-        case OPC_FADD_LDBL: case OPC_FSUB_LDBL: case OPC_FSUBR_LDBL: case OPC_FMUL_LDBL: case OPC_FDIV_LDBL: case OPC_FDIVR_LDBL: case OPC_FCOMP_LDBL /* 1.01: 2.0's 0x84 */:
+        case OPC_FADD_LDBL: case OPC_FSUB_LDBL: case OPC_FSUBR_LDBL: case OPC_FMUL_LDBL: case OPC_FDIV_LDBL: case OPC_FDIVR_LDBL: case OPC_FCOMP_LDBL :
             _ES=CODE_OP_POOL_SEG;
             if(ES_B(cursor,COP_FLAGS)&COPF_IN_PLACE) {
                 _ES=CODE_OPERAND_POOL_SEG;
@@ -474,7 +472,7 @@ static void near pascal MARK_BLOCK_OPERANDS(unsigned int node)
             }
             goto next;
         case OPC_FADD_FLT: case OPC_FADD_DBL: case OPC_FSUB_FLT: case OPC_FSUB_DBL: case OPC_FSUBR_FLT: case OPC_FSUBR_DBL:
-        case OPC_FMUL_FLT: case OPC_FMUL_DBL: case OPC_FDIV_FLT: case OPC_FDIV_DBL: case OPC_FDIVR_FLT: case OPC_FDIVR_DBL: case OPC_FCOMP_FLT: case OPC_FCOMP_DBL /* 1.01: 2.0's 0x82, 0x83 */:
+        case OPC_FMUL_FLT: case OPC_FMUL_DBL: case OPC_FDIV_FLT: case OPC_FDIV_DBL: case OPC_FDIVR_FLT: case OPC_FDIVR_DBL: case OPC_FCOMP_FLT: case OPC_FCOMP_DBL :
             _ES=CODE_OP_POOL_SEG;
             if(ES_B(cursor,COP_FLAGS)&COPF_IN_PLACE) {
                 _ES=CODE_OPERAND_POOL_SEG;
@@ -496,7 +494,7 @@ static void near pascal MARK_BLOCK_OPERANDS(unsigned int node)
             MARK_SEGMENT_REGISTER_OPERAND(ES_W(cursor,OPND_RIGHT));
             goto next;
         case OPC_SHL_B: case OPC_SHL_W: case OPC_SHR_B: case OPC_SHR_W: case OPC_SAR_B: case OPC_SAR_W:
-        case OPC_RCR: case OPC_RCL: case OPC_ROL: case OPC_ROR: /* 1.01: 2.0's 0xD3, 0xD4 */
+        case OPC_RCR: case OPC_RCL: case OPC_ROL: case OPC_ROR:
             _ES=CODE_OPERAND_POOL_SEG;
             right=ES_W(cursor,OPND_RIGHT)*4;
             _ES=CODE_OP_POOL_SEG;
@@ -518,12 +516,12 @@ static void near pascal MARK_BLOCK_OPERANDS(unsigned int node)
             _ES=CODE_OPERAND_POOL_SEG;
             CALL(ES_W(cursor,OPND_LEFT),mode);
             goto next;
-        case OPC_POP: /* 1.01: 2.0's 0x7F */
+        case OPC_POP:
             mode=13;
             _ES=CODE_OPERAND_POOL_SEG;
             CALL(ES_W(cursor,OPND_LEFT),mode);
             goto next;
-        case OPC_CALL_IND_FAR: /* 1.01: 2.0's 0x76 */
+        case OPC_CALL_IND_FAR:
             _ES=CODE_OPERAND_POOL_SEG;
             right=ES_W(cursor,OPND_RIGHT)*4;
             left=ES_W(cursor,OPND_LEFT)*4;
@@ -576,23 +574,23 @@ static void near pascal MARK_BLOCK_OPERANDS(unsigned int node)
             _BX=left;
             ES_B(_BX,COP_FLAGS)&=0xFE;
             goto next;
-        case OPC_PUSH_B: /* 1.01: 2.0's 0x93 */
+        case OPC_PUSH_B:
             if(OPTION_TARGET_CPU==0) mode=9; else mode=11;
             _ES=CODE_OPERAND_POOL_SEG;
             CALL(ES_W(cursor,OPND_LEFT),mode);
             goto next;
-        case OPC_PUSH_W: /* 1.01: 2.0's 0x94 */
+        case OPC_PUSH_W:
             if(OPTION_TARGET_CPU==0) mode=13; else mode=15;
-        case OPC_CALL_IND_NEAR: case OPC_CALL_NEAR: case OPC_CALL_FAR: case OPC_LEA: /* 1.01: 2.0's 0x75, 0x77, 0x78, 0x95 */
+        case OPC_CALL_IND_NEAR: case OPC_CALL_NEAR: case OPC_CALL_FAR: case OPC_LEA:
             _ES=CODE_OPERAND_POOL_SEG;
             CALL(ES_W(cursor,OPND_LEFT),mode);
             goto next;
-        case OPC_COPY_W: /* 1.01: 2.0's 0x98 */
+        case OPC_COPY_W:
             mode=15;
             _ES=CODE_OPERAND_POOL_SEG;
             CALL(ES_W(cursor,OPND_LEFT),mode);
             goto next;
-        case OPC_CMP_B: case OPC_CMP_W: /* 1.01: 2.0's 0x80, 0x81 */
+        case OPC_CMP_B: case OPC_CMP_W:
             _ES=CODE_OPERAND_POOL_SEG;
             if(ES_W(cursor,OPND_LEFT)<ES_W(cursor,OPND_RIGHT)) {
                 mode=CALL(ES_W(cursor,OPND_RIGHT),mode);
@@ -613,7 +611,7 @@ static void near pascal MARK_BLOCK_OPERANDS(unsigned int node)
                 _AX=CALL(ES_W(cursor,OPND_RIGHT),mode);
             }
             goto next;
-        case OPC_MOV_W: /* 1.01: 2.0's 0x9C */
+        case OPC_MOV_W:
             mode=13;
         default:
             if(flags&0x40) goto first;
@@ -636,7 +634,7 @@ first:
             }
             goto next;
         case OPC_ARM_VALUE: case OPC_JOINED_VALUE: case OPC_OUT_B: case OPC_OUT_W: case OPC_IN_B: case OPC_IN_W:
-        case OPC_TO_AX_DX: case OPC_TO_BX_CX: case OPC_TO_CL: case OPC_TO_BX_ES: case OPC_TO_SI_ES: case OPC_TO_DI_ES: /* 1.01: 2.0's 0xB5.. */
+        case OPC_TO_AX_DX: case OPC_TO_BX_CX: case OPC_TO_CL: case OPC_TO_BX_ES: case OPC_TO_SI_ES: case OPC_TO_DI_ES:
             goto next;
         }
 next:
@@ -649,13 +647,13 @@ next:
 
 extern unsigned int VARIABLE_TABLE_SEG;
 
-/* ---- STAOV097 (listing ovr_1d79_a596:6424) ---- */
-/* MARK_OPERAND_FOR_MODE: folds operand op 'node' into its parent if its form is allowed
-   by 'flags' (see the overview) and returns the forms left for the other operand.
-   'other' is the parent's table flags (bit 0x4000: it accepts an immediate), 'expected'
-   the parent's operand size. Stack slots (0xB2), indirect accesses, memory variables and
-   register variables are handled by kind; frame variable addresses (13 of an auto or
-   parameter) are never folded as immediates. */
+/* ---- MARK_OPERAND_FOR_MODE (ovr152:0B0F) ---- */
+/* MARK_OPERAND_FOR_MODE: folds operand op 'node' into its parent if its form is allowed by
+   'flags' (see the overview) and returns the forms left for the other operand. 'other' is
+   the parent's table flags (bit 0x4000: it accepts an immediate), 'expected' the parent's
+   operand size. Stack slots (0xB1), indirect accesses, memory variables and register
+   variables are handled by kind; frame variable addresses (0x0D of an auto or parameter)
+   are never folded as immediates. */
 static unsigned int near pascal MARK_OPERAND_FOR_MODE(unsigned int node,unsigned int flags,
                                      unsigned int other,int expected)
 {
@@ -664,7 +662,7 @@ static unsigned int near pascal MARK_OPERAND_FOR_MODE(unsigned int node,unsigned
     register unsigned int symbol;
     if (!node) return 7;
     entry = node*4;
-    if (COP_B(entry,COP_OPCODE)==OPC_ARG_SLOT) { /* 1.01: 2.0's 0xB2 */
+    if (COP_B(entry,COP_OPCODE)==OPC_ARG_SLOT) {
         if (flags&4) {
             COP_B(entry,COP_FLAGS)|=COPF_IN_OPERAND;
             return 3;
@@ -730,7 +728,7 @@ static unsigned int near pascal MARK_OPERAND_FOR_MODE(unsigned int node,unsigned
             }
             return (flags&9)|7;
         }
-    case OPC_ARG_SLOT: /* 1.01: 2.0's 0xB2 */
+    case OPC_ARG_SLOT:
         if (flags&4) {
             COP_B(entry,COP_FLAGS)|=COPF_IN_OPERAND;
             return (flags&9)|2;
@@ -742,10 +740,10 @@ static unsigned int near pascal MARK_OPERAND_FOR_MODE(unsigned int node,unsigned
 
 extern unsigned int VARIABLE_TABLE_SEG;
 
-/* ---- STAOV098 (listing ovr_1d79_a596:6692) ---- */
+/* ---- NODE_REGISTER_NUMBER (ovr152:0DB2) ---- */
 /* NODE_REGISTER_NUMBER: the register of op record 'value' when it is a register op (7, 8)
-   or a leaf (0x0F-0x11) of a register variable (VAR_FLAGS 2, register at offset 7); else
-   0 (which is also AX's number). */
+   or a leaf (0x0F-0x11) of a register variable (VAR_FLAGS 2, register in VAR_REGISTER);
+   else 0 (which is also AX's number). */
 static unsigned int near pascal NODE_REGISTER_NUMBER(register unsigned int value)
 {
     if (COP_B(value,COP_OPCODE) == OPC_REG_W ||
@@ -762,7 +760,7 @@ static unsigned int near pascal NODE_REGISTER_NUMBER(register unsigned int value
 
 extern unsigned int VARIABLE_TABLE_SEG;
 
-/* ---- STAOV099 (listing ovr_1d79_a596:66F5) ---- */
+/* ---- HAS_CONSTANT_ADDRESS_PART (ovr152:0E15) ---- */
 /* HAS_CONSTANT_ADDRESS_PART: true when op record 'value' can be the displacement of an
    address: a word constant (0x0A), a symbol segment (0x0C) or the address of a global
    (0x0D not of an auto or parameter). It tests for a constant address
@@ -783,8 +781,8 @@ static int near pascal HAS_CONSTANT_ADDRESS_PART(register unsigned int value)
 
 extern unsigned int VARIABLE_TABLE_SEG;
 
-/* ---- STAOV09A (listing ovr_1d79_a596:674F) ---- */
-/* IS_FRAME_VARIABLE_NODE: true when op record 'value' is the address (op 0x0D) of an auto
+/* ---- IS_FRAME_VARIABLE_NODE (ovr152:0E6F) ---- */
+/* IS_FRAME_VARIABLE_NODE: true when op record 'value' is the address (OPC_ADDR_OFF) of an auto
    or parameter, i.e. BP plus a constant. */
 static int near pascal IS_FRAME_VARIABLE_NODE(register unsigned int value)
 {
@@ -797,7 +795,7 @@ static int near pascal IS_FRAME_VARIABLE_NODE(register unsigned int value)
     return 0;
 }
 
-/* ---- STAOV09B (listing ovr_1d79_a596:6794) ---- */
+/* ---- MARK_SEGMENT_REGISTER_OPERAND (ovr152:0EB4) ---- */
 
 /* MARK_SEGMENT_REGISTER_OPERAND: folds segment op 'value' (an op number) when it is
    already in a segment register (12-15), so it becomes a segment override. */
@@ -813,12 +811,12 @@ static void near pascal MARK_SEGMENT_REGISTER_OPERAND(unsigned int value)
 
 extern unsigned int VARIABLE_TABLE_SEG;
 
-/* ---- STAOV09C (listing ovr_1d79_a596:67CB) ---- */
-/* MARK_ADDRESS_REGISTERS: folds the parts of address op 'node' that the x86 addressing
-   mode can hold: a register op or register variable in BX, SI, DI or BP (4, 8, 9, 10),
-   a constant or variable address, and for an addition (op 31, unless COP_FLAGS 0x10) one
-   base register, one index register and a constant part. A frame variable address may
-   join SI or DI (BP+SI/DI+offset); BX with BX is not combined. Each folded op gets
+/* ---- MARK_ADDRESS_REGISTERS (ovr152:0EEE) ---- */
+/* MARK_ADDRESS_REGISTERS: folds the parts of address op 'node' that the x86 addressing mode
+   can hold: a register op or register variable in BX, SI, DI or BP (4, 8, 9, 10), a
+   constant or variable address, and for an addition (OPC_ADD_W, unless COPF_PAIR_FIRST is
+   set) one base register, one index register and a constant part. A frame variable address
+   may join SI or DI (BP+SI/DI+offset); BX with BX is not combined. Each folded op gets
    COP_FLAGS 1. */
 static void near pascal MARK_ADDRESS_REGISTERS(unsigned int node)
 {
@@ -856,12 +854,12 @@ static void near pascal MARK_ADDRESS_REGISTERS(unsigned int node)
             case REG_BX: case REG_SI: case REG_DI: case REG_BP:
                 _ES=CODE_OP_POOL_SEG;
                 ES_B(cursor,COP_FLAGS)|=COPF_IN_OPERAND;
-                cursor=cursor; /* Retain this separate branch tail. */
+                cursor=cursor; /* match: keeps this branch's tail apart */
             }
         }
         break;
     case OPC_CONST_W: case OPC_ADDR_OFF:
-        cursor=cursor; /* Retain the original branch join. */
+        cursor=cursor; /* match: keeps the branches' join where TCC.EXE has it. */
         goto mark_current;
     case OPC_ADD_W:
         _ES=CODE_OP_POOL_SEG;

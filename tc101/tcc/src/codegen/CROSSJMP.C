@@ -1,21 +1,20 @@
 /* target: ovr168_C106UNIT */
 /* Role: cross-jumping (merging common code tails). Map of all sources: docs/SOURCE-MAP.md. */
-/* Original CO070 (ovr_1dc5_b0d9) as one source. */
+/* The whole of overlay ovr168 (1909 bytes). */
 /* opts: -mm -G -O -Z -p -Y -a */
 /* Overview: the cross-jumping pass, run by GENERATE_FUNCTION_CODE (through
-   CROSS_JUMP_PASS_STUB) after register allocation when optimising (OPTIMIZE_ENABLED).
-   When several code blocks continue at the same place (by falling through or by an
-   unconditional jump) and end with the same instructions, those instructions are kept
-   once: one block keeps them in a new block of its own and the others are cut short and
-   jump to it. This saves space and is why some original functions share code tails,
-   which made them hard to byte-match (docs/SUBSYSTEMS.md).
-   Data: each flow block's CNODE_PRED_LIST heads a list, linked through CNODE_PRED_NEXT,
-   of the code blocks that reach it this way. Two ops are 'equal' when opcode, COP_FLAGS,
-   register and operands match (OPERAND_TREES_EQUAL); because registers are already
-   assigned, the register history entries (REGALLOC.C) attached to the ops must match too.
-   Table flags used: 1 variable leaf, 8 constant, 0x20 raw operand word. The pass repeats
-   while CROSS_JUMP_CHANGED says a block was emptied (which can open new merges). The
-   _BX/_ES/_SI/_DI register code throughout is a shape kept for byte matching. */
+   CROSS_JUMP_PASS_STUB) after register allocation when optimising (OPTIMIZE_ENABLED). When
+   several code blocks continue at the same place (by falling through or by an unconditional
+   jump) and end with the same instructions, those instructions are kept once: one block
+   keeps them in a new block of its own and the others are cut short and jump to it. This
+   saves space and is why some original functions share code tails, which made them hard to
+   byte-match (docs/SUBSYSTEMS.md). Data: each flow block's CNODE_PRED_LIST heads a list,
+   linked through CNODE_PRED_NEXT, of the code blocks that reach it this way. Two ops are
+   'equal' when opcode, COP_FLAGS, register and operands match (OPERAND_TREES_EQUAL);
+   because registers are already assigned, the register history entries (REGALLOC.C)
+   attached to the ops must match too. Table flags used: 1 variable leaf, 8 constant, 0x20
+   raw operand word. The pass repeats while CROSS_JUMP_CHANGED says a block was emptied
+   (which can open new merges). match: the _BX/_ES/_SI/_DI register code throughout. */
 #include <dos.h>
 #include "RTL.H"
 #include "DATA.H"
@@ -30,7 +29,7 @@
 static int far pascal OPERAND_TREES_EQUAL(unsigned int left,unsigned int right);
 extern unsigned int VARIABLE_TABLE_SEG;
 
-/* ---- OPERAND_TREES_EQUAL (listing ovr_1dc5_b0d9:0D90) ---- */
+/* ---- OPERAND_TREES_EQUAL (ovr168:0000) ---- */
 /* OPERAND_TREES_EQUAL: true when code ops 'left' and 'right' (op numbers, 0 for none)
    compute the same operand. Ops not folded into their parent (COP_FLAGS 1 clear) are
    equal when they sit in the same register. Folded ops must have the same opcode, flags
@@ -52,8 +51,8 @@ static int far pascal OPERAND_TREES_EQUAL(unsigned int left,unsigned int right)
         COP_B(lpos,COP_REGISTER)!=COP_B(rpos,COP_REGISTER)) return 0;
     entry=&OPCODE_DESCRIPTOR_TABLE[COP_B(lpos,COP_OPCODE)];
     if (entry->flags&OPDF_LEAF) {
-        /* 1.01: no register-variable test (2.0's VAR_FLAGS 2 / VAR_REGISTER compare): TCC.EXE
-           compares the two leaves' words directly (cmp ax,[es:di]), with a 2-byte frame. */
+        /* 1.01: no register-variable test (2.0's VAR_FLAGS 2 / VAR_REGISTER compare):
+           TCC.EXE compares the two leaves' words directly (cmp ax,[es:di]). */
         return OPND_W(lpos,OPND_LEFT)==OPND_W(rpos,OPND_LEFT) && OPND_W(lpos,OPND_RIGHT)==OPND_W(rpos,OPND_RIGHT);
     } else if (entry->flags&8L) {
         return OPND_L(lpos,OPND_LEFT)==OPND_L(rpos,OPND_LEFT);
@@ -68,7 +67,7 @@ static int far pascal OPERAND_TREES_EQUAL(unsigned int left,unsigned int right)
 static unsigned int far pascal COUNT_BLOCK_HISTORY_ENTRIES(unsigned int value);
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
-/* ---- COUNT_BLOCK_HISTORY_ENTRIES (listing ovr_1dc5_b0d9:0F25) ---- */
+/* ---- COUNT_BLOCK_HISTORY_ENTRIES (ovr168:0150) ---- */
 /* COUNT_BLOCK_HISTORY_ENTRIES: counts the register history entries of block 'value':
    those from its CNODE_HISTORY on whose op number lies in the block's op range. */
 static unsigned int far pascal COUNT_BLOCK_HISTORY_ENTRIES(unsigned int value)
@@ -106,7 +105,7 @@ static unsigned int far pascal SPLIT_COMMON_TAIL(unsigned int left,unsigned int 
 extern unsigned int FLOW_BLOCK_POOL_SEG; extern unsigned int VARIABLE_TABLE_SEG;
 extern unsigned int far pascal NEW_BLOCK(void);
 
-/* ---- SPLIT_COMMON_TAIL (listing ovr_1dc5_b0d9:0F74) ---- */
+/* ---- SPLIT_COMMON_TAIL (ovr168:0197) ---- */
 #define FLAGS (*((unsigned long near *)(description+OPINFO_FLAGS)))
 /* SPLIT_COMMON_TAIL: compares blocks 'left' and 'right' backwards from their last ops
    (skipping dead ops, COP_FLAGS 0x40) and their history entries backwards in step. If at
@@ -212,7 +211,7 @@ static void far pascal CROSS_JUMP_PASS(void);
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern unsigned char OPTION_OPTIMIZE_SPEED;
 
-/* ---- CROSS_JUMP_PASS (listing ovr_1dc5_b0d9:13A2) ---- */
+/* ---- CROSS_JUMP_PASS (ovr168:0587) ---- */
 /* CROSS_JUMP_PASS: runs the cross-jumping described in the overview over the current
    function's block list until nothing changes. */
 static void far pascal CROSS_JUMP_PASS(void)

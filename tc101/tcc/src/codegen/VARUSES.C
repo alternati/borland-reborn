@@ -22,12 +22,12 @@
 #include "POOL.H"
 #include "FIELDS.H"
 extern unsigned int FLOW_BLOCK_POOL_SEG; extern unsigned int VARIABLE_TABLE_SEG;
-#define FLAGS(r) (*((unsigned long near *)(CODE_OP_INFO_TABLE + COP_B(r,COP_OPCODE)*OPINFO_RECSIZE))) /* 1.01: 20-byte op info entries (mov dx,14h) */
+#define FLAGS(r) (*((unsigned long near *)(CODE_OP_INFO_TABLE + COP_B(r,COP_OPCODE)*OPINFO_RECSIZE)))
 
 /* TALLY_WEIGHTED_USES: fills the weight counters described above for the current function. */
 void far pascal TALLY_WEIGHTED_USES(void)
 {
-    /* The original increments position without initializing or reading it. */
+    /* match: position is incremented, but never set or read. */
     unsigned int node,position,count;
     register unsigned int entry,target;
     for (node=CODE_BLOCK_LIST_HEAD; node;) {
@@ -36,15 +36,15 @@ void far pascal TALLY_WEIGHTED_USES(void)
             for (count=0; CNODE_W(node,CNODE_OP_COUNT)>count;
                  entry+=COP_RECSIZE,++count,position+=2) {
                 if (COP_B(entry,COP_FLAGS)&COPF_DEAD) continue;
-                /* A variable leaf: count a use. Op 0x0F is probably the byte-sized leaf (char), which
-                   cannot live in SI or DI (no byte halves). */
+                /* A variable leaf: count a use. OPC_VAR_B is the byte-sized leaf (char),
+                   which cannot live in SI or DI (no byte halves). */
                 if ((FLAGS(entry)&0x401L)==1L) {
                     VAR_W(OPND_W(entry,OPND_LEFT),VAR_USE_COUNT) += CNODE_W(node,CNODE_LOOP_WEIGHT);
                     if (COP_B(entry,COP_OPCODE)==OPC_VAR_B)
                         VAR_W(OPND_W(entry,OPND_LEFT),VAR_EXCLUDED_REGS) |= REG_MASK_SI_DI;
-                /* Indirect accesses (ops 0x15-0x1A): the right operand is the segment, the left the
-                   address; an address 'x + constant' (op 0x1F with a constant right side, table flag 8)
-                   counts for x. */
+                /* Indirect accesses (ops 0x15-0x1A): the right operand is the segment, the
+                   left the address; an address 'x + constant' (OPC_ADD_W with a constant
+                   right side, OPDF flag 8) counts for x. */
                 } else if (COP_B(entry,COP_OPCODE)>=OPC_IND_B && COP_B(entry,COP_OPCODE)<=OPC_IND_LDBL) {
                     if (OPND_W(entry,OPND_RIGHT)) {
                         register unsigned int child;

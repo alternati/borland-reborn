@@ -6,20 +6,17 @@ extern unsigned int SCOPE_POOL_SEG; extern unsigned int NAME_POOL_SEG;
 extern unsigned int far pascal FIND_NAME_IN_LIST(unsigned int,unsigned int);
 extern unsigned int far pascal BCC_TYPE_CREATE(unsigned int,unsigned int);
 extern void far pascal REPORT_NAME_DIAGNOSTIC(unsigned int,unsigned int);
-/* Previously unowned real interfaces; names are neutral source-local proposals. */
+/* Functions of other modules. */
 extern unsigned int far pascal C0FIND(unsigned int,unsigned int);
 extern void far pascal C0MARK(unsigned char);
-/* Actual observed program WORD at637C; no pointer/ownership semantics promised. */
 extern unsigned char far pascal TYPES_COMPATIBLE(unsigned int,unsigned int,unsigned int);
 extern void far pascal REPORT_CURRENT_TOKEN(unsigned int);
-/* Existing physical diagnostic caller facet: two opaque32-bit payloads. */
 extern long far pascal CLASS_NAME_OF_TYPE(unsigned int);
 extern unsigned int far pascal ALLOC_SYMBOL_ENTRY(unsigned int,unsigned int);
 extern void far pascal BCC_TYPE_VALIDATE(unsigned int,unsigned int);
 extern void far pascal BCC_TYPE_MATCH(unsigned int,unsigned int,unsigned int,
     unsigned int far *,unsigned char far *);
-/* Three observed BYTE members.  The original caller transfers four physical
-   argument bytes; target compiler rounding, not an explicit padding member. */
+/* Three bytes; passed by value, four are pushed. */
 typedef struct DeclarationAttributes {
     char storage;
     char calling;
@@ -34,7 +31,6 @@ extern long far pascal TYPE_SIZE(unsigned int);
 extern unsigned int far pascal DEFINE_HUGE_DATA_SEGMENTS(unsigned int);
 extern void far pascal EMIT_HUGE_DATA(unsigned int);
 extern unsigned int far pascal DEFINE_FAR_SEGMENT(void);
-/* Actual existing private C0UNIT body OVL0038:008E, nearRET14. */
 extern void near pascal C0SELECT(unsigned int,unsigned int,unsigned int,unsigned int far *,unsigned char far *);
 extern void far pascal REGISTER_SYMBOL_VARIABLE(unsigned int);
 extern char far * far pascal SYMBOL_NAME_TEXT(unsigned int);
@@ -47,7 +43,7 @@ extern void (far pascal *DEFINE_SYMBOL_HERE_HOOK)(unsigned int);
 extern void (far pascal *RESERVE_BYTES_HOOK)(unsigned int);
 extern unsigned char OPTION_AUTO_FAR_DATA;
 extern void far pascal REQUIRE_TOKEN_ELSE_ERROR(unsigned int,unsigned int);
-/* Original still-unnamed interfaces, using their actual native PUBLIC names. */
+/* Functions of other modules. */
 extern void far pascal PARSE_CONST_INITIALIZER(unsigned int,unsigned int);
 extern void far pascal INIT_REFERENCE(unsigned int,unsigned int);
 extern void far pascal INIT_CLASS_OBJECT(unsigned int,unsigned int);

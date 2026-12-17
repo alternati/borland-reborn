@@ -2,7 +2,7 @@
 /* Role: object output: OMF symbol records and Turbo Debugger comment records. Entry points:
    EMIT_OBJ_SYMBOLS, WRITE_LINKER_NAME, BCC_DEBUG_VALUE_MARK, EMIT_SCOPE_DEBUG_INFO,
    EMIT_LOCALS_DEBUG_INFO, EMIT_GLOBALS_DEBUG_INFO. Map of all sources: docs/SOURCE-MAP.md. */
-/* Original CO050 (ovr_1d2b_9c35) as one source. */
+/* The whole of overlay ovr134 (4867 bytes). */
 /* opts: -mm -G -O -Z -p -Y -a -k- -y */
 /* 1.01: -k-: EMIT_DEBUG_SYMBOLS_END (no parameters, its local in SI) has no frame in
    TCC.EXE (56 8B 1E ... 5E C3); without -k- it gets inc bp; push bp; mov bp,sp. */
@@ -58,7 +58,7 @@ extern void far pascal OBJ_WRITE_RECORD(unsigned char);
 extern void far pascal OBJ_PUT_INDEX(unsigned int);
 extern void far pascal OBJ_PUT_WORD(unsigned int);
 
-/* ---- STOVR123 (listing ovr_1d2b_9c35:C350) ---- */
+/* ---- EMIT_OBJ_SYMBOLS (ovr134:0000) ---- */
 /* End-of-module symbol records for a C compile (see the overview). offset is added to
    the offset of symbols without a segment, which are placed in the data segment
    (probably after its initialized data). External indexes count from 1 in list order
@@ -122,8 +122,8 @@ void far pascal EMIT_OBJ_SYMBOLS(unsigned int offset)
             }
         }
     }
-    /* Floating point used: add an EXTDEF for "__turboFloat" (DS:387C), probably to pull
-       in the floating-point support from the library. */
+    /* Floating point used: add an EXTDEF for "__turboFloat", probably to pull in the
+       floating-point support from the library. */
     if(CODE_OUTPUT_FLAGS&2) {
         if(previous==0xB0) {OBJ_WRITE_RECORD((unsigned char)format);OBJ_RESET_RECORD();}
         OBJ_PUT_NAME((char near *)(STR_TURBOFLOAT_2));
@@ -230,18 +230,18 @@ extern void far pascal OBJ_WRITE_RECORD(unsigned char);
 extern void far pascal OBJ_PUT_INDEX(unsigned int);
 extern void far pascal OBJ_PUT_WORD(unsigned int);
 
-/* ---- STOVR124 (listing ovr_1d2b_9c35:C952) ---- */
+/* ---- EMIT_TYPE_DEBUG_INFO (ovr134:05AB) ---- */
 #define K(n) TYPE_B(n,TYPE_C_KIND)
 #define NODE_NAME(n) ((char far *)MK_FP(*(unsigned int near *)NAME_W(CSYM_W(TYPE_W(n,TYPE_C_TAG_SYMBOL),CSYM_NAME),NAME_TEXT_BANK),NAME_W(CSYM_W(TYPE_W(n,TYPE_C_TAG_SYMBOL),CSYM_NAME),NAME_TEXT_OFFSET)))
-/* Writes the debug record (COMENT E3h) of C type node once, giving it the next debug
-   index; types it refers to are written first (recursively). Record: index, name (the
-   tag name or ""), size, then a type code: 22h enum (range 8000h..7FFFh, with its
-   member list in E4h), 1Eh struct or 1Fh union (members in E2h; kind 30 is the value for
-   a struct), 1Ah array, 15h near pointer (30h for a based pointer, with the base name),
-   17h segment pointer, 16h far (flag 0) or huge (flag 1) pointer, 23h function (calling
-   convention, far bit, varargs). A struct or union without a body gets index 1. Other
-   kinds (scalars, which normally carry a fixed index already, see SET_TYPE_DEBUG_ID in
-   INITTYPE.C) give the counter back and write nothing. */
+/* Writes the debug record (COMENT E3h) of C type node once, giving it the next debug index;
+   types it refers to are written first (recursively). Record: index, name (the tag name or
+   ""), size, then a type code: 22h enum (range 8000h..7FFFh, with its member list in E4h),
+   1Eh struct or 1Fh union (members in E2h; kind 30 is the value for a struct), 1Ah array,
+   15h near pointer (30h for a based pointer, with the base name), 17h segment pointer, 16h
+   far (flag 0) or huge (flag 1) pointer, 23h function (calling convention, far bit,
+   varargs). A struct or union without a body gets index 1. Other kinds (scalars, which
+   normally carry a fixed index already, set by INITTYPE.C) give the counter back and write
+   nothing. */
 static void near pascal EMIT_TYPE_DEBUG_INFO(register unsigned int node)
 {
     int kind,bits;
@@ -297,7 +297,6 @@ static void near pascal EMIT_TYPE_DEBUG_INFO(register unsigned int node)
         OBJ_PUT_BYTE(TYPE_W(node,TYPE_C_PTR_BASE) ? 0x30 : 0x15);
         OBJ_PUT_INDEX(TYPE_W(TYPE_W(node,TYPE_C_TARGET),TYPE_C_DEBUG_INDEX));
         if(TYPE_W(node,TYPE_C_PTR_BASE)) {
-            /* 1.01: no POOL_HASH bank; the base name is in STRING_POOL_SEG (DS:7372). */
             STRING_COPY(BCC_DEBUG_NAME,MK_FP(STRING_POOL_SEG,TYPE_W(node,TYPE_C_PTR_BASE)));
             OBJ_PUT_NAME(BCC_DEBUG_NAME);
         } else {
@@ -341,7 +340,7 @@ extern int far pascal OBJ_RECORD_LENGTH(void);
 extern void far pascal OBJ_WRITE_RECORD(unsigned char);
 extern void far pascal OBJ_PUT_BYTE(unsigned char);
 
-/* ---- STOVR126 (listing ovr_1d2b_9c35:CC67) ---- */
+/* ---- EMIT_ENUM_DEBUG_INFO (ovr134:08C0) ---- */
 /* COMENT E4h list of enum members: a flag byte (80h on the last), name, value (the
    member's MEMB_C_OFFSET word). Records are cut at about
    210 bytes. */
@@ -375,7 +374,7 @@ extern void far pascal OBJ_PUT_BYTE(unsigned char);
 extern void far pascal OBJ_WRITE_RECORD(unsigned char);
 extern void far pascal OBJ_PUT_INDEX(unsigned int);
 
-/* ---- STOVR127 (listing ovr_1d2b_9c35:CCEE) ---- */
+/* ---- EMIT_STRUCT_DEBUG_INFO (ovr134:0947) ---- */
 /* COMENT E2h list of struct or union members: types first, then per member a byte (bit
    width for a bit field, 80h added on the last member), name and type index. For a
    struct, gaps before a member's offset are written as a padding entry (gap in bits and
@@ -436,7 +435,7 @@ extern void far pascal OBJ_PUT_BYTE(unsigned char);
 extern unsigned int far pascal FIND_SEGMENT(unsigned int);
 extern void far pascal OBJ_PUT_WORD(unsigned int);
 
-/* ---- STOVR128 (listing ovr_1d2b_9c35:CE60) ---- */
+/* ---- EMIT_DEBUG_SYMBOL_ENTRY (ovr134:0AB9) ---- */
 /* Appends one static symbol to an E6h list: name, type index, flag byte (18h/98h for
    functions with flag 0x20), group, segment and offset. Functions are skipped in
    assembly mode. */
@@ -462,7 +461,7 @@ extern unsigned int NAME_POOL_SEG;
 extern unsigned char OPTION_UNDERSCORES;
 extern void far pascal OBJ_PUT_BYTE(unsigned char);
 
-/* ---- STOVR129 (listing ovr_1d2b_9c35:CF27) ---- */
+/* ---- WRITE_LINKER_NAME (ovr134:0B85) ---- */
 /* Appends the linker spelling of C symbol node as a length-prefixed name: upper case
    for pascal (0x400), '@' prefix for flag 0x2000, else '_' prefix under -u. */
 void far pascal WRITE_LINKER_NAME(unsigned int node)
@@ -496,7 +495,7 @@ extern void far pascal OBJ_PUT_WORD(unsigned int);
 extern void far pascal OBJ_PUT_BYTE(unsigned char);
 extern void far pascal OBJ_WRITE_RECORD(unsigned char);
 
-/* ---- STOVR130 (listing ovr_1d2b_9c35:D025) ---- */
+/* ---- BCC_DEBUG_VALUE_MARK (ovr134:0C83) ---- */
 /* Writes COMENT E5h with the code segment and offset value, probably the start of a
    debug scope (block). */
 void far pascal BCC_DEBUG_VALUE_MARK(unsigned int value)
@@ -518,7 +517,7 @@ extern void far pascal OBJ_PUT_INDEX(unsigned int);
 extern void far pascal OBJ_PUT_WORD(unsigned int);
 extern unsigned int far pascal FIND_SEGMENT(unsigned int);
 
-/* ---- STOVR131 (listing ovr_1d2b_9c35:D053) ---- */
+/* ---- EMIT_SCOPE_DEBUG_INFO (ovr134:0CB1) ---- */
 /* Writes the debug symbols of C scope list as E6h records (types first) and closes the
    scope with an E7h record holding the current code offset (not in assembly mode). list
    -2 only writes the E7h end. Skipped: externals, statics, enum constants, and autos
@@ -600,12 +599,11 @@ extern void far pascal OBJ_WRITE_RECORD(unsigned char);
 extern void far pascal OBJ_PUT_INDEX(unsigned int);
 extern void far pascal OBJ_PUT_WORD(unsigned int);
 
-/* ---- STOVR133 (listing ovr_1d2b_9c35:D2C4) ---- */
-/* Writes the parameters of the current function (variable table entries of kind 6 in
-   the outer scope block, walked from the end) as an E6h list with storage 10 and their
-   frame offsets. A float parameter of a function without prototype list
-   (CODEGEN_PARAM_LIST 0) is given type index 15, probably double, since it is passed as
-   a double. Variable table entries are 29 bytes (FIELDS.H VAR_*). */
+/* ---- EMIT_LOCALS_DEBUG_INFO (ovr134:0F23) ---- */
+/* Writes the parameters of the current function (variable table entries of kind 6 in the
+   outer scope block, walked from the end) as an E6h list with storage 10 and their frame
+   offsets. A float parameter of a function without prototype list (CODEGEN_PARAM_LIST 0) is
+   given type index 15, probably double, since it is passed as a double. */
 void far pascal EMIT_LOCALS_DEBUG_INFO(void)
 {
     register unsigned int item;
@@ -647,7 +645,7 @@ extern void far pascal OBJ_RESET_RECORD(void);
 extern void far pascal OBJ_PUT_WORD(unsigned int);
 extern void far pascal OBJ_WRITE_RECORD(unsigned char);
 
-/* ---- STOVR134 (listing ovr_1d2b_9c35:D3E6) ---- */
+/* ---- EMIT_DEBUG_SYMBOLS_END (ovr134:1045) ---- */
 /* COMENT E7h with the current size of the selected segment: the end of a scope. */
 static void near pascal EMIT_DEBUG_SYMBOLS_END(void)
 {
@@ -666,7 +664,7 @@ extern void far pascal OBJ_WRITE_RECORD(unsigned char);
 extern void far pascal OBJ_PUT_INDEX(unsigned int);
 extern void far pascal OBJ_PUT_WORD(unsigned int);
 
-/* ---- STOVR135 (listing ovr_1d2b_9c35:D41E) ---- */
+/* ---- EMIT_GLOBALS_DEBUG_INFO (ovr134:1070) ---- */
 /* Debug records for all module-level symbols without writing EXTDEF/PUBDEF (probably
    for assembly output, where TASM writes those): EBh for used externals and ECh for
    publics, each with type; then the E6h lists of statics, typedefs and tags as in
@@ -736,7 +734,7 @@ void far pascal EMIT_GLOBALS_DEBUG_INFO(void)
 extern unsigned int NAME_POOL_SEG;
 extern void far pascal OBJ_PUT_NAME(char far *);
 
-/* ---- STOVR136 (listing ovr_1d2b_9c35:D681) ---- */
+/* ---- WRITE_DEBUG_NAME (ovr134:12D3) ---- */
 /* Appends the text of NAME_POOL record node as a length-prefixed name (copied through
    BCC_DEBUG_NAME). */
 static void near pascal WRITE_DEBUG_NAME(register unsigned int node)

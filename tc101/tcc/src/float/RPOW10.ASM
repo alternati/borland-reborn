@@ -1,16 +1,14 @@
 ; /* target: seg010_RPOW10 */
 ; /* opts: /ml */
 ;
-; Segment 0A1A:000C..0087 (CODE_13 through CODE_14:0007), Borland run-time
-; library floating point: scale a long double by a power of ten.
-;   void pascal _pow10scale(int n, long double far *x)
-; |n| is limited to 4999.  10^(|n| mod 8) comes from a table of unsigned longs
-; (converted by RTL_ULONG_TO_LDOUBLE) and is multiplied (RTL_LDOUBLE_MUL) by the long
-; double powers 10^8, 10^16, ... picked by the remaining bits; *x is then
-; multiplied (n > 0) or divided (RTL_LDOUBLE_DIV, n < 0) by the result.  Kept as
-; assembly like the other floating-point modules: its far-pointer pushes (les
-; ax / push es / push ax) are not BC 2.0's.  The first 12 bytes of the old
-; CODE_13 block were ULONG2LD's tail; the last 8 bytes lay in CODE_14.
+; seg010:0008, 0x7C bytes, Borland run-time library floating point: scale a long double by a
+; power of ten.
+; void pascal _pow10scale(int n, long double far *x)
+; |n| is limited to 4999. 10^(|n| mod 8) comes from a table of unsigned longs (converted by
+; RTL_ULONG_TO_LDOUBLE) and is multiplied (RTL_LDOUBLE_MUL) by the long double powers 10^8,
+; 10^16, ... picked by the remaining bits; *x is then multiplied (n > 0) or divided
+; (RTL_LDOUBLE_DIV, n < 0) by the result.  Kept as assembly like the other floating-point
+; modules: its far-pointer pushes (les ax / push es / push ax) are not a compiler's.
 
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'
@@ -26,8 +24,8 @@ CODE_13		segment byte public 'CODE'
 		assume	cs:CODE_13
 		public	RTL_LDOUBLE_SCALE_POW10
 
-; POW10_SMALL (DS:5AFC in the original): 10^0..10^7 as unsigned longs
-; POW10_LARGE (DS:5B1C): 10^8, 10^16, ... as long doubles
+; POW10_SMALL (DS:5700): 10^0..10^7 as unsigned longs POW10_LARGE (DS:5720): 10^8, 10^16,
+; ... as long doubles
 		extrn	POW10_SMALL:byte,POW10_LARGE:byte
 
 RTL_LDOUBLE_SCALE_POW10	proc	far

@@ -1,8 +1,8 @@
 ; /* target: seg038_RAHELP */
 ; /* opts: /ml */
 ;
-; CODE_40:002E..0084, Borland run-time library (hand-written assembly).
-; near AE6E: unsigned DX:AX to decimal at ES:DI; AEAF: signed (writes '-' first).
+; seg038:003A, 0x56 bytes, Borland run-time library (hand-written assembly). near AE6E:
+; unsigned DX:AX to decimal at ES:DI; AEAF: signed (writes '-' first).
 
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'
@@ -23,7 +23,7 @@ M002_L_NEXT:
 		or	BX,DX
 		je	short M002_L_REVERSE
 		push	DI
-		call	near ptr $-3Ah	; near call to RTL_ULDIV10 (ULDIV10) in another module (the old layout keeps it as bytes with a fixed displacement) (across sources: no fixup, a fixed displacement)
+		call	near ptr $-3Ah	; near call to RTL_ULDIV10 (ULDIV10) in another module: no fixup, a fixed displacement
 		pop	DI
 		mov	BX,SI
 		add	BL,30h

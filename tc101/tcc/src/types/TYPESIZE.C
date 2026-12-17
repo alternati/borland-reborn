@@ -2,20 +2,18 @@
 /* opts: -mm -G- -O -Z -p -Y -a */
 /* Role: type size and compatibility. Entry points: MAKE_POINTER_TYPE, TYPES_COMPATIBLE,
    TYPE_ALIGNMENT, TYPE_SIZE. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: basic questions about type records (TYPE_POOL, the C++ layout, fields
-   TYPE_*), asked all over the front end: "make a pointer to T", "are these two types
-   compatible", "how big is T", "how is T aligned". Types are shared records:
-   MAKE_POINTER_TYPE builds a candidate and FIND_EQUIVALENT_TYPE (cpp/CPPSCOPE.C)
-   returns the existing identical record if there is one, so identical types usually
-   have the same record number and TYPES_COMPATIBLE can stop at first==second.
-   Tables used: EXPR_FLAGS[kind] classes the kinds (1 integral, 2 floating, 0x14
-   pointer kinds, 0x40 struct/union, as used here); KIND_SIZE_TABLE has a 4-byte row per
-   kind whose first byte is the size of that kind (so it is indexed kind*4).
-   BCC_PACK_FLAG is the word-alignment option;
+/* Overview: basic questions about type records (TYPE_POOL, the C++ layout, fields TYPE_*),
+   asked all over the front end: "make a pointer to T", "are these two types compatible",
+   "how big is T", "how is T aligned". MAKE_POINTER_TYPE always builds a new record (1.01;
+   2.0 returns an existing identical one), so two equal types often have different record
+   numbers and TYPES_COMPATIBLE compares them part by part. Tables used: EXPR_FLAGS[kind]
+   classes the kinds (1 integral, 2 floating, 0x14 pointer kinds, 0x40 struct/union, as used
+   here); KIND_SIZE_TABLE has a 4-byte row per kind whose first byte is the size of that
+   kind (so it is indexed kind*4). BCC_PACK_FLAG is the word-alignment option;
    MODEL_FAR_DATA probably means "data pointers are far by default" (far data models);
-   CPP_MODE is the C++ mode flag.
-   C10PROMOTE and C10DEFAULTS implement the old-style (unprototyped) function rules of C:
-   a call without a prototype promotes char/short to int and float to double. */
+   CPP_MODE is the C++ mode flag. C10PROMOTE and C10DEFAULTS implement the old-style
+   (unprototyped) function rules of C: a call without a prototype promotes char/short to int
+   and float to double. */
 #include <dos.h>
 #include "TYPESIZE.H"
 #include "POOL.H"
@@ -23,13 +21,13 @@
 #define ARRAY_ELEMENT(n) TYPE_W(n,TYPE_TARGET)
 #define POINTER_TARGET(n) TYPE_W(n,TYPE_TARGET)
 
-/* MAKE_POINTER_TYPE: returns the shared type "pointer to type". kind is the pointer kind
-   (13 near, 15 far, ...) or 0 for the default: far for a far function (TYPE_FUNC_FLAGS
-   bit 0), far for data in a far-data model, and in C++ also far for a class whose
-   TAG_CLASS_FLAGS has 0x100 or 8 set (probably classes declared far/huge); else near.
-   reference nonzero makes a C++ reference (TYPE_ATTRS bit 0x20) instead of a pointer.
-   TYPE_PTR_MODE is set to 2 (code) for function targets and 4 (data) otherwise. */
-/* 0000: construct and canonicalize a pointer/reference type. */
+/* MAKE_POINTER_TYPE: returns a new type "pointer to type". kind is the pointer kind (13
+   near, 15 far, ...) or 0 for the default: a function's own distance (FF_FAR), in C++ a
+   class's (far with TAGF_FAR_CLASS, else near, whatever the model), and for any other type
+   the data model's. reference nonzero makes a C++ reference (TYPE_ATTRS bit 0x20) instead
+   of a pointer. TYPE_PTR_MODE is set to PTM_CS for function targets and PTM_DS
+   otherwise. */
+/* ---- MAKE_POINTER_TYPE (ovr063:0000) ---- */
 unsigned int far pascal MAKE_POINTER_TYPE(unsigned int type,
     unsigned int kind,unsigned char reference)
 {
@@ -53,13 +51,13 @@ unsigned int far pascal MAKE_POINTER_TYPE(unsigned int type,
     TYPE_B(result,TYPE_PTR_MODE)=TYPE_W(type,TYPE_KIND)==TK_FUNCTION?PTM_CS:PTM_DS;
     TYPE_W(result,TYPE_PARAMS)=0;
     TYPE_W(result,TYPE_CALL_CONV)=0;
-    return result;   /* 1.01: no FIND_EQUIVALENT_TYPE (mov ax,si) */
+    return result;
 }
 
 /* C10PROMOTE: the default argument promotion of type: an enum is first replaced by its
    underlying integer type; integral kinds smaller than int become int (INT_TYPE is
    the int type); float becomes double; anything else is returned unchanged. */
-/* 00B1 */
+/* ---- C10PROMOTE (ovr063:00AA) ---- */
 static unsigned int near pascal C10PROMOTE(register unsigned int type)
 {
     /* 1.01: the enum's base straight from its record; a struct or union is replaced by
@@ -79,7 +77,7 @@ static unsigned int near pascal C10PROMOTE(register unsigned int type)
    with an unprototyped declaration of the same function: it must have no ellipsis
    (TYPE_FUNC_FLAGS bit 4) and every parameter type must already be its own promoted
    type (no char, short or float parameters). */
-/* 0109 */
+/* ---- C10DEFAULTS (ovr063:0114) ---- */
 #pragma option -rd   /* 1.01: type stays on the stack (mov bx,[bp+4] at each use) */
 static unsigned char near pascal C10DEFAULTS(unsigned int type)
 {
@@ -101,7 +99,7 @@ static unsigned char near pascal C10DEFAULTS(unsigned int type)
    is compatible with anything). mode 0: const/volatile must match at every level; mode
    1: the top-level qualifiers are ignored but inner levels must match; mode 2: qualifiers
    are ignored at every level (used by expr/EXPRCHK.C). Called from about 90 places. */
-/* 0156, with its genuine CS switch table at0535..0547. */
+/* ---- TYPES_COMPATIBLE (ovr063:0162) ---- */
 unsigned char far pascal TYPES_COMPATIBLE(register unsigned int first,
     register unsigned int second,unsigned int mode)
 {
@@ -129,7 +127,7 @@ unsigned char far pascal TYPES_COMPATIBLE(register unsigned int first,
     if(mode!=2)
         mode=0;
     switch(TYPE_W(first,TYPE_KIND)) {
-    case TK_ENUM:   /* 1.01: compares the word at 8 (cmp ax,[es:di+8]) */
+    case TK_ENUM:
         return TYPE_W(first,TAG_MEMBERS)==TYPE_W(second,TAG_MEMBERS);
     case TK_STRUCT:
     case TK_UNION:
@@ -138,15 +136,15 @@ unsigned char far pascal TYPES_COMPATIBLE(register unsigned int first,
         return (TYPE_L(first,TYPE_ARRAY_COUNT)==TYPE_L(second,TYPE_ARRAY_COUNT) || TYPE_L(first,TYPE_ARRAY_COUNT)==0 ||
                 TYPE_L(second,TYPE_ARRAY_COUNT)==0) &&
             TYPES_COMPATIBLE(TYPE_W(first,TYPE_TARGET),TYPE_W(second,TYPE_TARGET),mode);
-    /* near pointers must also agree on their segment mode and on the base name of a
-       based pointer (POOL_HASH strings), then fall through to the common pointer test */
+    /* near pointers must also agree on their segment mode and on the base name of a based
+       pointer (strings in STRING_POOL_SEG), then fall through to the common pointer test */
     case TK_NEAR_PTR:
         if(TYPE_B(first,TYPE_PTR_MODE)!=TYPE_B(second,TYPE_PTR_MODE))
             return 0;
         if(TYPE_W(first,TYPE_PTR_BASE) || TYPE_W(second,TYPE_PTR_BASE)) {
             if(!TYPE_W(first,TYPE_PTR_BASE) || !TYPE_W(second,TYPE_PTR_BASE) ||
                 COMPARE_NAME(MK_FP(STRING_POOL_SEG,TYPE_W(first,TYPE_PTR_BASE)),
-                    MK_FP(STRING_POOL_SEG,TYPE_W(second,TYPE_PTR_BASE)))!=0)   /* 1.01: no POOL_HASH */
+                    MK_FP(STRING_POOL_SEG,TYPE_W(second,TYPE_PTR_BASE)))!=0)
                 return 0;
         }
     case TK_SEG_PTR:
@@ -213,20 +211,19 @@ unsigned char far pascal TYPES_COMPATIBLE(register unsigned int first,
 
 /* TYPE_ALIGNMENT: returns 2 when word alignment is on and the type is bigger than one
    byte, else 1 (bytes). */
-/* 0547: natural alignment is capped at two bytes when enabled. */
+/* ---- TYPE_ALIGNMENT (ovr063:051E) ---- */
 unsigned int far pascal TYPE_ALIGNMENT(unsigned int type)
 {
     return BCC_PACK_FLAG && TYPE_SIZE(type)>1L?2:1;
 }
 
-/* TYPE_SIZE: size of type in bytes (0 for a null type). Arrays multiply the element size
-   by the count (0 for an array of unknown size); struct/union read their size from the
-   tag body (offset 4, the same word FIELDS.H names TAG_SIZE; the code here uses the enum
-   name TAG_ENUM_BASE for it); an enum has the size of its underlying type; a data member
-   pointer (near pointer, mode 0x0B, to a non-function) is as big as an unsigned int (row 6
-   of KIND_SIZE_TABLE), a member function pointer as big as MEMBER_PTR_CLASS_TYPE. All
-   other kinds come from KIND_SIZE_TABLE. */
-/* 0570, with its genuine CS switch table at061B..062D. */
+/* TYPE_SIZE: size of type in bytes (0 for a null type). Arrays multiply the element size by
+   the count (0 for an array of unknown size); struct/union read their size from the tag
+   body (TAG_SIZE); an enum has the size of its underlying type; a data member pointer (near
+   pointer of mode PTM_MEMBER to a non-function) is as big as an unsigned int (row 6 of
+   KIND_SIZE_TABLE), a member function pointer as big as MEMBER_PTR_CLASS_TYPE. All other
+   kinds come from KIND_SIZE_TABLE. */
+/* ---- TYPE_SIZE (ovr063:0547) ---- */
 long far pascal TYPE_SIZE(register unsigned int type)
 {
     if(!type)

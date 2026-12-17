@@ -1,9 +1,8 @@
 ; /* target: seg008_R11P32 */
 ; /* opts: /ml */
 ;
-; CODE_11:0060..00D5, Borland run-time library (hand-written assembly).
-; pascal (long double far *src, float far *dst): calls LDRNDFLT, rebias
-; -3F80h; underflow gives 0.
+; seg008:005C, 0x75 bytes, Borland run-time library (hand-written assembly). pascal (long
+; double far *src, float far *dst): calls LDRNDFLT, rebias -3F80h; underflow gives 0.
 
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'
@@ -34,7 +33,7 @@ RTL_LDOUBLE_TO_FLOAT	proc	far
 		lea	AX,[BP-0Ah]
 		push	AX
 		push	CS
-		call	near ptr $-78h	; near call to LDRNDFLT in another module (the old layout keeps it as bytes with a fixed displacement) (across sources: no fixup, a fixed displacement)
+		call	near ptr $-78h	; near call to LDRNDFLT in another module: no fixup, a fixed displacement
 		mov	BX,word ptr [BP-2]
 		mov	CL,0
 		shl	BX,1

@@ -5,20 +5,19 @@
 #include "DATA.H"
 typedef unsigned int C56Word;
 typedef unsigned char C56Byte;
-/* Minimum byte-packed arena view; never instantiated or used as an entry stride. */
+/* The start of a symbol record, as NEEDS_CPP_MANGLING reads it. */
 struct C56PredicateNode {
-    C56Word next,name,type;       /* offsets 0,2,4 */
-    C56Byte flags;               /* offset 6 */
+    C56Word next,name,type;       /* SYM_NEXT, SYM_NAME, SYM_TYPE */
+    C56Byte flags;               /* SYM_FLAGS */
     C56Byte opaque7_to16[10];
-    C56Word predicate_value;     /* unaligned offset 17 */
+    C56Word predicate_value;     /* not used here (2.0's SYM_LINKAGE) */
 };
 extern unsigned int NAME_POOL_SEG; extern unsigned int HASH_CHAIN_LINK_SEG;
 extern unsigned int near NAME_HASH_TABLE[];
 extern unsigned char OPTION_SOURCE_DEBUG; extern unsigned char OPTION_UNDERSCORES; extern unsigned char OPTION_MEMORY_MODEL;
 extern int DEBUG_STATE;
 extern char near _CTYPE[];
-/* 1.01: near pointers, the first for kind 1 at DS:558C (ASMSYMS.C, ASMDATA.C: push ds;
-   push word [bx+558Ah], indexed [kind-1]) */
+/* 1.01: near pointers, the first for kind 1 (so indexed [kind-1]) */
 extern char near * near ASM_TYPE_NAME_TABLE[];
 extern void (far pascal *NAME_HOOK)(unsigned int);
 extern unsigned char (far pascal *SYMBOL_ELEMENT_KIND_HOOK)(unsigned int);
@@ -28,7 +27,7 @@ extern void (far pascal *DEBUG_HEADER_DONE_HOOK)(void);
 extern char near * far pascal OBJ_RECORD_BUFFER(void);
 extern void far pascal PUT_CODE_STRING(char far *);
 extern void far pascal PUT_CODE_CHAR(char);
-/* Actual C56 callers transport full WORD values in the canonical char slot. */
+/* match: the callers in ASMSYMS.C push a whole word for PUT_CODE_CHAR's char. */
 typedef void (far pascal *C56CharacterWordTransport)(unsigned int);
 extern void far pascal EMIT_HEX_BYTE(unsigned int);
 extern void far pascal EMIT_DECIMAL(unsigned int);

@@ -1,8 +1,8 @@
 ; /* target: seg009_R12EXT */
 ; /* opts: /ml */
 ;
-; CODE_12:0006..0084, Borland run-time library (hand-written assembly).
-; pascal (int64 far *src, long double far *dst): normalize, exponent 403Eh.
+; seg009:0002, 0x7E bytes, Borland run-time library (hand-written assembly). pascal (int64
+; far *src, long double far *dst): normalize, exponent 403Eh.
 
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'

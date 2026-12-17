@@ -7,7 +7,7 @@
 /* Overview: far entry: nonzero when the block behind a handle word is in
    bank 5, that is, discarded or not yet loaded (only its descriptor
    exists). */
-/* Complete reconstruction, original0094:2C7B..2CA7/full44. */
+/* seg002:26E7, 0x2D bytes. */
 #include <dos.h>
 /* 1.01: compiled by Turbo C 2.01 (TC201-only bytes: see the notes in the code) */
 #include "RHHEAP.H"

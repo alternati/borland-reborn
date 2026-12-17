@@ -51,7 +51,7 @@
 #define STACK_CAST 0x61
 #define STACK_GLOBAL_DELETE 0x63
 
-/* ---- INIT_EXPR_PARSER (listing CCD0) ---- */
+/* ---- INIT_EXPR_PARSER (ovr087:0000) ---- */
 #include <dos.h>
 extern unsigned int far pascal POOL_ALLOC_REUSE(unsigned int far *,unsigned int);
 extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int);
@@ -67,7 +67,7 @@ static void near pascal INIT_EXPR_PARSER(void)
     OPERAND_LIST_HEAD=OPERAND_LIST_BASE=MAKE_LIST_NODE(OPERAND_LIST_BASE,0);
 }
 
-/* ---- END_EXPR_PARSER (listing CD0C) ---- */
+/* ---- END_EXPR_PARSER (ovr087:003C) ---- */
 #include <dos.h>
 extern void far pascal POOL_FREE_ITEM(unsigned int far *,unsigned int);
 
@@ -83,7 +83,7 @@ static unsigned char near pascal END_EXPR_PARSER(void)
     return empty;
 }
 
-/* ---- POP_OPERAND (listing CD48) ---- */
+/* ---- POP_OPERAND (ovr087:0078) ---- */
 #include <dos.h>
 extern unsigned int EXPR_POOL_SEG;
 extern void far pascal FREE_EXPR_NODE(unsigned int);
@@ -107,7 +107,7 @@ static unsigned int near pascal POP_OPERAND(void)
     return result;
 }
 
-/* ---- PUSH_OPERATOR (listing CD89) ---- */
+/* ---- PUSH_OPERATOR (ovr087:00B9) ---- */
 #include <dos.h>
 extern void far pascal REPORT_CURRENT_TOKEN(unsigned int);
 /* The operator stack: entry i, and the operator on top (TOK_NONE when the stack is empty). */
@@ -126,7 +126,7 @@ static void near pascal PUSH_OPERATOR(unsigned int op)
     }
 }
 
-/* ---- POP_OPERATOR (listing CDC3) ---- */
+/* ---- POP_OPERATOR (ovr087:00F3) ---- */
 #include <dos.h>
 
 /* Pops an operator code; TOK_NONE (and a syntax error) if the stack is empty. */
@@ -141,7 +141,7 @@ static unsigned int near pascal POP_OPERATOR(void)
     return OPERATOR_STACK(OPERATOR_STACK_DEPTH);
 }
 
-/* ---- REDUCE_OPERATOR (listing CDFA) ---- */
+/* ---- REDUCE_OPERATOR (ovr087:012A) ---- */
 #include <dos.h>
 extern void far pascal REPORT_DIAGNOSTIC(unsigned int,char far *,long);
 extern unsigned int far pascal MAKE_BINARY_NODE(unsigned int,unsigned int,unsigned int);
@@ -342,7 +342,7 @@ static void near pascal REDUCE_OPERATOR(void)
 #undef FLOATOP
 #undef MIXED
 
-/* ---- PARSE_MEMBER_OPERATOR (listing D33D) ---- */
+/* ---- PARSE_MEMBER_OPERATOR (ovr087:067B) ---- */
 #include <dos.h>
 extern unsigned long  CURRENT_TOKEN_VALUE;
 extern void far pascal ADVANCE_TOKEN(void);
@@ -368,7 +368,7 @@ static unsigned int near pascal PARSE_MEMBER_OPERATOR(void)
     return node;
 }
 
-/* ---- X022_05 (listing D3A2) ---- */
+/* ---- BUILD_IDENTIFIER_NODE (ovr087:06E0) ---- */
 #include <dos.h>
 #include "BCCREC6.H"
 extern unsigned int SCOPE_POOL_SEG;
@@ -424,7 +424,7 @@ unsigned int far pascal BUILD_IDENTIFIER_NODE(unsigned int type,struct C24Token 
 }
 #undef LOCATION
 
-/* ---- PARSE_IDENTIFIER (listing D54F) ---- */
+/* ---- PARSE_IDENTIFIER (ovr087:088A) ---- */
 #include <dos.h>
 #include "BCCREC6.H"
 
@@ -452,7 +452,7 @@ static unsigned int near pascal PARSE_IDENTIFIER(void)
 }
 #undef TOKEN
 
-/* ---- MAKE_STRING_TYPE (listing D5BE) ---- */
+/* ---- MAKE_STRING_TYPE (ovr087:08F8) ---- */
 #include <dos.h>
 extern unsigned int far pascal CREATE_TYPE(unsigned int);
 
@@ -467,7 +467,7 @@ static unsigned int near pascal MAKE_STRING_TYPE(int value)
     return type;
 }
 
-/* ---- PARSE_LITERAL (listing D5ED) ---- */
+/* ---- PARSE_LITERAL (ovr087:0927) ---- */
 #include <dos.h>
 typedef struct { unsigned char bytes[10]; } C40RealStorage;
 extern unsigned int far *BCC_TYPE_PTR;
@@ -494,7 +494,7 @@ static unsigned int near pascal PARSE_LITERAL(void)
         node=MAKE_INT_CONSTANT(BCC_TYPE_PTR[CURRENT_TOKEN_FLAGS],CURRENT_TOKEN_VALUE);
         break;
     case TOK_FLOAT_CONST:
-        /* DS:638B is the token value area (the 10-byte value union of the current token) */
+        /* CURRENT_TOKEN_VALUE starts the token's 10-byte value area */
         node=MAKE_REAL_CONSTANT(BCC_TYPE_PTR[CURRENT_TOKEN_FLAGS],(C40RealStorage far *)&CURRENT_TOKEN_VALUE);
         break;
     case TOK_STRING:
@@ -509,7 +509,7 @@ static unsigned int near pascal PARSE_LITERAL(void)
     return node;
 }
 
-/* ---- X022_04 (listing D6B8) ---- */
+/* ---- PARSE_TYPE_NAME (ovr087:09F5) ---- */
 #include <dos.h>
 extern void far pascal PARSE_DECL_SPECIFIERS(unsigned int,unsigned int far *,unsigned char far *,unsigned char far *,unsigned int far *,struct C16Spec far *,unsigned char far *);
 /* 1.01: PARSE_DECLARATOR takes one spec pointer, not 2.0's two (seven arguments pushed) */
@@ -541,7 +541,7 @@ unsigned int far pascal PARSE_TYPE_NAME(unsigned int mode)
     return value;
 }
 
-/* ---- IS_CONSTRUCTOR_CALL_AHEAD (listing D766) ---- */
+/* ---- IS_CONSTRUCTOR_CALL_AHEAD (ovr087:0AA0) ---- */
 #include <dos.h>
 extern unsigned int TOKEN_TYPE;
 extern void far pascal PEEK_TOKEN(void);
@@ -558,7 +558,7 @@ static unsigned char near pascal IS_CONSTRUCTOR_CALL_AHEAD(void)
     return 0;
 }
 
-/* ---- IS_CAST_AHEAD (listing D79F) ---- */
+/* ---- IS_CAST_AHEAD (ovr087:0AD9) ---- */
 #include <dos.h>
 extern unsigned char far pascal TOKEN_IS_TYPE_START(void far *);
 /* 1.01: IS_PAREN_TYPE_NAME takes no argument (no push before the call) */
@@ -576,7 +576,7 @@ static unsigned char far pascal IS_CAST_AHEAD(void)
     return 1;
 }
 
-/* ---- PARSE_CAST_TYPE (listing D7D8) ---- */
+/* ---- PARSE_CAST_TYPE (ovr087:0B0E) ---- */
 #include <dos.h>
 extern unsigned int far pascal MAKE_CAST_NODE(unsigned int,unsigned int);
 extern void far pascal REQUIRE_TOKEN_ELSE_ERROR(unsigned int,unsigned int);
@@ -590,11 +590,11 @@ static unsigned int far pascal PARSE_CAST_TYPE(void)
 
     ADVANCE_TOKEN();
     result=MAKE_CAST_NODE(PARSE_TYPE_NAME(3),0);
-    REQUIRE_TOKEN_ELSE_ERROR(TOK_RPAREN,MSG_NO_MATCHING); /* 1.01: 2.0's 0xDD */
+    REQUIRE_TOKEN_ELSE_ERROR(TOK_RPAREN,MSG_NO_MATCHING);
     return result;
 }
 
-/* ---- PARSE_SIZEOF_TYPE (listing D80A) ---- */
+/* ---- PARSE_SIZEOF_TYPE (ovr087:0B3C) ---- */
 #include <dos.h>
 extern long far pascal TYPE_SIZE(unsigned int);
 unsigned int far pascal PARSE_TYPE_NAME(unsigned int);
@@ -617,14 +617,14 @@ static unsigned int near pascal PARSE_SIZEOF_TYPE(void)
         if(!TYPE_SIZE(type)) REPORT_CURRENT_TOKEN(MSG_SIZE_TYPE_UNKNOWN_ZERO);
         /* 1.01: the size is passed as it is; 2.0 converts it through TOKEN_CONVERT to size_t's kind */
         node=MAKE_INT_CONSTANT(SIZE_T_TYPE,TYPE_SIZE(type));
-        REQUIRE_TOKEN_ELSE_ERROR(TOK_RPAREN,MSG_EXPECTED_233); /* 1.01: 2.0's 0xE9 */
+        REQUIRE_TOKEN_ELSE_ERROR(TOK_RPAREN,MSG_EXPECTED_233);
     } else node=0;
     return node;
 }
 
 unsigned int far pascal PARSE_ARGUMENT_LIST(unsigned int flag);
 
-/* ---- PARSE_EXPRESSION_PREC (listing D8A6) ---- */
+/* ---- PARSE_EXPRESSION_PREC (ovr087:0BC8) ---- */
 #include <dos.h>
 extern unsigned int far pascal BUILD_THIS_NODE(unsigned int);
 extern void far pascal SKIP_TO_SYNC_TOKEN(unsigned int);
@@ -973,7 +973,7 @@ static unsigned int near pascal PARSE_EXPRESSION_PREC(unsigned char flag,unsigne
     return result;
 }
 
-/* ---- X022_00 (listing DF68) ---- */
+/* ---- PARSE_ASSIGNMENT_EXPR (ovr087:128B) ---- */
 #include <dos.h>
 
 /* Parses an expression without a top-level comma operator. */
@@ -982,7 +982,7 @@ unsigned int far pascal PARSE_ASSIGNMENT_EXPR(unsigned int stop)
     return PARSE_EXPRESSION_PREC(0,stop);
 }
 
-/* ---- PARSE_COMMA_EXPRESSION (listing DF78) ---- */
+/* ---- PARSE_COMMA_EXPRESSION (ovr087:129B) ---- */
 #include <dos.h>
 
 /* Parses a full expression, comma operator included. */
@@ -991,7 +991,7 @@ unsigned int far pascal PARSE_COMMA_EXPRESSION(unsigned int stop)
     return PARSE_EXPRESSION_PREC(1,stop);
 }
 
-/* ---- PARSE_ARGUMENT_LIST (listing DF88) ---- */
+/* ---- PARSE_ARGUMENT_LIST (ovr087:12AB) ---- */
 #include <dos.h>
 
 /* Parses "(arg, arg, ...)" and returns a chain of list nodes, one per
@@ -1018,7 +1018,7 @@ unsigned int far pascal PARSE_ARGUMENT_LIST(unsigned int flag)
     return head;
 }
 
-/* ---- RESET_EXPR_PARSER (listing E011) ---- */
+/* ---- RESET_EXPR_PARSER (ovr087:1334) ---- */
 #include <dos.h>
 extern unsigned int far pascal POOL_INIT(unsigned int far *,unsigned int);
 

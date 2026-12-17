@@ -11,13 +11,10 @@
    +14h) into a node of the other bank.  key, size, the chain links and
    request_size stay with each bank's own node.  Used by RH_TRY_FLAG20/40
    (HPEVICT.C), ALLOC_BANK0_NODE and ADOPT_EXTERNAL_REGIONS (RHAPI.C). */
-/* CODE_2:04B8..0506: copy a descriptor's twelve data bytes (+0Ah..+15h) from
-   source in descriptor bank source_bank to target in target_bank,
-   allocating target in that bank first when it is 0.  Returns target.
-   Called from CODE_2 08ED..0C40 (0A00, 0B3C; not yet source) and the
-   unlisted CODE_2 gap (217A, 2AC3).
-   Bank switches are C assignments to _DS/_ES (segment set-up, as in
-   HPALLOCH); the saved DS, the CS-relative program-DS loads and the rep movsw
+/* seg002:046B, 0x4E bytes: copy a descriptor's twelve data bytes (+0Ah..+15h) from source
+   in descriptor bank source_bank to target in target_bank, allocating target in that bank
+   first when it is 0.  Returns target. Bank switches are C assignments to _DS/_ES (segment
+   set-up, as in HPALLOCH); the saved DS, the CS-relative program-DS loads and the rep movsw
    copy are inline asm. */
 #include <dos.h>
 #include "RHHEAP.H"

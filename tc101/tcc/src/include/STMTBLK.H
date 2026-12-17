@@ -3,17 +3,15 @@
 #include "BCCREC6.H"
 #include "DATA.H"
 
-/* Bank selectors below read the first WORD of the real eight-byte objects. */
+/* A pool descriptor; the _SEG variables below are the first word of one. */
 struct C77Bank8 { unsigned int segment,spare,used,limit; };
 typedef char C77Bank8Size[(sizeof(struct C77Bank8)==8)?1:-1];
 extern unsigned int SCOPE_POOL_SEG; extern unsigned int EXPR_POOL_SEG;
-/* CONTEXT_SEG names its first WORD; &CONTEXT_SEG carries the real Bank8 address. */
 extern unsigned int BCC_TREE_SPECIAL;
 extern unsigned int CODE_SEGMENT_ID;
 extern long FUNCTION_DEF_POSITION;
 extern unsigned char BCC_PACK_FLAG;
 
-/* Installed families only; the 8134 INT facade is consumed through WORD bits. */
 extern int (far pascal *GET_SYMBOL_SEGMENT_HOOK)(unsigned int);
 extern void (far pascal *SET_SYMBOL_VARIABLE_HOOK)(unsigned int,unsigned int);
 extern void (far pascal *DEFINE_SYMBOL_HERE_HOOK)(unsigned int);
@@ -46,7 +44,7 @@ extern unsigned int far pascal FIND_OR_ADD_VARIABLE(unsigned int, unsigned char,
 extern unsigned int far pascal CLONE_NODE_KEEP_SERIAL(unsigned int);
 extern void far pascal EMIT_INITIALIZER_VALUE_FAR(unsigned int, unsigned int);
 
-/* All twenty-five real original export definitions, in native order. */
+/* The functions of STMTBLK.C, in their order. */
 unsigned int far pascal NEW_LABEL_IF_ENABLED(void);
 void far pascal START_FUNCTION_STATE(void);
 void far pascal FINISH_FUNCTION_STATE(void);

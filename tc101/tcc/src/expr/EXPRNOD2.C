@@ -5,9 +5,9 @@
    hooks. Entry points: BCC_NODE_RESET, BCC_NODE_BINARY, BCC_NODE_MODE, BCC_NODE_INTEGER,
    NEW_BITFIELD_NODE_ALT, EXPAND_COMPOUND_ASSIGN_ALT, BCC_NODE_CONVERT,
    TREE_HAS_SIDE_EFFECTS_ALT. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: a second copy, in another overlay (ovr116), of the C-mode node constructors
-   and tree rewrites of expr/EXPRMAKE.C. The bodies match one for one; only the names
-   differ, and several names here say little about what the code does:
+/* Overview: a second copy, in another overlay (ovr113), of the C-mode node constructors and
+   tree rewrites of expr/EXPRMAKE.C. The bodies match one for one; only the names differ,
+   and several names here say little about what the code does:
      BCC_NODE_RESET     = RESET_EXPR_POOL       BCC_NODE_BINARY  = NEW_EXPR_NODE
      BCC_NODE_MODE      = NEW_EXPR_NODE_MODE    BCC_NODE_INTEGER = NEW_CONSTANT_EXPR
      NEW_BITFIELD_NODE_ALT = NEW_BITFIELD_NODE     EXPAND_COMPOUND_ASSIGN_ALT = EXPAND_COMPOUND_ASSIGN
@@ -19,12 +19,11 @@
      TREE_HAS_SIDE_EFFECTS_ALT      = TREE_HAS_SIDE_EFFECTS
    See the comments in expr/EXPRMAKE.C for what each one does. The code here uses raw
    offsets through the local macros W, K, B, L: 0 operator (K), 2 value kind, 4 qualifier
-   flags, 6 and 7 flag bytes, 8 type, 10 left operand (or the long constant value), 12
-   right operand (for operator 51, the bitfield node, bytes 12 and 13 are width and
-   shift). Operator numbers: 2 constant, 18 EOP_ASSIGN, 18..28 the assignments, 35/36
+   flags, 6 and 7 flag bytes, 8 type, 10 left operand (or the long constant value), 12 right
+   operand (for operator 51, the bitfield node, bytes 12 and 13 are width and shift).
+   Operator numbers: 2 constant, 18 EOP_ASSIGN, 18..28 the assignments, 35/36
    EOP_POSTINC/EOP_POSTDEC, 41 (0x29) the sequence node, 49 EOP_DEREF, 51 bitfield, 54
-   call. The Role line guesses these are reached through back-end hooks; that fits, as
-   nothing in src/ calls the names directly. */
+   call. */
 #include "EXPRNOD2.H"
 #include "EXPROP.H"
 #include "FIELDS.H"

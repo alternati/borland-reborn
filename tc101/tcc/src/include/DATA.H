@@ -1,1047 +1,1038 @@
-/* DATA.H: the compiler's global data in DGROUP, one declaration per item, in
-   address order.  The storage is the initialized data segment
-   (linkgroups/CB0B4.ASM); the names are absolute DS equates (symbols.tsv).
-   Items that sources declare in different ways (different views of the same
-   bytes) are declared in each source as it compiled, not here.
-   Generated during the readability pass. */
+/* DATA.H: the compiler's global data in DGROUP, one declaration per item, in about address
+   order.  DS:xxxx is the item's offset in TCC.EXE (symbols.tsv).  The storage is
+   data/DGROUP.ASM's. Items that sources declare in different ways (different views of the
+   same bytes) are declared in each source as it compiled, not here. */
 #ifndef DATA_H
 #define DATA_H
-extern unsigned int HEAP_START_SEG;                     /* DS:0004 */
-extern unsigned int HEAP_END_SEG;                     /* DS:0008 */
-extern unsigned int PROGRAM_PSP;                    /* DS:0016 */
-extern char STR_BORLAND_C_VERSION_2_0[];                            /* DS:0020 */
-extern char STR_AVAILABLE_MEMORY[];                            /* DS:0064 */
-extern char STR_SYNTAX_IS_BCC_OPTIONS[];                            /* DS:007E */
-extern char STR_ASM[];                            /* DS:069C */
-extern char STR_OBJ[];                            /* DS:06A1 */
-extern unsigned char HEAP_DEFAULT_OWNER_TAG;                   /* DS:06C0 */
-extern unsigned int HEAP_SAVED_TOP_KEY;                     /* DS:06C4 */
-extern unsigned char HANDLE_RING_NEWEST;             /* DS:06C6 */
-extern unsigned char HANDLE_RING_TAG_CURSOR;                   /* DS:06C7 */
-extern unsigned char HANDLE_RING_UNTAG_CURSOR;                   /* DS:06C8 */
-extern unsigned int HEAP_DESCRIPTOR_SEGMENTS[];     /* DS:06CA */
-extern unsigned int OWNER_TAG_BITMAP[16];            /* DS:06DA */
-extern unsigned char HEAP_CPU_TYPE;                 /* DS:06FA */
-extern char near POINTER_TEXT[];                    /* DS:071E */
-extern char near STR_STATIC_VARIABLES[];                       /* DS:0726 */
-extern char near STR_FRIEND[];                       /* DS:0737 */
-extern char near STR_VIRTUAL[];                       /* DS:073E */
-extern char near STR_GOTO[];                       /* DS:0746 */
-extern char near STR_IF[];                       /* DS:074B */
-extern char near STR_SWITCH[];                       /* DS:074E */
-extern char near STR_WHILE[];                       /* DS:0755 */
-extern char near STR_DO_WHILE[];                       /* DS:075B */
-extern char near STR_FOR[];                       /* DS:0764 */
-extern unsigned char near EXPR_OP_FLAGS[];             /* DS:0768 */
-extern unsigned int near TYPE_FLAGS[];              /* DS:07B3 */
-extern unsigned char WARNING_SWITCH_TABLE[];                  /* DS:08B9 */
-extern unsigned char EXPR_FLAGS[];                  /* DS:09CA */
-extern unsigned char near C9_TYPE_SIZES[];          /* DS:0B9C */
-extern unsigned char near C18_OPERATOR_TOKENS[];    /* DS:0BD5 */
-extern char near STR___EMIT__[];                    /* DS:0CD7 */
-extern char near STR_S_2[];                    /* DS:0CE0 */
-extern char near STR_MAIN_2[];                    /* DS:0CE3 */
-extern char near STR__SETARGV__[];                    /* DS:0CE8 */
-extern char near STR___SETARGV__[];                    /* DS:0CF3 */
-extern char near STR__SETENVP__[];                    /* DS:0CFF */
-extern char near STR___SETENVP__[];                    /* DS:0D0A */
-extern char near STR_NEW[];                    /* DS:0D16 */
-extern char near STR__VECTOR_NEW_[];                    /* DS:0D1A */
-extern char near STR__VECTOR_VNEW_[];                    /* DS:0D27 */
-extern char near STR_DELETE[];                    /* DS:0D35 */
-extern char near STR__VECTOR_DELETE_[];                    /* DS:0D3C */
-extern char near STR__VECTOR_APPLY_[];                    /* DS:0D4C */
-extern char near STR__VECTOR_VAPPLY_[];                    /* DS:0D5B */
-extern char near STR__FPURE_ERROR_[];                    /* DS:0D6B */
-extern char near STR__NPURE_ERROR_[];                    /* DS:0D79 */
-extern char near STR_FAR_FUNC[];                    /* DS:0D87 */
-extern char near STR_NEAR_FUNC[];                    /* DS:0D90 */
-extern char near STR_DELTA[];                    /* DS:0D9A */
-extern char near STR_VINDEX[];                    /* DS:0DA0 */
-extern char near STR_OFFSET[];                    /* DS:0DA7 */
-extern char near STR_PAD[];                    /* DS:0DAE */
-extern char near STR_EMPTY_2[];                   /* DS:0DB2 */
-extern char near STR__STCON_[];                   /* DS:0DB4 */
-extern char near STR__STDES_[];                   /* DS:0DBC */
-extern char near STR_VSF[];                   /* DS:0DC4 */
-extern char near STR_VSN[];                   /* DS:0DC9 */
-extern char near STR_QUEST[];                   /* DS:0E2A */
-extern char near STR_ADD[];                   /* DS:0E74 */
-extern char near STR_SUB[];                   /* DS:0E78 */
-extern char near STR_MUL[];                   /* DS:0E7C */
-extern char near STR_DIV[];                   /* DS:0E80 */
-extern char near STR_MOD[];                   /* DS:0E84 */
-extern char near STR_X[];                   /* DS:0E88 */
-extern char near STR_OR[];                   /* DS:0E89 */
-extern char near STR_AND[];                   /* DS:0E8C */
-extern char near STR_CMP[];                   /* DS:0E90 */
-extern char near STR_ASG[];                   /* DS:0E94 */
-extern char near STR_LSS[];                   /* DS:0E98 */
-extern char near STR_GTR[];                   /* DS:0E9C */
-extern char near STR_RPLU[];                   /* DS:0EA0 */
-extern char near STR_RMIN[];                   /* DS:0EA5 */
-extern char near STR_RMUL[];                   /* DS:0EAA */
-extern char near STR_RDIV[];                   /* DS:0EAF */
-extern char near STR_RMOD[];                   /* DS:0EB4 */
-extern char near STR_RXOR[];                   /* DS:0EB9 */
-extern char near STR_RAND[];                   /* DS:0EBE */
-extern char near STR_ROR[];                   /* DS:0EC3 */
-extern char near STR_LSH[];                   /* DS:0EC7 */
-extern char near STR_RSH[];                   /* DS:0ECB */
-extern char near STR_RLSH[];                   /* DS:0ECF */
-extern char near STR_RRSH[];                   /* DS:0ED4 */
-extern char near STR_EQL[];                   /* DS:0ED9 */
-extern char near STR_NEQ[];                   /* DS:0EDD */
-extern char near STR_LEQ[];                   /* DS:0EE1 */
-extern char near STR_GEQ[];                   /* DS:0EE5 */
-extern char near STR_LAND[];                   /* DS:0EE9 */
-extern char near STR_LOR[];                   /* DS:0EEE */
-extern char near STR_CALL[];                   /* DS:0EF2 */
-extern char near STR_SUBS[];                   /* DS:0EF7 */
-extern char near STR_NEW_2[];                   /* DS:0EFC */
-extern char near STR_DELE[];                   /* DS:0F00 */
-extern char near STR_AROW[];                   /* DS:0F05 */
-extern char near STR_COMA[];                   /* DS:0F0A */
-extern char near STR_ARWM[];                   /* DS:0F0F */
-extern char near STR_IND[];                   /* DS:0F14 */
-extern char near STR_ADR[];                   /* DS:0F18 */
-extern char near STR_NOT[];                   /* DS:0F1C */
-extern char near STR_INC[];                   /* DS:0F20 */
-extern char near STR_DEC[];                   /* DS:0F24 */
-extern char near STR_CTR[];                   /* DS:0F28 */
-extern char near STR_DTR[];                   /* DS:0F2C */
-extern char near STR_ZYXWVUTSRQPONMLKJIHGFEDC[];                   /* DS:0F30 */
-extern char near STR_LOCAL_DESTRUCTORS[];                       /* DS:0F70 */
-extern char near STR_ARRAY_BOUNDS[];                   /* DS:0F82 */
-extern char near STR_A_MEMBER_FUNCTION[];                   /* DS:0F90 */
-extern char near STR_FRIEND_2[];                       /* DS:0FA2 */
-extern char near STR_VIRTUAL_2[];                       /* DS:0FA9 */
-extern char near STR_OPERATOR[];                       /* DS:0FB1 */
-extern char near STR_OPERATOR_2[];                       /* DS:0FBD */
-extern char near STR_REFERENCE[];                       /* DS:0FCA */
-extern char near C25_EMPTY_NAME[];                  /* DS:0FD4 */
-extern char near C27_STATIC_TEXT[];                 /* DS:0FD6 */
-extern char near STR_COLON[];                       /* DS:10A2 */
-extern char near STR_ERRORS_IN_COMPILE[];                       /* DS:10A4 */
-extern char STR_FATAL[];                            /* DS:10C2 */
-extern char STR_IN_FUNCTION[];                            /* DS:10C8 */
-extern char STR_WARNING[];                            /* DS:10D8 */
-extern char STR_ERROR[];                            /* DS:10E0 */
-extern char STR_FMT_SPACE_STRING[];                            /* DS:10E8 */
-extern char STR_FMT_SPACE_LONG[];                            /* DS:10EC */
-extern char STR_COLON_SPACE[];                            /* DS:10F1 */
-extern char STR_DIAG_NEWLINE[];                            /* DS:10F4 */
-extern char near STR_VOID[];                   /* DS:1122 */
-extern char near STR_DOT_DOT_DOT[];                   /* DS:1127 */
-extern char near STR_CONST[];                   /* DS:112B */
-extern char near STR_VOLATILE[];                   /* DS:1132 */
-extern char near STR_ENUM[];                   /* DS:113C */
-extern char near STR_ENUM_2[];                   /* DS:1142 */
-extern char near STR_FAR[];                   /* DS:1147 */
-extern char near STR_NEAR[];                   /* DS:114D */
-extern char near STR_COLON_COLON[];                   /* DS:1154 */
-extern char near STR_STAR_RPAREN[];                   /* DS:115F */
-extern char near STR_CONST_2[];                   /* DS:1162 */
-extern char near STR_VOLATILE_2[];                   /* DS:116A */
-extern char near STR_STRUCT[];                   /* DS:1175 */
-extern char near STR_UNION[];                   /* DS:117C */
-extern char near STR_OPERATOR_3[];                   /* DS:1182 */
-extern char near STR_LPAREN_RPAREN[];                   /* DS:118C */
-extern char near STR_CONST_3[];                   /* DS:118F */
-extern char near STR_VOLATILE_3[];                   /* DS:1196 */
-extern char near STR_OPERATOR_4[];                   /* DS:11A0 */
-extern char near STR_AN_INTEGRAL_TYPE[];                   /* DS:11AA */
-extern char near STR_A_POINTER_TYPE[];                   /* DS:11BB */
-extern char near STR_A_SCALAR_TYPE[];                   /* DS:11CA */
-extern char near STR_AN_ARITHMETIC_TYPE[];                   /* DS:11D8 */
-extern char near STR_A_SIMPLE_TYPE[];                   /* DS:11EB */
-extern char near STR_C_3[];                   /* DS:11F9 */
-extern char near STR_C_4[];                   /* DS:11FD */
-extern char near STR_PASCAL_2[];                   /* DS:11FF */
-extern char near STR_TYPE_CONVERSION[];                   /* DS:1206 */
-extern unsigned char near BINARY_PRECEDENCE_BY_TOKEN[];             /* DS:1216 */
-extern unsigned char near STACK_PRECEDENCE_BY_OP[];             /* DS:1299 */
-extern unsigned char near PREFIX_PRECEDENCE_BY_TOKEN[];             /* DS:131C */
-extern char near STR_SUBSCRIPTING[];                       /* DS:139F */
-extern char near STR_FRIEND_3[];                       /* DS:13AC */
-extern char near STR_VIRTUAL_3[];                       /* DS:13B3 */
-extern unsigned char near TOKEN_OPERATOR_CODE[];             /* DS:13BC */
-extern unsigned int near COMPARE_NEGATION_TABLE[];              /* DS:1420 */
-extern char near STR_IF_2[];                       /* DS:1440 */
-extern char near STR_A_STANDARD_CONVERSION[];                   /* DS:1444 */
-extern int near COMPARE_NEGATE_TABLE[];                       /* DS:145A */
-extern signed char TYPE_RECORD_SIZE[];                    /* DS:14B6 */
-extern signed char MEMBER_RECORD_SIZE[];                    /* DS:14CC */
-extern unsigned char OPTION_FLOAT_MODE;                    /* DS:16F3 */
-extern unsigned char OPTION_FAST_FLOAT;                    /* DS:16F4 */
-extern char COMMENT_NESTED;                         /* DS:16F7 */
-extern unsigned char OPTION_ERROR_LIMIT;                    /* DS:16F9 */
-extern unsigned char OPTION_WARNING_LIMIT;                    /* DS:16FA */
-extern unsigned char C51_SKIP_LINK;                 /* DS:16FC */
-extern unsigned char OPTION_NO_AUTODEPEND;                    /* DS:16FE */
-extern unsigned char OPTION_STACK_CHECK;                    /* DS:16FF */
-extern unsigned char OPTIMIZE_ENABLED;                    /* DS:1703 */
-extern signed char OPTION_SUPPRESS_RELOADS;                     /* DS:1704 */
-extern unsigned char OPTION_STANDARD_FRAME;                    /* DS:1706 */
-extern unsigned char OPTION_REGISTER_VARS;                    /* DS:1707 */
-extern unsigned char OPTION_MERGE_STRINGS;                 /* DS:1708 */
-extern unsigned char C52_OS2_OPTION;                /* DS:170A */
-extern unsigned char C52_MULTITHREAD_OPTION;        /* DS:170B */
-extern unsigned char C52_DLL_OPTION;                /* DS:170C */
-extern unsigned char OPTION_DS_NOT_SS;                    /* DS:1713 */
-extern unsigned char VTABLE_MODE;                 /* DS:1763 */
-extern int EMS_PAGE_LIMIT;                              /* DS:176A */
-extern long EXT_MEMORY_BASE;                             /* DS:176C */
-extern unsigned long EXT_MEMORY_BANK_SIZE;                    /* DS:1770 */
-extern unsigned char OPTION_LINK_OVERLAY;                    /* DS:1774 */
-extern unsigned char OPTION_EXPAND_INLINES;                    /* DS:1775 */
-extern char near STR_EMPTY_MACRO_VALUE[];                       /* DS:1D00 */
-extern char STR_INCLUDE_GIVEN_MARK[];                           /* DS:1DD5 */
-extern char near STR_CPP[];                       /* DS:1F14 */
-extern char near STR_BACKSLASH[];                       /* DS:1F19 */
-extern char STR_PRAGMA[];                            /* DS:1F84 */
-extern char STR_DEFINE[];                            /* DS:1F99 */
-extern char STR_LINE[];                            /* DS:1FC6 */
-extern char near STR_MISSING_FUNCTION[];                       /* DS:1FCB */
-extern char near STR_PRAGMA_DIRECTIVE[];                       /* DS:1FE7 */
-extern unsigned char TOKEN_START_FLAGS[];                  /* DS:2064 */
-extern unsigned char SINGLE_CHAR_TOKEN_TABLE[];                  /* DS:20E6 */
-extern unsigned char OP_ASSIGN_TOKEN_TABLE[];                  /* DS:20EF */
-extern unsigned char DOUBLED_CHAR_TOKEN_TABLE[];                  /* DS:20F8 */
-extern signed char LEX_READ_MODE0_CLASSES[];                    /* DS:2200 */
-extern signed char LEX_READ_MODE1_CLASSES[];                    /* DS:2300 */
-extern char PREDEFINED_1[];                         /* DS:2401 */
-extern char PRED_NAME_1[];                          /* DS:240B */
-extern char PRED_NAME_2[];                          /* DS:2412 */
-extern char PRED_NAME_3[];                          /* DS:241C */
-extern char PRED_NAME_4[];                          /* DS:2423 */
-extern char PRED_NAME_5[];                          /* DS:242A */
-extern char PRED_NAME_6[];                          /* DS:2431 */
-extern char STR_DEFINED[];                            /* DS:2438 */
-extern char near EOF_BUFFER_TEXT[];                       /* DS:2440 */
-extern char near STR_NEWLINE_INPUT[];                       /* DS:2442 */
-extern char near STR_DOUBLE_QUOTE[];                       /* DS:2444 */
-extern char near STR_BLANK_COMMENT_LINE[];                       /* DS:2446 */
-extern char near STR_CRLF_ECHO[];                       /* DS:244B */
-extern char near STR_COMMENT_INDENT[];                       /* DS:244E */
-extern unsigned int LINK_LIBRARY_ARG_SEEN;                 /* DS:250E */
-extern char near STR_OBJ_2[];                       /* DS:2519 */
-extern char near SPECIAL_NAME[];                    /* DS:2520 */
-extern char near STR_COLON_CRLF[];                      /* DS:264D */
-extern char near STR_ASM_EXT[];                      /* DS:2651 */
-extern char near STR_CPP_EXT[];                      /* DS:2656 */
-extern char near STR_O[];                       /* DS:265B */
-extern char near STR_D_TINY[];                       /* DS:265E */
-extern char near STR_D_SMALL[];                       /* DS:266A */
-extern char near STR_D_MEDIUM[];                       /* DS:2677 */
-extern char near STR_D_COMPACT[];                       /* DS:2685 */
-extern char near STR_D_LARGE[];                       /* DS:2694 */
-extern char near STR_D_HUGE[];                       /* DS:26A1 */
-extern char near STR_D_PASCAL[];                       /* DS:26AD */
-extern char near STR_D_FASTCALL[];                       /* DS:26BB */
-extern char near STR_D_CDECL[];                       /* DS:26CB */
-extern char near STR_E[];                       /* DS:26D8 */
-extern char near STR_R[];                       /* DS:26DB */
-extern char near STR_ZI[];                       /* DS:26DE */
-extern char near STR_ML[];                       /* DS:26E2 */
-extern char near STR_SPACE_SLASH[];                       /* DS:26E6 */
-extern char near STR_SPACE_COMMA[];                       /* DS:26E9 */
-extern char near STR_SPACE_SPACE_SEMI[];                       /* DS:26EC */
-extern char near STR_PLUS_CRLF[];                       /* DS:26F0 */
-extern char near STR_TURBOC_LN[];                   /* DS:26F4 */
-extern char near STR_Y[];                   /* DS:2710 */
-extern char near STR_O_3[];                   /* DS:271B */
-extern char near STR_OVERLAY_LIB[];                   /* DS:2722 */
-extern char near STR_EMU_LIB[];                   /* DS:2739 */
-extern char near STR_FP87_LIB[];                   /* DS:2741 */
-extern char near STR_DEF[];                   /* DS:274A */
-extern char near STR_TLINK_EXE[];                   /* DS:274F */
-extern char near STR_TURBOC_LN_2[];                   /* DS:2759 */
-extern unsigned int INTEGRAL_PROMOTION_KIND[];                   /* DS:2766 */
-extern unsigned int ASM_STATEMENT_FLAG;                     /* DS:2792 */
-extern char near STR_EMPTY_3[];                   /* DS:285A */
-extern char near STR__TEXT[];                   /* DS:28E6 */
-extern char near STR_CODE[];                   /* DS:28EC */
-extern char near STR__[];                   /* DS:28F1 */
-extern char near STR_DATA[];                   /* DS:28F2 */
-extern char near STR_DGROUP[];                   /* DS:28F7 */
-extern char near STR_X5F_2[];                   /* DS:28FE */
-extern char near STR_BSS[];                   /* DS:28FF */
-extern char near STR_FAR_DATA[];                   /* DS:2903 */
-extern char near STR_TEXT_2[];                   /* DS:290C */
-extern char near STR_1[];                   /* DS:2912 */
-extern char near STR_XFB[];                   /* DS:2913 */
-extern char near STR___MULTI_THREAD__[];                   /* DS:2915 */
-extern char near STR___SINGLE_THREAD__[];                   /* DS:2926 */
-extern char near STR___DLL__[];                   /* DS:2938 */
-extern char near STR___OS2__[];                   /* DS:2940 */
-extern char near STR___MSDOS__[];                   /* DS:2948 */
-extern char near STR___TURBOC__[];                   /* DS:295B */
-extern char near STR___TCPLUSPLUS__[];                   /* DS:2983 */
-extern char near STR___OVERLAY__[];                   /* DS:29A1 */
-extern char near STR___PASCAL__[];                   /* DS:29AD */
-extern char near STR___FASTCALL__[];                   /* DS:29B8 */
-extern char near STR___CDECL__[];                   /* DS:29C5 */
-extern char near STR__FAR[];                   /* DS:29CF */
-extern char near NAME_A1[];                         /* DS:29D4 */
-extern char near NAME_A2[];                         /* DS:29DB */
-extern char near NAME_B1[];                         /* DS:29E4 */
-extern char near NAME_B2[];                         /* DS:29EB */
-extern long MIN_FREE_HEAP;                             /* DS:29F4 */
-extern char near C53_COMMAND_LINE[];                /* DS:2A02 */
-extern char near C53_CONFIG_FILE[];                 /* DS:2A0F */
-extern char near DEBUG_PREFIX[];                    /* DS:2A36 */
-extern char near DEBUG_MORE[];                      /* DS:2A41 */
-extern char near DEBUG_SUFFIX[];                    /* DS:2A4F */
-extern char near C56_EXTERN[];                      /* DS:2A52 */
-extern char near C56_NEAR[];                        /* DS:2A5A */
-extern char near C56_PUBLIC[];                      /* DS:2A6B */
-extern char near C56_STACK_EQU[];                   /* DS:2A74 */
-extern char near C56_PLUS[];                        /* DS:2A7B */
-extern char near C56_EQU[];                         /* DS:2A7D */
-extern char near DEBUG_NODE_PREFIX[];               /* DS:2A83 */
-extern char near C56_VERSION_EXTENDED[];            /* DS:2A8E */
-extern char near C56_VERSION_BASE[];                /* DS:2A91 */
-extern char near C56_DATA_MARK[];                   /* DS:2A94 */
-extern char near STR_BSS_BASE_LABEL[];                   /* DS:2A97 */
-extern char near C56_WORD_MARK[];                   /* DS:2A9A */
-extern unsigned int OBJ_EXTERN_INDEX;                     /* DS:2A9E */
-extern char near STR_TURBOFLOAT[];                       /* DS:2AA0 */
-extern char near STR_CRLF_2[];                       /* DS:3304 */
-extern char STR_OPERATOR_NEW[];                            /* DS:3308 */
-extern char STR_OPERATOR_DELETE[];                            /* DS:3315 */
-extern char STR_FRIEND_4[];                         /* DS:3326 */
-extern char STR_VIRTUAL_4[];                         /* DS:332D */
-extern char STR_OPERATOR_5[];                         /* DS:3335 */
-extern char STR_STATIC_2[];                         /* DS:337D */
-extern char near BCC_DEBUG_EMPTY[];                 /* DS:3384 */
-extern signed char BINARY_PRIORITY_BY_TOKEN[];                    /* DS:34E2 */
-extern signed char TERNARY_ELSE_LEVEL;                      /* DS:3502 */
-extern signed char OPERATOR_BY_TOKEN[];                    /* DS:350C */
-extern signed char LEVEL_ASSOCIATIVITY[];                    /* DS:3536 */
-extern unsigned int TYPECHECK_OP_FLAGS[];                   /* DS:3545: flags of ops 8..0x33, indexed [op-8]; 1.01: DS:3164, the -a pad after LEVEL_ASSOCIATIVITY's 15 bytes before it (2.0 named DS:3535, 16 bytes lower, and indexed [op]) */
-extern unsigned char OPERAND_KIND_MASK[];                  /* DS:3594 */
-extern unsigned int OPERAND_KIND_MESSAGE[];                   /* DS:3598 */
-extern signed char near POST_TO_ASSIGN_OP[];               /* DS:35B9 */
-extern char STR_SUBSCRIPTING_2[];                           /* DS:35C2 */
-extern signed char near EXPR_OP_HAS_EFFECT[];               /* DS:35E6 */
-extern char near STR_IF_4[];                       /* DS:361D */
-extern char near STR_FOR_2[];                       /* DS:3620 */
-extern char near STR_DO_WHILE_2[];                       /* DS:3624 */
-extern char near STR_WHILE_2[];                       /* DS:362D */
-extern char near STR_SWITCH_2[];                       /* DS:3633 */
-extern char near STR_BREAK[];                       /* DS:363A */
-extern char near STR_CONTINUE[];                       /* DS:3640 */
-extern char near STR_RETURN[];                       /* DS:3649 */
-extern char near STR_GOTO_2[];                       /* DS:3650 */
-extern unsigned char INITIAL_TYPE_POOL_IMAGE[];                  /* DS:371A */
-extern char near STR_S[];                       /* DS:379C */
-extern char near STR_MAIN[];                       /* DS:379F */
-extern char STR_SETARGV[];                            /* DS:37AB */
-extern char STR_SETARGV_2[];                            /* DS:37B6 */
-extern char STR_SETENVP[];                            /* DS:37C2 */
-extern char STR_SETENVP_2[];                            /* DS:37CD */
-extern char near *STORAGE_CLASS_NAMES[];                     /* DS:37DA */
-extern char STR_DEBUG_C[];                         /* DS:381A */
-extern char STR_CR_NL[];                         /* DS:3833 */
-extern char STR_01[];                         /* DS:3867 */
-extern char STR_DEBUG_F[];                         /* DS:386A */
-extern signed char EXPR_RETYPE_SHAPE[];                    /* DS:388A */
-extern signed char EXPR_NARROW_SHAPE[];                    /* DS:38C1 */
-extern unsigned int INVERT_COMPARE_TABLE[];                   /* DS:38C2 */
-extern unsigned int MIRROR_COMPARE_TABLE[];                   /* DS:38CE */
-extern int OUTPUT_FILE_HANDLE;                              /* DS:38FA */
-extern char JUMP_CONDITION_INVERSE_TABLE[];                           /* DS:3914 */
-extern signed char KIND_SIZE_TABLE[];                    /* DS:392B */
-extern signed char BITFIELD_UNIT_BYTES;                      /* DS:3937 */
-extern long INT_LIMIT;                              /* DS:398C */
-extern long MASK_B;                                 /* DS:399C */
-extern unsigned long LONG_MAX_VALUE;                    /* DS:39B4 */
-extern unsigned char near OPERATOR_RULES[];         /* DS:39B8 */
-extern unsigned char near CONVERSION_RULES[];       /* DS:3E3B */
-extern unsigned char CODE_OP_INFO_TABLE[];                  /* DS:3F9B: entry + 3 of OPCODE_DESCRIPTOR_TABLE (DS:3F98, 19-byte entries); 1.01: entry + 4 (DS:3BAA; table DS:3BA6, 20-byte entries under -a; tools/codes101.py) */
-extern unsigned char OPCODE_DESC_BYTE8[];                  /* DS:3FA0: entry + 8; 1.01: entry + 9 (DS:3BAF) */
-extern unsigned int REG_CLASS_MASK_TABLE[];                   /* DS:4F7A */
-extern unsigned char near REG_CLASS_IS_WORD[];             /* DS:4FBC */
-extern unsigned int REGISTER_MASK_TABLE[];                   /* DS:4FDD */
-extern unsigned char OPERAND_BASE_BY_KIND[];                  /* DS:4FE9 */
-extern unsigned char LEAF_OPCODE_KIND_OFFSET[];                  /* DS:5020 */
-extern unsigned char OPER_OPCODE_KIND_OFFSET[];                  /* DS:5036 */
-extern signed char near OPERATOR_CLASS_TABLE[];      /* DS:5235 (2.0's OPERATOR_HELPER_NAME_TABLE); 1.01 DS:4EFB */
-extern unsigned int near OPERATOR_HELPER_NAME_TABLE[];              /* DS:5235; 1.01 DS:4F08 */
-extern signed char near UNSIGNED_COMPARE_JUMP_KIND[];  /* DS:5262 (2.0: OPERATOR_HELPER_NAME_TABLE+45); 1.01 DS:4F14 */
-extern signed char near SIGNED_COMPARE_JUMP_KIND[];    /* DS:5268 (2.0: OPERATOR_HELPER_NAME_TABLE+51); 1.01 DS:4F1A */
-extern char near STR_PCMP[];                       /* DS:52C2 */
-extern char near STR_OVERFLOW[];                       /* DS:52DF */
-extern char near STR_SPUSH[];                       /* DS:52E9 */
-extern char near STR_SCOPY[];                       /* DS:52F0 */
-extern char near STR_PDEA[];                       /* DS:5307 */
-extern char near STR_PINA[];                       /* DS:530D */
-extern int EVAL_STACK_TOP;                              /* DS:5314 */
-extern int EVAL_STACK_MAX;                              /* DS:5316 */
-extern int EVAL_STACK_SPILLED;                              /* DS:5318 */
-extern int POOLED_NODE_TOP;                              /* DS:531A */
-extern unsigned int SCRATCH_TEMP_VARIABLE;                     /* DS:531C */
-extern char JUMP_KIND_REMAP_TABLE[];                           /* DS:531E */
-extern unsigned int REG_MASK_ES;                     /* DS:5356 */
-extern unsigned int REG_MASK_BX_SI_DI;                     /* DS:5358 */
-extern unsigned int REG_MASK_SI_DI;                     /* DS:535A */
-extern unsigned int REG_MASK_CX;                     /* DS:535C */
-extern unsigned int REG_MASK_HIGH_BYTES;                     /* DS:535E */
-extern unsigned int REG_MASK_LOW_BYTES;                     /* DS:5360 */
-extern unsigned int SWITCH_BIT_200_FLAG;                     /* DS:5362 */
-extern unsigned int LOCAL_LABEL_SERIAL;                     /* DS:5364 */
-extern unsigned int LAST_LINE_MARK_ID;                     /* DS:5366 */
-extern char near *JUMP_MNEMONIC_TEXT[];                     /* DS:5368 */
-extern unsigned char JUMP_OPCODE_BYTE[];                  /* DS:5398 */
-extern char STR_ASM_STATEMENT_CRLF[];                            /* DS:540B */
-extern char STR_BP[];                            /* DS:5441 */
-extern unsigned int INVERTED_JUMP_KIND[];                   /* DS:5446 */
-extern signed char REGISTER_ENCODING_TABLE[];                    /* DS:54CE */
-extern signed char FIXUP_CODE_TABLE[];                    /* DS:5526 */
-extern char ASM_OPERAND_FORMAT_MAP[];                           /* DS:55B2 */
-extern char STR_DEBUG_B;                              /* DS:55B9 */
-extern char STR_DB_LINE_CRLF;                              /* DS:55C2 */
-extern char STR_DEBUG_E;                              /* DS:55C5 */
-extern char STR_DB;                              /* DS:57AC */
-extern char STR_MOV_CX_OFFSET_7_PUSH;                              /* DS:5841 */
-extern char STR_PUSH_OFFSET_6;                              /* DS:5860 */
-extern char STR_ENDP;                              /* DS:59FD */
-extern char STR_ENDS[];                            /* DS:5A20 */
-extern char near STR_EMIT[];                       /* DS:5ABA */
-extern unsigned char CTYPE_BY_CHAR[];                  /* DS:5B81 */
-extern char near SEARCH_PATH_NAME[];                /* DS:5C8E */
-extern char near SEARCH_SEPARATOR[];                /* DS:5C93 */
-extern unsigned int CTRL_BREAK_SEEN;                 /* DS:5CA2 */
-extern unsigned int HEAP_SIZE_PARAS;                     /* DS:5CA4 */
-extern unsigned int SCOPE_STACK_DEPTH;                     /* DS:5EAC */
-extern unsigned int CACHE_HEAD;                     /* DS:5EBE */
-extern unsigned int CURRENT_TOKEN;                     /* DS:5EC2 */
-extern unsigned int VECTOR_NEW_SYMBOL;                     /* DS:5EC4 */
-extern unsigned int GLOBAL_SCOPE_TAGS;                   /* DS:5EC6 */
-extern unsigned int INT_TYPE;                  /* DS:5EC8 */
-extern unsigned int SUPPRESS_WARNINGS_DEPTH;                     /* DS:5ECA */
-extern unsigned char NOT_ANSI_FLAG;                    /* DS:5ECC */
-extern unsigned int SETARGV_SYMBOL;                     /* DS:5ECE */
-extern unsigned int SETENVP_SYMBOL;                     /* DS:5ED0 */
-extern unsigned int TOKEN_STREAM_POOL_SEG;                     /* DS:5ED2 */
-extern unsigned int BCC_TREE_FLAG;                  /* DS:5EDA */
-extern unsigned int CURRENT_FUNCTION_TYPE;                 /* DS:5EDE */
-extern unsigned int STMT_SCOPE_BLOCK;                     /* DS:5EE1; 1.01: DS:5CE0, the same word as BCC_TREE_LINK */
-#define BCC_TREE_LINK STMT_SCOPE_BLOCK              /* DS:5EE2; 1.01: one word with STMT_SCOPE_BLOCK (end of file) */
-extern unsigned int STRUCT_RETURN_PARAM;                     /* DS:5EE3 */
-#define CODE_UNREACHABLE (*(unsigned char *)&STRUCT_RETURN_PARAM) /* DS:5EE4; 1.01: DS:5CE2, the low byte of STRUCT_RETURN_PARAM (end of file) */
-extern unsigned char STMT_NO_GOTO_OR_LABEL_FLAG;                    /* DS:5EE5 */
-extern unsigned int LOOP_NEST_FACTOR;                     /* DS:5EE6 */
-extern unsigned int ENCLOSING_STATEMENT_KIND;                     /* DS:5EE8 */
-extern unsigned int STATEMENT_NEST_DEPTH;                     /* DS:5EEA */
-extern unsigned int SWITCH_STATE_SCOPE;                     /* DS:5EF2 */
-extern unsigned int LOOP_BREAK_SCOPE;                     /* DS:5F01 */
-extern unsigned int PENDING_GOTO_LIST;                     /* DS:5F06 */
-extern unsigned int LABEL_LIST_HEAD;                     /* DS:5F08 */
-extern unsigned int BLOCK_NEST_LEVEL;                     /* DS:5F0A */
-extern int DECL_INIT_SERIAL;                              /* DS:5F0C */
-extern unsigned int BCC_PARSE_BUFFER;               /* DS:5F0E */
-extern unsigned int CTOR_DTOR_MODE;                     /* DS:5F10 */
-extern unsigned int CTOR_THIS_SYMBOL;                     /* DS:5F12 */
-extern unsigned char CTOR_THIS_ASSIGNED;                    /* DS:5F14 */
-extern unsigned char CTOR_CHECK_THIS_ASSIGN;                    /* DS:5F15 */
-extern unsigned int PACKED_INIT_EXPR;                     /* DS:5F16 */
-extern unsigned int FNBODY_WORD_A_SAVE;                     /* DS:5F18 */
-extern unsigned int FNBODY_WORD_B_SAVE;                     /* DS:5F1A */
-extern unsigned int CPP_BODY_END_LABEL;                     /* DS:5F1C */
-extern unsigned int FUNCTION_DEF_LINE;                     /* DS:5F22 */
-extern unsigned int CURRENT_SOURCE_FILE;                     /* DS:5F24 */
-extern unsigned char STARTUP_BODY_ACTIVE;                    /* DS:5F26 */
-extern unsigned char SAW_RETURN_WITH_VALUE;                    /* DS:5F27 */
-extern unsigned char SAW_RETURN_WITHOUT_VALUE;                    /* DS:5F28 */
-extern unsigned int LOCAL_INIT_EXPR_LIST;                     /* DS:5F2A */
-extern unsigned int PARAM_LIST_DEPTH;                     /* DS:5F2E */
-extern unsigned int near C26_SCOPE_STACK[];         /* DS:5F30 */
-extern unsigned char RECORDING_TOKENS;                    /* DS:5F3A */
-extern unsigned int VECTOR_VNEW_SYMBOL;                     /* DS:5F3C */
-extern unsigned int TAG_BODY_POOL_SEG;                   /* DS:5F3E */
-extern unsigned int INIT_RECORD_POOL_SEG;                     /* DS:5F46 */
-extern char BCC_DEBUG_NAME[];                       /* DS:5F50 */
-extern unsigned int VTABLE_ENTRY_PTR_TYPE;                     /* DS:6152 */
-extern unsigned int INT_TYPE_SIZE;                     /* DS:6154 */
-extern unsigned int PENDING_DEFINITION_LIST;                     /* DS:6156 */
-extern unsigned int PENDING_INIT_LIST;                     /* DS:6158 */
-extern unsigned char INLINE_OPTION_BLOCK_FLAG;                    /* DS:615A */
-extern unsigned int MEMBER_PTR_CLASS_TYPE;                     /* DS:615C */
-extern unsigned int VTABLE_CLASS_LIST;                     /* DS:615E */
-extern unsigned char STRING_TOKEN_PENDING;                    /* DS:6160 */
-extern unsigned int VECTOR_APPLY_SYMBOL;                     /* DS:6162 */
-extern unsigned int VTABLE_NEAR_FUNC_MEMBER;                     /* DS:6164 */
-extern unsigned int VTABLE_FAR_FUNC_MEMBER;                     /* DS:6166 */
-extern unsigned int NEAR_PURE_ERROR_SYMBOL;                     /* DS:616A */
-extern unsigned int FAR_PURE_ERROR_SYMBOL;                     /* DS:616C */
-extern unsigned char EXPAND_INLINES_FLAG;                    /* DS:616E */
-extern unsigned int NON_CPP_CLEARED_WORD_A;                     /* DS:6170 */
-extern unsigned int MEMBER_PTR_OFFSET_MEMBER;                     /* DS:6172 */
-extern unsigned int MEMBER_PTR_VINDEX_MEMBER;                     /* DS:6174 */
-extern unsigned int MEMBER_PTR_NEAR_FUNC_MEMBER;                     /* DS:6176 */
-extern unsigned int MEMBER_PTR_FAR_FUNC_MEMBER;                     /* DS:6178 */
-extern unsigned int VECTOR_DELETE_SYMBOL;                     /* DS:617C */
-extern unsigned int VECTOR_VAPPLY_SYMBOL;                     /* DS:617E */
-extern unsigned int TOKEN_STREAM_HANDLE;                     /* DS:6180 */
-extern unsigned int TOKEN_NAMES[];                  /* DS:6182 */
-extern unsigned int CTOR_NAME;             /* DS:618C */
-extern unsigned int DTOR_NAME;               /* DS:618E */
-extern unsigned int CONVERSION_FUNC_NAME;                     /* DS:61F0 */
-extern unsigned int EXPR_CURRENT2;                  /* DS:6208 */
-extern unsigned int HIDDEN_RETURN_PARAM_NAME;                     /* DS:6240 */
-extern unsigned int OPERATOR_DELETE_NAME;                     /* DS:6254 */
-extern unsigned int OPERATOR_NEW_NAME;                     /* DS:625A */
-extern unsigned int THIS_NAME;                   /* DS:6266 */
-extern unsigned int VTABLE_PTR_NAME;                   /* DS:6268 */
-extern unsigned int MEMBER_PTR_DELTA_MEMBER;                     /* DS:6288 */
-extern unsigned int STORAGE_POOL_SEG;                     /* DS:628A */
-extern unsigned int FNBODY_WORD_B;                     /* DS:628E */
-extern unsigned int FNBODY_CLEARED_WORD_B;                     /* DS:6290 */
-extern unsigned int INLINE_BODY_QUEUE;                     /* DS:6292 */
-extern unsigned int INLINE_EXPANSION_DEPTH;                     /* DS:6294 */
-extern unsigned char END_OF_INPUT_SEEN;                    /* DS:6296 */
-extern unsigned int FAR_VOID_PTR_TYPE;                     /* DS:6298 */
-extern unsigned int LONG_TYPE;                     /* DS:629C */
-extern unsigned int VOID_TYPE;                     /* DS:629E */
-extern unsigned char CPP_MODE;              /* DS:62A0 */
-extern unsigned int PLAIN_CHAR_TYPE;                     /* DS:62A4 */
-extern unsigned int BASE_PATH_POOL_SEG;                     /* DS:62A6 */
-extern unsigned int INLINE_FUNCTION_STACK;                     /* DS:62AE */
-extern unsigned char ENUMS_AS_INT_FLAG;                    /* DS:62B0 */
-extern unsigned int DOUBLE_TYPE;                     /* DS:62B2 */
-extern unsigned int LINKAGE_STACK_POOL_SEG;                     /* DS:62B4 */
-extern unsigned int STRUCT_BODY_TYPE;                     /* DS:62E8 */
-extern unsigned int ACTIVE_LIST;                    /* DS:62EA */
-extern int BITFIELD_ALIGN_BITS;                              /* DS:62F0 */
-extern unsigned int CLASS_KEY_TOKEN;                     /* DS:62F2 */
-extern unsigned int SCOPE_STATE;                    /* DS:62F4 */
-extern unsigned int CURRENT_DECLARATOR_NAME;                     /* DS:62F6 */
-extern unsigned int DECLARATOR_NAME_TOKEN;                     /* DS:62F8 */
-extern unsigned int SPECIAL_MEMBER_KIND;                     /* DS:62FA */
-extern unsigned int STORAGE_CLASS_TOKEN;                     /* DS:62FC */
-extern unsigned int TYPE_EXPR;                      /* DS:62FE */
-extern unsigned int MEMBER_QUALIFIER_CLASS;                     /* DS:6300 */
-extern unsigned char PARSE_FLAG2;                   /* DS:6302 */
-extern unsigned char MEMBER_DECL_FRIEND;                    /* DS:6303 */
-extern unsigned char NO_THIS_PARAMETER;                    /* DS:6304 */
-extern unsigned char MEMBER_DECL_TYPE_NAMED;                    /* DS:6305 */
-extern unsigned char RETURN_TYPE_OMITTED;                    /* DS:6306 */
-extern unsigned char PARSE_CLASS;                   /* DS:630B */
-extern unsigned int CLASS_VTABLE_SIZE;                     /* DS:630F */
-extern unsigned int EXPR_OFFSET2;                   /* DS:6311 */
-extern unsigned int UNSIGNED_INT_TYPE;                     /* DS:636E */
-extern unsigned int EMIT_INTRINSIC_SYMBOL;                     /* DS:637C */
-extern unsigned int DOUBLE_TYPE_SIZE;                     /* DS:637E */
-extern signed char CURRENT_TOKEN_FLAGS;                      /* DS:6384 */
-extern unsigned int CURRENT_TOKEN_FILE;                     /* DS:6385 */
-extern unsigned int CURRENT_TOKEN_LINE;                     /* DS:6387 */
-extern unsigned int CURRENT_TOKEN_LOC_WORD3;                     /* DS:6389 */
-extern unsigned int CHAR_TYPE;                   /* DS:6396 */
-extern unsigned int CURRENT_SCOPE;                     /* DS:6398 */
-extern unsigned int TYPE_POOL;                      /* DS:639A */
-extern unsigned int TYPE_POOL_LENGTH;                     /* DS:639E */
-extern unsigned int TYPE_POOL_WORD6;                     /* DS:63A0 */
-extern unsigned char PARSER_RESET_BYTE_A;                    /* DS:63A2 */
-extern unsigned int STRING_LITERAL_SYMBOL;                     /* DS:63A4 */
-extern unsigned int TEMP_ENTRY_POOL_SEG;                     /* DS:63A6 */
-extern unsigned char NO_ERRORS_YET;                 /* DS:63AE */
-extern unsigned int SHORT_TYPE;                     /* DS:63B0 */
-extern unsigned int LABEL_POOL_SEG;                     /* DS:63B2 */
-extern unsigned int FNBODY_WORD_A;                     /* DS:63B6 */
-extern unsigned int FNBODY_CLEARED_WORD_A;                     /* DS:63B8 */
-extern unsigned int MAIN_SYMBOL;                     /* DS:63BA */
-extern unsigned int CONDITIONAL_ARM_DEPTH;                     /* DS:63BC */
-extern unsigned int LINKAGE_STACK;                     /* DS:63BE */
-extern unsigned int GLOBAL_SCOPE;                     /* DS:63C0 */
-extern unsigned int CSYM_POOL_SEG;                /* DS:63C2 */
-extern unsigned int TEMP_DESTRUCTOR_LIST;                     /* DS:63CA */
-extern unsigned char PARSER_INIT_MARK_A5;                    /* DS:63CC */
-extern unsigned int NEW_OPERATOR_SYMBOL;                     /* DS:63D2 */
-extern unsigned int TEMP_NAME_COUNTER;                     /* DS:63D4 */
-extern unsigned int IMPLICIT_FUNC_TYPE;                     /* DS:63D6 */
-extern unsigned int INT_FAR_FUNC_TYPE;                     /* DS:63D8 */
-extern unsigned int RUNTIME_HELPER_FUNC_TYPE;                     /* DS:63DA */
-extern unsigned int GLOBAL_SCOPE_NAMES;                   /* DS:63DC */
-extern unsigned int INLINE_TOKEN_STREAM;                     /* DS:63DE */
-extern unsigned int PTRDIFF_TYPE;                     /* DS:63E0 */
-extern unsigned int LIST_CELL_POOL_SEG;                     /* DS:63E2 */
-extern unsigned int CONS_CELL_POOL_SEG;                     /* DS:63EA */
-extern unsigned int HIDDEN_RETURN_PARAM_RECORD;                     /* DS:63F2 */
-extern unsigned char CPU_LEVEL_1_FLAG;                    /* DS:63F4 */
-extern unsigned char CPU_IS_286;                    /* DS:63F5 */
-extern unsigned int VTABLE_ENTRY_CLASS_TYPE;                     /* DS:63F6 */
-extern unsigned int FILE_INIT_EXPR_QUEUE;                     /* DS:63F8 */
-extern unsigned int EXPR_START_FLAG_MASK;                     /* DS:63FA */
-extern unsigned int CHAR_POINTER_TYPE;                     /* DS:63FC */
-extern unsigned int TYPE_LOCAL;                     /* DS:63FE */
-extern unsigned char ENUM_BODY_TREE_FLAG;                    /* DS:6400 */
-extern unsigned int PLAIN_CHAR_KIND;                     /* DS:6402 */
-extern unsigned int INT_NEAR_FUNC_TYPE;                     /* DS:6404 */
-extern unsigned int VOID_NOARG_FUNC_TYPE;                     /* DS:6406 */
-extern unsigned int BASE_LIST_SEG;                  /* DS:6408 */
-extern unsigned int SYMBOL_POOL_SEG;                   /* DS:6410 */
-extern unsigned int SCOPE_LINK10_MARK;                     /* DS:6414 */
-extern unsigned int SCOPE_LINK10_MARK_HIGH;                     /* DS:6416 */
-extern unsigned int VOID_POINTER_TYPE;                     /* DS:6418 */
-extern unsigned int IMPLICIT_FUNC_PTR_TYPE;                     /* DS:641A */
-extern unsigned int REPLAY_STREAM_2;                     /* DS:6422 */
-extern unsigned int REPLAY_STREAM_3;                     /* DS:6424 */
-extern unsigned int FORMAL_POOL_SEG;            /* DS:6428 */
-extern unsigned int PACKED_EXPR_POOL_SEG;                     /* DS:6430 */
-extern unsigned int CURRENT_CLASS_TYPE;                     /* DS:6438 */
-extern unsigned char WARNING_SWITCH_STATE[];                  /* DS:643A */
-extern unsigned char WARN_PRO_FLAG;                    /* DS:6454 */
-extern unsigned int TOKEN_MASK;                     /* DS:6476 */
-extern unsigned char IN_ERROR_RECOVERY;                   /* DS:6478 */
-extern unsigned int INT_NEAR_FUNC_PTR_TYPE;                     /* DS:647A */
-extern unsigned int INT_FAR_FUNC_PTR_TYPE;                     /* DS:647C */
-extern unsigned int CURRENT_LINKAGE;                     /* DS:647E */
-extern unsigned int STORAGE_RECORD_COUNT;                     /* DS:6480 */
-extern unsigned int TYPE_DEBUG_ID_COUNTER;                     /* DS:6482 */
-extern unsigned int DEBUG_CLASS_INDEX_NEXT;                     /* DS:6484 */
-extern unsigned int DEBUG_MEMBER_COUNTER;                     /* DS:6486 */
-extern unsigned char PARSER_RESET_BYTE_B;                    /* DS:6488 */
-extern unsigned int DESTRUCTOR_ENTRY_SERIAL;                     /* DS:648A */
-extern unsigned int DELETE_OPERATOR_SYMBOL;                     /* DS:648C */
-extern unsigned int NON_CPP_CLEARED_WORD_B;                     /* DS:648E */
-extern unsigned int CACHE_POOL;                     /* DS:6490 */
-extern unsigned int SIZE_T_TYPE;                     /* DS:6498 */
-extern unsigned int MEMBER_PTR_PAD_MEMBER;                     /* DS:649A */
-extern int C28_LITERAL_PATCH;                       /* DS:66B0 */
-extern unsigned int LOGICAL_LINE;                   /* DS:66BE */
-extern unsigned int DIAG_FUNC_NAME_HIGH;                     /* DS:66C2 */
-extern unsigned int CURRENT_FILE_NAME;                     /* DS:66C4 */
-extern unsigned int OPERAND_LIST_BASE;                     /* DS:66C6 */
-extern unsigned int OPERATOR_STACK_OFFSET;                     /* DS:66C8 */
-extern unsigned int OPERATOR_STACK_POOL;                     /* DS:66CA */
-extern unsigned int OPERAND_LIST_HEAD;                     /* DS:66D2 */
-extern int OPERATOR_STACK_DEPTH;                              /* DS:66D4 */
-extern unsigned int MEMBER_INIT_EXPR;                     /* DS:66D8 */
-extern unsigned int COMPILE_FILE_COUNT;                     /* DS:679A */
-extern unsigned int C_DECL_SCOPE;                     /* DS:679C */
-extern char TOKEN_TEXT_BUFFER[];                          /* DS:679E */
-extern char EMIT_LIMIT;                             /* DS:779C */
-extern char near NAME_BUFFER[];                     /* DS:779E */
-extern unsigned int C_FUNC_START_CLEARED_WORD;                     /* DS:77C0 */
-extern unsigned char MACRO_MODE;                    /* DS:77D0 */
-extern unsigned char MODEL_FAR_DATA;                  /* DS:77D2 */
-extern unsigned int CURRENT_LINE;                   /* DS:77D3 */
-extern unsigned int LEX_FILE_SERIAL_NODE;                     /* DS:77D5 */
-extern char MACRO_NAME_UNEXPANDED;                             /* DS:77DB */
-extern unsigned char MACRO_MARK_FE_SEEN;                    /* DS:77DC */
-extern unsigned int TYPE_POOL_LENGTH_MARK;                     /* DS:77DD */
-extern unsigned int PLAIN_INT_TYPE;                     /* DS:77E2 */
-extern unsigned int STRING_CHAR_TYPE;                     /* DS:77E4 */
-extern unsigned int IMPLICIT_FUNCTION_TYPE;                     /* DS:77E6 */
-extern unsigned int C_HELPER_FUNC_TYPE;                     /* DS:77E8 */
-extern unsigned int BACKEND_OUTPUT_BEGUN_FLAG;                     /* DS:77EA */
-extern unsigned int SWITCH_CASE_LIST;                     /* DS:77F6 */
-extern unsigned int SWITCH_DEFAULT_LABEL;                     /* DS:77F8 */
-extern int STATEMENT_LABELED_FLAG;                              /* DS:77FA */
-extern unsigned char COMPILER_TABLES_INIT_FLAG;                    /* DS:77FC */
-extern unsigned int BITFIELD_INIT_PENDING;                     /* DS:7809 */
-extern unsigned int BITFIELD_INIT_BITS;                     /* DS:780B */
-extern unsigned int BITFIELD_INIT_OFFSET;                     /* DS:780D */
-extern unsigned char C_FUNC_DEF_SET_ONLY_FLAG;                    /* DS:7810 */
-extern unsigned int C_STRING_LITERAL_SYMBOL;                     /* DS:781F */
-extern long HEAP_RESERVE_BYTES;                             /* DS:7822 */
-extern unsigned int SCOPE_POOL_SEG;                       /* DS:782A; 1.01 DS:7356 */
-extern unsigned int PARAM_SCOPE_MARK;                     /* DS:782E */
-extern unsigned int PARAM_SCOPE_MARK_AUX;                     /* DS:7830 */
-extern unsigned int STRING_POOL_SEG;                      /* DS:7846; 1.01 DS:7372 */
-extern unsigned int MEMBER_SEGMENT;                 /* DS:78A4 */
-extern unsigned int CONTEXT_PTR;                    /* DS:817C */
-extern unsigned int DECLARATOR_NODE_POOL_SEG;                     /* DS:817E */
-extern unsigned int EXPR_POOL_UNIT;                     /* DS:818A */
-extern unsigned int EXPR_POOL_USED;                     /* DS:818C */
-extern unsigned int SEGMENT_POOL_USED;                     /* DS:8192 */
-extern unsigned int C_PARAM_POOL_SEG;                     /* DS:8196 */
-extern char SAVED_OPTION_BLOCK[];                           /* DS:819E */
-extern unsigned int SOURCE_FILE_LIST;                     /* DS:822E */
-extern unsigned int CURRENT_BANK_INDEX;                     /* DS:8230; 1.01 DS:7D4C */
-extern unsigned int DIRECTIVE_MODE;                 /* DS:8232 */
-extern unsigned int LINE_RECORD;                    /* DS:8234 */
-extern unsigned int POOL_A;                         /* DS:823E */
-extern unsigned int POOL_A_STEP;                    /* DS:8240 */
-extern unsigned int POOL_A_UNIT;                    /* DS:8242 */
-extern char LINKER_Y_SWITCH_FLAGS[];                           /* DS:8243 */
-extern unsigned int POOL_A_USED;                    /* DS:8244 */
-extern unsigned int TOKEN_POOL;                     /* DS:8246 */
-extern unsigned int TOKEN_POOL_STEP;                /* DS:8248 */
-extern unsigned int TOKEN_POOL_UNIT;                /* DS:824A */
-extern unsigned int TOKEN_POOL_USED;                /* DS:824C */
-extern unsigned int LINE_POOL;                      /* DS:8258 */
-extern unsigned int LINE_POOL_STEP;                 /* DS:825A */
-extern unsigned int CONDITION_MARK;                 /* DS:825C */
-extern unsigned int CONDITION_STATE;                /* DS:825E */
-extern unsigned int TOKEN_FILE_NODE;                     /* DS:8263 */
-extern unsigned int TOKEN_LINE;                     /* DS:8265 */
-extern unsigned int TOKEN_LENGTH;                     /* DS:8267 */
-extern unsigned int CONTEXT_SEG;                    /* DS:8274 */
-extern unsigned int CONTEXT_SEG_STEP;               /* DS:8276 */
-extern unsigned int CONTEXT_SEG_UNIT;               /* DS:8278 */
-extern unsigned int CONTEXT_SEG_USED;               /* DS:827A */
-extern unsigned int INPUT_BUFFER;                   /* DS:827C */
-extern unsigned int INPUT_ACTIVE;                   /* DS:827E */
-extern unsigned int FREE_MACRO_CONTEXT_LIST;                     /* DS:8280 */
-extern unsigned int INPUT_UNGET_FLAG;               /* DS:8282 */
-extern unsigned int CURRENT_FILE_CONTEXT;                     /* DS:8284 */
-extern unsigned int LEXER_INIT_CLEARED_WORD;                     /* DS:8286 */
-extern int INPUT_UNGET_CHAR;                        /* DS:8288 */
-extern unsigned int STRING_DATA;                    /* DS:828A */
-extern long INPUT_FILE_POS;                         /* DS:828E */
-extern unsigned int ECHO_NEXT_LINE;                     /* DS:8294 */
-extern unsigned int CURRENT_SYMBOL;                 /* DS:8296 */
-extern unsigned int BREAK_POLL_COUNTER;                  /* DS:8298 */
-extern unsigned int COMPILE_FAILED;                     /* DS:829E */
-extern unsigned char C51_Y_LINK_OPTIONS[26];        /* DS:82A4 */
-extern char near TOKEN_TEXT[3];                     /* DS:82D8 */
-extern unsigned int BSS_SEGMENT_NAME;                     /* DS:82DC */
-extern unsigned int C52_FAR_SERIAL;                 /* DS:82DE */
-extern unsigned int CODE_SEGMENT_NAME;                     /* DS:82E2 */
-extern unsigned int BSS_GROUP_NAME;                     /* DS:82E4 */
-extern unsigned int DATA_BSS_GROUPS_DIFFER;                     /* DS:82E6 */
-extern unsigned int SYMBOL_A1;                      /* DS:82E8 */
-extern unsigned int CODE_GROUP_NAME;                     /* DS:82EA */
-extern unsigned int BSS_SEGMENT_SEPARATE;                     /* DS:82EC */
-extern unsigned int BSS_CLASS_NAME;                     /* DS:82EE */
-extern unsigned int SYMBOL_A2;                      /* DS:82F0 */
-extern unsigned int CODE_CLASS_NAME;                     /* DS:82F2 */
-extern char near C52_MODULE_NAME[];                 /* DS:82F4 */
-extern unsigned int PSEUDO_REG_BP_SYMBOL;                     /* DS:82FE */
-extern unsigned int PSEUDO_REG_SP_SYMBOL;                     /* DS:8300 */
-extern unsigned int DATA_SEGMENT_NAME;                     /* DS:8302 */
-extern unsigned int SYMBOL_B1;                      /* DS:8304 */
-extern unsigned int DATA_GROUP_NAME;                     /* DS:8306 */
-extern unsigned int BACKEND_MODE3_TYPE;                     /* DS:8308 */
-extern unsigned int SYMBOL_B2;                      /* DS:830A */
-extern unsigned int DATA_CLASS_NAME;                     /* DS:830C */
-extern unsigned int MALLOC_POOL_LENGTH_MARK;                     /* DS:830E */
-extern unsigned int MALLOC_POOL_SEG;                     /* DS:8310 */
-extern unsigned int MALLOC_POOL_LENGTH;                     /* DS:8314 */
-extern unsigned int MALLOC_POOL_WORD6;                     /* DS:8316 */
-extern unsigned int BCC_LINE_OFFSET;                /* DS:8318 */
-extern unsigned int BCC_LINE_SEGMENT;               /* DS:831A */
-extern unsigned int PENDING_EXTERN_RECORD_TYPE;                     /* DS:831C */
-extern unsigned char ASM_MNEMONIC_FLAGS;                    /* DS:831E */
-extern char ASM_STATEMENT_BUFFER[];                           /* DS:831F */
-extern unsigned int PREAMBLE_POOL_SEG;                     /* DS:8524 */
-extern unsigned int MACRO_SNAPSHOT_POOL_SEG;                     /* DS:85B6 */
-extern unsigned int PCH_INDEX_POOL_SEG;                     /* DS:85C0 */
-extern unsigned int PCH_DEPENDENCY_POOL_SEG;                     /* DS:85DC */
-extern unsigned int CALL_ARGUMENT_NUMBER;                     /* DS:85EE */
-extern unsigned int CALL_FUNCTION_EXPR;                     /* DS:85F0 */
-extern unsigned int C_UNNAMED_GLOBAL_LIST;                     /* DS:85F2 */
-extern unsigned int C_GLOBAL_SCOPE;                     /* DS:85F4 */
-extern char C_FUNCTION_NAME_BUFFER[];                            /* DS:85F6 */
-extern unsigned int C_FUNCTION_SCOPE;                     /* DS:8618 */
-extern unsigned int C_OLD_STYLE_PARAM_LIST;                     /* DS:861A */
-extern unsigned int PARAM_NAME;                     /* DS:861C */
-extern unsigned int C_DECL_CALL_CONVENTION;                     /* DS:861E */
-extern unsigned int C_DECL_DISTANCE;                     /* DS:8620 */
-extern unsigned int C_DECLARATOR_NAME;                     /* DS:8622 */
-extern unsigned int C_DECL_SOURCE_LINE;                     /* DS:8626 */
-extern unsigned long C_DECL_START_POSITION;                    /* DS:8628 */
-extern unsigned int C_DECL_START_POSITION_HIGH;                     /* DS:862A */
-extern unsigned int C_CURRENT_FUNCTION_SYMBOL;                     /* DS:862C */
-extern unsigned int C_DECL_SOURCE_FILE;                     /* DS:8630 */
-extern unsigned int DECLARATOR_NAME_FILE;                     /* DS:8632 */
-extern unsigned int DECLARATOR_NAME;                     /* DS:8638 */
-extern unsigned int DECLARATOR_NAME_LINE;                     /* DS:863C */
-extern unsigned int OUTPUT_BUFFER_FILL;                     /* DS:863E */
-extern unsigned int OUTPUT_BUFFER_SEG;                     /* DS:8642 */
-extern unsigned int ASM_OUTPUT_PATH;                     /* DS:8646 */
-extern unsigned int BACKEND_OWNER_TAG;                     /* DS:8648 */
-extern unsigned int BSS_SEGMENT_ID;                     /* DS:8652 */
-extern unsigned int CODE_NODE_POOL_UNIT;                     /* DS:8658 */
-extern unsigned int CODE_NODE_POOL_USED;                     /* DS:865A */
-extern unsigned int REG_HISTORY_POOL_SEG;                     /* DS:8666 */
-extern unsigned int HISTORY_END_OFFSET;                     /* DS:866A */
-extern unsigned int REG_HISTORY_POOL_FREE_LIST;                     /* DS:866C */
-extern unsigned int VARIABLE_TABLE_END;                     /* DS:8672 */
-extern unsigned int VARIABLE_TABLE_FREE_LIST;                     /* DS:8674 */
-extern unsigned int DEFAULT_CODE_SEGMENT_ID;                     /* DS:867E */
-extern unsigned int CODE_OP_POOL_SEG;                     /* DS:8680 */
-extern unsigned int CODE_OP_POOL_UNIT;                     /* DS:8684 */
-extern unsigned int CODE_OP_POOL_USED;                     /* DS:8686 */
-extern unsigned int CASE_ENTRY_POOL_SEG;                     /* DS:8688 */
-extern unsigned int CASE_ENTRY_POOL_UNIT;                     /* DS:868C */
-extern unsigned int CASE_ENTRY_POOL_USED;                     /* DS:868E */
-extern unsigned int POOL_E;                         /* DS:8690 */
-extern unsigned int POOL_E_STEP;                    /* DS:8692 */
-extern unsigned int POOL_E_UNIT;                    /* DS:8694 */
-extern unsigned int POOL_E_USED;                    /* DS:8696 */
-extern unsigned int CODE_OPERAND_POOL_SEG;                     /* DS:8698 */
-extern unsigned int CODE_OPERAND_POOL_UNIT;                     /* DS:869C */
-extern unsigned int CODE_OPERAND_POOL_USED;                     /* DS:869E */
-extern unsigned int POOL_F;                         /* DS:86A8 */
-extern unsigned int POOL_F_STEP;                    /* DS:86AA */
-extern unsigned int POOL_F_UNIT;                    /* DS:86AC */
-extern unsigned int POOL_F_USED;                    /* DS:86AE */
-extern unsigned int DATA_BYTE_POOL_LENGTH;                     /* DS:86B4 */
-extern unsigned int DATA_BYTE_POOL_WORD6;                     /* DS:86B6 */
-extern unsigned int LINE_NUMBER_POOL_SEG;                     /* DS:86B8 */
-extern unsigned int LINE_NUMBER_POOL_USED;                     /* DS:86BC */
-extern unsigned int LIVE_VALUE_POOL_SEG;                     /* DS:86C0 */
-extern unsigned int LIVE_VALUE_POOL_USED;                     /* DS:86C4 */
-extern unsigned int LIVE_VALUE_POOL_FREE_LIST;                     /* DS:86C6 */
-extern unsigned int DATA_SEGMENT_ID;                     /* DS:86C8 */
-extern unsigned int DEBUG_TYPE_COUNTER;                     /* DS:86CC */
-extern unsigned int SELECTED_SEGMENT_ID;                     /* DS:86CE */
-extern unsigned int SEGMENT_COUNT;                     /* DS:86D0 */
-extern unsigned int CODE_OUTPUT_FLAGS;                     /* DS:86D2 */
-extern unsigned int CODEGEN_FUNCTION_SYMBOL;                     /* DS:86D4 */
-extern unsigned int FUNCTION_CODE_SEGMENT;                     /* DS:86D6 */
-extern unsigned int FUNCTION_SOURCE_FILE;                     /* DS:86D8 */
-extern unsigned int FUNCTION_START_LINE;                     /* DS:86DA */
-extern unsigned int FUNCTION_SOURCE_POS_LOW;                     /* DS:86DC */
-extern unsigned int FUNCTION_SOURCE_POS_HIGH;                     /* DS:86DE */
-extern unsigned int CODE_BLOCK_LIST_HEAD;                     /* DS:86E0 */
-extern unsigned int CODE_BLOCK_LIST_TAIL;                     /* DS:86E2 */
-extern unsigned int FUNCTION_RETURN_LABEL;                     /* DS:86E4 */
-extern unsigned int FRAME_LOCALS_SIZE;                     /* DS:86E6 */
-extern unsigned int CODEGEN_PARAMS_SIZE;                     /* DS:86E8 */
-extern unsigned int FRAME_HEADER_SIZE;                     /* DS:86EA */
-extern unsigned int FUNCTION_OUTER_SCOPE_BLOCK;                     /* DS:86EC */
-extern unsigned int CODEGEN_RETURN_TYPE;                     /* DS:86EE */
-extern unsigned int CODEGEN_PARAM_LIST;                     /* DS:86F0 */
-extern unsigned char CODEGEN_CALL_CONV;                    /* DS:86F2 */
-extern unsigned int CODEGEN_FUNCTION_FLAGS;                     /* DS:86F3 */
-extern unsigned int FUNCTION_SERIAL;                     /* DS:86F5 */
-extern unsigned int CURRENT_CODE_BLOCK;                     /* DS:86F7 */
-extern unsigned int CODE_OP_NEXT_INDEX;                     /* DS:86F9 */
-extern unsigned int CODEGEN_USED_REG_MASK;                     /* DS:86FB */
-extern unsigned int FUNCTION_CLAIMED_REG_MASK;                     /* DS:86FD */
-extern unsigned int SAVED_REG_MASK;                     /* DS:86FF */
-extern unsigned int LIVE_VALUE_SPILL_END;                     /* DS:8703 */
-extern unsigned int LIVE_VALUE_END;                     /* DS:8705 */
-extern unsigned int CURRENT_SCOPE_BLOCK;                     /* DS:8707 */
-extern unsigned int JUMP_OPT_KEEP_EMPTY_BLOCKS;                     /* DS:8716 */
-extern signed char RESOLVED_REQUEST_COUNT;                      /* DS:871A */
-extern unsigned int CURRENT_INSN_INDEX;                     /* DS:871C */
-extern unsigned int BLOCK_CLAIMED_REG_MASK;                     /* DS:871E */
-extern unsigned int ALLOCATABLE_REGISTER_MASK;                     /* DS:8720 */
-extern unsigned int REGALLOC_SCOPE_NODE;                     /* DS:8722 */
-extern unsigned int PENDING_REGISTER_MASK;                     /* DS:8754 */
-extern unsigned int BLOCK_FREE_REGISTER_MASK;                     /* DS:8756 */
-extern signed char PENDING_RESULT_REGISTER;                      /* DS:8758 */
-extern int PENDING_REQUEST_COUNT;                              /* DS:875A */
-extern signed char SPILLED_REQUEST_COUNT;                      /* DS:875C */
-extern unsigned int CROSS_JUMP_CHANGED;                     /* DS:875E */
-extern unsigned int PEEPHOLE_STORE_STAMP;                     /* DS:8760 */
-extern unsigned int PEEPHOLE_MEMORY_STORE_STAMP;                     /* DS:87C2 */
-extern unsigned int OUTPUT_BUFFER_LIMIT;                     /* DS:883E */
-extern unsigned int OUTPUT_BUFFER_POS;                     /* DS:8840 */
-extern unsigned int CODE_BYTE_POOL_FREE_LIST;                     /* DS:8842 */
-extern unsigned int CODE_FRAGMENT_POOL_SEG;                     /* DS:8844 */
-extern unsigned int CODE_FRAGMENT_POOL_USED;                     /* DS:8848 */
-extern unsigned int CODE_FRAGMENT_POOL_FREE_LIST;                     /* DS:884A */
-extern unsigned int QUEUED_WORD_POOL_SEG;                     /* DS:884C */
-extern unsigned int SEG_DATA_BLOCK_POOL_SEG;                     /* DS:885C */
-extern unsigned int RELOCATION_POOL_SEG;                     /* DS:8884 */
-extern unsigned int SEGDEF_POOL_SEG;                     /* DS:8894 */
-extern unsigned int SEGMENT_LIST_TAIL;                     /* DS:88A0 */
-extern unsigned int SELECTED_SEGDEF_ENTRY;                     /* DS:88A2 */
-extern unsigned int SELECTED_SEGDEF_COPY;                     /* DS:88A4 */
-extern unsigned int GROUP_LIST_HEAD;                     /* DS:88A6 */
-extern unsigned int GROUP_LIST_TAIL;                     /* DS:88A8 */
-extern unsigned int GROUP_COUNT;                     /* DS:88AA */
-extern unsigned int ASM_OUTPUT_FLAGS;                     /* DS:88AC */
-extern unsigned int PARAM_FRAME_BASE;                     /* DS:88AE */
-extern unsigned char STACK_BALANCE_NEEDED;                    /* DS:88B5 */
-extern unsigned int FRAME_PUSHED_REG_BYTES;                     /* DS:88B6 */
-extern int CALL_ARG_SPLIT_COUNT;                              /* DS:88BA */
-extern unsigned int near EVAL_STACK_VALUES[];              /* DS:88BC */
-extern unsigned int near EVAL_STACK_TEMP_NODES[];              /* DS:88BE */
-extern unsigned int POOLED_NODE_STACK[];                   /* DS:8A4C */
-extern unsigned int OUTER_SCOPE_EXIT_VALUE;                     /* DS:8B16 */
-extern unsigned int REGISTER_HISTORY_CURSOR;                     /* DS:8B18 */
-extern unsigned int SWITCH_TABLE_LIST;                     /* DS:8B1A */
-extern unsigned int CURRENT_CODE_FRAGMENT;                     /* DS:8B1C */
-/* 1.01: fields of the asm operand records FIRST_ASM_OPERAND (DS:8544; 2.0 DS:8B28) and
-   SECOND_ASM_OPERAND (DS:854E; 2.0 DS:8B31), which the sources that use these names
-   declare; 10 bytes under -a (end comment). */
+extern unsigned int HEAP_START_SEG;                     /* DS:0006 */
+extern unsigned int HEAP_END_SEG;                     /* DS:000E */
+extern unsigned int PROGRAM_PSP;                    /* DS:001C */
+extern char STR_BORLAND_C_VERSION_2_0[];                            /* DS:0022 */
+extern char STR_AVAILABLE_MEMORY[];                            /* DS:0065 */
+extern char STR_SYNTAX_IS_BCC_OPTIONS[];                            /* DS:007F */
+extern char STR_ASM[];                            /* DS:0655 */
+extern char STR_OBJ[];                            /* DS:065A */
+extern unsigned char HEAP_DEFAULT_OWNER_TAG;                   /* DS:5AAE */
+extern unsigned int HEAP_SAVED_TOP_KEY;                     /* DS:066E */
+extern unsigned char HANDLE_RING_NEWEST;             /* DS:0670 */
+extern unsigned char HANDLE_RING_TAG_CURSOR;                   /* DS:0672 */
+extern unsigned char HANDLE_RING_UNTAG_CURSOR;                   /* DS:0674 */
+extern unsigned int HEAP_DESCRIPTOR_SEGMENTS[];     /* DS:0676 */
+extern unsigned int OWNER_TAG_BITMAP[16];            /* DS:0686 */
+extern unsigned char HEAP_CPU_TYPE;                 /* DS:06A6 */
+extern char near POINTER_TEXT[];                    /* DS:06CC */
+extern char near STR_STATIC_VARIABLES[];                       /* DS:06D4 */
+extern char near STR_FRIEND[];                       /* DS:06E5 */
+extern char near STR_VIRTUAL[];                       /* DS:06EC */
+extern char near STR_GOTO[];                       /* DS:06F4 */
+extern char near STR_IF[];                       /* DS:06F9 */
+extern char near STR_SWITCH[];                       /* DS:06FC */
+extern char near STR_WHILE[];                       /* DS:0703 */
+extern char near STR_DO_WHILE[];                       /* DS:0709 */
+extern char near STR_FOR[];                       /* DS:0712 */
+extern unsigned char near EXPR_OP_FLAGS[];             /* DS:0716 */
+extern unsigned int near TYPE_FLAGS[];              /* DS:0762 */
+extern unsigned char WARNING_SWITCH_TABLE[];                  /* DS:0866 */
+extern unsigned char EXPR_FLAGS[];                  /* DS:0973 */
+extern unsigned char near C9_TYPE_SIZES[];          /* DS:0B46 */
+extern unsigned char near C18_OPERATOR_TOKENS[];    /* DS:0B80 */
+extern char near STR___EMIT__[];                    /* DS:0C82 */
+extern char near STR_S_2[];                    /* DS:0C8B */
+extern char near STR_MAIN_2[];                    /* DS:0C8E */
+extern char near STR__SETARGV__[];                    /* DS:0C93 */
+extern char near STR___SETARGV__[];                    /* DS:0C9E */
+extern char near STR__SETENVP__[];                    /* DS:0CAA */
+extern char near STR___SETENVP__[];                    /* DS:0CB5 */
+extern char near STR_NEW[];                    /* DS:0CC1 */
+extern char near STR__VECTOR_NEW_[];                    /* DS:0CC5 */
+extern char near STR__VECTOR_VNEW_[];                    /* DS:0CD2 */
+extern char near STR_DELETE[];                    /* DS:0CE0 */
+extern char near STR__VECTOR_DELETE_[];                    /* DS:0CE7 */
+extern char near STR__VECTOR_APPLY_[];                    /* DS:0CF7 */
+extern char near STR__VECTOR_VAPPLY_[];                    /* DS:0D06 */
+extern char near STR__FPURE_ERROR_[];                    /* DS:0D16 */
+extern char near STR__NPURE_ERROR_[];                    /* DS:0D24 */
+extern char near STR_FAR_FUNC[];                    /* DS:0D32 */
+extern char near STR_NEAR_FUNC[];                    /* DS:0D3B */
+extern char near STR_DELTA[];                    /* DS:0D45 */
+extern char near STR_VINDEX[];                    /* DS:0D4B */
+extern char near STR_OFFSET[];                    /* DS:0D52 */
+extern char near STR_PAD[];                    /* DS:0D59 */
+extern char near STR_EMPTY_2[];                   /* DS:0D5E */
+extern char near STR__STCON_[];                   /* DS:0D60 */
+extern char near STR__STDES_[];                   /* DS:0D68 */
+extern char near STR_VSF[];                   /* DS:0D70 */
+extern char near STR_VSN[];                   /* DS:0D75 */
+extern char near STR_QUEST[];                   /* DS:0DD6 */
+extern char near STR_ADD[];                   /* DS:0E20 */
+extern char near STR_SUB[];                   /* DS:0E24 */
+extern char near STR_MUL[];                   /* DS:0E28 */
+extern char near STR_DIV[];                   /* DS:0E2C */
+extern char near STR_MOD[];                   /* DS:0E30 */
+extern char near STR_X[];                   /* DS:0E34 */
+extern char near STR_OR[];                   /* DS:0E35 */
+extern char near STR_AND[];                   /* DS:0E38 */
+extern char near STR_CMP[];                   /* DS:0E3C */
+extern char near STR_ASG[];                   /* DS:0E40 */
+extern char near STR_LSS[];                   /* DS:0E44 */
+extern char near STR_GTR[];                   /* DS:0E48 */
+extern char near STR_RPLU[];                   /* DS:0E4C */
+extern char near STR_RMIN[];                   /* DS:0E51 */
+extern char near STR_RMUL[];                   /* DS:0E56 */
+extern char near STR_RDIV[];                   /* DS:0E5B */
+extern char near STR_RMOD[];                   /* DS:0E60 */
+extern char near STR_RXOR[];                   /* DS:0E65 */
+extern char near STR_RAND[];                   /* DS:0E6A */
+extern char near STR_ROR[];                   /* DS:0E6F */
+extern char near STR_LSH[];                   /* DS:0E73 */
+extern char near STR_RSH[];                   /* DS:0E77 */
+extern char near STR_RLSH[];                   /* DS:0E7B */
+extern char near STR_RRSH[];                   /* DS:0E80 */
+extern char near STR_EQL[];                   /* DS:0E85 */
+extern char near STR_NEQ[];                   /* DS:0E89 */
+extern char near STR_LEQ[];                   /* DS:0E8D */
+extern char near STR_GEQ[];                   /* DS:0E91 */
+extern char near STR_LAND[];                   /* DS:0E95 */
+extern char near STR_LOR[];                   /* DS:0E9A */
+extern char near STR_CALL[];                   /* DS:0E9E */
+extern char near STR_SUBS[];                   /* DS:0EA3 */
+extern char near STR_NEW_2[];                   /* DS:0EA8 */
+extern char near STR_DELE[];                   /* DS:0EAC */
+extern char near STR_AROW[];                   /* DS:0EB1 */
+extern char near STR_COMA[];                   /* DS:0EB6 */
+extern char near STR_ARWM[];                   /* DS:0EBB */
+extern char near STR_IND[];                   /* DS:0EC0 */
+extern char near STR_ADR[];                   /* DS:0EC4 */
+extern char near STR_NOT[];                   /* DS:0EC8 */
+extern char near STR_INC[];                   /* DS:0ECC */
+extern char near STR_DEC[];                   /* DS:0ED0 */
+extern char near STR_CTR[];                   /* DS:0ED4 */
+extern char near STR_DTR[];                   /* DS:0ED8 */
+extern char near STR_ZYXWVUTSRQPONMLKJIHGFEDC[];                   /* DS:0EDC */
+extern char near STR_LOCAL_DESTRUCTORS[];                       /* DS:0F1C */
+extern char near STR_ARRAY_BOUNDS[];                   /* DS:0F2E */
+extern char near STR_A_MEMBER_FUNCTION[];                   /* DS:0F3C */
+extern char near STR_FRIEND_2[];                       /* DS:0F4E */
+extern char near STR_VIRTUAL_2[];                       /* DS:0F55 */
+extern char near STR_OPERATOR[];                       /* DS:0F5D */
+extern char near STR_OPERATOR_2[];                       /* DS:0F69 */
+extern char near STR_REFERENCE[];                       /* DS:0F76 */
+extern char near C25_EMPTY_NAME[];                  /* DS:0F80 */
+extern char near C27_STATIC_TEXT[];                 /* DS:0F82 */
+extern char near STR_COLON[];                       /* DS:104E */
+extern char near STR_ERRORS_IN_COMPILE[];                       /* DS:1050 */
+extern char STR_FATAL[];                            /* DS:106E */
+extern char STR_IN_FUNCTION[];                            /* DS:1074 */
+extern char STR_WARNING[];                            /* DS:1084 */
+extern char STR_ERROR[];                            /* DS:108C */
+extern char STR_FMT_SPACE_STRING[];                            /* DS:1094 */
+extern char STR_FMT_SPACE_LONG[];                            /* DS:1098 */
+extern char STR_COLON_SPACE[];                            /* DS:109D */
+extern char STR_DIAG_NEWLINE[];                            /* DS:10A0 */
+extern char near STR_VOID[];                   /* DS:10CE */
+extern char near STR_DOT_DOT_DOT[];                   /* DS:10D3 */
+extern char near STR_CONST[];                   /* DS:10D7 */
+extern char near STR_VOLATILE[];                   /* DS:10DE */
+extern char near STR_ENUM[];                   /* DS:10E8 */
+extern char near STR_ENUM_2[];                   /* DS:10EE */
+extern char near STR_FAR[];                   /* DS:10F3 */
+extern char near STR_NEAR[];                   /* DS:10F9 */
+extern char near STR_COLON_COLON[];                   /* DS:1100 */
+extern char near STR_STAR_RPAREN[];                   /* DS:1103 */
+extern char near STR_CONST_2[];                   /* DS:1106 */
+extern char near STR_VOLATILE_2[];                   /* DS:110E */
+extern char near STR_STRUCT[];                   /* DS:1119 */
+extern char near STR_UNION[];                   /* DS:1120 */
+extern char near STR_OPERATOR_3[];                   /* DS:1126 */
+extern char near STR_LPAREN_RPAREN[];                   /* DS:1130 */
+extern char near STR_CONST_3[];                   /* DS:1133 */
+extern char near STR_VOLATILE_3[];                   /* DS:113A */
+extern char near STR_OPERATOR_4[];                   /* DS:1144 */
+extern char near STR_AN_INTEGRAL_TYPE[];                   /* DS:114E */
+extern char near STR_A_POINTER_TYPE[];                   /* DS:115F */
+extern char near STR_A_SCALAR_TYPE[];                   /* DS:116E */
+extern char near STR_AN_ARITHMETIC_TYPE[];                   /* DS:117C */
+extern char near STR_A_SIMPLE_TYPE[];                   /* DS:118F */
+extern char near STR_C_3[];                   /* DS:119D */
+extern char near STR_C_4[];                   /* DS:11A1 */
+extern char near STR_PASCAL_2[];                   /* DS:11A3 */
+extern char near STR_TYPE_CONVERSION[];                   /* DS:11AA */
+extern unsigned char near BINARY_PRECEDENCE_BY_TOKEN[];             /* DS:11BA */
+extern unsigned char near STACK_PRECEDENCE_BY_OP[];             /* DS:123C */
+extern unsigned char near PREFIX_PRECEDENCE_BY_TOKEN[];             /* DS:12BE */
+extern char near STR_SUBSCRIPTING[];                       /* DS:1340 */
+extern char near STR_FRIEND_3[];                       /* DS:134D */
+extern char near STR_VIRTUAL_3[];                       /* DS:1354 */
+extern unsigned char near TOKEN_OPERATOR_CODE[];             /* DS:135C */
+extern unsigned int near COMPARE_NEGATION_TABLE[];              /* DS:13BE */
+extern char near STR_IF_2[];                       /* DS:13DE */
+extern char near STR_A_STANDARD_CONVERSION[];                   /* DS:13E2 */
+extern int near COMPARE_NEGATE_TABLE[];                       /* DS:13F8 */
+extern signed char TYPE_RECORD_SIZE[];                    /* DS:1454 */
+extern signed char MEMBER_RECORD_SIZE[];                    /* DS:1480 */
+extern unsigned char OPTION_FLOAT_MODE;                    /* DS:1683 */
+extern unsigned char OPTION_FAST_FLOAT;                    /* DS:1684 */
+extern char COMMENT_NESTED;                         /* DS:1687 */
+extern unsigned char OPTION_ERROR_LIMIT;                    /* DS:1689 */
+extern unsigned char OPTION_WARNING_LIMIT;                    /* DS:168A */
+extern unsigned char C51_SKIP_LINK;                 /* DS:168C */
+extern unsigned char OPTION_NO_AUTODEPEND;                    /* DS:168E */
+extern unsigned char OPTION_STACK_CHECK;                    /* DS:168F */
+extern unsigned char OPTIMIZE_ENABLED;                    /* DS:1693 */
+extern signed char OPTION_SUPPRESS_RELOADS;                     /* DS:1694 */
+extern unsigned char OPTION_STANDARD_FRAME;                    /* DS:1696 */
+extern unsigned char OPTION_REGISTER_VARS;                    /* DS:1697 */
+extern unsigned char OPTION_MERGE_STRINGS;                 /* DS:1698 */
+extern unsigned char C52_OS2_OPTION;                /* DS:169A */
+extern unsigned char C52_MULTITHREAD_OPTION;        /* DS:169B */
+extern unsigned char C52_DLL_OPTION;                /* DS:169C */
+extern unsigned char OPTION_DS_NOT_SS;                    /* DS:16A3 */
+extern unsigned char VTABLE_MODE;                 /* DS:16F3 */
+extern int EMS_PAGE_LIMIT;                              /* DS:16F6 */
+extern long EXT_MEMORY_BASE;                             /* DS:16F8 */
+extern unsigned long EXT_MEMORY_BANK_SIZE;                    /* DS:16FC */
+extern unsigned char OPTION_LINK_OVERLAY;                    /* DS:1700 */
+extern unsigned char OPTION_EXPAND_INLINES;                    /* DS:1701 */
+extern char near STR_EMPTY_MACRO_VALUE[];                       /* DS:1B1E */
+extern char STR_INCLUDE_GIVEN_MARK[];                           /* DS:1BF3 */
+extern char near STR_CPP[];                       /* DS:1D02 */
+extern char near STR_BACKSLASH[];                       /* DS:1D07 */
+extern char STR_PRAGMA[];                            /* DS:1D7E */
+extern char STR_DEFINE[];                            /* DS:1D93 */
+extern char STR_LINE[];                            /* DS:1DC0 */
+extern char near STR_MISSING_FUNCTION[];                       /* DS:1DC5 */
+extern char near STR_PRAGMA_DIRECTIVE[];                       /* DS:1DE1 */
+extern unsigned char TOKEN_START_FLAGS[];                  /* DS:1E5E */
+extern unsigned char SINGLE_CHAR_TOKEN_TABLE[];                  /* DS:1EDF */
+extern unsigned char OP_ASSIGN_TOKEN_TABLE[];                  /* DS:1EE8 */
+extern unsigned char DOUBLED_CHAR_TOKEN_TABLE[];                  /* DS:1EF1 */
+extern signed char LEX_READ_MODE0_CLASSES[];                    /* DS:1FF9 */
+extern signed char LEX_READ_MODE1_CLASSES[];                    /* DS:20F9 */
+extern char PREDEFINED_1[];                         /* DS:21FA */
+extern char PRED_NAME_1[];                          /* DS:2204 */
+extern char PRED_NAME_2[];                          /* DS:220B */
+extern char PRED_NAME_3[];                          /* DS:2215 */
+extern char PRED_NAME_4[];                          /* DS:221C */
+extern char PRED_NAME_5[];                          /* DS:2223 */
+extern char PRED_NAME_6[];                          /* DS:222A */
+extern char STR_DEFINED[];                            /* DS:2231 */
+extern char near EOF_BUFFER_TEXT[];                       /* DS:223A */
+extern char near STR_NEWLINE_INPUT[];                       /* DS:223C */
+extern char near STR_DOUBLE_QUOTE[];                       /* DS:223E */
+extern char near STR_BLANK_COMMENT_LINE[];                       /* DS:2240 */
+extern char near STR_CRLF_ECHO[];                       /* DS:2245 */
+extern char near STR_COMMENT_INDENT[];                       /* DS:2248 */
+extern unsigned int LINK_LIBRARY_ARG_SEEN;                 /* DS:22D8 */
+extern char near STR_OBJ_2[];                       /* DS:22DD */
+extern char near SPECIAL_NAME[];                    /* DS:22E4 */
+extern char near STR_COLON_CRLF[];                      /* DS:2413 */
+extern char near STR_ASM_EXT[];                      /* DS:2417 */
+extern char near STR_CPP_EXT[];                      /* DS:241C */
+extern char near STR_O[];                       /* DS:2424 */
+extern char near STR_D_TINY[];                       /* DS:2427 */
+extern char near STR_D_SMALL[];                       /* DS:2433 */
+extern char near STR_D_MEDIUM[];                       /* DS:2440 */
+extern char near STR_D_COMPACT[];                       /* DS:244E */
+extern char near STR_D_LARGE[];                       /* DS:245D */
+extern char near STR_D_HUGE[];                       /* DS:246A */
+extern char near STR_D_PASCAL[];                       /* DS:2476 */
+extern char near STR_D_FASTCALL[];                       /* DS:2484 */
+extern char near STR_D_CDECL[];                       /* DS:2494 */
+extern char near STR_E[];                       /* DS:24A1 */
+extern char near STR_R[];                       /* DS:24A4 */
+extern char near STR_ZI[];                       /* DS:24A7 */
+extern char near STR_ML[];                       /* DS:24AB */
+extern char near STR_SPACE_SLASH[];                       /* DS:24AF */
+extern char near STR_SPACE_COMMA[];                       /* DS:24B2 */
+extern char near STR_SPACE_SPACE_SEMI[];                       /* DS:24B5 */
+extern char near STR_PLUS_CRLF[];                       /* DS:24B9 */
+extern char near STR_TURBOC_LN[];                   /* DS:24BD */
+extern char near STR_Y[];                   /* DS:24D8 */
+extern char near STR_O_3[];                   /* DS:24E1 */
+extern char near STR_OVERLAY_LIB[];                   /* DS:24E8 */
+extern char near STR_EMU_LIB[];                   /* DS:2509 */
+extern char near STR_FP87_LIB[];                   /* DS:2511 */
+extern char near STR_DEF[];                   /* DS:2534 */
+extern char near STR_TLINK_EXE[];                   /* DS:2539 */
+extern char near STR_TURBOC_LN_2[];                   /* DS:2543 */
+extern unsigned int INTEGRAL_PROMOTION_KIND[];                   /* DS:2550 */
+extern unsigned int ASM_STATEMENT_FLAG;                     /* DS:257C */
+extern char near STR_EMPTY_3[];                   /* DS:265A */
+extern char near STR__TEXT[];                   /* DS:26E6 */
+extern char near STR_CODE[];                   /* DS:26EC */
+extern char near STR__[];                   /* DS:26F1 */
+extern char near STR_DATA[];                   /* DS:26F2 */
+extern char near STR_DGROUP[];                   /* DS:26F7 */
+extern char near STR_X5F_2[];                   /* DS:26FE */
+extern char near STR_BSS[];                   /* DS:26FF */
+extern char near STR_FAR_DATA[];                   /* DS:27A1 */
+extern char near STR_TEXT_2[];                   /* DS:2703 */
+extern char near STR_1[];                   /* DS:2709 */
+extern char near STR_XFB[];                   /* DS:270A */
+extern char near STR___MULTI_THREAD__[];                   /* DS:270C */
+extern char near STR___SINGLE_THREAD__[];                   /* DS:271D */
+extern char near STR___DLL__[];                   /* DS:272F */
+extern char near STR___OS2__[];                   /* DS:2737 */
+extern char near STR___MSDOS__[];                   /* DS:273F */
+extern char near STR___TURBOC__[];                   /* DS:2749 */
+extern char near STR___TCPLUSPLUS__[];                   /* DS:275C */
+extern char near STR___OVERLAY__[];                   /* DS:2773 */
+extern char near STR___PASCAL__[];                   /* DS:277F */
+extern char near STR___FASTCALL__[];                   /* DS:278A */
+extern char near STR___CDECL__[];                   /* DS:2797 */
+extern char near STR__FAR[];                   /* DS:27AA */
+extern char near NAME_A1[];                         /* DS:27AF */
+extern char near NAME_A2[];                         /* DS:27B6 */
+extern char near NAME_B1[];                         /* DS:27BF */
+extern char near NAME_B2[];                         /* DS:27C6 */
+extern long MIN_FREE_HEAP;                             /* DS:27D0 */
+extern char near C53_COMMAND_LINE[];                /* DS:27D4 */
+extern char near C53_CONFIG_FILE[];                 /* DS:27E1 */
+extern char near DEBUG_PREFIX[];                    /* DS:27F4 */
+extern char near DEBUG_MORE[];                      /* DS:27FF */
+extern char near DEBUG_SUFFIX[];                    /* DS:280D */
+extern char near C56_EXTERN[];                      /* DS:2823 */
+extern char near C56_NEAR[];                        /* DS:282B */
+extern char near C56_PUBLIC[];                      /* DS:2830 */
+extern char near C56_STACK_EQU[];                   /* DS:2839 */
+extern char near C56_PLUS[];                        /* DS:2840 */
+extern char near C56_EQU[];                         /* DS:2842 */
+extern char near DEBUG_NODE_PREFIX[];               /* DS:2848 */
+extern char near C56_VERSION_EXTENDED[];            /* DS:2853 */
+extern char near C56_VERSION_BASE[];                /* DS:2856 */
+extern char near C56_DATA_MARK[];                   /* DS:2859 */
+extern char near STR_BSS_BASE_LABEL[];                   /* DS:285C */
+extern char near C56_WORD_MARK[];                   /* DS:285F */
+extern unsigned int OBJ_EXTERN_INDEX;                     /* DS:2862 */
+extern char near STR_TURBOFLOAT[];                       /* DS:2864 */
+extern char near STR_CRLF_2[];                       /* DS:30BB */
+extern char STR_OPERATOR_NEW[];                            /* DS:30BE */
+extern char STR_OPERATOR_DELETE[];                            /* DS:30CB */
+extern char STR_FRIEND_4[];                         /* DS:30DC */
+extern char STR_VIRTUAL_4[];                         /* DS:30E3 */
+extern char STR_OPERATOR_5[];                         /* DS:30EB */
+extern char STR_STATIC_2[];                         /* DS:30F7 */
+extern char near BCC_DEBUG_EMPTY[];                 /* DS:30FE */
+extern signed char BINARY_PRIORITY_BY_TOKEN[];                    /* DS:3100 */
+extern signed char TERNARY_ELSE_LEVEL;                      /* DS:3120 */
+extern signed char OPERATOR_BY_TOKEN[];                    /* DS:312A */
+extern signed char LEVEL_ASSOCIATIVITY[];                    /* DS:3154 */
+extern unsigned int TYPECHECK_OP_FLAGS[];                   /* DS:3164: flags of ops 8..0x33, indexed [op-8]; the -a pad after LEVEL_ASSOCIATIVITY's 15 bytes is before it */
+extern unsigned char OPERAND_KIND_MASK[];                  /* DS:31B3 */
+extern unsigned int OPERAND_KIND_MESSAGE[];                   /* DS:31B8 */
+extern signed char near POST_TO_ASSIGN_OP[];               /* DS:31D9 */
+extern char STR_SUBSCRIPTING_2[];                           /* DS:31E2 */
+extern signed char near EXPR_OP_HAS_EFFECT[];               /* DS:31FE */
+extern char near STR_IF_4[];                       /* DS:3235 */
+extern char near STR_FOR_2[];                       /* DS:3238 */
+extern char near STR_DO_WHILE_2[];                       /* DS:323C */
+extern char near STR_WHILE_2[];                       /* DS:3245 */
+extern char near STR_SWITCH_2[];                       /* DS:324B */
+extern char near STR_BREAK[];                       /* DS:3252 */
+extern char near STR_CONTINUE[];                       /* DS:3258 */
+extern char near STR_RETURN[];                       /* DS:3261 */
+extern char near STR_GOTO_2[];                       /* DS:3268 */
+extern unsigned char INITIAL_TYPE_POOL_IMAGE[];                  /* DS:3332 */
+extern char near STR_S[];                       /* DS:33CE */
+extern char near STR_MAIN[];                       /* DS:33D1 */
+extern char STR_SETARGV[];                            /* DS:33D6 */
+extern char STR_SETARGV_2[];                            /* DS:33E1 */
+extern char STR_SETENVP[];                            /* DS:33ED */
+extern char STR_SETENVP_2[];                            /* DS:33F8 */
+extern char near *STORAGE_CLASS_NAMES[];                     /* DS:3404 */
+extern char STR_DEBUG_C[];                         /* DS:3444 */
+extern char STR_CR_NL[];                         /* DS:345D */
+extern char STR_01[];                         /* DS:3485 */
+extern char STR_DEBUG_F[];                         /* DS:3488 */
+extern signed char EXPR_RETYPE_SHAPE[];                    /* DS:34A8 */
+extern signed char EXPR_NARROW_SHAPE[];                    /* DS:34DF */
+extern unsigned int INVERT_COMPARE_TABLE[];                   /* DS:34E0 */
+extern unsigned int MIRROR_COMPARE_TABLE[];                   /* DS:34EC */
+extern int OUTPUT_FILE_HANDLE;                              /* DS:3518 */
+extern char JUMP_CONDITION_INVERSE_TABLE[];                           /* DS:3532 */
+extern signed char KIND_SIZE_TABLE[];                    /* DS:3549 */
+extern signed char BITFIELD_UNIT_BYTES;                      /* DS:3555 */
+extern long INT_LIMIT;                              /* DS:35AA */
+extern long MASK_B;                                 /* DS:35BA */
+extern unsigned long LONG_MAX_VALUE;                    /* DS:35D2 */
+extern unsigned char near OPERATOR_RULES[];         /* DS:35D6 */
+extern unsigned char near CONVERSION_RULES[];       /* DS:3A59 */
+extern unsigned char CODE_OP_INFO_TABLE[];                  /* DS:3BAA: entry + 4 of OPCODE_DESCRIPTOR_TABLE (DS:3BA6, 20-byte entries under -a; tools/codes101.py) */
+extern unsigned char OPCODE_DESC_BYTE8[];                  /* DS:3BAF: entry + 9 */
+extern unsigned int REG_CLASS_MASK_TABLE[];                   /* DS:4C4A */
+extern unsigned char near REG_CLASS_IS_WORD[];             /* DS:4C8C */
+extern unsigned int REGISTER_MASK_TABLE[];                   /* DS:4CAE */
+extern unsigned char OPERAND_BASE_BY_KIND[];                  /* DS:4CBA */
+extern unsigned char LEAF_OPCODE_KIND_OFFSET[];                  /* DS:4CF1 */
+extern unsigned char OPER_OPCODE_KIND_OFFSET[];                  /* DS:4D07 */
+extern signed char near OPERATOR_CLASS_TABLE[];      /* DS:4EFB */
+extern unsigned int near OPERATOR_HELPER_NAME_TABLE[];              /* DS:4F08 (end of file) */
+extern signed char near UNSIGNED_COMPARE_JUMP_KIND[];  /* DS:4F14 */
+extern signed char near SIGNED_COMPARE_JUMP_KIND[];    /* DS:4F1A */
+extern char near STR_PCMP[];                       /* DS:4F52 */
+extern char near STR_OVERFLOW[];                       /* DS:4F6F */
+extern char near STR_SPUSH[];                       /* DS:4F79 */
+extern char near STR_SCOPY[];                       /* DS:4F80 */
+extern char near STR_PDEA[];                       /* DS:4FC4 */
+extern char near STR_PINA[];                       /* DS:4FCA */
+extern int EVAL_STACK_TOP;                              /* DS:4FE2 */
+extern int EVAL_STACK_MAX;                              /* DS:4FE4 */
+extern int EVAL_STACK_SPILLED;                              /* DS:4FE6 */
+extern int POOLED_NODE_TOP;                              /* DS:4FE8 */
+extern unsigned int SCRATCH_TEMP_VARIABLE;                     /* DS:4FEA */
+extern char JUMP_KIND_REMAP_TABLE[];                           /* DS:4FEC */
+extern unsigned int REG_MASK_ES;                     /* DS:5010 */
+extern unsigned int REG_MASK_BX_SI_DI;                     /* DS:5012 */
+extern unsigned int REG_MASK_SI_DI;                     /* DS:5014 */
+extern unsigned int REG_MASK_CX;                     /* DS:5016 */
+extern unsigned int REG_MASK_HIGH_BYTES;                     /* DS:5018 */
+extern unsigned int REG_MASK_LOW_BYTES;                     /* DS:501A */
+extern unsigned int SWITCH_BIT_200_FLAG;                     /* DS:501C */
+extern unsigned int LOCAL_LABEL_SERIAL;                     /* DS:8534 */
+extern unsigned int LAST_LINE_MARK_ID;                     /* DS:8538 */
+extern char near *JUMP_MNEMONIC_TEXT[];                     /* DS:501E */
+extern unsigned char JUMP_OPCODE_BYTE[];                  /* DS:504E */
+extern char STR_ASM_STATEMENT_CRLF[];                            /* DS:50C1 */
+extern char STR_BP[];                            /* DS:50F7 */
+extern unsigned int INVERTED_JUMP_KIND[];                   /* DS:50FC */
+extern signed char REGISTER_ENCODING_TABLE[];                    /* DS:5184 */
+extern signed char FIXUP_CODE_TABLE[];                    /* DS:51DC */
+extern char ASM_OPERAND_FORMAT_MAP[];                           /* DS:526A */
+extern char STR_DEBUG_B;                              /* DS:5271 */
+extern char STR_DB_LINE_CRLF;                              /* DS:527A */
+extern char STR_DEBUG_E;                              /* DS:527D */
+extern char STR_DB;                              /* DS:5439 */
+extern char STR_MOV_CX_OFFSET_7_PUSH;                              /* DS:54CE */
+extern char STR_PUSH_OFFSET_6;                              /* DS:54ED */
+extern char STR_ENDP;                              /* DS:5639 */
+extern char STR_ENDS[];                            /* DS:565C */
+extern char near STR_EMIT[];                       /* DS:56F6 */
+extern unsigned char CTYPE_BY_CHAR[];                  /* DS:5785 */
+extern char near SEARCH_PATH_NAME[];                /* DS:5892 */
+extern char near SEARCH_SEPARATOR[];                /* DS:5897 */
+extern unsigned int CTRL_BREAK_SEEN;                 /* DS:58A6 */
+extern unsigned int HEAP_SIZE_PARAS;                     /* DS:58A8 */
+extern unsigned int SCOPE_STACK_DEPTH;                     /* DS:6062 */
+extern unsigned int CACHE_HEAD;                     /* DS:6074 */
+extern unsigned int CURRENT_TOKEN;                     /* DS:6078 */
+extern unsigned int VECTOR_NEW_SYMBOL;                     /* DS:607A */
+extern unsigned int GLOBAL_SCOPE_TAGS;                   /* DS:607C */
+extern unsigned int INT_TYPE;                  /* DS:607E */
+extern unsigned int SUPPRESS_WARNINGS_DEPTH;                     /* DS:6080 */
+extern unsigned char NOT_ANSI_FLAG;                    /* DS:6082 */
+extern unsigned int SETARGV_SYMBOL;                     /* DS:6084 */
+extern unsigned int SETENVP_SYMBOL;                     /* DS:6086 */
+extern unsigned int TOKEN_STREAM_POOL_SEG;                     /* DS:6088 */
+extern unsigned int BCC_TREE_FLAG;                  /* DS:5AB2 */
+extern unsigned int CURRENT_FUNCTION_TYPE;                 /* DS:5CDC */
+extern unsigned int STMT_SCOPE_BLOCK;                     /* DS:5CE0, the same word as BCC_TREE_LINK */
+#define BCC_TREE_LINK STMT_SCOPE_BLOCK              /* DS:5CE0: one word with STMT_SCOPE_BLOCK (end of file) */
+extern unsigned int STRUCT_RETURN_PARAM;                     /* DS:5CE2 */
+#define CODE_UNREACHABLE (*(unsigned char *)&STRUCT_RETURN_PARAM) /* DS:5CE2, the low byte of STRUCT_RETURN_PARAM (end of file) */
+extern unsigned char STMT_NO_GOTO_OR_LABEL_FLAG;                    /* DS:5CE3 */
+extern unsigned int LOOP_NEST_FACTOR;                     /* DS:5CE4 */
+extern unsigned int ENCLOSING_STATEMENT_KIND;                     /* DS:5CE6 */
+extern unsigned int STATEMENT_NEST_DEPTH;                     /* DS:5CE8 */
+extern unsigned int SWITCH_STATE_SCOPE;                     /* DS:5CF0 */
+extern unsigned int LOOP_BREAK_SCOPE;                     /* DS:5D00 */
+extern unsigned int PENDING_GOTO_LIST;                     /* DS:5D06 */
+extern unsigned int LABEL_LIST_HEAD;                     /* DS:5D08 */
+extern unsigned int BLOCK_NEST_LEVEL;                     /* DS:5D0A */
+extern int DECL_INIT_SERIAL;                              /* DS:5D0C */
+extern unsigned int BCC_PARSE_BUFFER;               /* DS:5D0E */
+extern unsigned int CTOR_DTOR_MODE;                     /* DS:5D10 */
+extern unsigned int CTOR_THIS_SYMBOL;                     /* DS:5D12 */
+extern unsigned char CTOR_THIS_ASSIGNED;                    /* DS:5D14 */
+extern unsigned char CTOR_CHECK_THIS_ASSIGN;                    /* DS:5D15 */
+extern unsigned int PACKED_INIT_EXPR;                     /* DS:5D16 */
+extern unsigned int FNBODY_WORD_A_SAVE;                     /* DS:5D18 */
+extern unsigned int FNBODY_WORD_B_SAVE;                     /* DS:5D1A */
+extern unsigned int CPP_BODY_END_LABEL;                     /* DS:5D1C */
+extern unsigned int FUNCTION_DEF_LINE;                     /* DS:5D22 */
+extern unsigned int CURRENT_SOURCE_FILE;                     /* DS:5D24 */
+extern unsigned char STARTUP_BODY_ACTIVE;                    /* DS:5D26 */
+extern unsigned char SAW_RETURN_WITH_VALUE;                    /* DS:5D27 */
+extern unsigned char SAW_RETURN_WITHOUT_VALUE;                    /* DS:5D28 */
+extern unsigned int LOCAL_INIT_EXPR_LIST;                     /* DS:5D2A */
+extern unsigned int PARAM_LIST_DEPTH;                     /* DS:5AB4 */
+extern unsigned int near C26_SCOPE_STACK[];         /* DS:5AB6 */
+extern unsigned char RECORDING_TOKENS;                    /* DS:5ABE */
+extern unsigned int VECTOR_VNEW_SYMBOL;                     /* DS:5AC0 */
+extern unsigned int TAG_BODY_POOL_SEG;                   /* 2.0 only (end of file) */
+extern unsigned int INIT_RECORD_POOL_SEG;                     /* DS:5AC2 */
+extern char BCC_DEBUG_NAME[];                       /* DS:5ACC */
+extern unsigned int VTABLE_ENTRY_PTR_TYPE;                     /* DS:5CCE */
+extern unsigned int INT_TYPE_SIZE;                     /* DS:5CD0 */
+extern unsigned int PENDING_DEFINITION_LIST;                     /* DS:5CD2 */
+extern unsigned int PENDING_INIT_LIST;                     /* DS:5CD4 */
+extern unsigned char INLINE_OPTION_BLOCK_FLAG;                    /* DS:5CD6 */
+extern unsigned int MEMBER_PTR_CLASS_TYPE;                     /* DS:5CD8 */
+extern unsigned int VTABLE_CLASS_LIST;                     /* DS:5D2C */
+extern unsigned char STRING_TOKEN_PENDING;                    /* DS:5D2E */
+extern unsigned int VECTOR_APPLY_SYMBOL;                     /* DS:5D30 */
+extern unsigned int VTABLE_NEAR_FUNC_MEMBER;                     /* DS:5D32 */
+extern unsigned int VTABLE_FAR_FUNC_MEMBER;                     /* DS:5D34 */
+extern unsigned int NEAR_PURE_ERROR_SYMBOL;                     /* DS:5D38 */
+extern unsigned int FAR_PURE_ERROR_SYMBOL;                     /* DS:5D3A */
+extern unsigned char EXPAND_INLINES_FLAG;                    /* DS:5D3C */
+extern unsigned int NON_CPP_CLEARED_WORD_A;                     /* DS:5D3E */
+extern unsigned int MEMBER_PTR_OFFSET_MEMBER;                     /* DS:5D40 */
+extern unsigned int MEMBER_PTR_VINDEX_MEMBER;                     /* DS:5D42 */
+extern unsigned int MEMBER_PTR_NEAR_FUNC_MEMBER;                     /* DS:5D44 */
+extern unsigned int MEMBER_PTR_FAR_FUNC_MEMBER;                     /* DS:5D46 */
+extern unsigned int VECTOR_DELETE_SYMBOL;                     /* DS:5D4A */
+extern unsigned int VECTOR_VAPPLY_SYMBOL;                     /* DS:5D4C */
+extern unsigned int TOKEN_STREAM_HANDLE;                     /* DS:5D4E */
+extern unsigned int TOKEN_NAMES[];                  /* DS:5D50 */
+extern unsigned int CTOR_NAME;             /* DS:5D5A */
+extern unsigned int DTOR_NAME;               /* DS:5D5C */
+extern unsigned int CONVERSION_FUNC_NAME;                     /* DS:5DBE */
+extern unsigned int EXPR_CURRENT2;                  /* DS:5DD6 */
+extern unsigned int HIDDEN_RETURN_PARAM_NAME;                     /* DS:5E0E */
+extern unsigned int OPERATOR_DELETE_NAME;                     /* DS:5E22 */
+extern unsigned int OPERATOR_NEW_NAME;                     /* DS:5E28 */
+extern unsigned int THIS_NAME;                   /* DS:5E34 */
+extern unsigned int VTABLE_PTR_NAME;                   /* DS:5E36 */
+extern unsigned int MEMBER_PTR_DELTA_MEMBER;                     /* DS:5E54 */
+extern unsigned int STORAGE_POOL_SEG;                     /* DS:5E56 */
+extern unsigned int FNBODY_WORD_B;                     /* DS:5E5A */
+extern unsigned int FNBODY_CLEARED_WORD_B;                     /* DS:5E5C */
+extern unsigned int INLINE_BODY_QUEUE;                     /* DS:5E5E */
+extern unsigned int INLINE_EXPANSION_DEPTH;                     /* DS:5E60 */
+extern unsigned char END_OF_INPUT_SEEN;                    /* DS:5E62 */
+extern unsigned int FAR_VOID_PTR_TYPE;                     /* DS:5E64 */
+extern unsigned int LONG_TYPE;                     /* DS:5E66 */
+extern unsigned int VOID_TYPE;                     /* DS:5E68 */
+extern unsigned char CPP_MODE;              /* DS:5E6A */
+extern unsigned int PLAIN_CHAR_TYPE;                     /* DS:5E6E */
+extern unsigned int BASE_PATH_POOL_SEG;                     /* DS:5E70 */
+extern unsigned int INLINE_FUNCTION_STACK;                     /* DS:5E78 */
+extern unsigned char ENUMS_AS_INT_FLAG;                    /* DS:5E7A */
+extern unsigned int DOUBLE_TYPE;                     /* DS:5E7C */
+extern unsigned int LINKAGE_STACK_POOL_SEG;                     /* DS:5E7E */
+extern unsigned int STRUCT_BODY_TYPE;                     /* DS:5EB2 */
+extern unsigned int ACTIVE_LIST;                    /* DS:5EB4 */
+extern int BITFIELD_ALIGN_BITS;                              /* DS:5EBA */
+extern unsigned int CLASS_KEY_TOKEN;                     /* DS:5EBC */
+extern unsigned int SCOPE_STATE;                    /* DS:5EBE */
+extern unsigned int CURRENT_DECLARATOR_NAME;                     /* DS:5EC0 */
+extern unsigned int DECLARATOR_NAME_TOKEN;                     /* DS:5EC2 */
+extern unsigned int SPECIAL_MEMBER_KIND;                     /* DS:5EC4 */
+extern unsigned int STORAGE_CLASS_TOKEN;                     /* DS:5EC6 */
+extern unsigned int TYPE_EXPR;                      /* DS:5EC8 */
+extern unsigned int MEMBER_QUALIFIER_CLASS;                     /* DS:5ECA */
+extern unsigned char PARSE_FLAG2;                   /* DS:5ECC */
+extern unsigned char MEMBER_DECL_FRIEND;                    /* DS:5ECD */
+extern unsigned char NO_THIS_PARAMETER;                    /* DS:5ECE */
+extern unsigned char MEMBER_DECL_TYPE_NAMED;                    /* DS:5ECF */
+extern unsigned char RETURN_TYPE_OMITTED;                    /* DS:5ED0 */
+extern unsigned char PARSE_CLASS;                   /* DS:5ED3 */
+extern unsigned int CLASS_VTABLE_SIZE;                     /* DS:5ED8 */
+extern unsigned int EXPR_OFFSET2;                   /* DS:5EDA */
+extern unsigned int UNSIGNED_INT_TYPE;                     /* DS:5F36 */
+extern unsigned int EMIT_INTRINSIC_SYMBOL;                     /* DS:5F44 */
+extern unsigned int DOUBLE_TYPE_SIZE;                     /* DS:5F46 */
+extern signed char CURRENT_TOKEN_FLAGS;                      /* DS:5F4C */
+extern unsigned int CURRENT_TOKEN_FILE;                     /* DS:5F4E */
+extern unsigned int CURRENT_TOKEN_LINE;                     /* DS:5F50 */
+extern unsigned int CURRENT_TOKEN_LOC_WORD3;                     /* DS:5F52 */
+extern unsigned int CHAR_TYPE;                   /* DS:5F5E */
+extern unsigned int CURRENT_SCOPE;                     /* DS:5F60 */
+extern unsigned int TYPE_POOL;                      /* DS:5F62 */
+extern unsigned int TYPE_POOL_LENGTH;                     /* DS:5F66 */
+extern unsigned int TYPE_POOL_WORD6;                     /* DS:5F68 */
+extern unsigned char PARSER_RESET_BYTE_A;                    /* DS:5F6A */
+extern unsigned int STRING_LITERAL_SYMBOL;                     /* DS:5F6C */
+extern unsigned int TEMP_ENTRY_POOL_SEG;                     /* DS:5F6E */
+extern unsigned char NO_ERRORS_YET;                 /* DS:5F76 */
+extern unsigned int SHORT_TYPE;                     /* DS:5F78 */
+extern unsigned int LABEL_POOL_SEG;                     /* DS:5F7A */
+extern unsigned int FNBODY_WORD_A;                     /* DS:5F7E */
+extern unsigned int FNBODY_CLEARED_WORD_A;                     /* DS:5F80 */
+extern unsigned int MAIN_SYMBOL;                     /* DS:5F82 */
+extern unsigned int CONDITIONAL_ARM_DEPTH;                     /* DS:5F84 */
+extern unsigned int LINKAGE_STACK;                     /* DS:5F86 */
+extern unsigned int GLOBAL_SCOPE;                     /* DS:5F88 */
+extern unsigned int CSYM_POOL_SEG;                /* DS:5F8A */
+extern unsigned int TEMP_DESTRUCTOR_LIST;                     /* DS:5F92 */
+extern unsigned char PARSER_INIT_MARK_A5;                    /* DS:5F94 */
+extern unsigned int NEW_OPERATOR_SYMBOL;                     /* DS:5F9A */
+extern unsigned int TEMP_NAME_COUNTER;                     /* DS:5F9C */
+extern unsigned int IMPLICIT_FUNC_TYPE;                     /* DS:5F9E */
+extern unsigned int INT_FAR_FUNC_TYPE;                     /* DS:5FA0 */
+extern unsigned int RUNTIME_HELPER_FUNC_TYPE;                     /* DS:5FA2 */
+extern unsigned int GLOBAL_SCOPE_NAMES;                   /* DS:5FA4 */
+extern unsigned int INLINE_TOKEN_STREAM;                     /* DS:5FA6 */
+extern unsigned int PTRDIFF_TYPE;                     /* DS:5FA8 */
+extern unsigned int LIST_CELL_POOL_SEG;                     /* DS:5FAA */
+extern unsigned int CONS_CELL_POOL_SEG;                     /* DS:5FB2 */
+extern unsigned int HIDDEN_RETURN_PARAM_RECORD;                     /* DS:5FBA */
+extern unsigned char CPU_LEVEL_1_FLAG;                    /* DS:5FBC */
+extern unsigned char CPU_IS_286;                    /* DS:5FBD */
+extern unsigned int VTABLE_ENTRY_CLASS_TYPE;                     /* DS:5FBE */
+extern unsigned int FILE_INIT_EXPR_QUEUE;                     /* DS:5FC0 */
+extern unsigned int EXPR_START_FLAG_MASK;                     /* DS:5FC2 */
+extern unsigned int CHAR_POINTER_TYPE;                     /* DS:5FC4 */
+extern unsigned int TYPE_LOCAL;                     /* DS:5FC6 */
+extern unsigned char ENUM_BODY_TREE_FLAG;                    /* DS:5FC8 */
+extern unsigned int PLAIN_CHAR_KIND;                     /* DS:5FCA */
+extern unsigned int INT_NEAR_FUNC_TYPE;                     /* DS:5FCC */
+extern unsigned int VOID_NOARG_FUNC_TYPE;                     /* DS:5FCE */
+extern unsigned int BASE_LIST_SEG;                  /* DS:5FD0 */
+extern unsigned int SYMBOL_POOL_SEG;                   /* DS:5FD8 */
+extern unsigned int SCOPE_LINK10_MARK;                     /* DS:5FDC */
+extern unsigned int SCOPE_LINK10_MARK_HIGH;                     /* DS:5FDE */
+extern unsigned int VOID_POINTER_TYPE;                     /* DS:5FE0 */
+extern unsigned int IMPLICIT_FUNC_PTR_TYPE;                     /* DS:5FE2 */
+extern unsigned int REPLAY_STREAM_2;                     /* DS:5FEA */
+extern unsigned int REPLAY_STREAM_3;                     /* DS:5FEC */
+extern unsigned int FORMAL_POOL_SEG;            /* DS:5FEE */
+extern unsigned int PACKED_EXPR_POOL_SEG;                     /* DS:5FF6 */
+extern unsigned int CURRENT_CLASS_TYPE;                     /* DS:5FFE */
+extern unsigned char WARNING_SWITCH_STATE[];                  /* DS:6000 */
+extern unsigned char WARN_PRO_FLAG;                    /* DS:601A */
+extern unsigned int TOKEN_MASK;                     /* DS:603C */
+extern unsigned char IN_ERROR_RECOVERY;                   /* DS:603E */
+extern unsigned int INT_NEAR_FUNC_PTR_TYPE;                     /* DS:6040 */
+extern unsigned int INT_FAR_FUNC_PTR_TYPE;                     /* DS:6042 */
+extern unsigned int CURRENT_LINKAGE;                     /* DS:6044 */
+extern unsigned int STORAGE_RECORD_COUNT;                     /* DS:6046 */
+extern unsigned int TYPE_DEBUG_ID_COUNTER;                     /* DS:6048 */
+extern unsigned int DEBUG_CLASS_INDEX_NEXT;                     /* DS:604A */
+extern unsigned int DEBUG_MEMBER_COUNTER;                     /* DS:604C */
+extern unsigned char PARSER_RESET_BYTE_B;                    /* DS:604E */
+extern unsigned int DESTRUCTOR_ENTRY_SERIAL;                     /* DS:6050 */
+extern unsigned int DELETE_OPERATOR_SYMBOL;                     /* DS:6052 */
+extern unsigned int NON_CPP_CLEARED_WORD_B;                     /* DS:6054 */
+extern unsigned int CACHE_POOL;                     /* DS:6056 */
+extern unsigned int SIZE_T_TYPE;                     /* DS:605E */
+extern unsigned int MEMBER_PTR_PAD_MEMBER;                     /* DS:6060 */
+extern int C28_LITERAL_PATCH;                       /* DS:629C */
+extern unsigned int LOGICAL_LINE;                   /* DS:62B0 */
+extern unsigned int DIAG_FUNC_NAME_HIGH;                     /* DS:62AC */
+extern unsigned int CURRENT_FILE_NAME;                     /* DS:62AE */
+extern unsigned int OPERAND_LIST_BASE;                     /* DS:62B2 */
+extern unsigned int OPERATOR_STACK_OFFSET;                     /* DS:62B4 */
+extern unsigned int OPERATOR_STACK_POOL;                     /* DS:62B6 */
+extern unsigned int OPERAND_LIST_HEAD;                     /* DS:62BE */
+extern int OPERATOR_STACK_DEPTH;                              /* DS:62C0 */
+extern unsigned int MEMBER_INIT_EXPR;                     /* DS:62C4 */
+extern unsigned int COMPILE_FILE_COUNT;                     /* DS:62C6 */
+extern unsigned int C_DECL_SCOPE;                     /* DS:7D4A */
+extern char TOKEN_TEXT_BUFFER[];                          /* DS:62D0 */
+extern char EMIT_LIMIT;                             /* DS:72CE */
+extern char near NAME_BUFFER[];                     /* DS:72D0 */
+extern unsigned int C_FUNC_START_CLEARED_WORD;                     /* DS:72F2 */
+extern unsigned char MACRO_MODE;                    /* DS:7302 */
+extern unsigned char MODEL_FAR_DATA;                  /* DS:7304 */
+extern unsigned int CURRENT_LINE;                   /* DS:7306 */
+extern unsigned int LEX_FILE_SERIAL_NODE;                     /* DS:7308 */
+extern char MACRO_NAME_UNEXPANDED;                             /* DS:730E */
+extern unsigned char MACRO_MARK_FE_SEEN;                    /* DS:730F */
+extern unsigned int TYPE_POOL_LENGTH_MARK;                     /* DS:7310 */
+extern unsigned int PLAIN_INT_TYPE;                     /* DS:7316 */
+extern unsigned int STRING_CHAR_TYPE;                     /* DS:7318 */
+extern unsigned int IMPLICIT_FUNCTION_TYPE;                     /* DS:731A */
+extern unsigned int C_HELPER_FUNC_TYPE;                     /* DS:731C */
+extern unsigned int BACKEND_OUTPUT_BEGUN_FLAG;                     /* DS:731E */
+extern unsigned int SWITCH_CASE_LIST;                     /* DS:732A */
+extern unsigned int SWITCH_DEFAULT_LABEL;                     /* DS:732C */
+extern int STATEMENT_LABELED_FLAG;                              /* DS:732E */
+extern unsigned char COMPILER_TABLES_INIT_FLAG;                    /* DS:7330 */
+extern unsigned int BITFIELD_INIT_PENDING;                     /* DS:733E */
+extern unsigned int BITFIELD_INIT_BITS;                     /* DS:7340 */
+extern unsigned int BITFIELD_INIT_OFFSET;                     /* DS:7342 */
+extern unsigned char C_FUNC_DEF_SET_ONLY_FLAG;                    /* DS:7345 */
+extern unsigned int C_STRING_LITERAL_SYMBOL;                     /* DS:7354 */
+extern long HEAP_RESERVE_BYTES;                             /* DS:62C8 */
+extern unsigned int SCOPE_POOL_SEG;                       /* DS:7356 */
+extern unsigned int PARAM_SCOPE_MARK;                     /* DS:735A */
+extern unsigned int PARAM_SCOPE_MARK_AUX;                     /* DS:735C */
+extern unsigned int STRING_POOL_SEG;                      /* DS:7372 */
+extern unsigned int MEMBER_SEGMENT;                 /* DS:73C8 */
+extern unsigned int CONTEXT_PTR;                    /* DS:7CA0 */
+extern unsigned int DECLARATOR_NODE_POOL_SEG;                     /* DS:7CA2 */
+extern unsigned int EXPR_POOL_UNIT;                     /* DS:7CAE */
+extern unsigned int EXPR_POOL_USED;                     /* DS:7CB0 */
+extern unsigned int SEGMENT_POOL_USED;                     /* DS:7CB6 */
+extern unsigned int C_PARAM_POOL_SEG;                     /* DS:7CBA */
+extern char SAVED_OPTION_BLOCK[];                           /* DS:7CC2 */
+extern unsigned int SOURCE_FILE_LIST;                     /* DS:7D48 */
+extern unsigned int CURRENT_BANK_INDEX;                     /* DS:7D4C */
+extern unsigned int DIRECTIVE_MODE;                 /* DS:7D54 */
+extern unsigned int LINE_RECORD;                    /* DS:7D4E */
+extern unsigned int POOL_A;                         /* DS:7D5A */
+extern unsigned int POOL_A_STEP;                    /* DS:7D5C */
+extern unsigned int POOL_A_UNIT;                    /* DS:7D5E */
+extern char LINKER_Y_SWITCH_FLAGS[];                           /* DS:7D5F */
+extern unsigned int POOL_A_USED;                    /* DS:7D60 */
+extern unsigned int TOKEN_POOL;                     /* DS:7D62 */
+extern unsigned int TOKEN_POOL_STEP;                /* DS:7D64 */
+extern unsigned int TOKEN_POOL_UNIT;                /* DS:7D66 */
+extern unsigned int TOKEN_POOL_USED;                /* DS:7D68 */
+extern unsigned int LINE_POOL;                      /* DS:7D74 */
+extern unsigned int LINE_POOL_STEP;                 /* DS:7D76 */
+extern unsigned int CONDITION_MARK;                 /* DS:7D78 */
+extern unsigned int CONDITION_STATE;                /* DS:7D7A */
+extern unsigned int TOKEN_FILE_NODE;                     /* DS:7D80 */
+extern unsigned int TOKEN_LINE;                     /* DS:7D82 */
+extern unsigned int TOKEN_LENGTH;                     /* DS:7D84 */
+extern unsigned int CONTEXT_SEG;                    /* DS:7D90 */
+extern unsigned int CONTEXT_SEG_STEP;               /* DS:7D92 */
+extern unsigned int CONTEXT_SEG_UNIT;               /* DS:7D94 */
+extern unsigned int CONTEXT_SEG_USED;               /* DS:7D96 */
+extern unsigned int INPUT_BUFFER;                   /* DS:7DB0 */
+extern unsigned int INPUT_ACTIVE;                   /* DS:7D98 */
+extern unsigned int FREE_MACRO_CONTEXT_LIST;                     /* DS:7D9A */
+extern unsigned int INPUT_UNGET_FLAG;               /* DS:7D9C */
+extern unsigned int CURRENT_FILE_CONTEXT;                     /* DS:7D9E */
+extern unsigned int LEXER_INIT_CLEARED_WORD;                     /* DS:7DA0 */
+extern int INPUT_UNGET_CHAR;                        /* DS:7DA2 */
+extern unsigned int STRING_DATA;                    /* DS:7DA4 */
+extern long INPUT_FILE_POS;                         /* DS:7DA8 */
+extern unsigned int ECHO_NEXT_LINE;                     /* DS:7DAE */
+extern unsigned int CURRENT_SYMBOL;                 /* DS:7DB2 */
+extern unsigned int BREAK_POLL_COUNTER;                  /* DS:7DB4 */
+extern unsigned int COMPILE_FAILED;                     /* DS:7DBA */
+extern unsigned char C51_Y_LINK_OPTIONS[26];        /* DS:7DC0 */
+extern char near TOKEN_TEXT[3];                     /* DS:7DDA */
+extern unsigned int BSS_SEGMENT_NAME;                     /* DS:7E0C */
+extern unsigned int C52_FAR_SERIAL;                 /* DS:7E0E */
+extern unsigned int CODE_SEGMENT_NAME;                     /* DS:7DE0 */
+extern unsigned int BSS_GROUP_NAME;                     /* DS:7DE2 */
+extern unsigned int DATA_BSS_GROUPS_DIFFER;                     /* DS:7DE4 */
+extern unsigned int SYMBOL_A1;                      /* DS:7DE6 */
+extern unsigned int CODE_GROUP_NAME;                     /* DS:7DE8 */
+extern unsigned int BSS_SEGMENT_SEPARATE;                     /* DS:7DEA */
+extern unsigned int BSS_CLASS_NAME;                     /* DS:7DEC */
+extern unsigned int SYMBOL_A2;                      /* DS:7DEE */
+extern unsigned int CODE_CLASS_NAME;                     /* DS:7DF0 */
+extern char near C52_MODULE_NAME[];                 /* DS:7DF2 */
+extern unsigned int PSEUDO_REG_BP_SYMBOL;                     /* DS:7DFC */
+extern unsigned int PSEUDO_REG_SP_SYMBOL;                     /* DS:7DFE */
+extern unsigned int DATA_SEGMENT_NAME;                     /* DS:7E00 */
+extern unsigned int SYMBOL_B1;                      /* DS:7E02 */
+extern unsigned int DATA_GROUP_NAME;                     /* DS:7E04 */
+extern unsigned int BACKEND_MODE3_TYPE;                     /* DS:7E06 */
+extern unsigned int SYMBOL_B2;                      /* DS:7E08 */
+extern unsigned int DATA_CLASS_NAME;                     /* DS:7E0A */
+extern unsigned int MALLOC_POOL_LENGTH_MARK;                     /* DS:7E18 */
+extern unsigned int MALLOC_POOL_SEG;                     /* DS:7E10 */
+extern unsigned int MALLOC_POOL_LENGTH;                     /* DS:7E14 */
+extern unsigned int MALLOC_POOL_WORD6;                     /* DS:7E16 */
+extern unsigned int BCC_LINE_OFFSET;                /* DS:7E1A */
+extern unsigned int BCC_LINE_SEGMENT;               /* DS:7E1C */
+extern unsigned int PENDING_EXTERN_RECORD_TYPE;                     /* DS:7E1E */
+extern unsigned char ASM_MNEMONIC_FLAGS;                    /* DS:7E20 */
+extern char ASM_STATEMENT_BUFFER[];                           /* DS:7E21 */
+extern unsigned int PREAMBLE_POOL_SEG;                     /* 2.0 only: precompiled headers */
+extern unsigned int MACRO_SNAPSHOT_POOL_SEG;                     /* 2.0 only: precompiled headers */
+extern unsigned int PCH_INDEX_POOL_SEG;                     /* 2.0 only: precompiled headers */
+extern unsigned int PCH_DEPENDENCY_POOL_SEG;                     /* 2.0 only: precompiled headers */
+extern unsigned int CALL_ARGUMENT_NUMBER;                     /* DS:8026 */
+extern unsigned int CALL_FUNCTION_EXPR;                     /* DS:8028 */
+extern unsigned int C_UNNAMED_GLOBAL_LIST;                     /* DS:802A */
+extern unsigned int C_GLOBAL_SCOPE;                     /* DS:802C */
+extern char C_FUNCTION_NAME_BUFFER[];                            /* DS:802E */
+extern unsigned int C_FUNCTION_SCOPE;                     /* DS:8050 */
+extern unsigned int C_OLD_STYLE_PARAM_LIST;                     /* DS:8052 */
+extern unsigned int PARAM_NAME;                     /* DS:8054 */
+extern unsigned int C_DECL_CALL_CONVENTION;                     /* DS:8056 */
+extern unsigned int C_DECL_DISTANCE;                     /* DS:8058 */
+extern unsigned int C_DECLARATOR_NAME;                     /* DS:805A */
+extern unsigned int C_DECL_SOURCE_LINE;                     /* DS:805E */
+extern unsigned long C_DECL_START_POSITION;                    /* DS:8060 */
+extern unsigned int C_DECL_START_POSITION_HIGH;                     /* DS:8062 */
+extern unsigned int C_CURRENT_FUNCTION_SYMBOL;                     /* DS:8064 */
+extern unsigned int C_DECL_SOURCE_FILE;                     /* DS:8068 */
+extern unsigned int DECLARATOR_NAME_FILE;                     /* DS:8074 */
+extern unsigned int DECLARATOR_NAME;                     /* DS:806E */
+extern unsigned int DECLARATOR_NAME_LINE;                     /* DS:8072 */
+extern unsigned int OUTPUT_BUFFER_FILL;                     /* DS:8076 */
+extern unsigned int OUTPUT_BUFFER_SEG;                     /* DS:807A */
+extern unsigned int ASM_OUTPUT_PATH;                     /* DS:807E */
+extern unsigned int BACKEND_OWNER_TAG;                     /* DS:8080 */
+extern unsigned int BSS_SEGMENT_ID;                     /* DS:808A */
+extern unsigned int CODE_NODE_POOL_UNIT;                     /* DS:8090 */
+extern unsigned int CODE_NODE_POOL_USED;                     /* DS:8092 */
+extern unsigned int REG_HISTORY_POOL_SEG;                     /* DS:8096 */
+extern unsigned int HISTORY_END_OFFSET;                     /* DS:809A */
+extern unsigned int REG_HISTORY_POOL_FREE_LIST;                     /* DS:809C */
+extern unsigned int VARIABLE_TABLE_END;                     /* DS:80A2 */
+extern unsigned int VARIABLE_TABLE_FREE_LIST;                     /* DS:80A4 */
+extern unsigned int DEFAULT_CODE_SEGMENT_ID;                     /* DS:80A6 */
+extern unsigned int CODE_OP_POOL_SEG;                     /* DS:80A8 */
+extern unsigned int CODE_OP_POOL_UNIT;                     /* DS:80AC */
+extern unsigned int CODE_OP_POOL_USED;                     /* DS:80AE */
+extern unsigned int CASE_ENTRY_POOL_SEG;                     /* DS:80B0 */
+extern unsigned int CASE_ENTRY_POOL_UNIT;                     /* DS:80B4 */
+extern unsigned int CASE_ENTRY_POOL_USED;                     /* DS:80B6 */
+extern unsigned int POOL_E;                         /* DS:80B8 */
+extern unsigned int POOL_E_STEP;                    /* DS:80BA */
+extern unsigned int POOL_E_UNIT;                    /* DS:80BC */
+extern unsigned int POOL_E_USED;                    /* DS:80BE */
+extern unsigned int CODE_OPERAND_POOL_SEG;                     /* DS:80C0 */
+extern unsigned int CODE_OPERAND_POOL_UNIT;                     /* DS:80C4 */
+extern unsigned int CODE_OPERAND_POOL_USED;                     /* DS:80C6 */
+extern unsigned int POOL_F;                         /* DS:80C8 */
+extern unsigned int POOL_F_STEP;                    /* DS:80CA */
+extern unsigned int POOL_F_UNIT;                    /* DS:80CC */
+extern unsigned int POOL_F_USED;                    /* DS:80CE */
+extern unsigned int DATA_BYTE_POOL_LENGTH;                     /* DS:80D4 */
+extern unsigned int DATA_BYTE_POOL_WORD6;                     /* DS:80D6 */
+extern unsigned int LINE_NUMBER_POOL_SEG;                     /* DS:80D8 */
+extern unsigned int LINE_NUMBER_POOL_USED;                     /* DS:80DC */
+extern unsigned int LIVE_VALUE_POOL_SEG;                     /* DS:80E0 */
+extern unsigned int LIVE_VALUE_POOL_USED;                     /* DS:80E4 */
+extern unsigned int LIVE_VALUE_POOL_FREE_LIST;                     /* DS:80E6 */
+extern unsigned int DATA_SEGMENT_ID;                     /* DS:80E8 */
+extern unsigned int DEBUG_TYPE_COUNTER;                     /* DS:80EC */
+extern unsigned int SELECTED_SEGMENT_ID;                     /* DS:80EE */
+extern unsigned int SEGMENT_COUNT;                     /* DS:80F0 */
+extern unsigned int CODE_OUTPUT_FLAGS;                     /* DS:80F2 */
+extern unsigned int CODEGEN_FUNCTION_SYMBOL;                     /* DS:80F4 */
+extern unsigned int FUNCTION_CODE_SEGMENT;                     /* DS:80F6 */
+extern unsigned int FUNCTION_SOURCE_FILE;                     /* DS:80F8 */
+extern unsigned int FUNCTION_START_LINE;                     /* DS:80FA */
+extern unsigned int FUNCTION_SOURCE_POS_LOW;                     /* DS:80FC */
+extern unsigned int FUNCTION_SOURCE_POS_HIGH;                     /* DS:80FE */
+extern unsigned int CODE_BLOCK_LIST_HEAD;                     /* DS:8100 */
+extern unsigned int CODE_BLOCK_LIST_TAIL;                     /* DS:8102 */
+extern unsigned int FUNCTION_RETURN_LABEL;                     /* DS:8104 */
+extern unsigned int FRAME_LOCALS_SIZE;                     /* DS:8106 */
+extern unsigned int CODEGEN_PARAMS_SIZE;                     /* DS:8108 */
+extern unsigned int FRAME_HEADER_SIZE;                     /* DS:810A */
+extern unsigned int FUNCTION_OUTER_SCOPE_BLOCK;                     /* DS:810C */
+extern unsigned int CODEGEN_RETURN_TYPE;                     /* DS:810E */
+extern unsigned int CODEGEN_PARAM_LIST;                     /* DS:8110 */
+extern unsigned char CODEGEN_CALL_CONV;                    /* DS:8112 */
+extern unsigned int CODEGEN_FUNCTION_FLAGS;                     /* DS:8114 */
+extern unsigned int FUNCTION_SERIAL;                     /* DS:8116 */
+extern unsigned int CURRENT_CODE_BLOCK;                     /* DS:8118 */
+extern unsigned int CODE_OP_NEXT_INDEX;                     /* DS:811A */
+extern unsigned int CODEGEN_USED_REG_MASK;                     /* DS:811C */
+extern unsigned int FUNCTION_CLAIMED_REG_MASK;                     /* DS:811E */
+extern unsigned int SAVED_REG_MASK;                     /* DS:8120 */
+extern unsigned int LIVE_VALUE_SPILL_END;                     /* DS:8124 */
+extern unsigned int LIVE_VALUE_END;                     /* DS:8126 */
+extern unsigned int CURRENT_SCOPE_BLOCK;                     /* DS:8128 */
+extern unsigned int JUMP_OPT_KEEP_EMPTY_BLOCKS;                     /* DS:812E */
+extern signed char RESOLVED_REQUEST_COUNT;                      /* DS:8132 */
+extern unsigned int CURRENT_INSN_INDEX;                     /* DS:8134 */
+extern unsigned int BLOCK_CLAIMED_REG_MASK;                     /* DS:8136 */
+extern unsigned int ALLOCATABLE_REGISTER_MASK;                     /* DS:8138 */
+extern unsigned int REGALLOC_SCOPE_NODE;                     /* DS:813C */
+extern unsigned int PENDING_REGISTER_MASK;                     /* DS:8172 */
+extern unsigned int BLOCK_FREE_REGISTER_MASK;                     /* DS:8174 */
+extern signed char PENDING_RESULT_REGISTER;                      /* DS:8178 */
+extern int PENDING_REQUEST_COUNT;                              /* DS:817A */
+extern signed char SPILLED_REQUEST_COUNT;                      /* DS:817C */
+extern unsigned int CROSS_JUMP_CHANGED;                     /* DS:817E */
+extern unsigned int PEEPHOLE_STORE_STAMP;                     /* DS:8180 */
+extern unsigned int PEEPHOLE_MEMORY_STORE_STAMP;                     /* DS:81E2 */
+extern unsigned int OUTPUT_BUFFER_LIMIT;                     /* DS:825E */
+extern unsigned int OUTPUT_BUFFER_POS;                     /* DS:8260 */
+extern unsigned int CODE_BYTE_POOL_FREE_LIST;                     /* DS:8262 */
+extern unsigned int CODE_FRAGMENT_POOL_SEG;                     /* DS:8264 */
+extern unsigned int CODE_FRAGMENT_POOL_USED;                     /* DS:8268 */
+extern unsigned int CODE_FRAGMENT_POOL_FREE_LIST;                     /* DS:826A */
+extern unsigned int QUEUED_WORD_POOL_SEG;                     /* 2.0 only */
+extern unsigned int SEG_DATA_BLOCK_POOL_SEG;                     /* DS:8274 */
+extern unsigned int RELOCATION_POOL_SEG;                     /* DS:829C */
+extern unsigned int SEGDEF_POOL_SEG;                     /* DS:82AC */
+extern unsigned int SEGMENT_LIST_TAIL;                     /* DS:82B8 */
+extern unsigned int SELECTED_SEGDEF_ENTRY;                     /* DS:82BA */
+extern unsigned int SELECTED_SEGDEF_COPY;                     /* DS:82BC */
+extern unsigned int GROUP_LIST_HEAD;                     /* DS:82BE */
+extern unsigned int GROUP_LIST_TAIL;                     /* DS:82C0 */
+extern unsigned int GROUP_COUNT;                     /* DS:82C2 */
+extern unsigned int ASM_OUTPUT_FLAGS;                     /* DS:82C4 */
+extern unsigned int PARAM_FRAME_BASE;                     /* DS:82C6 */
+extern unsigned char STACK_BALANCE_NEEDED;                    /* DS:82CD */
+extern unsigned int FRAME_PUSHED_REG_BYTES;                     /* DS:82CE */
+extern int CALL_ARG_SPLIT_COUNT;                              /* DS:82D2 */
+extern unsigned int near EVAL_STACK_VALUES[];              /* DS:82D4 */
+extern unsigned int near EVAL_STACK_TEMP_NODES[];              /* DS:82D6 */
+extern unsigned int POOLED_NODE_STACK[];                   /* DS:8464 */
+extern unsigned int OUTER_SCOPE_EXIT_VALUE;                     /* DS:852E */
+extern unsigned int REGISTER_HISTORY_CURSOR;                     /* DS:8530 */
+extern unsigned int SWITCH_TABLE_LIST;                     /* DS:8532 */
+extern unsigned int CURRENT_CODE_FRAGMENT;                     /* DS:8536 */
+/* 1.01: fields of the asm operand records FIRST_ASM_OPERAND (DS:8544) and
+   SECOND_ASM_OPERAND (DS:854E), which the sources that use these names declare; 10 bytes
+   under -a (end comment). */
 #define OPERAND_FIELD(r,t,o) (*(t near *)((char near *)&(r)+(o)))
-#define FIRST_OPERAND_SEG_REG    OPERAND_FIELD(FIRST_ASM_OPERAND,unsigned char,2)  /* DS:8B2A; 1.01 DS:8546 */
-#define FIRST_OPERAND_INDEX_REG  OPERAND_FIELD(FIRST_ASM_OPERAND,unsigned char,3)  /* DS:8B2B; 1.01 DS:8547 */
-#define FIRST_OPERAND_REG        OPERAND_FIELD(FIRST_ASM_OPERAND,unsigned char,4)  /* DS:8B2C; 1.01 DS:8548 */
-#define FIRST_OPERAND_VALUE      OPERAND_FIELD(FIRST_ASM_OPERAND,unsigned int,6)   /* DS:8B2D; 1.01 DS:854A */
-#define SECOND_OPERAND_SEG_REG   OPERAND_FIELD(SECOND_ASM_OPERAND,unsigned char,2) /* DS:8B33; 1.01 DS:8550 */
-#define SECOND_OPERAND_INDEX_REG OPERAND_FIELD(SECOND_ASM_OPERAND,unsigned char,3) /* DS:8B34; 1.01 DS:8551 */
-#define SECOND_OPERAND_REG       OPERAND_FIELD(SECOND_ASM_OPERAND,unsigned char,4) /* DS:8B35; 1.01 DS:8552 */
-#define SECOND_OPERAND_VALUE     OPERAND_FIELD(SECOND_ASM_OPERAND,unsigned int,6)  /* DS:8B36; 1.01 DS:8554 */
-extern unsigned char near *OBJ_RECORD_CURSOR;              /* DS:8B44 */
-extern unsigned int OBJ_RECORD_CHECKSUM;                     /* DS:8B46 */
-extern unsigned int LINE_MARK_LAST_FILE;                     /* DS:8B48 */
-extern unsigned int SAVE_SS;                        /* DS:8B4A */
-extern unsigned int SAVE_SP;                        /* DS:8B4C */
-extern char near ENV_BUFFER[];                      /* DS:8B4E */
-extern char near SEARCH_BUFFER[];                   /* DS:8BCE */
+#define FIRST_OPERAND_SEG_REG    OPERAND_FIELD(FIRST_ASM_OPERAND,unsigned char,2)  /* DS:8546 */
+#define FIRST_OPERAND_INDEX_REG  OPERAND_FIELD(FIRST_ASM_OPERAND,unsigned char,3)  /* DS:8547 */
+#define FIRST_OPERAND_REG        OPERAND_FIELD(FIRST_ASM_OPERAND,unsigned char,4)  /* DS:8548 */
+#define FIRST_OPERAND_VALUE      OPERAND_FIELD(FIRST_ASM_OPERAND,unsigned int,6)   /* DS:854A */
+#define SECOND_OPERAND_SEG_REG   OPERAND_FIELD(SECOND_ASM_OPERAND,unsigned char,2) /* DS:8550 */
+#define SECOND_OPERAND_INDEX_REG OPERAND_FIELD(SECOND_ASM_OPERAND,unsigned char,3) /* DS:8551 */
+#define SECOND_OPERAND_REG       OPERAND_FIELD(SECOND_ASM_OPERAND,unsigned char,4) /* DS:8552 */
+#define SECOND_OPERAND_VALUE     OPERAND_FIELD(SECOND_ASM_OPERAND,unsigned int,6)  /* DS:8554 */
+extern unsigned char near *OBJ_RECORD_CURSOR;              /* DS:8562 */
+extern unsigned int OBJ_RECORD_CHECKSUM;                     /* DS:8564 */
+extern unsigned int LINE_MARK_LAST_FILE;                     /* DS:8566 */
+extern unsigned int SAVE_SS;                        /* DS:8568 */
+extern unsigned int SAVE_SP;                        /* DS:856A */
+extern char near ENV_BUFFER[];                      /* DS:856C */
+extern char near SEARCH_BUFFER[];                   /* DS:85EC */
 
 /* Strings the code reaches by address (names made from their text by
    tools/namestrings.py; the original passes their DS offsets). */
-extern char STR_C_7[];                              /* DS:0711 "C++" */
-extern char STR_C_8[];                              /* DS:0715 "C" */
-extern char STR_ARRAY_BOUNDS_2[];                   /* DS:35CF "Array bounds" */
-extern char STR_DEBUG_C_2[];                        /* DS:3825 "+\r\n\t?debug\tC " */
-extern char STR_EXTRN[];                            /* DS:3836 "\textrn\t" */
-extern char STR_NEAR_3[];                           /* DS:383E "near" */
-extern char STR_PUBLIC_2[];                         /* DS:384F "\tpublic\t" */
-extern char STR_EQU_S[];                            /* DS:3858 "\tequ\ts@+" */
-extern char STR_EQU[];                              /* DS:3861 "\tequ\t" */
-extern char STR_D[];                                /* DS:3875 "d@" */
-extern char STR_B[];                                /* DS:3878 "b@" */
-extern char STR_TURBOFLOAT_2[];                     /* DS:387C "__turboFloat" */
-extern char STR_COLON_2[];                          /* DS:38F8 ":" */
-extern char STR_SCOPY_2[];                          /* DS:3F8A "scopy@" */
-extern char STR_FTOL[];                             /* DS:3F91 "ftol@" */
-extern char STR_TEXT[];                             /* DS:52C8 "_TEXT" */
-extern char STR_STKLEN_2[];                         /* DS:52CE "_stklen" */
-extern char STR_BRKLVL[];                           /* DS:52D6 "__brklvl" */
-extern char STR_N[];                                /* DS:52F7 "N_" */
-extern char STR_F[];                                /* DS:52FA "F_" */
-extern char STR_SLXMUL[];                           /* DS:5338: near pointer to 533A, "lxmul@" */
-extern char STR_COLON_CR_NL[];                      /* DS:540A ":\r\n" */
-extern char STR_DEBUG_L[];                          /* DS:540E "\t?debug\tL " */
-extern char STR_DW[];                               /* DS:5419 "dw\t" */
-extern char STR_SHORT[];                            /* DS:541D "short " */
-extern char STR_NEAR_PTR[];                         /* DS:5424 "near ptr " */
-extern char STR_FAR_PTR[];                          /* DS:542E "far ptr " */
-extern char STR_TAB_AT_AT[];                        /* DS:5437 "\t@@" */
-extern char STR_JMP[];                              /* DS:543B "\tjmp\t" */
-extern char STR_OBJ_3[];                            /* DS:54DA ".obj" */
-extern char STR_DGROUP_2[];                         /* DS:54DF "DGROUP@" */
-extern char STR_TC86_BORLAND_TURBO_C_2_0[];         /* DS:5537 "TC86 Borland Turbo C++ 2.0" */
-extern char STR_MOV_BX_SP[];                        /* DS:55D1 "\tmov\tbx,sp\r\n" */
-extern char STR_ADD_SS_BX[];                        /* DS:55DE "\tadd\tss:[bx+" */
-extern char STR_RBRACKET_COMMA[];                   /* DS:55EB "]," */
-extern char STR_JMP_FAR_PTR[];                      /* DS:55EE "\r\n\tjmp\tfar ptr " */
-extern char STR_JMP_NEAR_PTR[];                     /* DS:55FE "\r\n\tjmp\tnear ptr " */
-extern char STR_ASM_2[];                            /* DS:560F ".asm" */
-extern char STR_286[];                              /* DS:5614 "\t.286\r\n" */
-extern char STR_287[];                              /* DS:561C "\t.287\r\n" */
-extern char STR_286P[];                             /* DS:5624 "\t.286p\r\n" */
-extern char STR_IFNDEF_VERSION_DEBUG_MACRO_E[];     /* DS:562D "\tifndef\t??version\r\n?debug\tmacro\r\n" */
-extern char STR_QUOTE_CR_NL[];                      /* DS:5730 ""\r\n" */
-extern char STR_GROUP[];                            /* DS:5734 "\tgroup\t" */
-extern char STR_ASSUME_CS_2[];                      /* DS:573C "\tassume\tcs:" */
-extern char STR_DS[];                               /* DS:5748 ",ds:" */
-extern char STR_D_LABEL_BYTE_D_W_LABEL_WORD[];      /* DS:574D "d@\tlabel\tbyte\r\nd@w\tlabel\tword\r\n" */
-extern char STR_B_LABEL_BYTE_B_W_LABEL_WORD[];      /* DS:576D "b@\tlabel\tbyte\r\nb@w\tlabel\tword\r\n" */
-extern char STR_DEBUG_C_E9[];                       /* DS:578D "\t?debug\tC E9\r\n" */
-extern char STR_S_LABEL_BYTE[];                     /* DS:579C "s@\tlabel\tbyte\r\n" */
-extern char STR_EXTRN_DGROUP_WORD[];                /* DS:57B1 "\textrn\tDGROUP@:word\r\n" */
-extern char STR_EXTRN_TURBOFLOAT_WORD[];            /* DS:57C7 "\textrn\t__turboFloat:word\r\n" */
-extern char STR_JMP_WORD_PTR_CS[];                  /* DS:57EA "\tjmp\tword ptr cs:@" */
-extern char STR_C_6[];                              /* DS:57FD "@C" */
-extern char STR_BX[];                               /* DS:5800 "[bx]\r\n" */
-extern char STR_MOV_BX_OFFSET[];                    /* DS:5807 "\tmov\tbx,offset " */
-extern char STR_MOV[];                              /* DS:5817 "\tmov\t" */
-extern char STR_CS_DGROUP[];                        /* DS:581D ",cs:DGROUP@\r\n" */
-extern char STR_JMP_WORD_PTR_CS_BX[];               /* DS:582B "\tjmp\tword ptr cs:[bx+" */
-extern char STR_DEBUG_C_3[];                        /* DS:5873 "\t?debug\tC " */
-extern char STR_DEBUG_C_4[];                        /* DS:587E "+\r\n\t?debug\tC " */
-extern char STR_PUSH_CS_CALL[];                     /* DS:588C "push\tcs\r\n\tcall\t" */
-extern char STR_DB_0CBH[];                          /* DS:589C "db\t0cbh\r\n" */
-extern char STR_FCOMPP[];                           /* DS:58A6 "FCOMPP\r\n" */
-extern char STR_P_ST[];                             /* DS:58AF "P\tst(" */
-extern char STR_ST_0[];                             /* DS:58B5 "),st( 0 )\r\n" */
-extern char STR_ST_0_ST[];                          /* DS:58C1 "st(0),st(" */
-extern char STR_0[];                                /* DS:58CB ",0\r\n" */
-extern char STR_AX_AX[];                            /* DS:58D0 "ax,ax," */
-extern char STR_BYTE[];                             /* 1.01: DS:55B6 "byte" (2.0: DS:5979 "\rbyte") */
-extern char STR_WORD[];                             /* DS:597F "word" */
-extern char STR_FAR_2[];                            /* DS:5990 "far" */
-extern char STR_SEGMENT[];                          /* DS:5994 "\tsegment " */
-extern char STR_PARA[];                             /* DS:599E "para" */
-extern char STR_PUBLIC[];                           /* DS:59A3 " public " */
-extern char STR_CRLF_3[];                           /* DS:59AC "\r\n" */
-extern char STR_SEGMENT_VIRTUAL[];                  /* DS:59AF "\tsegment\tvirtual\r\n" */
-extern char STR_DB_2[];                             /* DS:59C2 "\tdb\t" */
-extern char STR_DUP_0[];                            /* DS:59C7 " dup (0)\r\n" */
-extern char STR_DUP[];                              /* DS:59D2 " dup (?)\r\n" */
-extern char STR_ASSUME_CS[];                        /* DS:59DD "\tassume\tcs:" */
-extern char STR_PROC[];                             /* DS:59E9 "\tproc\t" */
-extern char STR_NEAR_2[];                           /* DS:59F0 "near" */
-extern char STR_LABEL[];                            /* DS:59F5 "\tlabel\t" */
-extern char STR_DW_2[];                             /* DS:5A05 "\tdw\t" */
-extern char STR_DD[];                               /* DS:5A0A "\tdd\t" */
-extern char STR_C_5[];                              /* DS:5A0F "@C" */
-extern char STR_LABEL_WORD[];                       /* DS:5A12 "\tlabel\tword\r\n" */
-extern char STR_FIARQQ[];                           /* DS:5AC4 "FIARQQ" */
-extern char STR_FJARQQ[];                           /* DS:5ACB "FJARQQ" */
-extern char STR_FIERQQ[];                           /* DS:5AD2 "FIERQQ" */
-extern char STR_FISRQQ[];                           /* DS:5AD9 "FISRQQ" */
-extern char STR_FJSRQQ[];                           /* DS:5AE0 "FJSRQQ" */
-extern char STR_FICRQQ[];                           /* DS:5AE7 "FICRQQ" */
-extern char STR_FJCRQQ[];                           /* DS:5AEE "FJCRQQ" */
-extern char STR_FIDRQQ[];                           /* DS:5AF5 "FIDRQQ" */
+extern char STR_C_7[];                              /* DS:06BF "C++" */
+extern char STR_C_8[];                              /* DS:06C3 "C" */
+extern char STR_ARRAY_BOUNDS_2[];                   /* DS:31EF "Array bounds" */
+extern char STR_DEBUG_C_2[];                        /* DS:344F "+\r\n\t?debug\tC " */
+extern char STR_EXTRN[];                            /* DS:3460 "\textrn\t" */
+extern char STR_NEAR_3[];                           /* DS:3468 "near" */
+extern char STR_PUBLIC_2[];                         /* DS:346D "\tpublic\t" */
+extern char STR_EQU_S[];                            /* DS:3476 "\tequ\ts@+" */
+extern char STR_EQU[];                              /* DS:347F "\tequ\t" */
+extern char STR_D[];                                /* DS:3493 "d@" */
+extern char STR_B[];                                /* DS:3496 "b@" */
+extern char STR_TURBOFLOAT_2[];                     /* DS:349A "__turboFloat" */
+extern char STR_COLON_2[];                          /* DS:3516 ":" */
+extern char STR_SCOPY_2[];                          /* DS:3B98 "scopy@" */
+extern char STR_FTOL[];                             /* DS:3B9F "ftol@" */
+extern char STR_TEXT[];                             /* DS:4F58 "_TEXT" */
+extern char STR_STKLEN_2[];                         /* DS:4F5E "_stklen" */
+extern char STR_BRKLVL[];                           /* DS:4F66 "__brklvl" */
+extern char STR_N[];                                /* DS:4F87 "N_" */
+extern char STR_F[];                                /* DS:4F8A "F_" */
+extern char STR_SLXMUL[];                           /* DS:5006: near pointer to 533A, "lxmul@" */
+extern char STR_COLON_CR_NL[];                      /* DS:50C0 ":\r\n" */
+extern char STR_DEBUG_L[];                          /* DS:50C4 "\t?debug\tL " */
+extern char STR_DW[];                               /* DS:50CF "dw\t" */
+extern char STR_SHORT[];                            /* DS:50D3 "short " */
+extern char STR_NEAR_PTR[];                         /* DS:50DA "near ptr " */
+extern char STR_FAR_PTR[];                          /* DS:50E4 "far ptr " */
+extern char STR_TAB_AT_AT[];                        /* DS:50ED "\t@@" */
+extern char STR_JMP[];                              /* DS:50F1 "\tjmp\t" */
+extern char STR_OBJ_3[];                            /* DS:5190 ".obj" */
+extern char STR_DGROUP_2[];                         /* DS:5195 "DGROUP@" */
+extern char STR_TC86_BORLAND_TURBO_C_2_0[];         /* DS:51ED "TC86 Borland Turbo C++ 1.01" */
+extern char STR_MOV_BX_SP[];                        /* DS:5289 "\tmov\tbx,sp\r\n" */
+extern char STR_ADD_SS_BX[];                        /* DS:5296 "\tadd\tss:[bx+" */
+extern char STR_RBRACKET_COMMA[];                   /* DS:52A3 "]," */
+extern char STR_JMP_FAR_PTR[];                      /* DS:52A6 "\r\n\tjmp\tfar ptr " */
+extern char STR_JMP_NEAR_PTR[];                     /* DS:52B6 "\r\n\tjmp\tnear ptr " */
+extern char STR_ASM_2[];                            /* DS:52C7 ".asm" */
+extern char STR_286[];                              /* DS:52CC "\t.286\r\n" */
+extern char STR_287[];                              /* DS:52D4 "\t.287\r\n" */
+extern char STR_286P[];                             /* DS:52DC "\t.286p\r\n" */
+extern char STR_IFNDEF_VERSION_DEBUG_MACRO_E[];     /* DS:52E5 "\tifndef\t??version\r\n?debug\tmacro\r\n" */
+extern char STR_QUOTE_CR_NL[];                      /* DS:53BD ""\r\n" */
+extern char STR_GROUP[];                            /* DS:53C1 "\tgroup\t" */
+extern char STR_ASSUME_CS_2[];                      /* DS:53C9 "\tassume\tcs:" */
+extern char STR_DS[];                               /* DS:53D5 ",ds:" */
+extern char STR_D_LABEL_BYTE_D_W_LABEL_WORD[];      /* DS:53DA "d@\tlabel\tbyte\r\nd@w\tlabel\tword\r\n" */
+extern char STR_B_LABEL_BYTE_B_W_LABEL_WORD[];      /* DS:53FA "b@\tlabel\tbyte\r\nb@w\tlabel\tword\r\n" */
+extern char STR_DEBUG_C_E9[];                       /* DS:541A "\t?debug\tC E9\r\n" */
+extern char STR_S_LABEL_BYTE[];                     /* DS:5429 "s@\tlabel\tbyte\r\n" */
+extern char STR_EXTRN_DGROUP_WORD[];                /* DS:543E "\textrn\tDGROUP@:word\r\n" */
+extern char STR_EXTRN_TURBOFLOAT_WORD[];            /* DS:5454 "\textrn\t__turboFloat:word\r\n" */
+extern char STR_JMP_WORD_PTR_CS[];                  /* DS:5477 "\tjmp\tword ptr cs:@" */
+extern char STR_C_6[];                              /* DS:548A "@C" */
+extern char STR_BX[];                               /* DS:548D "[bx]\r\n" */
+extern char STR_MOV_BX_OFFSET[];                    /* DS:5494 "\tmov\tbx,offset " */
+extern char STR_MOV[];                              /* DS:54A4 "\tmov\t" */
+extern char STR_CS_DGROUP[];                        /* DS:54AA ",cs:DGROUP@\r\n" */
+extern char STR_JMP_WORD_PTR_CS_BX[];               /* DS:54B8 "\tjmp\tword ptr cs:[bx+" */
+extern char STR_DEBUG_C_3[];                        /* DS:5500 "\t?debug\tC " */
+extern char STR_DEBUG_C_4[];                        /* DS:550B "+\r\n\t?debug\tC " */
+extern char STR_PUSH_CS_CALL[];                     /* DS:5519 "push\tcs\r\n\tcall\t" */
+extern char STR_DB_0CBH[];                          /* DS:5529 "db\t0cbh\r\n" */
+extern char STR_FCOMPP[];                           /* DS:5533 "FCOMPP\r\n" */
+extern char STR_P_ST[];                             /* DS:553C "P\tst(" */
+extern char STR_ST_0[];                             /* DS:5542 "),st(0)\r\n" */
+extern char STR_ST_0_ST[];                          /* DS:554C "st(0),st(" */
+extern char STR_0[];                                /* DS:5556 ",0\r\n" */
+extern char STR_AX_AX[];                            /* DS:555B "ax,ax," */
+extern char STR_BYTE[];                             /* DS:55B6 "byte" */
+extern char STR_WORD[];                             /* DS:55BB "word" */
+extern char STR_FAR_2[];                            /* DS:55CC "far" */
+extern char STR_SEGMENT[];                          /* DS:55D0 "\tsegment " */
+extern char STR_PARA[];                             /* DS:55DA "para" */
+extern char STR_PUBLIC[];                           /* DS:55DF " public " */
+extern char STR_CRLF_3[];                           /* DS:55E8 "\r\n" */
+extern char STR_SEGMENT_VIRTUAL[];                  /* DS:55EB "\tsegment\tvirtual\r\n" */
+extern char STR_DB_2[];                             /* DS:55FE "\tdb\t" */
+extern char STR_DUP_0[];                            /* DS:5603 " dup (0)\r\n" */
+extern char STR_DUP[];                              /* DS:560E " dup (?)\r\n" */
+extern char STR_ASSUME_CS[];                        /* DS:5619 "\tassume\tcs:" */
+extern char STR_PROC[];                             /* DS:5625 "\tproc\t" */
+extern char STR_NEAR_2[];                           /* DS:562C "near" */
+extern char STR_LABEL[];                            /* DS:5631 "\tlabel\t" */
+extern char STR_DW_2[];                             /* DS:5641 "\tdw\t" */
+extern char STR_DD[];                               /* DS:5646 "\tdd\t" */
+extern char STR_C_5[];                              /* DS:564B "@C" */
+extern char STR_LABEL_WORD[];                       /* DS:564E "\tlabel\tword\r\n" */
+extern char STR_FIARQQ[];                           /* DS:519D "FIARQQ" */
+extern char STR_FJARQQ[];                           /* DS:51A4 "FJARQQ" */
+extern char STR_FIERQQ[];                           /* DS:51AB "FIERQQ" */
+extern char STR_FISRQQ[];                           /* DS:51B2 "FISRQQ" */
+extern char STR_FJSRQQ[];                           /* DS:51B9 "FJSRQQ" */
+extern char STR_FICRQQ[];                           /* DS:51C0 "FICRQQ" */
+extern char STR_FJCRQQ[];                           /* DS:51C7 "FJCRQQ" */
+extern char STR_FIDRQQ[];                           /* DS:51CE "FIDRQQ" */
 
 /* Strings the code reaches by address (names made from their text by
    tools/namestrings.py; the original passes their DS offsets). */
-extern char STR_RPAREN[];                           /* DS:58D7 ")" */
-extern char STR_SEG[];                              /* DS:58D9 "seg " */
-extern char STR_BYTE_2[];                           /* DS:58DE "byte" */
-extern char STR_QWORD[];                            /* DS:58E3 "qword" */
-extern char STR_DWORD[];                            /* DS:58E9 "dword" */
-extern char STR_TBYTE[];                            /* DS:58EF "tbyte" */
-extern char STR_FAR_5[];                            /* DS:58F5 "far" */
-extern char STR_NEAR_6[];                           /* DS:58F9 "near" */
+extern char STR_RPAREN[];                           /* DS:5562 ")" */
+extern char STR_SEG[];                              /* DS:5564 "seg " */
+extern char STR_BYTE_2[];                           /* DS:5569 "byte" */
+extern char STR_QWORD[];                            /* DS:556E "qword" */
+extern char STR_DWORD[];                            /* DS:5574 "dword" */
+extern char STR_TBYTE[];                            /* DS:557A "tbyte" */
+extern char STR_FAR_5[];                            /* DS:5580 "far" */
+extern char STR_NEAR_6[];                           /* DS:5584 "near" */
 
-extern signed char REGISTER_NEED_TABLE[];           /* DS:51DF: register need by operator class (x21) and value kind */
-extern char STR_END_CRLF_EOF[];                     /* DS:57E2 "\tend\r\n\x1a" */
+extern signed char REGISTER_NEED_TABLE[];           /* DS:4EA5: register need by operator class (x21) and value kind */
+extern char STR_END_CRLF_EOF[];                     /* DS:546F "\tend\r\n\x1a" */
 
-/* Turbo C++ 1.01: this is bc20/bcc's DATA.H (2.0's addresses) without the data 2.0
-   added for code 1.01 does not have, so that a carried source that uses it fails to
+/* Turbo C++ 1.01: this is bc20/bcc's DATA.H, with TCC.EXE's addresses and without the data
+   2.0 added for code 1.01 does not have, so that a carried source that uses it fails to
    compile: the sign that 1.01 lacks that code path (src/include/README.md).
-     OPTION_SS_EQUALS_DS  DS:177A  the SS==DS test of near pointer modes 3 and 4 (1.01
-                                   tests OPTION_DS_NOT_SS and MODEL_FAR_DATA only)
-     POOL_HASH            DS:789C  the bank of based-pointer base names (1.01 keeps
-                                   them in STRING_POOL_SEG, declared above)
-     DEFAULT_SOURCE_EXT   DS:14F9  the default source extension set by -P (1.01's
-                                   driver/DRVLINK.C picks ".cpp" or ".c" by OPTION_FLAGS)
-   OPTION_WINDOWS_MODE (DS:1776) is 2.0-only too, but module headers and sources
-   declare it, not this file.
-   TYPECHECK_OP_FLAGS names the flag table itself (2.0's DS:3545, 1.01's DS:3164), indexed
-   [op-8] as TCC.EXE does (expr/EXPRPARS.C), where bc20/bcc named the biased base DS:3535
-   that 2.0's code indexes [op]; CODE_OP_INFO_TABLE's and OPCODE_DESC_BYTE8's comments give
-   1.01's entry offsets too.
-   BCC_TREE_LINK is STMT_SCOPE_BLOCK (#define): in 1.01 both are the word at DS:5CE0. The
-   C front end (STMTC.C, CDECL.C) and the C++ front end (FUNCDEF.C, CPPSCOPE.C, CTORBODY.C,
+   OPTION_SS_EQUALS_DS the SS==DS test of near pointer modes 3 and 4 (1.01 tests
+   OPTION_DS_NOT_SS and MODEL_FAR_DATA only) POOL_HASH the bank of based-pointer base names
+   (1.01 keeps them in STRING_POOL_SEG, declared above) DEFAULT_SOURCE_EXT the default
+   source extension set by -P (1.01's driver/DRVLINK.C picks ".cpp" or ".c" by OPTION_FLAGS)
+   OPTION_WINDOWS_MODE is 2.0-only too, but module headers and sources declare it, not this
+   file. TYPECHECK_OP_FLAGS names the flag table itself (DS:3164), indexed [op-8] as TCC.EXE
+   does (expr/EXPRPARS.C), where 2.0's code indexes [op] from a base 16 bytes lower.
+   BCC_TREE_LINK is STMT_SCOPE_BLOCK (#define): in 1.01 both are the word at DS:5CE0. The C
+   front end (STMTC.C, CDECL.C) and the C++ front end (FUNCDEF.C, CPPSCOPE.C, CTORBODY.C,
    DEBUGREC.C) lay out their per-function state over the same bytes: the C one as char
    RETURN_FORM_SEEN, int STMT_SCOPE_BLOCK, int STRUCT_RETURN_PARAM; the C++ one as int
    RETURN_FORM_SEEN, int BCC_TREE_LINK, char CODE_UNREACHABLE, char
    STMT_NO_GOTO_OR_LABEL_FLAG, int LOOP_NEST_FACTOR. 2.0 packs bytes, so its C words are one
-   byte below its C++ words (5EE1/5EE2, 5EE3/5EE4); 1.01's -a pads the char, and both
-   names land on DS:5CE0 (TCC.EXE: FUNCDEF writes [5CE0] from CURRENT_SCOPE, STMTC and
-   CDECL save and set it, CPPSCOPE compares with it, DEBUGREC reads it). Neither 2.0 name
-   is a mislabel.
+   byte below its C++ words; 1.01's -a pads the char, and both names land on DS:5CE0
+   (TCC.EXE: FUNCDEF writes [5CE0] from CURRENT_SCOPE, STMTC and CDECL save and set it,
+   CPPSCOPE compares with it, DEBUGREC reads it). Neither 2.0 name is a mislabel.
    CODE_UNREACHABLE is the low byte of STRUCT_RETURN_PARAM (#define), the same overlay one
    word on: 1.01's C++ char at DS:5CE2 is the C word's first byte (STMTCPP.C).
-   TAG_BODY_POOL_SEG (DS:5F3E) is 2.0's too (1.01 keeps tag bodies in TYPE_POOL; POOL.H's
-   TAG_W reads that), but stays declared: 18 carried sources name it, and removing it
-   stops 13 of them from compiling (docs/TOOLCHAIN.md). A source must not use it.
-   FIRST_OPERAND_* and SECOND_OPERAND_* are #defines, not externs: they name fields of
-   FIRST_ASM_OPERAND and SECOND_ASM_OPERAND, which 2.0 packs into 9 bytes (kind word 0,
-   segment override 2, index 3, register 4, value 5, symbol 7) and 1.01's -a lays out in
-   10 (value 6, symbol 8; TCC.EXE clears 0Ah bytes and copies the records with cx=0Ah).
-   bc20/bcc declared each field as a variable at 2.0's address; the macros give 1.01's
-   offsets from the record, which each source that uses them declares (EMITINSN.C as a
-   struct Operand, EMITBLK.C as a word), so carried sources compile unchanged.
-   SCOPE_POOL_SEG is declared here (bc20/bcc left it to the sources and module headers,
-   since INITPOOL.H declares it as a struct Pool, as with STRING_POOL_SEG).
-   OPERATOR_HELPER_NAME_TABLE is the address EMIT_OPERATOR_HELPER (CGEXPR.C) indexes by
-   operator*4 + value kind*2: 2.0's DS:5235, 1.01's DS:4F08, 36h before the first name
-   pointer in both. In 2.0 that is also where EXPR_REGISTER_NEED's operator class table
-   starts (FLOWBLK.C reads it [op-1]), and COMPARE_OP_TO_JUMP's two jump kind tables are
-   +45 and +51 from it (indexed by compare ops 1Dh..22h); 2.0's sources write them so.
-   1.01 orders the data differently (class table at DS:4EFB, then the jump kinds, a pad
-   byte, the name pointers at DS:4F3E), so the class table and the jump kind tables have
-   names of their own: OPERATOR_CLASS_TABLE (DS:4EFB), UNSIGNED_COMPARE_JUMP_KIND
-   (DS:4F14) and SIGNED_COMPARE_JUMP_KIND (DS:4F1A), given 2.0's addresses in the
-   comments. The two jump kind names, like OPERATOR_HELPER_NAME_TABLE, are the biased
-   bases the code indexes, not the first byte of their data. */
+   TAG_BODY_POOL_SEG is 2.0's too (1.01 keeps tag bodies in TYPE_POOL; POOL.H's TAG_W reads
+   that), but stays declared: 18 carried sources name it, and removing it stops 13 of them
+   from compiling (docs/TOOLCHAIN.md). A source must not use it. FIRST_OPERAND_* and
+   SECOND_OPERAND_* are #defines, not externs: they name fields of FIRST_ASM_OPERAND and
+   SECOND_ASM_OPERAND, which 2.0 packs into 9 bytes (kind word 0, segment override 2, index
+   3, register 4, value 5, symbol 7) and 1.01's -a lays out in 10 (value 6, symbol 8;
+   TCC.EXE clears 0Ah bytes and copies the records with cx=0Ah). bc20/bcc declared each
+   field as a variable at 2.0's address; the macros give 1.01's offsets from the record,
+   which each source that uses them declares (EMITINSN.C as a struct Operand, EMITBLK.C as a
+   word), so carried sources compile unchanged. SCOPE_POOL_SEG is declared here (bc20/bcc
+   left it to the sources and module headers, since INITPOOL.H declares it as a struct Pool,
+   as with STRING_POOL_SEG). OPERATOR_HELPER_NAME_TABLE is the address EMIT_OPERATOR_HELPER
+   (CGEXPR.C) indexes by operator*4 + value kind*2: DS:4F08, 36h before the first name
+   pointer. In 2.0 that is also where EXPR_REGISTER_NEED's operator class table starts
+   (FLOWBLK.C reads it [op-1]), and COMPARE_OP_TO_JUMP's two jump kind tables are +45 and
+   +51 from it (indexed by compare ops 1Dh..22h); 2.0's sources write them so. 1.01 orders
+   the data differently (class table at DS:4EFB, then the jump kinds, a pad byte, the name
+   pointers at DS:4F3E), so the class table and the jump kind tables have names of their
+   own: OPERATOR_CLASS_TABLE (DS:4EFB), UNSIGNED_COMPARE_JUMP_KIND (DS:4F14) and
+   SIGNED_COMPARE_JUMP_KIND (DS:4F1A). The two jump kind names, like
+   OPERATOR_HELPER_NAME_TABLE, are the biased bases the code indexes, not the first byte of
+   their data. */
 
 #endif

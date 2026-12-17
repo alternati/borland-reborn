@@ -1,7 +1,7 @@
 /* target: ovr149_C209UNIT */
 /* Role: switch lowering (compare tree, table scan, jump table). Entry points: LOWER_SWITCH,
    EMIT_SWITCH_TABLES. Map of all sources: docs/SOURCE-MAP.md. */
-/* Original CO05C (ovr_1d6c_a3dc) as one source. */
+/* The whole of overlay ovr149 (3080 bytes). */
 /* opts: -mm -G -O -Z -p -Y -a */
 /* Overview: switch statements. The parser leaves one switch block (kind 4, FLOWBLK.C
    NEW_SWITCH_BLOCK) per switch: the selector's ops (CNODE_SWITCH_LOW_OP, and
@@ -20,16 +20,14 @@
    The tables themselves are emitted after the function (EMIT_SWITCH_TABLES, called by
    GENERATE_FUNCTION_CODE after the epilogue) from table records: flow blocks reused as
    records (kind 1 value table, kind 2 jump table; CNODE_CASE_LIST the first case, offset
-   0x14 (named CNODE_SCOPE_OWN_REGS) the number of cases) linked through word 6, which is
-   CNODE_NEXT, on SWITCH_TABLE_LIST.
-   Probable meanings: code op 0x81 CMP word, 0x28 SUB word, 0x1F ADD word, 0x4D OR word,
-   0x99 a copy of the selector into a register, 0xB6 a load of its left operand into BX
-   and its right operand into CX (the pair CGOPER.C uses for long helper calls), 0xB0
-   and 0xAF the table address load and the jump
-   through the table (emitted by output hooks), 0x16 an indirect word with a segment
-   override (BX with CS, register 14), constant ops 10; jump kinds 1 always, 3 signed
-   greater, 5 unsigned above, 0x0A equal, 0x0B not equal, 0x17 probably LOOP (count in
-   CX). The _SI/_DI/_ES register code is a shape kept for byte matching. */
+   0x14 (named CNODE_SCOPE_OWN_REGS) the number of cases) linked through CNODE_NEXT on
+   SWITCH_TABLE_LIST. Code ops: 0x80 CMP word, 0x28 SUB word, 0x1F ADD word, 0x4D OR word,
+   0x98 a copy of the selector into a register, 0xB5 a load of its left operand into BX and
+   its right operand into CX (the pair CGOPER.C uses for long helper calls), 0xAF and 0xAE
+   the table address load and the jump through the table (emitted by output hooks), 0x16 an
+   indirect word with a segment override (BX with CS, register 14), constant ops 0x0A; jump
+   kinds 1 always, 3 signed greater, 5 unsigned above, 0x0A equal, 0x0B not equal, 0x17
+   probably LOOP (count in CX). match: the _SI/_DI/_ES register code. */
 #include <dos.h>
 #include "DATA.H"
 #include "POOL.H"
@@ -42,8 +40,8 @@
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
-/* ---- STAOV06E (listing ovr_1d6c_a3dc:3DC0) ---- */
-/* LINK_NODE: pushes table record 'node' on SWITCH_TABLE_LIST (link in word 6). */
+/* ---- LINK_NODE (ovr149:0000) ---- */
+/* LINK_NODE: pushes table record 'node' on SWITCH_TABLE_LIST (link in CNODE_NEXT). */
 static void near pascal LINK_NODE(unsigned int node)
 {
     CNODE_W(node,CNODE_NEXT) = SWITCH_TABLE_LIST;
@@ -58,7 +56,7 @@ extern unsigned int far pascal NEW_BLOCK(void);
 extern void far pascal SPLICE_BLOCK_CHAIN(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int,unsigned char,unsigned int,unsigned int);
 
-/* ---- STAOV06F (listing ovr_1d6c_a3dc:3DDD) ---- */
+/* ---- LOWER_SWITCH (ovr149:001D) ---- */
 /* LOWER_SWITCH: lowers switch block 'node' (see the overview for the choice of shape).
    Without cases it just becomes a code block (selector evaluated, then the default jump
    stays). For a compare tree, the selector is copied into fresh ops in a new block,
@@ -92,8 +90,8 @@ void far pascal LOWER_SWITCH(register unsigned int node)
     _DX=CNODE_W(node,CNODE_SWITCH_LOW_OP);
     low_expr=_DX;    /* 1.01: low stored first */
     high_expr=_AX;
-    low_expr=NEW_CODE_NODE(OPC_COPY_ANY_W /* 1.01: 2.0's 0x99 */,0,low_expr,0);
-    if (high_expr) high_expr=NEW_CODE_NODE(OPC_COPY_ANY_W /* 1.01: 2.0's 0x99 */,0,high_expr,0);
+    low_expr=NEW_CODE_NODE(OPC_COPY_ANY_W ,0,low_expr,0);
+    if (high_expr) high_expr=NEW_CODE_NODE(OPC_COPY_ANY_W ,0,high_expr,0);
     CNODE_W(compare_block,CNODE_OP_COUNT)=CODE_OP_NEXT_INDEX-CNODE_W(compare_block,CNODE_FIRST_OP);
     _AX=high_expr;
     _DX=low_expr;
@@ -120,17 +118,17 @@ extern void far pascal JOIN_BLOCK_CHAINS(unsigned int, unsigned int);
 extern unsigned int far pascal NEW_JUMP_BLOCK(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int);
 extern void far pascal SPLICE_BLOCK_CHAIN(unsigned int, unsigned int, unsigned int);
 
-/* ---- STAOV070 (listing ovr_1d6c_a3dc:3F12) ---- */
+/* ---- LOWER_SWITCH_TABLE_SCAN (ovr149:016E) ---- */
 
 /* LOWER_SWITCH_TABLE_SCAN: table-scan lowering of switch block 'node' with 'amount' cases
    starting at case entry 'value'. Builds a value-table record, stores the selector in a
-   new temporary (int, or long with two stores), and makes: a setup block (op 0xB6 with
-   the case count into CX, and the table address 0xB0 into BX); a loop block
+   new temporary (int, or long with two stores), and makes: a setup block (OPC_TO_BX_CX with
+   the case count into CX, and the table address 0xAF into BX); a loop block
    comparing the selector with CS:[BX] (for a long selector the high word is compared with
    CS:[BX+amount*2] as well) and jumping to the dispatch block on a match; a step block
    (ADD BX,2, then jump kind 0x17 back to the loop); a jump to the default label, given
    kind 4 and the case list, probably so later passes still see the case targets as
-   used; and the dispatch block, one op 0xAF that jumps through the label part of the
+   used; and the dispatch block, one OPC_SWITCH_JUMP that jumps through the label part of the
    table (offset amount*2, or amount*4 for longs, from BX). */
 static void near pascal LOWER_SWITCH_TABLE_SCAN(register unsigned int node, int amount, unsigned int value)
 {
@@ -149,13 +147,13 @@ static void near pascal LOWER_SWITCH_TABLE_SCAN(register unsigned int node, int 
     index_var = FIND_OR_ADD_VARIABLE(0,(CNODE_W(node,CNODE_FLAGS)&CNF_LONG_SWITCH) ? TK_ULONG : TK_UINT,0);
     setup_block = NEW_BLOCK();
     temp_expr = NEW_PLAIN_CODE_NODE(OPC_VAR_W,index_var,0);
-    NEW_CODE_NODE(OPC_MOV_W /* 1.01: 2.0's 0x9C */,COPF_IN_PLACE,temp_expr,VOLATILE_LOW(bounds));
+    NEW_CODE_NODE(OPC_MOV_W ,COPF_IN_PLACE,temp_expr,VOLATILE_LOW(bounds));
     if (CNODE_W(node,CNODE_FLAGS)&CNF_LONG_SWITCH) {
         temp_expr = NEW_PLAIN_CODE_NODE(OPC_VAR_W,index_var,2);
-        NEW_CODE_NODE(OPC_MOV_W /* 1.01: 2.0's 0x9C */,COPF_IN_PLACE,temp_expr,VOLATILE_HIGH(bounds));
+        NEW_CODE_NODE(OPC_MOV_W ,COPF_IN_PLACE,temp_expr,VOLATILE_HIGH(bounds));
     }
-    NEW_CODE_NODE(OPC_TO_BX_CX /* 1.01: 2.0's 0xB6 */,0,0,NEW_CONSTANT_NODE(OPC_CONST_W,(long)amount));
-    NEW_CONSTANT_NODE(OPC_SWITCH_TABLE /* 1.01: 2.0's 0xB0 */,(long)table_node);
+    NEW_CODE_NODE(OPC_TO_BX_CX ,0,0,NEW_CONSTANT_NODE(OPC_CONST_W,(long)amount));
+    NEW_CONSTANT_NODE(OPC_SWITCH_TABLE ,(long)table_node);
     CNODE_W(setup_block,CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(setup_block,CNODE_FIRST_OP);
     CNODE_W(setup_block,CNODE_KIND) = CNK_CODE;
     CNODE_W(setup_block,CNODE_JUMP_KIND) = JMP_ALWAYS;
@@ -167,7 +165,7 @@ static void near pascal LOWER_SWITCH_TABLE_SCAN(register unsigned int node, int 
     cur = NEW_BLOCK();
     table_block = NEW_BLOCK();
     temp_expr = NEW_CODE_NODE(OPC_IND_W,0,NEW_CODE_NODE(OPC_REG_W,0,REG_BX,0),NEW_CODE_NODE(OPC_REG_W,0,REG_CS,0));
-    NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,temp_expr,NEW_PLAIN_CODE_NODE(OPC_VAR_W,index_var,0));
+    NEW_CODE_NODE(OPC_CMP_W ,0,temp_expr,NEW_PLAIN_CODE_NODE(OPC_VAR_W,index_var,0));
     CNODE_W(cur,CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(cur,CNODE_FIRST_OP);
     if ((CNODE_W(node,CNODE_FLAGS)&CNF_LONG_SWITCH)==0) {
         CNODE_W(cur,CNODE_JUMP_KIND) = JMP_E;
@@ -178,7 +176,7 @@ static void near pascal LOWER_SWITCH_TABLE_SCAN(register unsigned int node, int 
         jump_block = NEW_BLOCK();
         high_offset = NEW_CODE_NODE(OPC_ADD_W,0,NEW_CODE_NODE(OPC_REG_W,0,REG_BX,0),NEW_CONSTANT_NODE(OPC_CONST_W,(long)(amount*2)));
         temp_expr = NEW_CODE_NODE(OPC_IND_W,0,high_offset,NEW_CODE_NODE(OPC_REG_W,0,REG_CS,0));
-        NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,temp_expr,NEW_PLAIN_CODE_NODE(OPC_VAR_W,index_var,2));
+        NEW_CODE_NODE(OPC_CMP_W ,0,temp_expr,NEW_PLAIN_CODE_NODE(OPC_VAR_W,index_var,2));
         CNODE_W(jump_block,CNODE_JUMP_KIND) = JMP_E;
         CNODE_W(jump_block,CNODE_TARGET) = table_block;
         CNODE_W(jump_block,CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(jump_block,CNODE_FIRST_OP);
@@ -197,7 +195,7 @@ static void near pascal LOWER_SWITCH_TABLE_SCAN(register unsigned int node, int 
     CNODE_W(jump_block,CNODE_CASE_LIST) = value;
     JOIN_BLOCK_CHAINS(cur,jump_block);
     CNODE_W(table_block,CNODE_FIRST_OP) = CODE_OP_NEXT_INDEX;
-    NEW_CONSTANT_NODE(OPC_SWITCH_JUMP /* 1.01: 2.0's 0xAF */,(long)((CNODE_W(node,CNODE_FLAGS)&CNF_LONG_SWITCH) ? amount*4 : amount*2));
+    NEW_CONSTANT_NODE(OPC_SWITCH_JUMP ,(long)((CNODE_W(node,CNODE_FLAGS)&CNF_LONG_SWITCH) ? amount*4 : amount*2));
     CNODE_W(table_block,CNODE_OP_COUNT) = 1;
     JOIN_BLOCK_CHAINS(cur,table_block);
     JOIN_BLOCK_CHAINS(setup_block,cur);
@@ -213,7 +211,7 @@ extern unsigned int far pascal NEW_JUMP_BLOCK(unsigned int, unsigned int, unsign
 extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int, long);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int, unsigned char, unsigned int, unsigned int);
 
-/* ---- STAOV071 (listing ovr_1d6c_a3dc:429A) ---- */
+/* ---- LOWER_SWITCH_COMPARES (ovr149:04F6) ---- */
 /* LOWER_SWITCH_COMPARES: appends to block chain 'out' the compares for 'count' cases of
    switch block 'node' starting at case entry 'item' (_DI walks the cases). Up to three
    cases: compare and jump-if-equal for each (a long selector first skips on a different
@@ -242,7 +240,7 @@ static void near pascal LOWER_SWITCH_COMPARES(unsigned int node, int count, unsi
                 if (high_expr) {
                     skip_block = NEW_BLOCK();
                     _SI = NEW_BLOCK();
-                    NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,high_expr,NEW_CONSTANT_NODE(OPC_CONST_W,(long)(int)SWCASE_W(_DI,SWCASE_VALUE_HIGH)));
+                    NEW_CODE_NODE(OPC_CMP_W ,0,high_expr,NEW_CONSTANT_NODE(OPC_CONST_W,(long)(int)SWCASE_W(_DI,SWCASE_VALUE_HIGH)));
                     _ES = FLOW_BLOCK_POOL_SEG;
                     ES_W(_SI,CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX-ES_W(_SI,CNODE_FIRST_OP);
                     ES_W(_SI,CNODE_JUMP_KIND) = JMP_NE;
@@ -250,7 +248,7 @@ static void near pascal LOWER_SWITCH_COMPARES(unsigned int node, int count, unsi
                     JOIN_BLOCK_CHAINS(out,_SI);
                 }
                 _SI = NEW_BLOCK();
-                NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,low_expr,NEW_CONSTANT_NODE(OPC_CONST_W,SWCASE_L(_DI,SWCASE_VALUE)));
+                NEW_CODE_NODE(OPC_CMP_W ,0,low_expr,NEW_CONSTANT_NODE(OPC_CONST_W,SWCASE_L(_DI,SWCASE_VALUE)));
                 _ES = FLOW_BLOCK_POOL_SEG;
                 ES_W(_SI,CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX-ES_W(_SI,CNODE_FIRST_OP);
                 ES_W(_SI,CNODE_JUMP_KIND) = JMP_E;
@@ -284,8 +282,8 @@ static void near pascal LOWER_SWITCH_COMPARES(unsigned int node, int count, unsi
         span = ES_W(_BX,SWCASE_VALUE)-ES_W(_DI,SWCASE_VALUE);
         if ((unsigned int)(count*3) >= span) {
             _SI = NEW_BLOCK();
-            low_copy = NEW_CODE_NODE(OPC_COPY_ANY_W /* 1.01: 2.0's 0x99 */,0,low_expr,0);
-            if (high_expr) high_copy = NEW_CODE_NODE(OPC_COPY_ANY_W /* 1.01: 2.0's 0x99 */,0,high_expr,0);
+            low_copy = NEW_CODE_NODE(OPC_COPY_ANY_W ,0,low_expr,0);
+            if (high_expr) high_copy = NEW_CODE_NODE(OPC_COPY_ANY_W ,0,high_expr,0);
             else high_copy = 0;
             _BX = node;
             _ES = FLOW_BLOCK_POOL_SEG;
@@ -306,7 +304,7 @@ static void near pascal LOWER_SWITCH_COMPARES(unsigned int node, int count, unsi
             break;
         }
         _SI = NEW_BLOCK();
-        NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,low_expr,NEW_CONSTANT_NODE(OPC_CONST_W,SWCASE_L(mid_case,SWCASE_VALUE)));
+        NEW_CODE_NODE(OPC_CMP_W ,0,low_expr,NEW_CONSTANT_NODE(OPC_CONST_W,SWCASE_L(mid_case,SWCASE_VALUE)));
         _ES = FLOW_BLOCK_POOL_SEG;
         ES_W(_SI,CNODE_JUMP_KIND) = JMP_E;
         _BX = mid_case;
@@ -346,7 +344,7 @@ extern void far pascal JOIN_BLOCK_CHAINS(unsigned int, unsigned int);
 extern unsigned int far pascal NEW_CONSTANT_NODE(unsigned int, long);
 extern unsigned int far pascal NEW_CODE_NODE(unsigned int, unsigned char, unsigned int, unsigned int);
 
-/* ---- STAOV072 (listing ovr_1d6c_a3dc:45A2) ---- */
+/* ---- LOWER_SWITCH_JUMP_TABLE (ovr149:07FE) ---- */
 
 /* LOWER_SWITCH_JUMP_TABLE: jump-table lowering of the 'value' cases from case entry
    'start' to 'end' of switch block 'node'; returns the first block made. The selector
@@ -386,10 +384,10 @@ static unsigned int near pascal LOWER_SWITCH_JUMP_TABLE(unsigned int node, unsig
         }
         cur = head_block;
     }
-    NEW_CODE_NODE(OPC_TO_BX_CX /* 1.01: 2.0's 0xB6 */,0,VOLATILE_LOW(bounds),0);
+    NEW_CODE_NODE(OPC_TO_BX_CX ,0,VOLATILE_LOW(bounds),0);
     VOLATILE_LOW(bounds) = NEW_CODE_NODE(OPC_REG_W,0,REG_BX,0);
     operand_node = NEW_CONSTANT_NODE(OPC_CONST_W,SWCASE_L(end,SWCASE_VALUE)-SWCASE_L(start,SWCASE_VALUE));
-    NEW_CODE_NODE(OPC_CMP_W /* 1.01: 2.0's 0x81 */,0,VOLATILE_LOW(bounds),operand_node);
+    NEW_CODE_NODE(OPC_CMP_W ,0,VOLATILE_LOW(bounds),operand_node);
     CNODE_W(cur,CNODE_JUMP_KIND) = JMP_A;
     CNODE_W(cur,CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(cur,CNODE_FIRST_OP);
     CNODE_W(cur,CNODE_TARGET) = CNODE_W(node,CNODE_TARGET);
@@ -420,7 +418,7 @@ extern void (far pascal *DEFINE_NODE_LABEL_HOOK)(unsigned int);
 extern void (far pascal *EMIT_LABEL_WORD_HOOK)(unsigned int);
 extern void (far pascal *BYTE_HOOK)(unsigned char);
 
-/* ---- STAOV073 (listing ovr_1d6c_a3dc:47E0) ---- */
+/* ---- EMIT_SWITCH_VALUE_TABLE (ovr149:0A3D) ---- */
 
 /* EMIT_SWITCH_VALUE_TABLE: emits the value table of a table-scan switch at the current
    position: word-aligned when BCC_PACK_FLAG is set, labelled with the record, then the
@@ -475,7 +473,7 @@ extern void (far pascal *ALIGN_OUTPUT_HOOK)(unsigned int);
 extern void (far pascal *DEFINE_NODE_LABEL_HOOK)(unsigned int);
 extern void (far pascal *EMIT_LABEL_WORD_HOOK)(unsigned int);
 
-/* ---- STAOV074 (listing ovr_1d6c_a3dc:48CC) ---- */
+/* ---- EMIT_SWITCH_JUMP_TABLE (ovr149:0B26) ---- */
 /* EMIT_SWITCH_JUMP_TABLE: emits a jump table: one label word for every value from the
    first case to the last, the default target filling the gaps. */
 static void near pascal EMIT_SWITCH_JUMP_TABLE(register unsigned int node)
@@ -508,7 +506,7 @@ static void near pascal EMIT_SWITCH_JUMP_TABLE(register unsigned int node)
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
-/* ---- STAOV075 (listing ovr_1d6c_a3dc:4981) ---- */
+/* ---- EMIT_SWITCH_TABLES (ovr149:0BDB) ---- */
 /* EMIT_SWITCH_TABLES: emits every table record on SWITCH_TABLE_LIST (SWT_VALUES value table,
    otherwise jump table). */
 void far pascal EMIT_SWITCH_TABLES(void)

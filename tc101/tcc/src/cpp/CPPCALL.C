@@ -23,23 +23,20 @@
    - CONVERT_ARGUMENT converts each argument to its parameter type (classes with
      constructors by address, references bound to objects or to temporaries) and
      DEFAULT_ARGUMENT supplies default arguments.
-   The code uses raw offsets through local macros: E(n,0) EXPR_OP, E(n,6) the node flag
-   byte, E(n,8) EXPR_TYPE, E(n,10) EXPR_LEFT, E(n,12) EXPR_RIGHT, E(n,14)
-   EXPR_SCOPE_CLASS (the X of X::f), LOCATION the source position at byte 20;
-   S(n,0) SYM_OWNER_CLASS, S(n,2) SYM_NAME, S(n,4) SYM_TYPE, SB(n,6) SYM_FLAGS (0x10
-   member), SB(n,SYM_FUNC_FLAGS) (0x40 static member),
-   S(n,SYM_FUNC_KIND) (2 conversion, 3 constructor, 4 destructor),
-   SYM_NEXT_OVERLOAD, SYM_VIRTUAL_INDEX; T(n,TYPE_KIND) (0x12 TK_FUNCTION,
-   0x0F TK_FAR_PTR), TYPE_ATTRS, TYPE_MEMBER_CLASS, TYPE_TARGET,
-   TYPE_FUNC_FLAGS; TB(type,TAG_CLASS_FLAGS) (4 virtual bases); M(n,6) MEMB_VALUE; A(n,2) FORMAL_TYPE, A(n,8) FORMAL_DEFAULT_ARG;
-   1.01: the type and symbol records are 1.01's, so their fields are named from
-   FIELDS.H (the symbol's flag field is a byte, the fields after it one lower; the
-   class flags are a byte in the type record itself, read with no hop through
-   TYPE_TAG_BODY). 1.01 has no huge classes (no far virtual table entries) and no
-   dynamically dispatched (DDVT) functions.
-   N(scope,16) SCOPE_TEMPS. Nodes are built with token codes (0x16 '+', 0x17 '-', 0x18
-   unary '*', 0x1D unary address-of, 0x2F '.', 0x30 probably '->', 5 initialization
-   (operator 0x47); see CPPCTOR.C); expression operators 0x3B and 0x3C are '.' and '.*'. */
+   The code uses raw offsets through local macros: E(n,0) EXPR_OP, E(n,6) the node flag byte
+   (EXPR_NODE_FLAGS), E(n,8) EXPR_TYPE, E(n,10) EXPR_LEFT, E(n,12) EXPR_RIGHT, E(n,14)
+   EXPR_SCOPE_CLASS (the X of X::f), LOCATION the source position (EXPR_SRC_FILE); S(n,0)
+   SYM_OWNER_CLASS, S(n,2) SYM_NAME, S(n,4) SYM_TYPE, SB(n,6) SYM_FLAGS (0x10 member),
+   SB(n,SYM_FUNC_FLAGS) (0x40 static member), S(n,SYM_FUNC_KIND) (2 conversion, 3
+   constructor, 4 destructor), SYM_NEXT_OVERLOAD, SYM_VIRTUAL_INDEX; T(n,TYPE_KIND) (0x12
+   TK_FUNCTION, 0x0F TK_FAR_PTR), TYPE_ATTRS, TYPE_MEMBER_CLASS, TYPE_TARGET,
+   TYPE_FUNC_FLAGS; TB(type,TAG_CLASS_FLAGS) (4 virtual bases); M(n,6) MEMB_VALUE; A(n,2)
+   FORMAL_TYPE, A(n,8) FORMAL_DEFAULT_ARG; 1.01: unlike 2.0 it has no huge classes (no far
+   virtual table entries) and no dynamically dispatched (DDVT) functions, and the class
+   flags are a byte in the type record itself. N(scope,0x10) SCOPE_TEMPS. Nodes are built
+   with token codes (0x16 '+', 0x17 '-', 0x18 unary '*', 0x1D unary address-of, 0x2F '.',
+   0x30 '->', 5 initialization (operator 0x47); see CPPCTOR.C); expression operators 0x3B
+   and 0x3C are '.' and '.*'. */
 #include <dos.h>
 #include "CPPCALL.H"
 #include "MSG.H"
@@ -50,13 +47,12 @@
 #include "POOL.H"
 #include "FIELDS.H"
 
-/* 0000 */
-/* ADJUST_THIS_ARGUMENT: for a call of a member function with the object as first
-   argument, checks that the function is accessible through the object's class
-   (message 0xB6, probably "not accessible"), converts the object to the class that
-   declares the function when it is a derived class (via its address and
-   CONVERT_DERIVED_TO_BASE), and drops the object argument for a static member
-   function. type is the object's class (0 or a non-class means no object). Calls
+/* ---- ADJUST_THIS_ARGUMENT (ovr071:0000) ---- */
+/* ADJUST_THIS_ARGUMENT: for a call of a member function with the object as first argument,
+   checks that the function is accessible through the object's class (MSG_NOT_ACCESSIBLE),
+   converts the object to the class that declares the function when it is a derived class
+   (via its address and CONVERT_DERIVED_TO_BASE), and drops the object argument for a static
+   member function. type is the object's class (0 or a non-class means no object). Calls
    without an object (direct) are only access-checked against CURRENT_CLASS_TYPE. */
 static unsigned int near pascal ADJUST_THIS_ARGUMENT(register unsigned int expression,unsigned int type)
 {
@@ -90,7 +86,7 @@ static unsigned int near pascal ADJUST_THIS_ARGUMENT(register unsigned int expre
     }
     return expression;
 }
-/* 01D1 */
+/* ---- RESOLVE_OVERLOADED_CALL (ovr071:01D2) ---- */
 /* RESOLVE_OVERLOADED_CALL: when the callee names an overloaded function (it has a
    SYM_NEXT_OVERLOAD and is not a conversion function), analyzes every argument and
    picks the overload with SELECT_OVERLOAD; none fitting is MSG_COULD_NOT_FIND_MATCH.
@@ -121,7 +117,7 @@ unsigned int far pascal RESOLVE_OVERLOADED_CALL(unsigned int expression,unsigned
     EXPR_W(expression,EXPR_LEFT)=RESOLVE_SYMBOL_REFERENCE(callee,0);
     return expression;
 }
-/* 030B */
+/* ---- VIRTUAL_TABLE_ENTRY (ovr071:030E) ---- */
 /* VIRTUAL_TABLE_ENTRY: *(entry *)(expression->vptr + index), the virtual table entry
    number index of class type, where expression points to the object and vptr is the
    hidden member found by BCC_MEMBER_LOOKUP; the entry type is near (2.0 makes it far
@@ -138,7 +134,7 @@ unsigned int far pascal VIRTUAL_TABLE_ENTRY(unsigned int index,unsigned int type
     result=ANALYZE_EXPRESSION(result,0,0);
     return result;
 }
-/* 0387 */
+/* ---- LOWER_VIRTUAL_CALL (ovr071:0369) ---- */
 /* LOWER_VIRTUAL_CALL: if the callee of call node expression is a virtual function
    (SYM_VIRTUAL_INDEX > 0) and the call is not qualified (no X:: and not on an object
    of exactly known class, see REWRITE_MEMBER_CALL), rewrites it as an indirect call:
@@ -159,7 +155,6 @@ void far pascal LOWER_VIRTUAL_CALL(unsigned int expression,unsigned int far *typ
     register unsigned int callee;
     callee=EXPR_W(expression,EXPR_LEFT);
     index=0;
-    /* 1.01: no DDVT functions, so no MSG_CANNOT_CALL test */
     if(!EXPR_W(callee,EXPR_SCOPE_CLASS) && TYPE_W(SYM_W(EXPR_W(callee,EXPR_LEFT),SYM_TYPE),TYPE_KIND)==TK_FUNCTION)
         index=SYM_W(EXPR_W(callee,EXPR_LEFT),SYM_VIRTUAL_INDEX);
     if(index>0) {
@@ -184,7 +179,7 @@ void far pascal LOWER_VIRTUAL_CALL(unsigned int expression,unsigned int far *typ
         EXPR_W(expression,EXPR_LEFT)=DECAY_TO_POINTER(ANALYZE_EXPRESSION(member_expression,pointer_type,0));
     }
 }
-/* 057C */
+/* ---- CHECK_CONST_THIS (ovr071:052C) ---- */
 /* CHECK_CONST_THIS: calling member function symbol on a const object expression:
    unless the function is const (or a constructor or destructor) warns
    MSG_NON_CONST_FUNCTION; the object's type then loses its cv qualifiers so the call
@@ -194,12 +189,12 @@ static void near pascal CHECK_CONST_THIS(register unsigned int symbol,register u
     if((TYPE_B(EXPR_W(expression,EXPR_TYPE),TYPE_ATTRS)&TA_CONST) && !(TYPE_B(SYM_W(symbol,SYM_TYPE),TYPE_ATTRS)&TA_CONST)) {
         if(SYM_W(symbol,SYM_FUNC_KIND)!=FK_CTOR && SYM_W(symbol,SYM_FUNC_KIND)!=FK_DTOR)
             REPORT_DIAGNOSTIC_AT(MSG_NON_CONST_FUNCTION,FORMAT_SYMBOL(symbol),0L,EXPR_W(expression,EXPR_SRC_LINE),EXPR_W(expression,EXPR_SRC_WORD3));
-        /* 1.01: the unqualified class is the body record the qualified copy points
-           to (TCC.EXE reads +0Ch of the type, no STRIP_CV_QUALIFIERS call) */
+        /* 1.01: the unqualified class is the body record the qualified copy points to
+           (TYPE_TAG_BODY); 2.0 calls a function to strip the qualifiers */
         EXPR_W(expression,EXPR_TYPE)=TYPE_W(EXPR_W(expression,EXPR_TYPE),TYPE_TAG_BODY);
     }
 }
-/* 0603 */
+/* ---- TRY_UNARY_OPERATOR_CALL (ovr071:05B6) ---- */
 /* TRY_UNARY_OPERATOR_CALL: *output is a unary operator node (node flag 0x20 set by
    MAKE_UNARY_NODE) whose operand is a class object. Looks for operatorX both as a
    member of the class and as a global function (the operator's name comes from
@@ -246,7 +241,7 @@ unsigned char far pascal TRY_UNARY_OPERATOR_CALL(unsigned int far *output,unsign
     *output=CHECK_CALL_ARGUMENTS(result,0);
     return 1;
 }
-/* 07B4 */
+/* ---- TRY_BINARY_OPERATOR_CALL (ovr071:0770) ---- */
 /* TRY_BINARY_OPERATOR_CALL: the same for a binary operator where either operand is a
    class object. Operator 0x47 is initialization (T x = y; CHECK_INITIALIZATION in
    EXPRDISP.C) and is used by CHECK_CPP_INITIALIZATION to get a constructor call; for a
@@ -310,7 +305,7 @@ unsigned char far pascal TRY_BINARY_OPERATOR_CALL(unsigned int far *output,unsig
     *output=CHECK_CALL_ARGUMENTS(result,0);
     return 1;
 }
-/* 0A26 */
+/* ---- LOWER_MEMBER_POINTER_CALL (ovr071:09E2) ---- */
 /* LOWER_MEMBER_POINTER_CALL: (object.*pmf)(args). *left is the member pointer value,
    *right the object, *sequence collects side effects to run first. The member pointer
    is kept in a temporary; with p = (char *)&object + pmf.delta the function is
@@ -355,7 +350,7 @@ static void near pascal LOWER_MEMBER_POINTER_CALL(unsigned int far *left,unsigne
     work=MAKE_UNARY_NODE(TOK_STAR,work);
     *right=ANALYZE_EXPRESSION(work,0,0);
 }
-/* 0CD2 */
+/* ---- REWRITE_MEMBER_CALL (ovr071:0C5A) ---- */
 /* REWRITE_MEMBER_CALL: the callee of call node expression is object.f or
    object.*pmf. Makes f the callee and puts the object in front of the argument list
    (flag 0x40). When the object is a variable of exactly the function's class, the
@@ -388,7 +383,7 @@ static void near pascal REWRITE_MEMBER_CALL(register unsigned int expression,uns
     EXPR_W(expression,EXPR_RIGHT)=MAKE_LIST_NODE(callee,EXPR_W(expression,EXPR_RIGHT));
     EXPR_B(EXPR_W(expression,EXPR_RIGHT),EXPR_NODE_FLAGS)|=ENF_OBJECT_ARG;
 }
-/* 0E8F */
+/* ---- FIND_CALL_OPERATOR (ovr071:0E23) ---- */
 /* FIND_CALL_OPERATOR: object(args) on a class object: if the class has operator()
    (named TOKEN_NAMES[TOK_LPAREN]), the callee becomes object.operator(). */
 static unsigned int near pascal FIND_CALL_OPERATOR(register unsigned int expression)
@@ -401,7 +396,7 @@ static unsigned int near pascal FIND_CALL_OPERATOR(register unsigned int express
     }
     return expression;
 }
-/* 0EF5 */
+/* ---- PREPARE_CALL (ovr071:0E89) ---- */
 /* PREPARE_CALL: first step of analyzing call node expression (see the overview).
    Reports calls of main (MSG_CANNOT_CALL_MAIN_FROM) and of a member function without
    an object (MSG_USE_CALL). *sequence gets side effects that must run before the call
@@ -430,7 +425,7 @@ unsigned int far pascal PREPARE_CALL(register unsigned int expression,unsigned i
     expression=ADJUST_THIS_ARGUMENT(expression,type);
     return expression;
 }
-/* 1063 */
+/* ---- CONVERT_ARGUMENT (ovr071:0FFC) ---- */
 /* CONVERT_ARGUMENT: converts argument expression for parameter formal of function
    symbol (position counts from 1, for messages). Cases:
    - pointer-to-function parameter and a function name or address: used as is;
@@ -493,12 +488,11 @@ unsigned int far pascal CONVERT_ARGUMENT(unsigned int expression,unsigned int fo
                 EXPR_W(expression,EXPR_TYPE)=pointer_type;
                 goto converted;
             }
-            /* 1.01: the warning is the argument's own, "Temporary used for parameter
-               ..." (message 0x13C, through REPORT_ARGUMENT_MISMATCH), and the
-               qualifiers stay */
+            /* 1.01: the warning is the argument's own, "Temporary used for parameter ..."
+               (through REPORT_ARGUMENT_MISMATCH), and the qualifiers stay */
             if(constant && !IS_LINK_TIME_CONSTANT(expression) && !(TYPE_B(TYPE_W(type,TYPE_TARGET),TYPE_ATTRS)&TA_CONST))
                 REPORT_ARGUMENT_MISMATCH(expression,formal,symbol,position,MSG_TEMPORARY_PARAMETER);
-            /* 1.01: no test of two array types; message 0x4C */
+            /* 1.01: no test of two array types */
             if(CANNOT_CONVERT_TYPES(TYPE_W(type,TYPE_TARGET),EXPR_W(expression,EXPR_TYPE))) {
                 REPORT_ARGUMENT_MISMATCH(expression,formal,symbol,position,MSG_TYPE_MISMATCH_77);
                 return REPORT_EXPR_ERROR_PLAIN(0,expression);
@@ -536,7 +530,7 @@ bad_argument:
     REPORT_ARGUMENT_MISMATCH(expression,formal,symbol,position,MSG_TYPE_MISMATCH_77);
     return REPORT_EXPR_ERROR_PLAIN(0,expression);
 }
-/* 1580 */
+/* ---- DEFAULT_ARGUMENT (ovr071:14AD) ---- */
 /* DEFAULT_ARGUMENT: a list node holding a fresh copy of formal's default argument,
    or 0 when it has none. */
 unsigned int far pascal DEFAULT_ARGUMENT(register unsigned int formal)

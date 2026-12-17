@@ -25,7 +25,6 @@ extern unsigned int far pascal NEW_POINTER_TYPE(unsigned int,unsigned char,int,u
    0 none (model default), 1..6 a near pointer with that segment mode (probably the
    _cs/_ds/_es/_ss style based pointers), 7 _seg, 8 near (mode by target kind), 9 far,
    10 huge. Returns the pointer type record. */
-/* second is a Flags.second selector in the original caller's 0..10 domain. */
 unsigned int far pascal PTR_TYPE_FOR_MODIFIER(register unsigned int node,signed char qualifier,unsigned int value,signed char second)
 {
     unsigned int kind;
@@ -49,8 +48,7 @@ unsigned int far pascal PTR_TYPE_FOR_MODIFIER(register unsigned int node,signed 
         if(TYPE_SC(node,TYPE_C_KIND)==TK_FUNCTION) {
             _DX=TYPE_SC(node,TYPE_C_FUNC_FLAGS);
             if(MODEL_FAR_CODE || (_DX&FF_FAR)) kind=TK_FAR_PTR;
-            else {mode=PTM_CS;kind=TK_NEAR_PTR;(void)0;}    /* documented dummy: keeps this
-                                    store out of the tail merge, as the original */
+            else {mode=PTM_CS;kind=TK_NEAR_PTR;(void)0;}    /* match: keeps this store out of the tail merge */
         } else {
             if(MODEL_FAR_DATA) kind=TK_FAR_PTR;
             else {mode=PTM_DS;kind=TK_NEAR_PTR;}

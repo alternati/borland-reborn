@@ -2,22 +2,20 @@
 /* Role: types: places struct members and bitfields at offsets (honouring word alignment);
    builds the hidden return slot address. Entry points: PLACE_STRUCT_MEMBER,
    PLACE_BITFIELD_MEMBER, MAKE_RETURN_SLOT. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: struct layout helpers plus one return-value helper, used while declaring
-   class members and compiling C++ function bodies.
-   PLACE_STRUCT_MEMBER and PLACE_BITFIELD_MEMBER are a pair: the caller keeps a running layout
-   state for the struct being declared (total = bytes laid out so far, bits = bits used
-   in the bitfield word that is still open) and calls one of them per member; each
-   writes the member's byte offset (and, for a bitfield, its bit shift) and advances the
-   state. They place members; they do not compute type sizes.
-   BCC_PACK_FLAG is the word-alignment option: when set, members larger than one byte and
-   new bitfield words start on an even offset. No caller names them directly in src/;
-   they are probably reached through the overlay stubs listed in OVL.H.
-   MAKE_RETURN_SLOT is called from parser/STMTCPP.C for a function that returns
-   a structure in memory: it builds the expression "*hidden return pointer" naming the
-   caller-supplied slot, or returns 0 when the value comes back in registers.
-   EXPR_FLAGS is indexed by type kind and classes kinds (as used across src/: 1 integral,
-   2 floating, 0x14 pointer kinds, 0x40 struct/union). */
-/* Whole original record96/0C5D; actual native CO027, 505 bytes. */
+/* Overview: struct layout helpers plus one return-value helper, used while declaring class
+   members and compiling C++ function bodies. PLACE_STRUCT_MEMBER and PLACE_BITFIELD_MEMBER
+   are a pair: the caller keeps a running layout state for the struct being declared (total
+   = bytes laid out so far, bits = bits used in the bitfield word that is still open) and
+   calls one of them per member; each writes the member's byte offset (and, for a bitfield,
+   its bit shift) and advances the state. They place members; they do not compute type
+   sizes. BCC_PACK_FLAG is the word-alignment option: when set, members larger than one byte
+   and new bitfield words start on an even offset. Both are called by cpp/CLSMEMB.C.
+   MAKE_RETURN_SLOT is called from parser/STMTCPP.C for a function that returns a structure
+   in memory: it builds the expression "*hidden return pointer" naming the caller-supplied
+   slot, or returns 0 when the value comes back in registers. EXPR_FLAGS is indexed by type
+   kind and classes kinds (as used across src/: 1 integral, 2 floating, 0x14 pointer kinds,
+   0x40 struct/union). */
+/* The whole of overlay ovr093. */
 /* opts: -mm -G- -O -Z -p -Y -a */
 #include <dos.h>
 #include "FLDPLACE.H"
@@ -67,14 +65,13 @@ void far pascal PLACE_BITFIELD_MEMBER(int requested_width,long far *total,int fa
 }
 /* MAKE_RETURN_SLOT: symbol is the function being compiled (STMTCPP.C passes
    BCC_TREE_SPECIAL). Looks at its return type (TYPE_TARGET of the function type); a
-   member-function pointer (near pointer with TYPE_PTR_MODE 0x0B to a function) is
-   returned as the struct type MEMBER_PTR_CLASS_TYPE. Returns 0 when the value is not a
-   struct/union, or is one of 1, 2 or 4 bytes with no special members (TYPE_ATTRS bit 4,
-   probably "has a constructor"), since such values return in registers. Otherwise finds
-   the hidden parameter HIDDEN_RETURN_PARAM_NAME in the function's name list (word +4 of
-   the scope record BCC_TREE_LINK) and returns MAKE_UNARY_NODE(0x18, its symbol node):
-   0x18 is the token TOK_STAR, so the result is "*param", the return slot itself, not its
-   address. */
+   member-function pointer (near pointer of mode PTM_MEMBER to a function) is returned as
+   the struct type MEMBER_PTR_CLASS_TYPE. Returns 0 when the value is not a struct/union, or
+   is one of 1, 2 or 4 bytes without a constructor (TA_CTOR), since such values return in
+   registers. Otherwise finds the hidden parameter HIDDEN_RETURN_PARAM_NAME in the
+   function's name list (of the scope record BCC_TREE_LINK) and returns
+   MAKE_UNARY_NODE(TOK_STAR, its symbol node), so the result is "*param", the return slot
+   itself, not its address. */
 /* 1.01: symbol is read from the stack (mov bx,[bp+6]) and size is the second register
    variable (mov di,ax after TYPE_SIZE); 2.0 has register symbol and size on the stack. */
 unsigned int far pascal MAKE_RETURN_SLOT(unsigned int symbol)

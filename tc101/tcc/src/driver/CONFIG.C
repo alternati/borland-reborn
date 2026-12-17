@@ -1,40 +1,35 @@
 /* target: ovr108_C53UNIT */
 /* opts: -mm -G -O -Z -p -Y -a */
-/* Role: options and initialisation: reads TURBOC.CFG (from the current or BCC.EXE
-   directory) and command-line options, locates the default precompiled-header file. Entry
-   points: READ_CONFIG_AND_ARGS. Map of all sources: docs/SOURCE-MAP.md. */
-/* Original CO036 (ovr_1cb1_84e9, 1314 bytes) as one source: startup/config reader plus LINEREAD, FILETEST, FILEDIE. */
+/* Role: options and initialisation: reads TURBOC.CFG (from the current directory or
+   TCC.EXE's own) and the command-line options. Entry points: READ_CONFIG_AND_ARGS. Map of
+   all sources: docs/SOURCE-MAP.md. */
+/* The whole of overlay ovr108 (1051 bytes). */
 /* Overview: READ_CONFIG_AND_ARGS is called once from RMAIN13C, after @response files are
-   expanded, and applies every option BCC will use, in this order:
-   1. Finds the directory BCC.EXE was started from (DOS 3+ stores the program's full path
-      after the environment strings) and sets PCH_FILE_NAME, the default precompiled
-      header file TCDEF.SYM: in the current directory if it exists there, else in
-      BCC.EXE's directory.
-   2. Pre-scans the leading options: "+file" names another configuration file
+   expanded, and applies every option TCC will use, in this order:
+   1. Pre-scans the leading options: "+file" names another configuration file
       (C53_OPTION_PATH, TURBOC.CFG by default); -I and -L are applied now (pass 65535) so
       their directories come before those of the configuration file.
-   3. Reads the configuration file (current directory, then BCC.EXE's directory; a file
-      named with + must exist) into a pool segment and applies each word as an option
-      (pass 1). BCC_LINE_READ hands out one word at a time; ';' starts a comment.
-   4. Applies the leading command-line options again, all but -I/-L (pass 0), so they
-      win over the file.
-   5. Checks options that appear between file names: only -Yo, -Yo-, -v, -v-, -vi and
-      -vi- are allowed there (RMAIN13C and RUN_LINKER handle them per file).
-   APPLY_OPTION (OPTIONS.C) reads the pass number. A bad option is fatal (FILE_FATAL),
-   naming "command line" or "configuration file". At the end the warning switches are
-   saved as the defaults each compile starts from (SAVE_WARNINGS_AS_DEFAULT).
-   1.01 (TCC.EXE ovr108): step 1 is not there (no precompiled headers, no FILE_TEST); the
-   program's directory is found only when the configuration file is not in the current
-   directory. Step 5 allows only -Yo and -Yo-. */
+   2. Reads the configuration file (current directory, then the directory TCC.EXE was
+      started from, which DOS 3+ stores after the environment strings; a file named with +
+      must exist) into a pool segment and applies each word as an option (pass 1).
+      BCC_LINE_READ hands out one word at a time; ';' starts a comment.
+   3. Applies the leading command-line options again, all but -I/-L (pass 0), so they win
+      over the file.
+   4. Checks options that appear between file names: only -Yo and -Yo- are allowed there
+   (RMAIN13C and RUN_LINKER handle them per file). APPLY_OPTION (OPTIONS.C) reads the pass
+   number. A bad option is fatal (FILE_FATAL), naming "command line" or "configuration
+   file". At the end the warning switches are saved as the defaults each compile starts from
+   (SAVE_WARNINGS_AS_DEFAULT).
+   1.01: 2.0 also looks for a default precompiled header file here, always works out the
+   program's directory, and allows the -v options between file names. */
 #include "CONFIG.H"
 #include "MSG.H"
 
 /* argc/argv: the expanded command line, argv[0] the program name. Returns the argv entry
    after the last argument (the vector's end); RMAIN13C ignores it. */
 /* 1.01: argc stays on the stack (dec word [bp+0Ah]) and remaining is the first register
-   variable (SI); no precompiled headers, so no TCDEF.SYM search (no FILE_TEST) and no
-   argument variable (frame 128h: cursor, drive, size, explicit_config, environment,
-   token, directory, pathname). */
+   variable (SI); there is no argument variable (frame 128h: cursor, drive, size,
+   explicit_config, environment, token, directory, pathname). */
 char far * far pascal READ_CONFIG_AND_ARGS(int argc,char far * far *argv)
 {
     char far * far *cursor;
@@ -52,8 +47,8 @@ char far * far pascal READ_CONFIG_AND_ARGS(int argc,char far * far *argv)
     explicit_config=0;
     remaining=argc-1;
     cursor=argv+1;
-    /* Pre-scan (step 2 of the overview). MALLOC(STRING_LENGTH(*cursor)) is exactly
-       enough for the name after '+' plus its 0. */
+    /* Pre-scan (step 1 of the overview). MALLOC(STRING_LENGTH(*cursor)) is exactly enough
+       for the name after '+' plus its 0. */
     while(remaining>0 && (**cursor=='-' || **cursor=='+')) {
         if(**cursor=='+') {
             C53_OPTION_PATH=MALLOC(STRING_LENGTH(*cursor));

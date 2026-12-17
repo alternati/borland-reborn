@@ -8,7 +8,7 @@
    NEW_BANK5_NODE links a new node after chain_head with request_size = request,
    bank 5 in bank_bits and owner tag 0.  Used by RH_TRY_FLAG40 (through
    RH_HEAP_DISPATCH) and ALLOC_BANK5_NODE. */
-/* Unbuilt ordinary-C proposal for resident0094:19BD..19EC, full47 bytes. */
+/* seg002:15E9, 0x26 bytes. */
 #include "RHHEAP.H"
 extern HeapNode near * near pascal RNEWNODE(void);
 extern void near pascal RHLINK(HeapNode near *after,HeapNode near *node);

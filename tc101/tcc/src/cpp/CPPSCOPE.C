@@ -22,15 +22,12 @@
    - PREPARE_SYMBOL makes the 10-byte storage record ({head, segment, intrinsic number,
      symbol, flags}) for a symbol; the record offset has bit 0 set when it lives in
      STORAGE_POOL_SEG (autos and parameters) instead of CSYM_POOL_SEG.
-   Several searches put the key into record 0 (or the null marker record) first, so the
-   loop always ends (a sentinel).
-   1.01: the unit is plain C, compiled directly (no -B). 2.0's inline assembly
-   (FIND_EQUIVALENT_TYPE, the cached FIND_MEMBER_BY_NAME) is not in 1.01: there is no
-   FIND_EQUIVALENT_TYPE, no INTERN_QUALIFIED_TYPE, no member cache, no tag body pool and
-   no debug id accessors; FIND_MEMBER_BY_NAME is a C sentinel search. TCC.EXE's bytes
-   show a direct compile: `and ax,7` as 25 07 00, `and bx,0FFFEh` and `or word [bp-6],1`
-   with 16-bit immediates (TASM would use 83 /n), and the -a pad before PREPARE_SYMBOL's
-   switch table. */
+   Several searches put the key into record 0 (or the null marker record) first, so the loop
+   always ends (a sentinel). 1.01: 2.0 shares equal types, caches member lookups and keeps
+   class bodies in a pool of their own; 1.01 does none of that, and FIND_MEMBER_BY_NAME is a
+   plain sentinel search. match: the unit is C compiled directly, without TASM: `and ax,7`
+   as 25 07 00, `and bx,0FFFEh` and `or word [bp-6],1` with 16-bit immediates (TASM would
+   use 83 /n), and the -a pad before PREPARE_SYMBOL's switch table. */
 #include <dos.h>
 #include "RTL.H"
 #include "DATA.H"
@@ -44,11 +41,10 @@
 extern unsigned int far pascal POOL_ALLOC(unsigned int far *,unsigned int);
 extern unsigned int far pascal CREATE_TYPE(unsigned int kind);
 
-/* 1.01: TYPE_RECORD_SIZE (DS:1454) is indexed [kind][CPP_MODE], as SYMBOL_RECORD_SIZE
-   (mov bx,kind; shl bx,1; add bx,CPP_MODE). */
+/* TYPE_RECORD_SIZE is indexed [kind][CPP_MODE], as SYMBOL_RECORD_SIZE. */
 #define TYPE_SIZE_OF(kind) TYPE_RECORD_SIZE[(kind)*2+CPP_MODE]
 
-/* ---- COPY_TYPE_RECORD ---- */
+/* ---- COPY_TYPE_RECORD (ovr098:0000) ---- */
 /* COPY_TYPE_RECORD: a new type record that is a copy of type (its kind's size).
    1.01: first in the file; the copy is made by CREATE_TYPE and filled by RTL_MEMMOVE. */
 unsigned int far pascal COPY_TYPE_RECORD(unsigned int type)
@@ -60,7 +56,7 @@ unsigned int far pascal COPY_TYPE_RECORD(unsigned int type)
     return copy;
 }
 
-/* ---- C9_ALLOC_MEMBER ---- */
+/* ---- C9_ALLOC_MEMBER (ovr098:0045) ---- */
 /* C9_ALLOC_MEMBER: a new zeroed member record of the size MEMBER_RECORD_SIZE[kind]. */
 unsigned int far pascal C9_ALLOC_MEMBER(unsigned int kind)
 {
@@ -74,7 +70,7 @@ unsigned int far pascal C9_ALLOC_MEMBER(unsigned int kind)
 extern struct C9TokenName  C9_TOKEN_NAMES[];
 extern struct C9TokenName far *C9_TOKEN_END;
 
-/* ---- TOKEN_FROM_NAME ---- */
+/* ---- TOKEN_FROM_NAME (ovr098:007A) ---- */
 /* TOKEN_FROM_NAME: the token code whose interned name is name, searching the
    C9_TOKEN_NAMES table backwards from C9_TOKEN_END; entry 0 is the sentinel, so a name
    that is no keyword gives entry 0's token. */
@@ -88,7 +84,7 @@ unsigned int far pascal TOKEN_FROM_NAME(unsigned int name)
     return entry->token;
 }
 
-/* ---- ALLOC_TYPE_RECORD ---- */
+/* ---- ALLOC_TYPE_RECORD (ovr098:00AE) ---- */
 
 /* ALLOC_TYPE_RECORD: a zeroed type record of kind.
    1.01: no free list of duplicate pointer types. */
@@ -101,7 +97,7 @@ static unsigned int near pascal ALLOC_TYPE_RECORD(unsigned int kind)
     return type;
 }
 
-/* ---- CREATE_TYPE ---- */
+/* ---- CREATE_TYPE (ovr098:00F8) ---- */
 
 /* CREATE_TYPE: a new type record of kind.
    1.01: no tag body to allocate (a struct keeps its body in the type record). */
@@ -116,7 +112,7 @@ unsigned int far pascal CREATE_TYPE(unsigned int kind)
 
 extern signed char SYMBOL_RECORD_SIZE[][2];
 
-/* ---- ALLOC_SYMBOL_ENTRY ---- */
+/* ---- ALLOC_SYMBOL_ENTRY (ovr098:0116) ---- */
 /* ALLOC_SYMBOL_ENTRY: a zeroed symbol record named name; its size depends on kind and
    on C or C++ mode (SYMBOL_RECORD_SIZE[kind][CPP_MODE]). */
 unsigned int far pascal ALLOC_SYMBOL_ENTRY(unsigned int name,unsigned int kind)
@@ -132,7 +128,7 @@ unsigned int far pascal ALLOC_SYMBOL_ENTRY(unsigned int name,unsigned int kind)
 extern unsigned int  SCOPE_POOL_SEG;
 extern unsigned int  NAME_POOL_SEG;
 
-/* ---- BCC_TYPE_CREATE ---- */
+/* ---- BCC_TYPE_CREATE (ovr098:0169) ---- */
 /* FIND_NAME_IN_LIST is defined later in this file: a far call that TLINK rewrites. */
 extern unsigned int far pascal FIND_NAME_IN_LIST(unsigned int,unsigned int);
 extern void far pascal REPORT_NAME_DIAGNOSTIC(unsigned int,unsigned int);
@@ -161,7 +157,7 @@ unsigned int far pascal BCC_TYPE_CREATE(unsigned int name,unsigned int kind)
     return symbol;
 }
 
-/* ---- DECLARE_TAG ---- */
+/* ---- DECLARE_TAG (ovr098:01F9) ---- */
 
 /* DECLARE_TAG: the same for a struct, union, enum or class tag (name space 2, the
    scope's tag list). */
@@ -185,7 +181,7 @@ unsigned int far pascal DECLARE_TAG(unsigned int name)
     return symbol;
 }
 
-/* ---- DECLARE_MEMBER_ALIAS ---- */
+/* ---- DECLARE_MEMBER_ALIAS (ovr098:0284) ---- */
 
 /* DECLARE_MEMBER_ALIAS: makes the member of an anonymous union visible as a plain name
    in the current scope: a symbol of storage class 14 that refers to member of the
@@ -202,7 +198,7 @@ void far pascal DECLARE_MEMBER_ALIAS(unsigned int member,unsigned int record)
     SYM_W(symbol,SYM_ALIAS_OBJECT)=record;
 }
 
-/* ---- C0FIND ---- */
+/* ---- C0FIND (ovr098:02CF) ---- */
 
 /* C0FIND: the first symbol in name's global chain with name space kind, looking at
    most at the first two links; otherwise returns the third link unchecked (probably
@@ -219,7 +215,7 @@ unsigned int far pascal C0FIND(unsigned int name,unsigned int kind)
     return symbol;
 }
 
-/* ---- FIND_NAME_IN_LIST ---- */
+/* ---- FIND_NAME_IN_LIST (ovr098:0316) ---- */
 
 /* FIND_NAME_IN_LIST: the symbol called name in list (a scope's name or tag list), or
    0. The global markers GLOBAL_SCOPE_NAMES and GLOBAL_SCOPE_TAGS search the global chains. */
@@ -233,7 +229,7 @@ unsigned int far pascal FIND_NAME_IN_LIST(unsigned int name,unsigned int list)
     return list;
 }
 
-/* ---- FIND_SYMBOL_IN_SCOPES ---- */
+/* ---- FIND_SYMBOL_IN_SCOPES (ovr098:0362) ---- */
 
 /* FIND_SYMBOL_IN_SCOPES: looks name up in the open block scopes from the innermost
    out, not including the global scope. In C++ tags are found too, and the search
@@ -254,7 +250,7 @@ int far pascal FIND_SYMBOL_IN_SCOPES(unsigned int name)
     return found;
 }
 
-/* ---- LOOKUP_NAME ---- */
+/* ---- LOOKUP_NAME (ovr098:03C7) ---- */
 
 /* LOOKUP_NAME: full lookup of an ordinary name: block scopes, then global names, then
    in C++ global tags. */
@@ -270,7 +266,7 @@ unsigned int far pascal LOOKUP_NAME(unsigned int name)
     return symbol;
 }
 
-/* ---- FIND_MEMBER_BY_NAME ---- */
+/* ---- FIND_MEMBER_BY_NAME (ovr098:0403) ---- */
 
 /* FIND_MEMBER_BY_NAME: the member called name of the class type, or 0 (member record
    0 is the sentinel).
@@ -287,7 +283,7 @@ unsigned int far pascal FIND_MEMBER_BY_NAME(unsigned int name,unsigned int type)
     return member;
 }
 
-/* ---- BCC_TYPE_PRIMARY ---- */
+/* ---- BCC_TYPE_PRIMARY (ovr098:043E) ---- */
 
 /* BCC_TYPE_PRIMARY: looks up a tag (struct/union/enum/class name): the tag lists of
    the open block scopes, then the global chain (name space 2, with record 0 as the
@@ -310,7 +306,7 @@ unsigned int far pascal BCC_TYPE_PRIMARY(unsigned int name)
     return symbol;
 }
 
-/* ---- DECLARE_MEMBER ---- */
+/* ---- DECLARE_MEMBER (ovr098:04AA) ---- */
 
 /* DECLARE_MEMBER: adds a member called name of kind (0 data, 1 enumerator, 2 static,
    3 function) to the class being defined, STRUCT_BODY_TYPE, with the current access
@@ -336,7 +332,7 @@ unsigned int far pascal DECLARE_MEMBER(unsigned int name,unsigned int kind)
 
 extern unsigned int far pascal BCC_SYMBOL_CREATE(char far *,unsigned int);
 
-/* ---- DECLARE_GLOBAL_SYMBOL ---- */
+/* ---- DECLARE_GLOBAL_SYMBOL (ovr098:0537) ---- */
 /* DECLARE_GLOBAL_SYMBOL: a global symbol (storage class 2) for a name given as text,
    used for compiler-made functions such as _STCON_ and run-time helpers. value goes to
    SYM_GLOBAL_FLAGS; in C++, extra is the function kind and linkage is 1.
@@ -361,7 +357,7 @@ unsigned int far pascal DECLARE_GLOBAL_SYMBOL(char far *name,unsigned int type,u
     return symbol;
 }
 
-/* ---- ALLOC_SCOPE ---- */
+/* ---- ALLOC_SCOPE (ovr098:05CA) ---- */
 
 /* ALLOC_SCOPE: a new scope record, saving the marks that POP_SCOPE restores
    (SCOPE_LINK10_MARK, TYPE_POOL_LENGTH, DECL_INIT_SERIAL) and the nesting level. */
@@ -384,7 +380,7 @@ unsigned int far pascal ALLOC_SCOPE(void)
     return scope;
 }
 
-/* ---- PUSH_SCOPE ---- */
+/* ---- PUSH_SCOPE (ovr098:062B) ---- */
 
 /* PUSH_SCOPE: opens a scope inside the current one (kind 1 for a function body). The
    new scope starts with the enclosing scope's list of temporaries to destroy. */
@@ -403,7 +399,7 @@ extern char far * far pascal NAME_TEXT_COPY(unsigned int);
 extern void far pascal REPORT_DIAGNOSTIC(unsigned int,char far *,long);
 extern void far pascal FREE_TEMP_ENTRY(unsigned int);
 
-/* ---- POP_SCOPE ---- */
+/* ---- POP_SCOPE (ovr098:065B) ---- */
 /* POP_SCOPE: closes the current scope. Unless leaving is set (the scope is being
    abandoned and its temporaries handed to the parent):
    - warns about unused names: a parameter never used (MSG_PARAMETER_NEVER_USED, class
@@ -489,7 +485,7 @@ void far pascal POP_SCOPE(unsigned char leaving)
     }
 }
 
-/* ---- ALLOC_LABEL_RECORD ---- */
+/* ---- ALLOC_LABEL_RECORD (ovr098:08E5) ---- */
 
 /* ALLOC_LABEL_RECORD: a zeroed label record linked on LABEL_LIST_HEAD, with
    LABEL_SERIAL_HIGH open (0x7FFF). */
@@ -497,7 +493,7 @@ unsigned int far pascal ALLOC_LABEL_RECORD(void)
 {
     unsigned int block;
 
-    block=POOL_ALLOC(&LABEL_POOL_SEG,LABEL_RECSIZE);    /* 1.01: 14 bytes (-a; 2.0 13) */
+    block=POOL_ALLOC(&LABEL_POOL_SEG,LABEL_RECSIZE);
     RTL_MEMSET(MK_FP(LABEL_POOL_SEG,block),0,LABEL_RECSIZE);
     LABEL_W(block,LABEL_NEXT)=LABEL_LIST_HEAD;
     LABEL_LIST_HEAD=block;
@@ -505,7 +501,7 @@ unsigned int far pascal ALLOC_LABEL_RECORD(void)
     return block;
 }
 
-/* ---- ALLOC_JUMP_RECORD ---- */
+/* ---- ALLOC_JUMP_RECORD (ovr098:0923) ---- */
 
 /* ALLOC_JUMP_RECORD: a zeroed 10-byte pending-goto record linked on
    PENDING_GOTO_LIST. */
@@ -523,7 +519,7 @@ unsigned int far pascal ALLOC_JUMP_RECORD(void)
 extern unsigned int  CODE_SEGMENT_ID;
 extern unsigned int far pascal DEFINE_FAR_SEGMENT(void);
 
-/* ---- PREPARE_SYMBOL ---- */
+/* ---- PREPARE_SYMBOL (ovr098:095B) ---- */
 struct X02CTypeRecord { unsigned int head,value,extra,type,flags; };
 
 /* PREPARE_SYMBOL: returns the storage record of symbol (cached in SYM_STORAGE), making
@@ -595,7 +591,7 @@ unsigned int far pascal PREPARE_SYMBOL(register unsigned int symbol)
     return SYM_W(symbol,SYM_STORAGE);
 }
 
-/* ---- GET_PREPARED_FLAGS ---- */
+/* ---- GET_PREPARED_FLAGS (ovr098:0B28) ---- */
 
 /* GET_PREPARED_FLAGS, SET_PREPARED_FLAGS, GET_PREPARED_SYMBOL, CLEAR_PREPARED_FLAGS:
    read or change the flag word or the symbol of a prepared storage record in either
@@ -606,7 +602,7 @@ unsigned int far pascal GET_PREPARED_FLAGS(unsigned int record)
     return CSYM_W(record,CSYM_PREP_FLAGS);
 }
 
-/* ---- SET_PREPARED_FLAGS ---- */
+/* ---- SET_PREPARED_FLAGS (ovr098:0B52) ---- */
 /* SET_PREPARED_FLAGS: ORs bits into the flag word of a prepared storage record. */
 void far pascal SET_PREPARED_FLAGS(unsigned int record,unsigned int bits)
 {
@@ -614,7 +610,7 @@ void far pascal SET_PREPARED_FLAGS(unsigned int record,unsigned int bits)
     else CSYM_W(record,CSYM_PREP_FLAGS)|=bits;
 }
 
-/* ---- GET_PREPARED_SYMBOL ---- */
+/* ---- GET_PREPARED_SYMBOL (ovr098:0B82) ---- */
 /* GET_PREPARED_SYMBOL: returns the symbol a prepared storage record belongs to. */
 unsigned int far pascal GET_PREPARED_SYMBOL(unsigned int record)
 {
@@ -622,7 +618,7 @@ unsigned int far pascal GET_PREPARED_SYMBOL(unsigned int record)
     return CSYM_W(record,CSYM_PREP_SYMBOL);
 }
 
-/* ---- CLEAR_PREPARED_FLAGS ---- */
+/* ---- CLEAR_PREPARED_FLAGS (ovr098:0BAC) ---- */
 /* CLEAR_PREPARED_FLAGS: clears bits in the flag word of a prepared storage record. */
 void far pascal CLEAR_PREPARED_FLAGS(unsigned int record,unsigned int bits)
 {
@@ -630,7 +626,7 @@ void far pascal CLEAR_PREPARED_FLAGS(unsigned int record,unsigned int bits)
     else CSYM_W(record,CSYM_PREP_FLAGS)&=~bits;
 }
 
-/* ---- SET_PREPARED_SYMBOL_FLAGS ---- */
+/* ---- SET_PREPARED_SYMBOL_FLAGS (ovr098:0BE0) ---- */
 
 /* SET_PREPARED_SYMBOL_FLAGS / C56_NAME_FLAGS: set or read the SYM_FLAGS byte of the
    symbol a prepared record belongs to. */
@@ -643,7 +639,7 @@ void far pascal SET_PREPARED_SYMBOL_FLAGS(unsigned int record,unsigned char bits
     *flags=*(flags=&SYM_B(GET_PREPARED_SYMBOL(record),SYM_FLAGS))|bits;
 }
 
-/* ---- C56_NAME_FLAGS ---- */
+/* ---- C56_NAME_FLAGS (ovr098:0C10) ---- */
 /* C56_NAME_FLAGS: returns the SYM_FLAGS byte of the symbol a prepared record belongs to. */
 unsigned int far pascal C56_NAME_FLAGS(unsigned int record)
 {
@@ -652,7 +648,7 @@ unsigned int far pascal C56_NAME_FLAGS(unsigned int record)
 
 extern unsigned int far pascal POOL_ALLOC_REUSE(unsigned int far *,unsigned int);
 
-/* ---- LIST_CONS ---- */
+/* ---- LIST_CONS (ovr098:0C2A) ---- */
 /* LIST_CONS: a new CONS cell (next, value); LIST_CELL_FREE frees one. LIST_CONS_ALT
    makes the same kind of cell in LIST_CELL_POOL_SEG (the LCELL pool). */
 unsigned int far pascal LIST_CONS(unsigned int next,unsigned int value)
@@ -667,14 +663,14 @@ unsigned int far pascal LIST_CONS(unsigned int next,unsigned int value)
 
 extern void far pascal POOL_FREE_ITEM(unsigned int far *,unsigned int);
 
-/* ---- LIST_CELL_FREE ---- */
+/* ---- LIST_CELL_FREE (ovr098:0C56) ---- */
 /* LIST_CELL_FREE: returns a CONS cell to CONS_CELL_POOL_SEG (despite the name, not the LCELL pool). */
 void far pascal LIST_CELL_FREE(unsigned int cell)
 {
     POOL_FREE_ITEM(&CONS_CELL_POOL_SEG,cell);
 }
 
-/* ---- LIST_CONS_ALT ---- */
+/* ---- LIST_CONS_ALT (ovr098:0C6A) ---- */
 /* LIST_CONS_ALT: a new LCELL cell (next, value) in LIST_CELL_POOL_SEG. */
 unsigned int far pascal LIST_CONS_ALT(unsigned int next,unsigned int value)
 {
@@ -686,7 +682,7 @@ unsigned int far pascal LIST_CONS_ALT(unsigned int next,unsigned int value)
     return cell;
 }
 
-/* ---- C0MARK ---- */
+/* ---- C0MARK (ovr098:0C96) ---- */
 
 /* C0MARK: records the current SCOPE_LINK10_MARK (and, with both, TYPE_POOL_LENGTH) in
    every open block scope, so closing them does not throw away records made now
@@ -703,10 +699,9 @@ void far pascal C0MARK(unsigned char both)
     }
 }
 
-/* ---- ALLOC_FORMAL_RECORD ---- */
+/* ---- ALLOC_FORMAL_RECORD (ovr098:0CCA) ---- */
 
-/* ALLOC_FORMAL_RECORD: a zeroed 10-byte formal parameter (FORMAL) record; the name
-   is historical. */
+/* ALLOC_FORMAL_RECORD: a zeroed 10-byte formal parameter (FORMAL) record. */
 unsigned int far pascal ALLOC_FORMAL_RECORD(void)
 {
     unsigned int record;

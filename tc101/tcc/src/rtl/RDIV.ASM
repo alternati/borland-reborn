@@ -1,13 +1,12 @@
 ; /* target: seg000_RDIV */
 ; /* opts: /ml */
 ;
-; CODE_0:02C9..036C, Borland run-time library (hand-written assembly).
-; Long division helpers called by BCC-generated code: F_LDIV@ (signed /),
-; F_LUDIV@ (unsigned /), F_LMOD@ (signed %) and F_LUMOD@ (unsigned %).
-; Dividend and divisor are longs on the stack (dividend first); result in
-; DX:AX; ret 8.  CX selects the operation for the shared body (bit 0
-; unsigned, bit 1 remainder); a 16-bit divisor with a 16-bit dividend
-; takes the single div.
+; seg000:0285, 0xA3 bytes, Borland run-time library (hand-written assembly). Long division
+; helpers called by compiled code: F_LDIV@ (signed /), F_LUDIV@ (unsigned /), F_LMOD@
+; (signed %) and F_LUMOD@ (unsigned %). Dividend and divisor are longs on the stack
+; (dividend first); result in DX:AX; ret 8.  CX selects the operation for the shared body
+; (bit 0 unsigned, bit 1 remainder); a 16-bit divisor with a 16-bit dividend takes the
+; single div.
 
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'

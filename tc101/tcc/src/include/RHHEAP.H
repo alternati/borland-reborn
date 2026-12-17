@@ -1,10 +1,8 @@
 #ifndef RHHEAP_H
 #define RHHEAP_H
-/* Observed leading layout views, not complete historical allocation sizes.
-   Near links and ACTIVE_HEAP use the caller-selected heap DS. This extern
-   neither allocates storage nor identifies it with main-program DS offset0.
-   Extended fields describe current-DS heap and shared descriptor-bank views;
-   DS selection determines the bank. This is not a historical full-size claim. */
+/* The heap manager's records, as far as its code shows them; the real ones may be longer.
+   ACTIVE_HEAP is offset 0 of whichever bank DS selects, not of the program's DGROUP, and
+   the near links are offsets in that bank. */
 typedef struct HeapNode HeapNode;
 struct HeapNode {
     unsigned int key,size;
@@ -51,11 +49,11 @@ struct HeapControl {
     unsigned int tracked_nodes,tracked_size;
 };
 extern struct HeapControl ACTIVE_HEAP;
-/* Observed word at +14h beyond the common 20-byte node prefix: the node's
-   handle in another bank (HPRELND, RHAPI). */
+/* The word at +14h, after the 20 bytes that every node has: the node's handle in another
+   bank (HPRELND, RHAPI). */
 struct HeapReleaseNode { HeapNode prefix; unsigned int bank_handle; };
-/* Descriptor-bank entry view: 22 bytes (the grow loop's stride); only the
-   free-chain link at +10h, the same place as HeapNode.next_free, is used. */
+/* Entry of the descriptor bank: 22 bytes (the grow loop's stride); only the free-chain link
+   at +10h, the same place as HeapNode.next_free, is used. */
 typedef struct HeapDescriptor HeapDescriptor;
 struct HeapDescriptor {
     unsigned char leading_fields[0x10];

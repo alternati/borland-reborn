@@ -19,28 +19,24 @@
    - base-class questions (IS_BASE_CLASS, IS_UNIQUE_BASE, COLLECT_VBASES) and lookups of
      the default constructor, copy constructor and copy assignment.
    The trees are built with token codes, not EOP_ operators: MAKE_UNARY_NODE and
-   MAKE_BINARY_NODE translate them (TOKEN_TO_OPERATOR in EXPRPOOL.C). Codes seen here:
-   0x0B '=', 0x16 '+', 0x18 '*' (unary: dereference), 0x1B '&' (binary: bit test),
-   0x1D (unary, used as address-of), 0x2F '.', 5 (initialization, operator 0x47),
-   and MAKE_CONDITIONAL_NODE(0x6B or 0x20, c, a, b) for c ? a : b.
-   TOKEN_NAMES[] (DS:6182) doubles as the table of special member names: [5] names
-   constructors, [6] destructors, [0x0B] operator=, [0x72] the this parameter, [0x73]
-   both the hidden virtual table pointer member and the constructors' hidden
-   virtual-base flag. Several DATA.H globals are really entries of this array, under
-   names that hide it: CTOR_NAME (DS:618C) is TOKEN_NAMES[5],
-   DTOR_NAME (DS:618E) TOKEN_NAMES[6], CONVERSION_FUNC_NAME (DS:61F0)
-   TOKEN_NAMES[0x37], OPERATOR_DELETE_NAME (DS:6254) TOKEN_NAMES[0x69] (also the
-   name of the destructors' hidden flags parameter), OPERATOR_NEW_NAME (DS:625A)
-   TOKEN_NAMES[0x6C], THIS_NAME
-   (DS:6266) TOKEN_NAMES[0x72] and VTABLE_PTR_NAME (DS:6268) TOKEN_NAMES[0x73].
-   A class with virtual bases (TAG_CLASS_FLAGS bit 4) gets one more hidden int
-   parameter in its constructors (0 for a complete object, 1 when called for a base
-   subobject) that says whether the virtual bases must be built; destructors get a
-   flag parameter too (bit 1 call operator delete, bit 2 destroy virtual bases).
-   CTOR_THIS_SYMBOL is the this parameter of the member function being compiled (set
-   for every member function body, 0 outside them), not only of constructors.
-   Base lists are BASE records (struct ParameterItem below is the same 9-byte record);
-   the mem-initializer list is MINIT records. */
+   MAKE_BINARY_NODE translate them (TOKEN_TO_OPERATOR in EXPRPOOL.C). Codes seen here: 0x0B
+   '=', 0x16 '+', 0x18 '*' (unary: dereference), 0x1B '&' (binary: bit test), 0x1D (unary,
+   used as address-of), 0x2F '.', 5 (initialization, operator 0x47), and
+   MAKE_CONDITIONAL_NODE(0x6B or 0x20, c, a, b) for c ? a : b. TOKEN_NAMES[] doubles as the
+   table of special member names: [5] names constructors, [6] destructors, [0x0B] operator=,
+   [0x72] the this parameter, [0x73] both the hidden virtual table pointer member and the
+   constructors' hidden virtual-base flag. Several DATA.H globals are really entries of this
+   array, under names that hide it: CTOR_NAME is TOKEN_NAMES[5], DTOR_NAME TOKEN_NAMES[6],
+   CONVERSION_FUNC_NAME TOKEN_NAMES[0x37], OPERATOR_DELETE_NAME TOKEN_NAMES[0x69] (also the
+   name of the destructors' hidden flags parameter), OPERATOR_NEW_NAME TOKEN_NAMES[0x6C],
+   THIS_NAME TOKEN_NAMES[0x72] and VTABLE_PTR_NAME TOKEN_NAMES[0x73]. A class with virtual
+   bases (TAG_CLASS_FLAGS bit 4) gets one more hidden int parameter in its constructors (0
+   for a complete object, 1 when called for a base subobject) that says whether the virtual
+   bases must be built; destructors get a flag parameter too (bit 1 call operator delete,
+   bit 2 destroy virtual bases). CTOR_THIS_SYMBOL is the this parameter of the member
+   function being compiled (set for every member function body, 0 outside them), not only of
+   constructors. Base lists are BASE records (struct ParameterItem below is the same
+   record); the mem-initializer list is MINIT records. */
 #include <dos.h>
 #include "RTL.H"
 #include "DATA.H"
@@ -55,8 +51,7 @@
 
 extern void far pascal POOL_FREE_ITEM(unsigned int far *,unsigned int);
 
-/* ---- FREE_PARAM_LIST (listing 0000) ---- */
-/* row X00F_17 (offset 0x0): stub 0BE2:00B1 = FREE_PARAM_LIST */
+/* ---- FREE_PARAM_LIST (ovr068:0000) ---- */
 /* FREE_PARAM_LIST: frees a whole list of BASE records (for example the copy made by
    COLLECT_VBASES). */
 void far pascal FREE_PARAM_LIST(register unsigned int node)
@@ -70,8 +65,7 @@ void far pascal FREE_PARAM_LIST(register unsigned int node)
     }
 }
 
-/* ---- LIST_CONTAINS_VALUE (listing 002D) ---- */
-/* row X00F_26 (offset 0x2D): stub 0BE2:007F = LIST_CONTAINS_VALUE */
+/* ---- LIST_CONTAINS_VALUE (ovr068:0028) ---- */
 
 /* LIST_CONTAINS_VALUE: 1 if the CONS list starting at node holds value. */
 unsigned char far pascal LIST_CONTAINS_VALUE(unsigned int value,unsigned int node)
@@ -84,7 +78,7 @@ unsigned char far pascal LIST_CONTAINS_VALUE(unsigned int value,unsigned int nod
     return node!=0;
 }
 
-extern signed char  MODEL_FAR_CODE;    /* sign-extended (cbw at 00C0) */
+extern signed char  MODEL_FAR_CODE;    /* sign-extended (cbw) */
 extern char far * far pascal MANGLE_SYMBOL_NAME(unsigned int);
 extern unsigned int far pascal BCC_INTERN_STRING(char far *);
 extern unsigned int far pascal DEFINE_SEGMENT_FIXED_ID(unsigned int,unsigned int,unsigned int,unsigned int);
@@ -94,8 +88,7 @@ extern void (far pascal *SET_SYMBOL_OFFSET_HOOK)(unsigned int,unsigned int);
 extern void far pascal SET_PREPARED_FLAGS(unsigned int,unsigned int);
 extern unsigned int far pascal LIST_CONS(unsigned int,unsigned int);
 
-/* ---- QUEUE_DEFERRED_SYMBOL (listing 006D) ---- */
-/* row QUEUE_DEFERRED_SYMBOL (offset 0x6D): stub 0BE2:0052 = QUEUE_DEFERRED_SYMBOL */
+/* ---- QUEUE_DEFERRED_SYMBOL (ovr068:0068) ---- */
 /* QUEUE_DEFERRED_SYMBOL: called when a function without an ordinary body is used in
    a way that needs a real one: an inline function with a recorded body (inline kind
    1) or a compiler-declared special member (kind 2), whose address is taken, that is
@@ -137,8 +130,7 @@ void far pascal QUEUE_DEFERRED_SYMBOL(register unsigned int symbol)
 extern unsigned char far pascal C7_TYPE_COMPAT(unsigned int,unsigned int,unsigned char);
 extern unsigned int far pascal FIND_USER_CONVERSION(unsigned int,unsigned int,unsigned char,unsigned int,unsigned int);
 
-/* ---- CANNOT_CONVERT_TYPES (listing 014C) ---- */
-/* row CANNOT_CONVERT_TYPES (offset 0x14C): stub 0BE2:00E3 = CANNOT_CONVERT_TYPES */
+/* ---- CANNOT_CONVERT_TYPES (ovr068:0153) ---- */
 /* CANNOT_CONVERT_TYPES: 1 when a value of type right cannot be converted to type
    left: not compatible directly, nor through a reference on either side, and no user
    conversion (constructor or conversion function) is found. */
@@ -162,8 +154,7 @@ extern unsigned int far pascal MAKE_CAST_NODE(unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_BINARY_NODE(unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_INT_CONSTANT(unsigned int,long);
 
-/* ---- BUILD_BASE_ADDRESS (listing 01D0) ---- */
-/* row ADD_THIS_PARAMETER (offset 0x1D0): stub 0BE2:00B6 = BUILD_BASE_ADDRESS */
+/* ---- BUILD_BASE_ADDRESS (ovr068:01D9) ---- */
 /* BUILD_BASE_ADDRESS: returns the lvalue *(type *)((char *)&tree + offset), the
    subobject of class type that lies offset bytes into the object tree. */
 unsigned int far pascal BUILD_BASE_ADDRESS(unsigned int tree,int offset,unsigned int type)
@@ -177,8 +168,7 @@ unsigned int far pascal BUILD_BASE_ADDRESS(unsigned int tree,int offset,unsigned
     return MAKE_UNARY_NODE(TOK_STAR,MAKE_CAST_NODE(MAKE_POINTER_TYPE(type,0,0),node));
 }
 
-/* ---- BUILD_VBASE_ADDRESS (listing 0249) ---- */
-/* row X00F_0B (offset 0x249): stub 0BE2:0025 = BUILD_VBASE_ADDRESS */
+/* ---- BUILD_VBASE_ADDRESS (ovr068:0235) ---- */
 
 /* BUILD_VBASE_ADDRESS: returns *(type **)((char *)&tree + offset), the virtual base
    pointer stored at offset inside the object tree (an lvalue of type pointer to
@@ -194,8 +184,7 @@ unsigned int far pascal BUILD_VBASE_ADDRESS(unsigned int tree,int offset,unsigne
     return MAKE_UNARY_NODE(TOK_STAR,MAKE_CAST_NODE(MAKE_POINTER_TYPE(pointer,0,0),node));
 }
 
-/* ---- BUILD_SINGLE_DTOR_CALL (listing 02BA) ---- */
-/* row BUILD_SINGLE_DTOR_CALL (offset 0x2BA): stub none (static) = BUILD_SINGLE_DTOR_CALL */
+/* ---- BUILD_SINGLE_DTOR_CALL (ovr068:02A1) ---- */
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int far pascal MAKE_LIST_NODE(unsigned int,unsigned int);
 
@@ -216,8 +205,7 @@ static unsigned int far pascal BUILD_SINGLE_DTOR_CALL(unsigned int tree,unsigned
 
 int far pascal DESTRUCTOR_CALL_FLAGS(unsigned int type,unsigned int symbol);
 
-/* ---- BUILD_DESTRUCTOR_CALL (listing 0312) ---- */
-/* row BUILD_DESTRUCTOR_CALL (offset 0x312): stub 0BE2:0057 = BUILD_DESTRUCTOR_CALL */
+/* ---- BUILD_DESTRUCTOR_CALL (ovr068:02F1) ---- */
 extern unsigned int far pascal MAKE_CALL_NODE(unsigned int,unsigned int,unsigned int,unsigned int,unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_SYMBOL_NODE(unsigned int);
 extern void far pascal FREE_EXPR_NODE(unsigned int);
@@ -290,8 +278,7 @@ extern unsigned int far pascal JOIN_COMMA_EXPR(unsigned int,unsigned int);
 extern unsigned int far pascal COPY_EXPR_TREE(unsigned int);
 extern unsigned int far pascal MAKE_FIELD_REF_NODE(unsigned int);
 
-/* ---- BUILD_SUBOBJECT_DTORS (listing 0515) ---- */
-/* row BUILD_SUBOBJECT_DTORS (offset 0x515): stub none (static) = BUILD_SUBOBJECT_DTORS */
+/* ---- BUILD_SUBOBJECT_DTORS (ovr068:04ED) ---- */
 /* BUILD_SUBOBJECT_DTORS: comma list of destructor calls for the non-virtual bases
    and the data members of type that have destructors, given the object tree (the
    copies are made with COPY_EXPR_TREE and tree is freed). Each new call is put in
@@ -326,8 +313,7 @@ static unsigned int far pascal BUILD_SUBOBJECT_DTORS(unsigned int tree,unsigned 
 
 extern unsigned int far pascal POOL_ALLOC_REUSE(unsigned int far *,unsigned int);
 
-/* ---- ALLOC_TEMP_ENTRY (listing 0621) ---- */
-/* row ALLOC_TEMP_ENTRY (offset 0x621): stub 0BE2:00E8 = ALLOC_TEMP_ENTRY */
+/* ---- ALLOC_TEMP_ENTRY (ovr068:05E9) ---- */
 /* ALLOC_TEMP_ENTRY / FREE_TEMP_ENTRY: a 6-byte TDTOR record in TEMP_ENTRY_POOL_SEG. */
 unsigned int far pascal ALLOC_TEMP_ENTRY(void)
 {
@@ -337,8 +323,7 @@ unsigned int far pascal ALLOC_TEMP_ENTRY(void)
     return node;
 }
 
-/* ---- FREE_TEMP_ENTRY (listing 063B) ---- */
-/* row FREE_TEMP_ENTRY (offset 0x63B): stub 0BE2:00F2 = FREE_TEMP_ENTRY */
+/* ---- FREE_TEMP_ENTRY (ovr068:0600) ---- */
 /* FREE_TEMP_ENTRY: returns a TDTOR record to TEMP_ENTRY_POOL_SEG. */
 void far pascal FREE_TEMP_ENTRY(unsigned int node)
 {
@@ -350,8 +335,7 @@ extern void far pascal REPORT_NAME_DIAGNOSTIC(unsigned int,unsigned int);
 extern void far pascal REPORT_DIAGNOSTIC(unsigned int,char far *,long);
 extern unsigned int far pascal PACK_EXPR_TREE(unsigned int);
 
-/* ---- REGISTER_TEMP_DESTRUCTOR (listing 064F) ---- */
-/* row ADD_UNIQUE_PARAM (offset 0x64F): stub 0BE2:0084 = REGISTER_TEMP_DESTRUCTOR */
+/* ---- REGISTER_TEMP_DESTRUCTOR (ovr068:0614) ---- */
 /* REGISTER_TEMP_DESTRUCTOR: records that the object tree (a temporary or local of
    type) must be destroyed later. Builds its destructor call, analyzes it (inside a
    function), packs it and links a new TDTOR record in front of next, stamped with a
@@ -388,8 +372,7 @@ unsigned int far pascal REGISTER_TEMP_DESTRUCTOR(unsigned int tree,unsigned int 
 
 extern unsigned int far pascal UNPACK_EXPR_TREE(unsigned int);
 
-/* ---- BUILD_TEMP_DESTRUCTORS (listing 071A) ---- */
-/* row BUILD_TEMP_DESTRUCTORS (offset 0x71A): stub 0BE2:0061 = BUILD_TEMP_DESTRUCTORS */
+/* ---- BUILD_TEMP_DESTRUCTORS (ovr068:06F7) ---- */
 /* BUILD_TEMP_DESTRUCTORS: comma expression of the destructor calls for every entry
    on the list from that is newer than the list position to, newest first; used when
    leaving a scope or a full expression. Serial numbers show the order: the first loop
@@ -416,12 +399,11 @@ unsigned int far pascal BUILD_TEMP_DESTRUCTORS(register unsigned int from,unsign
     return result;
 }
 
-/* ---- DESTRUCTOR_CALL_FLAGS (listing 0799) ---- */
-/* row X00F_1B (offset 0x799): stub 0BE2:004D = DESTRUCTOR_CALL_FLAGS */
+/* ---- DESTRUCTOR_CALL_FLAGS (ovr068:0776) ---- */
 
-/* DESTRUCTOR_CALL_FLAGS: mode bits for the vector helpers: 1 the destructor symbol
-   is a far function, 2 its calling convention byte is 2 (probably pascal), 4 the
-   class is far or huge (TAG_CLASS_FLAGS 8 or 0x100), so object addresses are far. */
+/* DESTRUCTOR_CALL_FLAGS: mode bits for the vector helpers: 1 the destructor symbol is a far
+   function, 2 its calling convention byte is 2 (probably pascal), 4 the class is far
+   (TAGF_FAR_CLASS), so object addresses are far. */
 int far pascal DESTRUCTOR_CALL_FLAGS(unsigned int type,unsigned int symbol)
 {
     int flags;
@@ -438,8 +420,7 @@ int far pascal DESTRUCTOR_CALL_FLAGS(unsigned int type,unsigned int symbol)
 
 unsigned int far pascal BUILD_THIS_NODE(register unsigned int symbol);
 
-/* ---- BUILD_THIS_ALLOCATION (listing 07F3) ---- */
-/* row X00F_12 (offset 0x7F3): stub 0BE2:0093 = BUILD_THIS_ALLOCATION */
+/* ---- BUILD_THIS_ALLOCATION (ovr068:07C7) ---- */
 extern unsigned int far pascal FIND_MEMBER_REPORT(unsigned int,unsigned int);
 
 /* BUILD_THIS_ALLOCATION: this = (type *)operator new(sizeof(type)), where symbol is
@@ -459,8 +440,7 @@ unsigned int far pascal BUILD_THIS_ALLOCATION(unsigned int symbol,unsigned int t
     else {
         node=MAKE_SYMBOL_NODE(MEMBER_W(member,MEMB_VALUE));
         EXPR_W(node,EXPR_SCOPE_CLASS)=type;
-        tree=MAKE_CALL_NODE(node,size,0,0,0,0);   /* BC cross-jumps the shared call tail; the
-                                                   then-branch ends push ax; jmp 0852 */
+        tree=MAKE_CALL_NODE(node,size,0,0,0,0);   /* match: the compiler cross-jumps the shared call tail */
     }
     tree=MAKE_CAST_NODE(MAKE_POINTER_TYPE(type,0,0),tree);
     return MAKE_BINARY_NODE(TOK_ASSIGN,BUILD_THIS_NODE(symbol),tree);
@@ -468,8 +448,7 @@ unsigned int far pascal BUILD_THIS_ALLOCATION(unsigned int symbol,unsigned int t
 
 extern unsigned int far pascal MAKE_CONDITIONAL_NODE(unsigned int,unsigned int,unsigned int,unsigned int);
 
-/* ---- BUILD_THIS_ALLOC_IF_NULL (listing 0892) ---- */
-/* row BUILD_THIS_ALLOC_IF_NULL (offset 0x892): stub 0BE2:007A = BUILD_THIS_ALLOC_IF_NULL */
+/* ---- BUILD_THIS_ALLOC_IF_NULL (ovr068:0866) ---- */
 /* BUILD_THIS_ALLOC_IF_NULL: the start of a constructor: this ? 0 : (this = new ...),
    so a constructor called with a null this (from a new expression) allocates its own
    object. The allocation stores to CTOR_THIS_SYMBOL; the test reads symbol. */
@@ -486,8 +465,7 @@ unsigned int far pascal BUILD_THIS_ALLOC_IF_NULL(unsigned int symbol,unsigned in
 
 unsigned int far pascal COLLECT_VBASES(unsigned int type);
 
-/* ---- BUILD_VBASE_DTORS (listing 08D6) ---- */
-/* row X00F_23 (offset 0x8D6): stub 0BE2:006B = BUILD_VBASE_DTORS */
+/* ---- BUILD_VBASE_DTORS (ovr068:08A5) ---- */
 
 /* BUILD_VBASE_DTORS: comma list of destructor calls for every virtual base of type
    that has a destructor, the object being the one this-parameter symbol points to. */
@@ -513,8 +491,7 @@ unsigned int far pascal BUILD_VBASE_DTORS(unsigned int type,unsigned int symbol)
 
 extern unsigned int far pascal FIND_MEMBER_QUIET(unsigned int,unsigned int);
 
-/* ---- BUILD_DESTRUCTOR_BODY (listing 095A) ---- */
-/* row X00F_0E (offset 0x95A): stub 0BE2:0034 = BUILD_DESTRUCTOR_BODY */
+/* ---- BUILD_DESTRUCTOR_BODY (ovr068:0929) ---- */
 /* BUILD_DESTRUCTOR_BODY: the code a destructor runs after its user body: destroy
    members and non-virtual bases, then, if (flags & 2), the virtual bases, then, if
    (flags & 1), free the object with operator delete (the class's own one, preferring
@@ -561,8 +538,7 @@ unsigned int far pascal BUILD_DESTRUCTOR_BODY(unsigned int type,unsigned int sym
 
 extern unsigned int far pascal ADD_CV_QUALIFIERS(unsigned int,unsigned char,unsigned char);
 
-/* ---- BUILD_THIS_NODE (listing 0B33) ---- */
-/* row BUILD_THIS_NODE (offset 0xB33): stub 0BE2:00BB = BUILD_THIS_NODE */
+/* ---- BUILD_THIS_NODE (ovr068:0B02) ---- */
 /* BUILD_THIS_NODE: a symbol node for the this parameter symbol, typed as a pointer to
    the class (const-qualified when the this type has attribute bit 1), with node flag
    1 set. */
@@ -578,8 +554,7 @@ unsigned int far pascal BUILD_THIS_NODE(register unsigned int symbol)
     return node;
 }
 
-/* ---- BCC_MEMBER_LOOKUP (listing 0BB1) ---- */
-/* row X00F_0C (offset 0xBB1): stub 0BE2:0020 = BCC_MEMBER_LOOKUP */
+/* ---- BCC_MEMBER_LOOKUP (ovr068:0B81) ---- */
 
 /* BCC_MEMBER_LOOKUP: finds the hidden virtual table pointer member of a class that
    has virtual functions (TAG_VTABLE_SIZE > 0) or dynamically dispatched functions
@@ -605,8 +580,7 @@ unsigned int far pascal BCC_MEMBER_LOOKUP(unsigned int type)   /* 1.01: type not
     return member;
 }
 
-/* ---- COPY_MEMBER_RECORD (listing 0C18) ---- */
-/* row X00F_20 (offset 0xC18): stub 0BE2:0075 = COPY_MEMBER_RECORD */
+/* ---- COPY_MEMBER_RECORD (ovr068:0BC4) ---- */
 struct C0FMember { unsigned int words[6]; };   /* a 12-byte member record, copied whole */
 extern unsigned int far pascal C9_ALLOC_MEMBER(unsigned int);
 #define M(n) ((struct C0FMember far *)MK_FP(MEMBER_SEGMENT,(n)))
@@ -630,8 +604,7 @@ unsigned int far pascal COPY_MEMBER_RECORD(unsigned int source,unsigned int type
 
 extern unsigned int far pascal MAKE_MEMBER_NAME_NODE(unsigned int,unsigned int);
 
-/* ---- BUILD_SPECIAL_MEMBER_CALL (listing 0C68) ---- */
-/* row X00F_19 (offset 0xC68): stub 0BE2:0098 = BUILD_SPECIAL_MEMBER_CALL */
+/* ---- BUILD_SPECIAL_MEMBER_CALL (ovr068:0C14) ---- */
 /* BUILD_SPECIAL_MEMBER_CALL: tree.NAME(value) where NAME is TOKEN_NAMES[op]: op 5
    builds a constructor call, 6 a destructor call, others an ordinary member function.
    value is the argument list (list nodes), stored straight into the call node. */
@@ -647,8 +620,7 @@ unsigned int far pascal BUILD_SPECIAL_MEMBER_CALL(unsigned int op,unsigned int t
     return node;
 }
 
-/* ---- BUILD_CONSTRUCTOR_CALL (listing 0CCD) ---- */
-/* row X00F_1E (offset 0xCCD): stub 0BE2:005C = BUILD_CONSTRUCTOR_CALL */
+/* ---- BUILD_CONSTRUCTOR_CALL (ovr068:0C72) ---- */
 
 /* BUILD_CONSTRUCTOR_CALL: tree.type(value) for a complete object: for a class with
    virtual bases the hidden first argument 0 is added (build the virtual bases). */
@@ -659,8 +631,7 @@ unsigned int far pascal BUILD_CONSTRUCTOR_CALL(unsigned int tree,unsigned int ty
     return BUILD_SPECIAL_MEMBER_CALL(TOK_CTOR,tree,value);
 }
 
-/* ---- BUILD_BASE_CONSTRUCTOR_CALL (listing 0D16) ---- */
-/* row X00F_10 (offset 0xD16): stub 0BE2:00AC = BUILD_BASE_CONSTRUCTOR_CALL */
+/* ---- BUILD_BASE_CONSTRUCTOR_CALL (ovr068:0CB0) ---- */
 
 /* BUILD_BASE_CONSTRUCTOR_CALL: like BUILD_CONSTRUCTOR_CALL for a base subobject: the
    hidden argument is 1 (do not build virtual bases) and the constructor name is
@@ -679,8 +650,7 @@ unsigned int far pascal BUILD_BASE_CONSTRUCTOR_CALL(unsigned int tree,unsigned i
 extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int);
 extern void far pascal REPORT_DIAGNOSTIC_AT(unsigned int,long,long,unsigned int,unsigned int);
 
-/* ---- BUILD_INIT_CALL (listing 0D7A) ---- */
-/* row X00F_14 (offset 0xD7A): stub 0BE2:00C0 = BUILD_INIT_CALL */
+/* ---- BUILD_INIT_CALL (ovr068:0D08) ---- */
 /* BUILD_INIT_CALL: initializes tree of type from the argument list node. Calls a
    constructor when force is set or the class has constructors (TYPE_ATTRS bit 4; flag
    selects the base-subobject form). Otherwise the object is initialized by plain
@@ -716,8 +686,7 @@ unsigned int far pascal BUILD_INIT_CALL(unsigned int tree,unsigned int type,
     return result;
 }
 
-/* ---- COUNT_BASE_PATHS (listing 0E53) ---- */
-/* row COUNT_BASE_PATHS (offset 0xE53): stub none (static) = COUNT_BASE_PATHS */
+/* ---- COUNT_BASE_PATHS (ovr068:0DE2) ---- */
 
 /* COUNT_BASE_PATHS: counts how many times target occurs as a base class of type,
    searching the whole base graph. A shared virtual base is counted once: when a
@@ -756,8 +725,7 @@ static void near pascal COUNT_BASE_PATHS(unsigned int target,unsigned int type,
 
 extern unsigned int far pascal ACCESS_MODE_VIA_BASES_FAR(unsigned int,unsigned int,unsigned int,unsigned int);
 
-/* ---- IS_BASE_CLASS (listing 0F2D) ---- */
-/* row X00F_13 (offset 0xF2D): stub 0BE2:00A2 = IS_BASE_CLASS */
+/* ---- IS_BASE_CLASS (ovr068:0EA7) ---- */
 /* IS_BASE_CLASS: 1 if the first class is the same as the second or a base class of
    it (both must be class types). Beware the parameter names: COUNT_BASE_PATHS(derived,
    base) counts derived among the bases of base, so "derived" is really the base class
@@ -795,8 +763,7 @@ unsigned char far pascal IS_BASE_CLASS(register unsigned int derived,register un
     return count>0;
 }
 
-/* ---- IS_UNIQUE_NONVIRTUAL_BASE (listing 1013) ---- */
-/* row COPY_MEMBER_RECORD (offset 0x1013): stub 0BE2:00A7 = IS_UNIQUE_NONVIRTUAL_BASE */
+/* ---- IS_UNIQUE_NONVIRTUAL_BASE (ovr068:0F75) ---- */
 
 /* IS_UNIQUE_NONVIRTUAL_BASE: 1 if left is right or occurs exactly once among the
    bases of right, not through a virtual base. IS_UNIQUE_BASE below allows a virtual
@@ -816,8 +783,7 @@ unsigned char far pascal IS_UNIQUE_NONVIRTUAL_BASE(unsigned int left,unsigned in
     return count==1 && !ambiguous;
 }
 
-/* ---- IS_UNIQUE_BASE (listing 1084) ---- */
-/* row X00F_28 (offset 0x1084): stub 0BE2:0066 = IS_UNIQUE_BASE */
+/* ---- IS_UNIQUE_BASE (ovr068:0FEA) ---- */
 /* IS_UNIQUE_BASE: 1 if left is right or occurs exactly once among the bases of right, a virtual path allowed (casts and qualified member access use it). */
 unsigned char far pascal IS_UNIQUE_BASE(unsigned int left,unsigned int right)
 {
@@ -834,8 +800,7 @@ unsigned char far pascal IS_UNIQUE_BASE(unsigned int left,unsigned int right)
     return count==1;
 }
 
-/* ---- FIND_DEFAULT_CTOR (listing 10EC) ---- */
-/* row FIND_DEFAULT_CTOR (offset 0x10EC): stub 0BE2:009D = FIND_DEFAULT_CTOR */
+/* ---- FIND_DEFAULT_CTOR (ovr068:1056) ---- */
 
 /* FIND_DEFAULT_CTOR: the constructor of type callable with no arguments: one with no
    parameters after this (and after the hidden virtual-base flag), or, unless any is
@@ -865,8 +830,7 @@ unsigned int far pascal FIND_DEFAULT_CTOR(unsigned int type,unsigned char any)
 
 extern unsigned char far pascal TYPES_COMPATIBLE(unsigned int,unsigned int,unsigned int);
 
-/* ---- FIND_COPY_MEMBER (listing 1178) ---- */
-/* row FIND_COPY_MEMBER (offset 0x1178): stub none (static) = FIND_COPY_MEMBER */
+/* ---- FIND_COPY_MEMBER (ovr068:10D9) ---- */
 /* FIND_COPY_MEMBER: finds the copy constructor (kind 5) or copy assignment (kind 0x0B)
    of type: an overload whose first real parameter is compatible with a reference to
    type and that has no other parameter (or, unless any is set, only defaulted ones).
@@ -899,24 +863,21 @@ static unsigned int far pascal FIND_COPY_MEMBER(unsigned int kind,unsigned int t
     return 0;
 }
 
-/* ---- FIND_COPY_CTOR (listing 1245) ---- */
-/* row X00F_22 (offset 0x1245): stub 0BE2:003E = FIND_COPY_CTOR */
+/* ---- FIND_COPY_CTOR (ovr068:119D) ---- */
 /* FIND_COPY_CTOR: the copy constructor of type (FIND_COPY_MEMBER kind 5), or 0. */
 unsigned int far pascal FIND_COPY_CTOR(unsigned int type,unsigned char any)
 {
     return FIND_COPY_MEMBER(TOK_CTOR,type,any);
 }
 
-/* ---- FIND_COPY_ASSIGN (listing 125B) ---- */
-/* row X00F_21 (offset 0x125B): stub 0BE2:0070 = FIND_COPY_ASSIGN */
+/* ---- FIND_COPY_ASSIGN (ovr068:11B3) ---- */
 /* FIND_COPY_ASSIGN: the copy assignment operator of type (FIND_COPY_MEMBER kind 0x0B), or 0. */
 unsigned int far pascal FIND_COPY_ASSIGN(unsigned int type,unsigned char any)
 {
     return FIND_COPY_MEMBER(TOK_ASSIGN,type,any);
 }
 
-/* ---- COPY_PARAM_QUALIFIERS (listing 1271) ---- */
-/* row COPY_PARAM_QUALIFIERS (offset 0x1271): stub 0BE2:002A = COPY_PARAM_QUALIFIERS */
+/* ---- COPY_PARAM_QUALIFIERS (ovr068:11C9) ---- */
 
 /* COPY_PARAM_QUALIFIERS: the cv attribute byte of what the copy constructor or copy
    assignment (kind) of type, or of its array element type, takes its argument by:
@@ -940,8 +901,7 @@ unsigned int far pascal COPY_PARAM_QUALIFIERS(unsigned int kind,unsigned int typ
 
 extern unsigned int far pascal ALLOC_FORMAL_RECORD(void);
 
-/* ---- CREATE_PARAM_RECORD (listing 12FB) ---- */
-/* row CREATE_PARAM_RECORD (offset 0x12FB): stub 0BE2:00CF = CREATE_PARAM_RECORD */
+/* ---- CREATE_PARAM_RECORD (ovr068:1247) ---- */
 /* CREATE_PARAM_RECORD: a new FORMAL record named TOKEN_NAMES[kind] for a hidden
    parameter of class type. With flags 0 its type is the class's this-pointer type
    (TAG_THIS_TYPE); otherwise a pointer to type with cv qualifiers from flags (1
@@ -967,8 +927,7 @@ unsigned int far pascal CREATE_PARAM_RECORD(unsigned int type,unsigned int flags
     return symbol;
 }
 
-/* ---- ADD_THIS_PARAMETER (listing 13CA) ---- */
-/* row X00F_2A (offset 0x13CA): stub 0BE2:008E = ADD_THIS_PARAMETER */
+/* ---- ADD_THIS_PARAMETER (ovr068:12F8) ---- */
 
 /* ADD_THIS_PARAMETER: puts the implicit this parameter (name TOKEN_NAMES[0x72]) in
    front of the parameter list of the member function type, qualified like the
@@ -984,8 +943,7 @@ void far pascal ADD_THIS_PARAMETER(unsigned int value,unsigned int type)   /* 1.
     TYPE_W(type,TYPE_MEMBER_CLASS)=value;
 }
 
-/* ---- BCC_TYPE_PRED (listing 1416) ---- */
-/* row ADD_HIDDEN_PARAMETER (offset 0x1416): stub 0BE2:0089 = BCC_TYPE_PRED */
+/* ---- BCC_TYPE_PRED (ovr068:1344) ---- */
 
 /* BCC_TYPE_PRED: 1 if left (arrays decayed to pointers) and right are compatible
    types, also when one of them is a reference to a type compatible with the other. */
@@ -1004,8 +962,7 @@ unsigned char far pascal BCC_TYPE_PRED(unsigned int left,unsigned int right)
     return same;
 }
 
-/* ---- SAME_SIGNATURE (listing 14AF) ---- */
-/* row X00F_1C (offset 0x14AF): stub 0BE2:0048 = SAME_SIGNATURE */
+/* ---- SAME_SIGNATURE (ovr068:13E0) ---- */
 
 /* SAME_SIGNATURE: 1 if two member function types take the same parameters after
    this, with the same ellipsis flag and the same const/volatile of this. A function
@@ -1038,8 +995,7 @@ unsigned char far pascal SAME_SIGNATURE(unsigned int left,unsigned int right)
     return same;
 }
 
-/* ---- MERGE_VBASE_LIST (listing 1599) ---- */
-/* row MERGE_VBASE_LIST (offset 0x1599): stub none (static) = MERGE_VBASE_LIST */
+/* ---- MERGE_VBASE_LIST (ovr068:14CA) ---- */
 
 /* MERGE_VBASE_LIST: appends the BASE records of list to head, dropping (freeing) the
    ones whose class is already there. Each one added is placed right after the
@@ -1074,8 +1030,7 @@ static unsigned int far pascal MERGE_VBASE_LIST(unsigned int head,unsigned int l
     return head;
 }
 
-/* ---- COLLECT_VBASES_REC (listing 166B) ---- */
-/* row COLLECT_VBASES_REC (offset 0x166B): stub none (static) = COLLECT_VBASES_REC */
+/* ---- COLLECT_VBASES_REC (ovr068:156B) ---- */
 #define PITEM(n) (*(struct ParameterItem far *)MK_FP(BASE_LIST_SEG,(n)))
 
 /* COLLECT_VBASES_REC: the virtual bases of type, deepest first, each once (copies of
@@ -1101,8 +1056,7 @@ static unsigned int far pascal COLLECT_VBASES_REC(unsigned int type)
     return list;
 }
 
-/* ---- COLLECT_VBASES (listing 1711) ---- */
-/* row SAME_SIGNATURE (offset 0x1711): stub 0BE2:00CA = COLLECT_VBASES */
+/* ---- COLLECT_VBASES (ovr068:15F9) ---- */
 
 /* COLLECT_VBASES: the list of all virtual bases of type with their offsets in a
    complete object of type: they are laid out after its own part (TAG_OWN_SIZE). The
@@ -1118,8 +1072,7 @@ unsigned int far pascal COLLECT_VBASES(unsigned int type)
     return list;
 }
 
-/* ---- FIND_INIT_BY_MEMBER (listing 175A) ---- */
-/* row FIND_INIT_BY_MEMBER (offset 0x175A): stub none (static) = FIND_INIT_BY_MEMBER */
+/* ---- FIND_INIT_BY_MEMBER (ovr068:1635) ---- */
 
 /* FIND_INIT_BY_MEMBER / FIND_INIT_BY_BASE: the entry of the mem-initializer list node
    whose MINIT_TARGET is key (a member record, or a base class type), or 0. */
@@ -1137,8 +1090,7 @@ extern unsigned int far pascal INIT_VECTOR_ELEMENTS(unsigned int,unsigned int);
 extern long far pascal FORMAT_SPECIAL_MEMBER(unsigned int,unsigned int,unsigned int);
 extern char far * far pascal MEMBER_NAME_TEXT(unsigned int);
 
-/* ---- BUILD_MEMBER_INITS (listing 1788) ---- */
-/* row X00F_09 (offset 0x1788): stub 0BE2:00C5 = BUILD_MEMBER_INITS */
+/* ---- BUILD_MEMBER_INITS (ovr068:1663) ---- */
 /* BUILD_MEMBER_INITS: the member part of a constructor of CURRENT_CLASS_TYPE, in
    declaration order: each data member with an entry in the mem-initializer list keys
    uses that expression; a member of class type with constructors is default
@@ -1177,8 +1129,7 @@ unsigned int far pascal BUILD_MEMBER_INITS(unsigned int keys)
     return result;
 }
 
-/* ---- ALLOC_INIT_ENTRY (listing 191E) ---- */
-/* row ALLOC_INIT_ENTRY (offset 0x191E): stub 0BE2:0039 = ALLOC_INIT_ENTRY */
+/* ---- ALLOC_INIT_ENTRY (ovr068:17F3) ---- */
 
 /* ALLOC_INIT_ENTRY: a new zeroed MINIT record whose MINIT_NEXT is key (the parameter
    is the list to link in front of, despite its name). */
@@ -1192,8 +1143,7 @@ unsigned int far pascal ALLOC_INIT_ENTRY(unsigned int key)
     return node;
 }
 
-/* ---- FREE_INIT_LIST (listing 1954) ---- */
-/* row FREE_INIT_LIST (offset 0x1954): stub none (static) = FREE_INIT_LIST */
+/* ---- FREE_INIT_LIST (ovr068:1829) ---- */
 
 /* FREE_INIT_LIST: frees a whole MINIT list. */
 static void near pascal FREE_INIT_LIST(unsigned int list)
@@ -1207,8 +1157,7 @@ static void near pascal FREE_INIT_LIST(unsigned int list)
     }
 }
 
-/* ---- FIND_INIT_BY_BASE (listing 1983) ---- */
-/* row FIND_INIT_BY_BASE (offset 0x1983): stub none (static) = FIND_INIT_BY_BASE */
+/* ---- FIND_INIT_BY_BASE (ovr068:1853) ---- */
 /* FIND_INIT_BY_BASE: the mem-initializer entry whose target is the base class type key, or 0 (same body as FIND_INIT_BY_MEMBER). */
 static unsigned int near pascal FIND_INIT_BY_BASE(unsigned int key,unsigned int node)
 {
@@ -1223,21 +1172,17 @@ static unsigned int near pascal FIND_INIT_BY_BASE(unsigned int key,unsigned int 
 extern unsigned char far pascal SYMBOL_ACCESSIBLE(unsigned int,unsigned int);
 extern char far * far pascal FORMAT_SYMBOL(unsigned int);
 
-/* ---- BUILD_BASE_INITS (listing 19B1) ---- */
-/* row X00F_0F (offset 0x19B1): stub 0BE2:002F = BUILD_BASE_INITS */
-/* Compiled without line records (-y-): the original merges the second
-   result=JOIN_COMMA_EXPR(result,expr) into the first (1AB1 jmp 0x1A03), a
-   mid-statement merge of the call tail.  Built with -y, BC keeps both copies,
-   as the sibling BUILD_VBASE_INITS does in the original.
-   1.01: TCC ignores #pragma option -y/-y-; the 1.01 bytes merge the tail anyway. */
+/* ---- BUILD_BASE_INITS (ovr068:1881) ---- */
+/* match: TCC.EXE merges the second result=JOIN_COMMA_EXPR(result,expr) into the first, a
+   mid-statement merge of the call tail. The pragma comes from 2.0's sources, where it is
+   needed for that; TCC 1.01 ignores #pragma option -y/-y-. */
 #pragma option -y-
-/* BUILD_BASE_INITS: the non-virtual base part of a constructor of
-   CURRENT_CLASS_TYPE: each base uses its mem-initializer from keys, or its default
-   constructor (access-checked, message 0xB6 probably "not accessible"), or is an
-   error when it has constructors but no default one. With adjust set (the class's
-   constructors may assign to this, class flag 2) and the base constructor flagged 0x10
-   in SYM_FUNC_FLAGS (it assigns to this), the base constructor's result is stored back
-   into this. Frees keys. */
+/* BUILD_BASE_INITS: the non-virtual base part of a constructor of CURRENT_CLASS_TYPE: each
+   base uses its mem-initializer from keys, or its default constructor (access-checked,
+   MSG_NOT_ACCESSIBLE), or is an error when it has constructors but no default one. With
+   adjust set (the class's constructors may assign to this, class flag 2) and the base
+   constructor flagged 0x10 in SYM_FUNC_FLAGS (it assigns to this), the base constructor's
+   result is stored back into this. Frees keys. */
 unsigned int far pascal BUILD_BASE_INITS(unsigned char adjust,unsigned int keys)
 {
     /* 1.01: result on the stack, expr in DI */
@@ -1258,7 +1203,7 @@ unsigned int far pascal BUILD_BASE_INITS(unsigned char adjust,unsigned int keys)
             symbol=FIND_DEFAULT_CTOR(BASE_W(param,BASE_TYPE),0);
             if(symbol) {
                 if(!SYMBOL_ACCESSIBLE(symbol,CURRENT_CLASS_TYPE))
-                    REPORT_DIAGNOSTIC(MSG_NOT_ACCESSIBLE,FORMAT_SYMBOL(symbol),0L);   /* 1.01: 2.0's 0xB6 */
+                    REPORT_DIAGNOSTIC(MSG_NOT_ACCESSIBLE,FORMAT_SYMBOL(symbol),0L);
                 else {
                     expr=BUILD_BASE_CONSTRUCTOR_CALL(MAKE_SYMBOL_NODE(CTOR_THIS_SYMBOL),BASE_W(param,BASE_TYPE),0);
                     if(adjust && (SYM_B(symbol,SYM_FUNC_FLAGS)&SYMF_CTOR_ASSIGNS_THIS)) {   /* 1.01: a byte */
@@ -1276,8 +1221,7 @@ unsigned int far pascal BUILD_BASE_INITS(unsigned char adjust,unsigned int keys)
 }
 #pragma option -y
 
-/* ---- BUILD_VBASE_POINTER_INITS (listing 1B0A) ---- */
-/* row BUILD_VBASE_POINTER_INITS (offset 0x1B0A): stub none (static) = BUILD_VBASE_POINTER_INITS */
+/* ---- BUILD_VBASE_POINTER_INITS (ovr068:19D1) ---- */
 
 /* BUILD_VBASE_POINTER_INITS: stores of the virtual base pointer for the virtual base
    target in every subobject of type that derives virtually from it. context is the
@@ -1317,8 +1261,7 @@ static unsigned int far pascal BUILD_VBASE_POINTER_INITS(unsigned int type,unsig
     return result;
 }
 
-/* ---- BUILD_VBASE_INITS (listing 1C5A) ---- */
-/* row X00F_29 (offset 0x1C5A): stub 0BE2:0043 = BUILD_VBASE_INITS */
+/* ---- BUILD_VBASE_INITS (ovr068:1AE3) ---- */
 
 /* BUILD_VBASE_INITS: the virtual base part of a constructor: constructs each virtual
    base (from keys or by default constructor, like BUILD_BASE_INITS) and sets the
@@ -1343,7 +1286,7 @@ unsigned int far pascal BUILD_VBASE_INITS(unsigned int context,unsigned int keys
             symbol=FIND_DEFAULT_CTOR(BASE_W(param,BASE_TYPE),0);
             if(symbol) {
                 if(!SYMBOL_ACCESSIBLE(symbol,CURRENT_CLASS_TYPE))
-                    REPORT_DIAGNOSTIC(MSG_NOT_ACCESSIBLE,FORMAT_SYMBOL(symbol),0L);   /* 1.01: 2.0's 0xB6 */
+                    REPORT_DIAGNOSTIC(MSG_NOT_ACCESSIBLE,FORMAT_SYMBOL(symbol),0L);
                 else {
                     expr=MAKE_SYMBOL_NODE(CTOR_THIS_SYMBOL);
                     expr=BUILD_BASE_CONSTRUCTOR_CALL(expr,BASE_W(param,BASE_TYPE),0);
@@ -1361,23 +1304,18 @@ unsigned int far pascal BUILD_VBASE_INITS(unsigned int context,unsigned int keys
     return result;
 }
 
-/* ---- BUILD_VPTR_INITS_REC (listing 1DA9) ---- */
-/* row BUILD_VPTR_INITS_REC (offset 0x1DA9): stub none (static) = BUILD_VPTR_INITS_REC */
+/* ---- BUILD_VPTR_INITS_REC (ovr068:1C32) ---- */
 
-/* BUILD_VPTR_INITS_REC: stores of the virtual table pointer of type's subobject at
-   offset in context, and recursively of its non-virtual bases. Each class with a
-   vtable gets vptr = &vtable_symbol[*size]; *size then moves past its entries, so
-   the classes share one table symbol (scope) laid out in walk order. nested (the
-   base's BASE_USED flag, set by LIST_FINISH in CLASSDEF.C) skips a base whose vptr is
-   shared with its derived class. A class with flag 0x800 has dynamically dispatched (DDVT) functions, and
-   its table starts with a header that the vptr skips: per dynamic function
-   (TAG_DDVT_COUNT of them) a far pointer and a short id, then a short count and a pointer
-   the size of the vptr member (C13SPECIAL in CPPFINAL.C writes it). */
+/* BUILD_VPTR_INITS_REC: stores of the virtual table pointer of type's subobject at offset
+   in context, and recursively of its non-virtual bases. Each class with a vtable gets vptr
+   = &vtable_symbol[*size]; *size then moves past its entries, so the classes share one
+   table symbol (scope) laid out in walk order. nested (the base's BASE_USED flag, set by
+   LIST_FINISH in CLASSDEF.C) skips a base whose vptr is shared with its derived class. */
 static unsigned int far pascal BUILD_VPTR_INITS_REC(unsigned int type,unsigned int context,
     unsigned int offset,unsigned int scope,int far *size,unsigned char nested)
 {
-    /* 1.01: no DDVT header; the bases are walked only when type has a vtable, and
-       result lives in DI */
+    /* 1.01: 2.0's table can start with a header for dynamically dispatched functions; the
+       bases are walked only when type has a vtable, and result lives in DI */
     unsigned int expr;
     int base;
     unsigned int member;
@@ -1410,8 +1348,7 @@ static unsigned int far pascal BUILD_VPTR_INITS_REC(unsigned int type,unsigned i
 
 extern unsigned int far pascal CONVERT_DERIVED_TO_BASE(unsigned int,unsigned int,unsigned int,unsigned int,unsigned char,unsigned char);
 
-/* ---- BUILD_VPTR_INITS (listing 1F51) ---- */
-/* row X00F_05 (offset 0x1F51): stub 0BE2:00ED = BUILD_VPTR_INITS */
+/* ---- BUILD_VPTR_INITS (ovr068:1D36) ---- */
 /* BUILD_VPTR_INITS: all virtual table pointer stores for a constructor of type whose
    this symbol is context: the class and its non-virtual bases, then each virtual base
    (reached with CONVERT_DERIVED_TO_BASE), all into the class's TAG_VTABLE_SYMBOL. */
@@ -1449,8 +1386,7 @@ unsigned int far pascal BUILD_VPTR_INITS(unsigned int context,unsigned int type)
     return result;
 }
 
-/* ---- ADD_UNIQUE_PARAM (listing 2062) ---- */
-/* row X00F_01 (offset 0x2062): stub 0BE2:00D9 = ADD_UNIQUE_PARAM */
+/* ---- ADD_UNIQUE_PARAM (ovr068:1E36) ---- */
 
 
 /* ADD_UNIQUE_PARAM: adds a copy of item to the BASE list *list unless a base of the
@@ -1476,8 +1412,7 @@ void far pascal ADD_UNIQUE_PARAM(unsigned int far *list,struct ParameterItem ite
     }
 }
 
-/* ---- FREE_PARAM_ITEM (listing 20E9) ---- */
-/* row X00F_00 (offset 0x20E9): stub 0BE2:00DE = FREE_PARAM_ITEM */
+/* ---- FREE_PARAM_ITEM (ovr068:1EB1) ---- */
 
 /* FREE_PARAM_ITEM: frees one BASE record. */
 void far pascal FREE_PARAM_ITEM(unsigned int param)
@@ -1485,8 +1420,7 @@ void far pascal FREE_PARAM_ITEM(unsigned int param)
     POOL_FREE_ITEM(&BASE_LIST_SEG,param);
 }
 
-/* ---- ADD_HIDDEN_PARAMETER (listing 20FD) ---- */
-/* row X00F_02 (offset 0x20FD): stub 0BE2:00D4 = ADD_HIDDEN_PARAMETER */
+/* ---- ADD_HIDDEN_PARAMETER (ovr068:1EC5) ---- */
 
 /* ADD_HIDDEN_PARAMETER: puts a compiler-added int parameter named TOKEN_NAMES[kind]
    in front of the parameter list of function type type: kind 0x73 (named like

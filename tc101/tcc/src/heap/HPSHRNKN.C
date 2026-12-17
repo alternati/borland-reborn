@@ -10,8 +10,7 @@
    or merges outside it.  request_size gets the new byte size and tracked_size
    drops for a tracked node.  Used by CHANGE_HEAP_NODE_MODE and
    RESIZE_HANDLE_BLOCK; the caller checks that the size really shrinks. */
-/* Complete zero-build proposal for original resident0094:1399..1441.
-   Current selected heap DS, observed node/control prefixes, no owned DATA. */
+/* seg002:10F1, 0x8A bytes.  Runs with DS = the bank's descriptor segment. */
 /* 1.01: compiled by Turbo C 2.01 (TC201-only bytes: see the notes in the code) */
 #include "RHHEAP.H"
 extern unsigned int near pascal RH_ROUND_REQUEST(unsigned int request);

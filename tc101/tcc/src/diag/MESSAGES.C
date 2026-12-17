@@ -1,11 +1,10 @@
 /* target: ovr092_C71MSG */
 /* opts: -mm -zCCO026_TEXT -zECO026_TEXT -zFCODE -a */
 /* Role: diagnostic message table. Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: the text of every compiler message, as one data block that is linked as its
-   own overlay segment (the far data goes to segment CO026_TEXT, class CODE, by the -z
-   options above) and loaded
-   only when a message is printed (BCC_MESSAGE_TEXT, seg004).
-   Layout of the block (struct diagnostic_message_payload, 12474 bytes in all):
+/* Overview: the text of every compiler message, as one data block that is linked as its own
+   overlay segment (the -z options above put the far data in a segment of class CODE) and
+   loaded only when a message is printed (BCC_MESSAGE_TEXT, seg004). Layout of the block
+   (struct diagnostic_message_payload, 12474 bytes in all):
    - offsets[369]: one word per message number 0..368, the offset of the text from the
      start of the block. The names of the numbers are the MSG_* constants of MSG.H.
      A 0 entry is a number TCC does not use (21 of them). Several numbers share one text
@@ -18,19 +17,17 @@
    them to REPORT_FATAL); 9..300 are errors; 301..309 are unused; 310..368 are warnings. The
    typedef payload_size_must_be_12474 fails to compile if the size ever changes.
    The message_NNN numbers count the strings in order; they are not message numbers. */
-/* 1.01: carried from bc20/bcc's diag/MESSAGES.C (ovr095_C71MSG), which the carry survey
-   did not pair (TCC.EXE's ovr092 has no code). TCC.EXE's ovr092 is the same kind of block
-   with 369 numbers, 337 strings and 12474 bytes (2.0: 393, 357, 13406); the strings and
-   the offset table were written from ovr092's bytes (MSG.H's numbers, tools/msgtable.py).
-   Against 2.0: no "Compiler table limit exceeded" (2.0's 9, so 2.0's 10..301 are 9..300
-   here); none of 2.0's 302..319 ("Stack overflow", the inline-assembler operand errors,
-   huge/far/near class bases, Windows models, local classes, DDVT dispatch) and none of its
-   unused 320..323 (so 2.0's 324..391 are 301..368); no 392 "Array variable '%s' is near";
-   327 reads "Obsolete syntax, use :: instead" (2.0's 350 has a semicolon). The number
-   pointing into another string is 181 into message_159 (2.0: 182 into message_160). */
+/* 1.01: the strings and the offset table were written from the bytes of TCC.EXE's ovr092
+   (MSG.H's numbers, tools/msgtable.py): 369 numbers, 337 strings and 12474 bytes, where 2.0
+   has 393, 357 and 13406. Against 2.0: no "Compiler table limit exceeded" (2.0's 9, so
+   2.0's 10..301 are 9..300 here); none of 2.0's 302..319 ("Stack overflow", the
+   inline-assembler operand errors, huge/far/near class bases, Windows models, local
+   classes, DDVT dispatch) and none of its unused 320..323 (so 2.0's 324..391 are 301..368);
+   no 392 "Array variable '%s' is near"; 327 reads "Obsolete syntax, use :: instead" (2.0's
+   350 has a semicolon). The number pointing into another string is 181 into message_159
+   (2.0: 182 into message_160). */
 #include <stddef.h>
-/* Loader resource: relative WORD offsets followed by literal NUL strings.
- * Zero entries remain offset zero; entry 181 deliberately shares a suffix. */
+/* The block: the offset table, then one array per string (see the overview). */
 struct diagnostic_message_payload {
     unsigned int offsets[369];
     char message_000[8];

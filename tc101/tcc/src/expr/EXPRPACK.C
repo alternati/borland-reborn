@@ -17,7 +17,6 @@
    Leaves are therefore 14 to 20 bytes instead of a full 0x1A-byte node. Error nodes and
    empty trees pack to 0. EXPR_BANK_MARK / EXPR_BANK_RESET let a caller free everything
    packed after a mark. */
-/* Compact expression records and their reconstruction. */
 /* opts: -mm -G- -O -Z -p -Y -a */
 #include <dos.h>
 #include "EXPRPACK.H"

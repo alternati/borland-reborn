@@ -10,9 +10,8 @@
    HEAP_ENTRY_BANK view).  Returns 0, or 1002h for a bad handle, which also
    goes to the status hook.  Callers free whole pools this way (OOMHAND.C,
    CONFIG.C, RFILEIO.C). */
-/* Unbuilt complete proposal for resident0094:1C4F..1CBF (112 bytes).
-   Hook declaration is the limited physical CALLER protocol view, not a
-   compatible ordinary-returning declaration of the installed CDECL body. */
+/* seg002:184B, 0x6E bytes.  The status hook is declared as this caller pushes its
+   arguments; the handler installed (OUT_OF_MEMORY_HANDLER) is cdecl. */
 #include <dos.h>
 /* 1.01: compiled by Turbo C 2.01 (TC201-only bytes: see the notes in the code) */
 #include "RHENTRY.H"

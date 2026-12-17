@@ -4,16 +4,14 @@
    ENCODE_ASM_SYMBOL_ALT, PARSE_ASM_MEMBER, PARSE_ASM_JUMP_LABEL. Map of all sources:
    docs/SOURCE-MAP.md. */
 /* Overview: the C++ front end's twin of ASMENC.C: the hooks the asm statement scanner
-   (parser/ASMSTMT.C) calls for C names (ENCODE_ASM_SYMBOL_ALT, through
-   ASM_IDENTIFIER_HOOK) and for '.' member selections (PARSE_ASM_MEMBER, through
-   ASM_TOKEN_2F_HOOK), and the jump to a C label from asm code (PARSE_ASM_JUMP_LABEL).
-   They read the C++ symbol records (SYMBOL_POOL_SEG, scopes from CURRENT_SCOPE) and
-   leave the replacement text in TOKEN_TEXT_BUFFER: "@S"/"@V" coded names for object output
-   (decoded by DECODE_ASM_SYMBOL in ASMOPND.C), real spellings or the 1Ah marker for
-   assembly output, decimal values for enum constants, "+offset" for members. The ALT
-   suffixes are swapped against ASMENC.C: here the encoder is ..._ALT and the member and
-   label parsers are not. The repeated #include <dos.h> lines come from the separate
-   listing modules this file was joined from. */
+   (parser/ASMSTMT.C) calls for C names (ENCODE_ASM_SYMBOL_ALT, through ASM_IDENTIFIER_HOOK)
+   and for '.' member selections (PARSE_ASM_MEMBER, through ASM_TOKEN_2F_HOOK), and the jump
+   to a C label from asm code (PARSE_ASM_JUMP_LABEL). They read the C++ symbol records
+   (SYMBOL_POOL_SEG, scopes from CURRENT_SCOPE) and leave the replacement text in
+   TOKEN_TEXT_BUFFER: real spellings or the 1Ah marker for a local, decimal values for enum
+   constants, "+offset" for members. The ALT suffixes are swapped against ASMENC.C: here the
+   encoder is ..._ALT and the member and label parsers are not. The repeated #include
+   <dos.h> lines come from the separate modules bc20 joined into this file. */
 #include <dos.h>
 #include "DATA.H"
 #include "MSG.H"
@@ -23,17 +21,17 @@
 #include "SYMKIND.H"
 #include "TOKEN.H"
 
-/* ---- FIND_ASM_MEMBER (listing BA90) ---- */
+/* ---- FIND_ASM_MEMBER (ovr085:0000) ---- */
 #include <dos.h>
 #include "POOL.H"
 #include "FIELDS.H"
 extern unsigned int SCOPE_POOL_SEG; extern unsigned int NAME_POOL_SEG; extern unsigned int HASH_CHAIN_LINK_SEG;
 extern unsigned int near  NAME_HASH_TABLE[];
 extern unsigned int far pascal FIND_MEMBER_BY_NAME(unsigned int,unsigned int);
-/* Finds a data member called name for ".name" without a type: first in the struct tags
-   of every scope from CURRENT_SCOPE out to (not including) the global scope, then in the
-   type of every symbol of the whole name table whose name-space kind is 2 (tags) and
-   which is not an enum. Returns the member record or 0. */
+/* Finds a data member called name for ".name" without a type: first in the struct tags of
+   every scope from CURRENT_SCOPE out to (not including) the global scope, then in the type
+   of every symbol of the whole name table whose name-space kind is 2 (tags, enums too).
+   Returns the member record or 0. */
 /* 1.01: scope is a stack local ([bp-2]) and chain the second register variable (DI);
    no test that the tag is not an enum (TCC.EXE calls FIND_MEMBER_BY_NAME right after
    the name-space test). */
@@ -63,7 +61,7 @@ unsigned int far pascal FIND_ASM_MEMBER(unsigned int name)
     return 0;
 }
 
-/* ---- ENCODE_ASM_SYMBOL_ALT (listing BB6A) ---- */
+/* ---- ENCODE_ASM_SYMBOL_ALT (ovr085:00C8) ---- */
 #include <dos.h>
 extern signed char  COMPILER_MODE;
 extern unsigned char  OPTION_UNDERSCORES;
@@ -80,21 +78,19 @@ extern void far pascal STRING_APPEND(char far *,char far *);
 extern void far pascal RTL_ITOA10(int,char far *);
 extern unsigned int far pascal RTL_TOUPPER(int);
 extern void far cdecl REPORT_ERROR(unsigned int);
-/* Replaces the identifier in TOKEN_TEXT_BUFFER by its coded form if it names a visible symbol
-   (LOOKUP_NAME). The symbol is marked used (SYM_FLAGS 4) and, if not a function,
-   defined (2). Object mode: "@S" + the prepared storage record for classes 1-4, "@V" +
-   the variable entry for autos and parameters (5, 6; their entry gets a use and
-   VAR_FLAGS bit 2), then a size letter; enum constants (9) give their value. Assembly
-   mode: publics (data with the data group prefix "DGROUP:") fall into externals and get
-   the linker spelling; class 3 data gets the group prefix too and falls into classes
-   4-6, which become the 1Ah marker + variable entry; other classes are "Improper use of
-   a typedef symbol". C++ mangled names are not produced here. */
+/* Replaces the identifier in TOKEN_TEXT_BUFFER by its assembler form if it names a visible
+   symbol (LOOKUP_NAME). The symbol is marked used (SYM_FLAGS 4) and, if not a function,
+   defined (2). Autos and parameters (5, 6) get a variable entry, with one more use and
+   VARF_IN_MEMORY; enum constants (9) give their value. Publics (data with the data group
+   prefix "DGROUP:") fall into externals and get the linker spelling; class 3 data gets the
+   group prefix too and falls into classes 4-6, which become the 1Ah marker + variable
+   entry; other classes are "Improper use of a typedef symbol". C++ mangled names are not
+   produced here. */
 /* 1.01: only the assembly-output form: an asm statement always makes TCC 1.01 compile
-   through the assembler (ASMSTMT.C), so there is no COMPILER_MODE test and no "@S"/"@V"
-   object form (TCC.EXE goes from the SYM_FLAGS updates straight to the storage-class
-   switch). number is a long, the first local ([bp-4], shifted with
-   F_LXRSH@), and the 1Ah marker is stored before the variable entry is made; dest is
-   the first register variable (SI), node the second (DI). */
+   through the assembler (ASMSTMT.C); 2.0 also has coded names for object output. number is
+   a long, the first local ([bp-4], shifted with F_LXRSH@), and the 1Ah marker is stored
+   before the variable entry is made; dest is the first register variable (SI), node the
+   second (DI). */
 void far pascal ENCODE_ASM_SYMBOL_ALT(void)
 {
     long number;
@@ -153,7 +149,7 @@ void far pascal ENCODE_ASM_SYMBOL_ALT(void)
     }
 }
 
-/* ---- PARSE_ASM_MEMBER (listing BE7E) ---- */
+/* ---- PARSE_ASM_MEMBER (ovr085:0307) ---- */
 #include <dos.h>
 extern unsigned int CURRENT_TOKEN_RECORD;
 extern int  TOKEN_TYPE;
@@ -218,7 +214,7 @@ int far pascal PARSE_ASM_MEMBER(void)
     return 1;
 }
 
-/* ---- PARSE_ASM_JUMP_LABEL (listing BFEC) ---- */
+/* ---- PARSE_ASM_JUMP_LABEL (ovr085:0476) ---- */
 #include <dos.h>
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern unsigned int far pascal ALLOC_LABEL_RECORD(void);

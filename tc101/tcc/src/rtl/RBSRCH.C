@@ -10,9 +10,8 @@
    starting at low; each probe looks at the middle element and keeps the
    lower or upper half.  Its caller is SCAN_ASM_TOKEN (parser/ASMSTMT.C),
    which looks up inline assembler mnemonics in ASM_KEYWORD_TABLE. */
-/* Segment 0A72:0007..0079, bsearch, a binary search with pascal calling, used by the
-   inline assembler's mnemonic lookup (overlay CO03C, parser/ASMSTMT.C;
-   an earlier note said #pragma name lookup); Turbo C 2.01 like the rest of the
+/* seg017:0003, 0x73 bytes, bsearch, a binary search with pascal calling, used by the inline
+   assembler's mnemonic lookup (parser/ASMSTMT.C); Turbo C 2.01 like the rest of the
    run-time library.  Returns the matching element or NULL. */
 void far * far pascal BCC_BINARY_SEARCH(void far *key,void far *base,int count,
     unsigned int width,int (far pascal *compare)(void far *key,void far *element))

@@ -2,41 +2,40 @@
 /* opts: -mm -G- -O -Z -p -Y -a -y */
 /* Role: driver: handles each command-line file (compile .C/.CPP, assemble .ASM through
    TASM), builds the TASM command and TLINK response file, expands @response files. Entry
-   points (1.01: -a for PATH_PROCESS's jump-table pad, -y so LG0A1 keeps its two
-   STRING_COPY calls apart; carried by hand, the survey also paired ovr067):
-   ADD_DEFAULT_EXTENSION, PROCESS_FILE_ARGUMENT, PATH_PROCESS,
-   BCC_STRING_FILE_APPEND, RUN_LINKER, FATAL_EXIT, NESTING_CHECK, EXPAND_RESPONSE_FILES. Map
-   of all sources: docs/SOURCE-MAP.md. */
-/* Overview: the resident-side driver that turns BCC's command line into work, used by
+   points: ADD_DEFAULT_EXTENSION, PROCESS_FILE_ARGUMENT, PATH_PROCESS,
+   BCC_STRING_FILE_APPEND, RUN_LINKER, FATAL_EXIT, NESTING_CHECK, EXPAND_RESPONSE_FILES.
+   match: -a gives PATH_PROCESS's jump table its pad byte and -y keeps LG0A1's two
+   STRING_COPY calls apart. Map of all sources: docs/SOURCE-MAP.md. */
+/* Overview: the resident-side driver that turns TCC's command line into work, used by
    RMAIN13C after all options are read.
    - EXPAND_RESPONSE_FILES (start-up) replaces each @file argument by the words in that
      file (blank-separated; a ';' starts a comment to the end of the line). The file is
      read whole into one MALLOC block, words are cut out in place (BCC_READ_FILE counts
      them) and a new argv vector is built.
-   - PROCESS_FILE_ARGUMENT is called for each file argument. It adds the default source extension when the name has none
-     (DEFAULT_SOURCE_EXT, the extension set by -P, ".cpp" in the image), expands wildcards
-     (EXPAND_WILDCARDS) and calls LG0A1 for every matching file. LG0A1 prints
-     "name:" and compiles the file (.c/.cpp, COMPILE_ONE_FILE in OPTIONS.C) or assembles
-     it (.asm, PATH_PROCESS); .obj files are only noted. The first file also gives the
-     name of the .exe (LINK_OUTPUT_NAME) unless one is already set (probably by -e).
+   - PROCESS_FILE_ARGUMENT is called for each file argument. It adds the default source
+     extension when the name has none (".cpp" under -P, else ".c"), expands wildcards
+     (EXPAND_WILDCARDS) and calls LG0A1 for every matching file. LG0A1 prints "name:" and
+     compiles the file (.c/.cpp, COMPILE_ONE_FILE in OPTIONS.C) or assembles it (.asm,
+     PATH_PROCESS); .obj files are only noted. The first file also gives the name of the
+     .exe (LINK_OUTPUT_NAME) unless one is already set (probably by -e).
    - PATH_PROCESS builds a TASM command line from the memory model, calling convention,
      float and debug options and every -T argument (ARGUMENT_LIST), and runs TASM through
-     RUN_PROGRAM (RDRV388.C). It serves both .asm files given by the user and the .asm
-     file BCC itself writes under -B (then the .asm is deleted afterwards).
-   - RUN_LINKER writes the TLINK response file TURBOC.$LN through the buffered output
-     file (OUTPUT_CHAR): start-up object, object files with /o and /v switches where
-     -Yo or -v change between files, the .exe name, the linker switches collected from
-     -l options, then the libraries, and runs "tlink @turboc.$ln".
+     RUN_PROGRAM (RMAIN13C.C). It serves both .asm files given by the user and the .asm file
+     TCC itself writes under -B (then the .asm is deleted afterwards).
+   - RUN_LINKER writes the TLINK response file TURBOC.$LN through the buffered output file
+     (OUTPUT_CHAR): start-up object, object files with /O switches where -Yo changes between
+     files, the .exe name, the linker switches collected from -l options, then the
+     libraries, and runs "tlink @turboc.$ln".
    Helpers: SLASH_FIX turns '/' into '\', FIND_FILE looks for a file in the current
-   directory and the -L directories (SEARCH_LIST) and leaves the result in TOKEN_TEXT_BUFFER.
-   HAS_LIB_EXTENSION tests whether a name ends in ".lib" (SPECIAL_NAME),
-   and STRIP_EXTENSION cuts the extension off a name in place. Errors here set
-   COMPILE_FAILED, which makes RUN_LINKER skip the link and BCC exit with status 1. */
+   directory and the -L directories (SEARCH_LIST) and leaves the result in
+   TOKEN_TEXT_BUFFER. HAS_LIB_EXTENSION tests whether a name ends in ".lib" , and
+   STRIP_EXTENSION cuts the extension off a name in place. Errors here set COMPILE_FAILED,
+   which makes RUN_LINKER skip the link and TCC exit with status 1. */
 #include "DRVLINK.H"
 #include "MSG.H"
 #include "SYMKIND.H"
-/* 1.01: no DEFAULT_SOURCE_EXT; the default extension is ".cpp" (STR_CPP_EXT) when
-   OPTION_FLAGS bit 0 (C++) is set, else ".c" (DS:2421, named here). */
+/* 1.01: the default extension is ".cpp" (STR_CPP_EXT) when OPTION_FLAGS bit 0 (C++) is set,
+   else ".c" (DS:2421, named here). */
 extern char near STR_C_EXT[];
 
 /* Callback for PROCESS_FILE_ARGUMENT, called once per file that matches a file argument.
@@ -122,14 +121,14 @@ void far pascal PROCESS_FILE_ARGUMENT(char far *path)
 /* Assembles path with TASM. The command tail is built in arguments+1 (RUN_PROGRAM puts
    the length in arguments[0]):
      path [/o] /D__model__ /D__conv__ /e|/r [/zi] /ml [ /arg ...] ,object  ;
-   where each /arg is one -T option's text (ARGUMENT_LIST).
-   /o is added for overlay or Windows code, /e (emulator) or /r (real 8087) follows the
-   float option, /zi only for a user .asm file with -v.
-   mode 0 = the .asm BCC wrote under -B: the object goes to -o's name if given.
-   mode 1 = a user .asm file: the object goes to the output directory (-n) under the
-   file's own name. remove_original nonzero deletes path after a good assembly.
-   TASM's exit code 11 stops BCC at once (probably TASM's fatal abort code); any other
-   nonzero code marks the compile failed. */
+   where each /arg is one -T option's text (ARGUMENT_LIST). /o is added for overlay code
+   (-Y), /e (emulator) or /r (real 8087) follows the float option, /zi only for a user .asm
+   file with -v.
+   mode 0 = the .asm TCC wrote under -B: the object goes to -o's name if given.
+   mode 1 = a user .asm file: the object goes to the output directory (-n) under the file's
+   own name. remove_original nonzero deletes path after a good assembly. TASM's exit code 11
+   stops TCC at once (probably TASM's fatal abort code); any other nonzero code marks the
+   compile failed. */
 void far pascal PATH_PROCESS(char far *path,unsigned int remove_original,unsigned int mode)
 {
     char *end;
@@ -221,9 +220,9 @@ static void near pascal PUT_PATH(char far *path)
     PUT_STRING(path);
 }
 
-/* Callback used by BCC_STRING_FILE_APPEND for each matching file: writes "+", a line
-   break and the object name. A .obj argument is written as given (without extension);
-   a source file is written as output directory + base name, the object BCC made from it. */
+/* Callback used by BCC_STRING_FILE_APPEND for each matching file: writes "+", a line break
+   and the object name. A .obj argument is written as given (without extension); a source
+   file is written as output directory + base name, the object TCC made from it. */
 static int near pascal FILE_APPEND_CALLBACK(char far *path)
 {
     char extension[MAXEXT];
@@ -446,9 +445,8 @@ static int near pascal EXPAND_WILDCARDS(char far *path,int (near pascal *callbac
     return 1;
 }
 
-/* Removes the extension of path in place by writing 0 over the first '.', if the name
-   has an extension. (A '.' in a directory name would cut there; the code does not guard
-   against it.) */
+/* Removes the extension of path in place by writing 0 over the last '.' (STRING_FIND_CHAR
+   is strrchr), if the name has an extension. */
 static void near pascal STRIP_EXTENSION(char far *path)
 {
     if (FNSPLIT(path, 0, 0, 0, 0) & 2)

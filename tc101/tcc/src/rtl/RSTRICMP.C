@@ -9,13 +9,11 @@
    is shorter (-1); a character of 80h or above, negative as a char, gives
    1.  Used by the driver and option code (file extensions, segment names)
    and by the preprocessor and the inline assembler statement parser. */
-/* Segment 0AAA:0008..0071, Borland run-time library stricmp with pascal
-   calling (STRING_COMPARE = stricmp), comparing through TOLOWER (module
-   TOLOWER).  Returns -1, 0 or 1.
-   Built with BC 2.0, not Turbo C 2.01: its two `dec sp` are BC's 2-byte
-   frame.  1.01: the same source, compiled by Turbo C++ 1.01 (its `dec sp;
-   dec sp` frame too; TCC.EXE seg032 is byte for byte BCC.EXE's).  The gotos jump into the if blocks so that both comparisons share
-   the original's return blocks. */
+/* seg032:0004, 0x6A bytes, Borland run-time library stricmp with pascal calling
+   (STRING_COMPARE = stricmp), comparing through TOLOWER (module TOLOWER).  Returns -1, 0 or
+   1. Built with Turbo C++ 1.01, not Turbo C 2.01: its `dec sp; dec sp` is a 2-byte frame
+   (seg032 is byte for byte the same in 2.0's BCC.EXE).  The gotos jump into the if blocks
+   so that both comparisons share the original's return blocks. */
 extern unsigned int far pascal TOLOWER(int);
 /* stricmp: compares two far strings ignoring case; returns -1, 0 or 1. */
 int far pascal STRING_COMPARE(char far *a,char far *b)

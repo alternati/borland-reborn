@@ -11,7 +11,6 @@ extern void far pascal REPORT_NAME_DIAGNOSTIC(unsigned int,unsigned int);
 extern unsigned int far pascal FIND_MEMBER_BY_NAME(unsigned int,unsigned int);
 extern unsigned char far pascal MEMBER_ACCESSIBLE(unsigned int,unsigned int);
 
-/* The following bindings extend the original prefix's extern-only data contract. */
 extern unsigned int TYPE_SIZE_LOW;
 extern unsigned int CODE_SEGMENT_ID;
 extern unsigned char MODEL_FAR_CODE;

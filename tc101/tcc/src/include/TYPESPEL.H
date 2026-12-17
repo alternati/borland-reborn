@@ -2,7 +2,7 @@
 #define TYPESPEL_H
 #include "DATA.H"
 #include "OVL.H"
-/* Shared counted buffer: actual append cap511, no owned storage. */
+/* A counted text of at most 511 characters. */
 struct C33Buffer { unsigned int count; char text[511]; };
 struct C33Name { unsigned int next,offset; unsigned int near *segment; };
 union C33NameRef {

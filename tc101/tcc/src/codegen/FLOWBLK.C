@@ -3,35 +3,34 @@
    NEW_ASM_STATEMENT_BLOCK, INIT_FUNCTION_STATE, NEW_SCOPE_ENTER_BLOCK, NEW_SWITCH_BLOCK,
    FINISH_FUNCTION_BLOCKS, NEW_SCOPE_EXIT_BLOCK, SET_SWITCH_BLOCK_INFO (+12 more). Map of
    all sources: docs/SOURCE-MAP.md. */
-/* Original CO057 (ovr_1d51_a076) as one source. */
+/* The whole of overlay ovr143 (3865 bytes). */
 /* opts: -mm -G -O -Z -p -Y -a */
 /* Overview: the flow graph the back end works on. A function is a doubly linked list of
    flow blocks (FLOW_BLOCK_POOL_SEG, 0x2E bytes, fields CNODE_*; list in
-   CODE_BLOCK_LIST_HEAD/TAIL, links CNODE_NEXT/CNODE_PREV). A code block (kind 0) owns a
-   run of code ops (CNODE_FIRST_OP, CNODE_OP_COUNT: ops are numbered in creation order,
-   so a block simply records CODE_OP_NEXT_INDEX before and after generating its
-   expression) and may end in a jump (CNODE_JUMP_KIND: 0 none, 1 always, 0x0A jump if
-   zero/equal, 0x0B if not zero/not equal, other conditions from EMIT_COMPARE, CGEXPR.C;
-   CNODE_TARGET the target block). Other kinds: 1 scope entry and 2 scope exit (debug
-   information and register-variable lifetimes), 3 label (an empty target), 4 switch,
-   5 inline assembler. The statement layer (STMTBLK.C) calls the NEW_* builders here and
-   links their results with APPEND_BLOCK_CHAIN, SPLICE_BLOCK_CHAIN and JOIN_BLOCK_CHAINS;
-   JOIN_BLOCK_CHAINS merges a code block into the one before it when nothing separates
-   them, so straight-line code ends up in few blocks. When a block chain enters the list
-   its loop weight (CNODE_LOOP_WEIGHT, from LOOP_NEST_FACTOR) is set and its variables'
-   access flags are recorded (MARK_VARIABLE_ACCESS, CODENODE.C).
-   Conditions become jumps through EMIT_COND_JUMP_TRUE/FALSE, which split && and || into
-   several blocks. LABEL_REGISTER_NEED labels an expression tree with the registers each
-   node needs before it is generated.
-   When source debugging, line numbers or assembler output are on, each new block starts
-   with line-mark ops (op 1, COP_FLAGS 0x40) for the statement's location and the current
-   token's location (the 'fourth'/'third' and 'second'/'first' arguments).
-   Field names to watch: NEW_SCOPE_ENTER_BLOCK writes scope fields through switch-block
-   names of the same offsets (CNODE_TARGET for CNODE_SCOPE_PARENT, CNODE_CASE_LIST for
-   CNODE_SCOPE_INFO, CNODE_SWITCH_LOW_OP for CNODE_SCOPE_CHILD, CNODE_SWITCH_HIGH_OP for
-   CNODE_SCOPE_SIBLING, CNODE_FIRST_OP for CNODE_SCOPE_REG_MASK); several functions use raw
-   word indexes ([0] kind, [4] jump kind, [7] CNODE_PREV, [8] offset 0x10, [9] offset
-   0x12, [14] CNODE_FLAGS). */
+   CODE_BLOCK_LIST_HEAD/TAIL, links CNODE_NEXT/CNODE_PREV). A code block (kind 0) owns a run
+   of code ops (CNODE_FIRST_OP, CNODE_OP_COUNT: ops are numbered in creation order, so a
+   block simply records CODE_OP_NEXT_INDEX before and after generating its expression) and
+   may end in a jump (CNODE_JUMP_KIND: 0 none, 1 always, 0x0A jump if zero/equal, 0x0B if
+   not zero/not equal, other conditions from EMIT_COMPARE, CGEXPR.C; CNODE_TARGET the target
+   block). Other kinds: 1 scope entry and 2 scope exit (debug information and
+   register-variable lifetimes), 3 label (an empty target), 4 switch, 5 inline assembler.
+   The statement layer (STMTBLK.C) calls the NEW_* builders here and links their results
+   with APPEND_BLOCK_CHAIN, SPLICE_BLOCK_CHAIN and JOIN_BLOCK_CHAINS; JOIN_BLOCK_CHAINS
+   merges a code block into the one before it when nothing separates them, so straight-line
+   code ends up in few blocks. When a block chain enters the list its loop weight
+   (CNODE_LOOP_WEIGHT, from LOOP_NEST_FACTOR) is set and its variables' access flags are
+   recorded (MARK_VARIABLE_ACCESS, CODENODE.C). Conditions become jumps through
+   EMIT_COND_JUMP_TRUE/FALSE, which split && and || into several blocks. LABEL_REGISTER_NEED
+   labels an expression tree with the registers each node needs before it is generated. When
+   source debugging, line numbers or assembler output are on, each new block starts with
+   line-mark ops (OPC_LINE, COPF_DEAD) for the statement's location and the current token's
+   location (the 'fourth'/'third' and 'second'/'first' arguments). Field names to watch:
+   NEW_SCOPE_ENTER_BLOCK writes scope fields through switch-block names of the same offsets
+   (CNODE_TARGET for CNODE_SCOPE_PARENT, CNODE_CASE_LIST for CNODE_SCOPE_INFO,
+   CNODE_SWITCH_LOW_OP for CNODE_SCOPE_CHILD, CNODE_SWITCH_HIGH_OP for CNODE_SCOPE_SIBLING,
+   CNODE_FIRST_OP for CNODE_SCOPE_REG_MASK); several functions use raw word indexes ([0]
+   kind, [4] jump kind, [7] CNODE_PREV, [8] offset 0x10, [9] offset 0x12, [14]
+   CNODE_FLAGS). */
 #include <dos.h>
 #include <stdlib.h>
 #include "DATA.H"
@@ -47,7 +46,7 @@ extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern unsigned int far pascal POOL_ALLOC_REUSE(unsigned int far *,unsigned int);
 extern void far * far pascal RTL_MEMSET(void far *,int,unsigned int);
 
-/* ---- STAOV017 (listing ovr_1d51_a076:0760) ---- */
+/* ---- NEW_BLOCK (ovr143:0000) ---- */
 /* NEW_BLOCK: allocates a zeroed flow block (kind 0) whose op run starts at the next op
    number, with no code fragment yet (CNODE_FRAGMENT 0xFFFF). Returns its offset. */
 unsigned int far pascal NEW_BLOCK(void)
@@ -66,7 +65,7 @@ extern unsigned int far pascal POOL_ALLOC(char far *, unsigned int);
 extern void far pascal RTL_MEMMOVE(
     unsigned char far *, unsigned int, unsigned int, unsigned int);
 
-/* ---- STAOV018 (listing ovr_1d51_a076:079B) ---- */
+/* ---- NEW_ASM_STATEMENT_BLOCK (ovr143:003B) ---- */
 /* NEW_ASM_STATEMENT_BLOCK: makes a kind 5 block whose word at 0x12 is a text record in
    STRING_POOL_SEG: bytes 0xFF, 1, the four hex digits of 'fifth' (the source line, as
    EMIT_ASM_STATEMENT reads it back) written as letters 'a' to 'p', '1' when source file
@@ -110,20 +109,19 @@ unsigned int far pascal NEW_ASM_STATEMENT_BLOCK(
 
 unsigned int far pascal NEW_LABEL(void);
 
-/* ---- STAOV019 (listing ovr_1d51_a076:0860) ---- */
+/* ---- INIT_FUNCTION_STATE (ovr143:0100) ---- */
 /* INIT_FUNCTION_STATE: starts a new function for the back end (called by
-   START_FUNCTION_STATE): clears the per-function globals from CODEGEN_FUNCTION_SYMBOL up
-   to CODEGEN_FUNCTION_FLAGS (0x21 bytes at DS:86D4), counts FUNCTION_SERIAL, stores the
-   function's symbol, return type, parameters, calling convention, flags, code segment and
-   source position, makes FUNCTION_RETURN_LABEL, restarts op numbering at 1 and clears the
-   register masks. Always returns 1. */
+   START_FUNCTION_STATE): clears the per-function globals from CODEGEN_FUNCTION_SYMBOL up to
+   CODEGEN_FUNCTION_FLAGS (0x22 bytes), counts FUNCTION_SERIAL, stores the function's
+   symbol, return type, parameters, calling convention, flags, code segment and source
+   position, makes FUNCTION_RETURN_LABEL, restarts op numbering at 1 and clears the register
+   masks. Always returns 1. */
 unsigned int far pascal INIT_FUNCTION_STATE(
     unsigned int tenth, unsigned int ninth, unsigned int eighth,
     unsigned char seventh, unsigned char sixth, unsigned int fifth,
     unsigned int fourth, unsigned int third, unsigned int second,
     unsigned int first)
 {
-    /* 1.01: the per-function globals are 0x22 bytes (mov ax,22h). */
     RTL_MEMSET((char far *)MK_FP(_DS, (unsigned)&CODEGEN_FUNCTION_SYMBOL), 0, 0x22);
     FUNCTION_SERIAL++;
     CODEGEN_FUNCTION_SYMBOL = tenth;
@@ -148,7 +146,7 @@ unsigned int far pascal INIT_FUNCTION_STATE(
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
-/* ---- STAOV020 (listing ovr_1d51_a076:08D8) ---- */
+/* ---- NEW_SCOPE_ENTER_BLOCK (ovr143:0178) ---- */
 /* NEW_SCOPE_ENTER_BLOCK: makes the scope entry block for scope record 'value' under the
    entry block 'node' of the enclosing scope, linking it as the first child of 'node' (see
    the overview for the field names used). The first one becomes
@@ -182,12 +180,12 @@ extern void far pascal NEW_CODE_NODE(unsigned int, unsigned char,
 extern long far pascal GENERATE_EXPRESSION(unsigned int, unsigned int);
 extern void (far pascal *RESET_EXPR_POOL_HOOK)(void);
 
-/* ---- STAOV021 (listing ovr_1d51_a076:092E) ---- */
+/* ---- NEW_SWITCH_BLOCK (ovr143:01CE) ---- */
 /* NEW_SWITCH_BLOCK: makes the switch block (kind 4, the new CURRENT_CODE_BLOCK) for
    selector expression 'fifth': generates it (after LABEL_REGISTER_NEED) and keeps the
-   result ops in CNODE_SWITCH_LOW_OP/HIGH_OP. CNODE_FLAGS 4 marks a long selector (kind 7
-   and up), 0x200 an unsigned one (kinds 2, 4, 6). The case list and default come later
-   (SET_SWITCH_BLOCK_INFO); SWITCH.C lowers the block. */
+   result ops in CNODE_SWITCH_LOW_OP and CNODE_SWITCH_HIGH_OP. CNODE_FLAGS 4 marks a long
+   selector (kind 7 and up), 0x200 an unsigned one (kinds 2, 4, 6). The case list and
+   default come later (SET_SWITCH_BLOCK_INFO); SWITCH.C lowers the block. */
 unsigned int far pascal NEW_SWITCH_BLOCK(
     unsigned int fifth, unsigned int fourth, unsigned int third,
     unsigned int second, unsigned int first)
@@ -239,7 +237,7 @@ void far pascal APPEND_BLOCK_CHAIN( unsigned int third, register unsigned int se
 extern unsigned int ERROR_COUNT;
 extern void far pascal GENERATE_FUNCTION_CODE(unsigned int, unsigned int);
 
-/* ---- STAOV022 (listing ovr_1d51_a076:0A30) ---- */
+/* ---- FINISH_FUNCTION_BLOCKS (ovr143:02D3) ---- */
 /* FINISH_FUNCTION_BLOCKS: ends the function: appends FUNCTION_RETURN_LABEL, generates the
    code when there were no errors (GENERATE_FUNCTION_CODE, with 'second'/'third' the
    closing source position), records the lowest free heap seen in MIN_FREE_HEAP and empties
@@ -267,10 +265,10 @@ void far pascal FINISH_FUNCTION_BLOCKS(
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
-/* ---- STAOV023 (listing ovr_1d51_a076:0AC2) ---- */
-/* NEW_SCOPE_EXIT_BLOCK: makes the scope exit block (kind 2) for scope entry block
-   'value' (word 8 = CNODE_SCOPE_ENTRY) and returns to the enclosing scope
-   (CURRENT_SCOPE_BLOCK = the entry's CNODE_SCOPE_PARENT, also word 8). */
+/* ---- NEW_SCOPE_EXIT_BLOCK (ovr143:0365) ---- */
+/* NEW_SCOPE_EXIT_BLOCK: makes the scope exit block (kind 2) for scope entry block 'value'
+   (kept in CNODE_SCOPE_ENTRY) and returns to the enclosing scope (CURRENT_SCOPE_BLOCK = the
+   entry's CNODE_SCOPE_PARENT). */
 unsigned int far pascal NEW_SCOPE_EXIT_BLOCK(unsigned int value)
 {
     register unsigned int result;
@@ -285,10 +283,10 @@ unsigned int far pascal NEW_SCOPE_EXIT_BLOCK(unsigned int value)
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
-/* ---- STAOV024 (listing ovr_1d51_a076:0AEC) ---- */
-/* SET_SWITCH_BLOCK_INFO: finds the first switch block from 'start' along CNODE_NEXT
-   (offset 12) and sets its default target 'value1' (offset 16, CNODE_TARGET, with jump
-   kind 1 at offset 8) and its case list 'value2' (offset 18, CNODE_CASE_LIST). */
+/* ---- SET_SWITCH_BLOCK_INFO (ovr143:038F) ---- */
+/* SET_SWITCH_BLOCK_INFO: finds the first switch block from 'start' along CNODE_NEXT and
+   sets its default target 'value1' (CNODE_TARGET, with jump kind 1) and its case list
+   'value2' (CNODE_CASE_LIST). */
 void far pascal SET_SWITCH_BLOCK_INFO(unsigned int start,unsigned int value1,unsigned int value2)
 {
     register unsigned int node=start;
@@ -307,7 +305,7 @@ extern void far pascal NEW_CODE_NODE(unsigned int, unsigned char,
                                     unsigned int, unsigned int);
 extern void (far pascal *RESET_EXPR_POOL_HOOK)(void);
 
-/* ---- STAOV025 (listing ovr_1d51_a076:0B20) ---- */
+/* ---- NEW_EXPRESSION_BLOCK (ovr143:03C3) ---- */
 /* NEW_EXPRESSION_BLOCK: makes a code block (the new CURRENT_CODE_BLOCK) that evaluates
    expression 'fifth' for its side effects (GENERATE_EXPRESSION with mode 0, after
    LABEL_REGISTER_NEED; skipped after errors). */
@@ -337,7 +335,7 @@ unsigned int far pascal NEW_EXPRESSION_BLOCK(
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
-/* ---- STAOV026 (listing ovr_1d51_a076:0BC0) ---- */
+/* ---- SPLICE_BLOCK_CHAIN (ovr143:045F) ---- */
 /* SPLICE_BLOCK_CHAIN: inserts the block chain starting at 'value2' after block 'value3'
    (at the list head when 'value3' is 0), giving its blocks loop weight 'value1' and
    recording their variable accesses. */
@@ -373,7 +371,7 @@ extern unsigned int FLOW_BLOCK_POOL_SEG;
 extern void far pascal NEW_CODE_NODE(unsigned int, unsigned char,
                                     unsigned int, unsigned int);
 
-/* ---- STAOV027 (listing ovr_1d51_a076:0C37) ---- */
+/* ---- NEW_JUMP_BLOCK (ovr143:04CC) ---- */
 /* NEW_JUMP_BLOCK: makes a block that only jumps unconditionally to block 'fifth' (after
    its line marks). */
 unsigned int far pascal NEW_JUMP_BLOCK(
@@ -398,7 +396,7 @@ unsigned int far pascal NEW_JUMP_BLOCK(
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
-/* ---- STAOV028 (listing ovr_1d51_a076:0CBB) ---- */
+/* ---- NEW_LABEL (ovr143:0550) ---- */
 /* NEW_LABEL: makes an empty label block (kind 3), a jump target. */
 unsigned int far pascal NEW_LABEL(void)
 {
@@ -411,10 +409,10 @@ unsigned int far pascal NEW_LABEL(void)
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
-/* ---- STAOV029 (listing ovr_1d51_a076:0CD1) ---- */
-/* SET_BLOCK_1C_FLAG_1: sets bit 1 in CNODE_FLAGS (word 14) of 'node'. Used by
-   APPEND_BLOCK_AND_MARK and by the switch statement parser (parser/STMTC.C); what the bit
-   means is not visible here. */
+/* ---- SET_BLOCK_1C_FLAG_1 (ovr143:0566) ---- */
+/* SET_BLOCK_1C_FLAG_1: sets bit 1 in CNODE_FLAGS of 'node'. Used by APPEND_BLOCK_AND_MARK
+   and by the switch statement parser (parser/STMTC.C); what the bit means is not visible
+   here. */
 void far pascal SET_BLOCK_1C_FLAG_1(unsigned int node)
 {
     /* 1.01: offset before segment (mov bx,[bp+6]; mov es,...): the field macro. */
@@ -424,12 +422,12 @@ void far pascal SET_BLOCK_1C_FLAG_1(unsigned int node)
 void far pascal JOIN_BLOCK_CHAINS(unsigned int first, unsigned int second);
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
-/* ---- STAOV030 (listing ovr_1d51_a076:0CE7) ---- */
+/* ---- APPEND_BLOCK_CHAIN (ovr143:057A) ---- */
 /* APPEND_BLOCK_CHAIN: appends the chain containing block 'second' (first rewound to its
-   first block through CNODE_PREV, word 7) to the end of the function's list, merging
-   where possible, and gives the appended blocks loop weight 'first'. 'third' is not
-   used. Appending the outermost scope's entry block (kind 1 with no parent) also emits the
-   stack check (EMIT_STACK_CHECK, CGEXPR.C). */
+   first block through CNODE_PREV) to the end of the function's list, merging where
+   possible, and gives the appended blocks loop weight 'first'. 'third' is not used.
+   Appending the outermost scope's entry block (kind 1 with no parent) also emits the stack
+   check (EMIT_STACK_CHECK, CGEXPR.C). */
 void far pascal APPEND_BLOCK_CHAIN(
     unsigned int third, register unsigned int second, register unsigned int first)
 {
@@ -463,7 +461,7 @@ extern void far pascal NEW_CODE_NODE(unsigned int, unsigned char,
                                     unsigned int, unsigned int);
 extern void (far pascal *RESET_EXPR_POOL_HOOK)(void);
 
-/* ---- STAOV031 (listing ovr_1d51_a076:0D74) ---- */
+/* ---- NEW_RETURN_JUMP_BLOCK (ovr143:0607) ---- */
 /* NEW_RETURN_JUMP_BLOCK: 'return fifth;': a code block that loads the return value
    (EMIT_RETURN_VALUE) followed by a jump to FUNCTION_RETURN_LABEL. Returns the first block. */
 unsigned int far pascal NEW_RETURN_JUMP_BLOCK(
@@ -500,7 +498,7 @@ extern void far pascal NEW_CODE_NODE(unsigned int, unsigned char,
                                     unsigned int, unsigned int);
 extern void far pascal POOL_FREE_ITEM(unsigned int far *,unsigned int);
 
-/* ---- STAOV032 (listing ovr_1d51_a076:0E22) ---- */
+/* ---- NEW_BRANCH_BLOCK (ovr143:06AF) ---- */
 /* NEW_BRANCH_BLOCK: makes the blocks for 'if condition 'sixth' is true ('seventh' set) or
    false, jump to block 'fifth''. Returns the first block, or 0 after errors (the new
    block is freed when nothing was made). */
@@ -540,7 +538,7 @@ extern unsigned int (far pascal *NEW_CONST_NODE_HOOK)(unsigned int, unsigned lon
 extern unsigned int (far pascal *NEW_EXPR_NODE_HOOK)(unsigned int, unsigned int,
                                              unsigned int, unsigned int);
 
-/* ---- STAOV033 (listing ovr_1d51_a076:0EC6) ---- */
+/* ---- EMIT_COND_JUMP_TRUE (ovr143:0750) ---- */
 /* EMIT_COND_JUMP_TRUE: ends CURRENT_CODE_BLOCK with code for 'jump to block 'first' if
    expression 'second' is true' and returns the first block made. Constants decide at
    compile time; '&x' is always true; '!x' becomes 'jump if x is false'; 'a && b' skips
@@ -614,7 +612,7 @@ extern unsigned int (far pascal *NEW_CONST_NODE_HOOK)(unsigned int, unsigned lon
 extern unsigned int (far pascal *NEW_EXPR_NODE_HOOK)(unsigned int, unsigned int,
                                              unsigned int, unsigned int);
 
-/* ---- STAOV034 (listing ovr_1d51_a076:107C) ---- */
+/* ---- EMIT_COND_JUMP_FALSE (ovr143:0906) ---- */
 /* EMIT_COND_JUMP_FALSE: the same for 'jump if false': '&&' and '||' change roles, a
    comparison is inverted (INVERT_COMPARE_OP) and handed to EMIT_COND_JUMP_TRUE, and a
    plain test jumps with kind 0x0A. */
@@ -685,7 +683,7 @@ combine:
 static int near pascal EXPR_REGISTER_NEED(register unsigned int node);
 extern unsigned int EXPR_POOL_SEG;
 
-/* ---- STAOV035 (listing ovr_1d51_a076:1262) ---- */
+/* ---- LABEL_REGISTER_NEED (ovr143:0AEC) ---- */
 #define MIN(a,b) ((a) < (b) ? (a) : (b))
 #define MAX(a,b) ((a) > (b) ? (a) : (b))
 
@@ -710,7 +708,7 @@ unsigned int far pascal LABEL_REGISTER_NEED(register unsigned int node)
     case EOP_REGISTER:
     case EOP_AUTO:
     case EOP_ELLIPSIS:
-        node = node; /* Preserve the original branch join. */
+        node = node; /* match: keeps the branches' join where TCC.EXE has it. */
         return node;
     case EOP_BITFIELD:
         EXPR_I(node,EXPR_LEFT) = LABEL_REGISTER_NEED(EXPR_I(node,EXPR_LEFT));
@@ -726,7 +724,7 @@ unsigned int far pascal LABEL_REGISTER_NEED(register unsigned int node)
             _AL = ES_SC(_BX,EXPR_NODE_FLAGS);
             ES_SC(node,EXPR_NODE_FLAGS) = _AL;
         }
-        node = node; /* Preserve the original branch join. */
+        node = node; /* match: keeps the branches' join where TCC.EXE has it. */
         break;
     default:
     EXPR_I(node,EXPR_LEFT) = LABEL_REGISTER_NEED(EXPR_I(node,EXPR_LEFT));
@@ -756,11 +754,10 @@ unsigned int far pascal LABEL_REGISTER_NEED(register unsigned int node)
 
 extern unsigned int EXPR_POOL_SEG;
 
-/* ---- STAOV036 (listing ovr_1d51_a076:1550) ---- */
-/* EXPR_REGISTER_NEED: returns the register need of node 'node' from a
-   table at DS:51DF indexed by the operator's class (byte table at DS:5234 by EXPR_OP)
-   times 21 plus the value kind. 1.01: the class table is OPERATOR_CLASS_TABLE (DS:4EFB),
-   which 2.0 wrote as OPERATOR_HELPER_NAME_TABLE, the address both have in 2.0 (DATA.H). */
+/* ---- EXPR_REGISTER_NEED (ovr143:0DDB) ---- */
+/* EXPR_REGISTER_NEED: returns the register need of node 'node' from REGISTER_NEED_TABLE,
+   indexed by the operator's class (OPERATOR_CLASS_TABLE, by EXPR_OP, counted from 1) times
+   21 plus the value kind. */
 static int near pascal EXPR_REGISTER_NEED(register unsigned int node)
 {
     return REGISTER_NEED_TABLE[
@@ -770,7 +767,7 @@ static int near pascal EXPR_REGISTER_NEED(register unsigned int node)
 
 extern unsigned int FLOW_BLOCK_POOL_SEG;
 
-/* ---- STAOV037 (listing ovr_1d51_a076:157A) ---- */
+/* ---- JOIN_BLOCK_CHAINS (ovr143:0E05) ---- */
 /* JOIN_BLOCK_CHAINS: appends the chain 'second' after the last block of the chain
    containing 'first'. While both ends are plain code blocks and the first does not jump,
    they are merged: an empty block just hands over its jump, and a block whose ops directly
@@ -826,7 +823,7 @@ void far pascal JOIN_BLOCK_CHAINS(unsigned int first, unsigned int second)
     CNODE_W(destination, CNODE_NEXT) = source;
 }
 
-/* ---- STAOV038 (listing ovr_1d51_a076:166E) ---- */
+/* ---- INVERT_COMPARE_OP (ovr143:0EF9) ---- */
 
 /* INVERT_COMPARE_OP: the comparison operator with the opposite result (e.g. == for !=),
    from INVERT_COMPARE_TABLE. */
@@ -835,7 +832,7 @@ unsigned int far pascal INVERT_COMPARE_OP(unsigned int index)
     return INVERT_COMPARE_TABLE[index];
 }
 
-/* ---- STAOV039 (listing ovr_1d51_a076:167E) ---- */
+/* ---- MIRROR_COMPARE_OP (ovr143:0F09) ---- */
 
 /* MIRROR_COMPARE_OP: the comparison operator for swapped operands (e.g. > for <), from
    MIRROR_COMPARE_TABLE. */

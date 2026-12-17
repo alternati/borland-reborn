@@ -6,7 +6,7 @@ extern unsigned int far pascal ANALYZE_EXPRESSION(unsigned int,unsigned int,unsi
 extern unsigned int far pascal REPORT_EXPR_ERROR_PLAIN(unsigned int,unsigned int);
 extern unsigned int far pascal MAKE_UNARY_NODE(unsigned int,unsigned int);
 extern void far pascal FREE_EXPR_NODE(unsigned int);
-/* Actual native PUBLIC names for original still-unnamed interfaces. */
+/* Functions of other modules. */
 extern unsigned int far pascal CONVERT_TO_RVALUE(unsigned int);
 extern unsigned int far pascal APPLY_BASED_POINTER(unsigned int);
 extern unsigned int far pascal MAKE_DEREFERENCE(unsigned int);

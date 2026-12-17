@@ -4,7 +4,7 @@
    (STCVT*). Entry points: PARSE_EXPRESSION, PARSE_TYPE_NAME_PAREN, PARSE_CONSTANT_EXPR,
    STASSIGN, STCVT8, STCVTA, STCVTC, STCVTD (+6 more). Map of all sources:
    docs/SOURCE-MAP.md. */
-/* Original CO047 (ovr_1cf8_92bb) as one source. */
+/* The whole of overlay ovr125 (11917 bytes). */
 /* opts: -mm -G -O -Z -p -Y -k- -a -y */
 /* Overview: the expression parser of the C-mode front end (the STMTC.C side), which
    type-checks as it parses. There is no separate analysis pass here: every operator
@@ -27,21 +27,20 @@
      0x17 -, 0x18 *, 0x1B &, 0x21 :, 0x2A !, 0x2B ~, 0x2C sizeof, 0x2D ++, 0x2E --, 0x2F
      ., 0x30 ->, 0x31 identifier, 0x32/0x65 integer constant, 0x33 floating constant,
      0x34 string literal, 9 the "..." token.
-   - Much of the code is written with register pseudo-variables (_AX, _SI, _DI, _ES,
-     _BX) and odd shapes (x=x, _AX=_AX); these keep the original's register use and code
-     for byte matching. _SI usually holds the current operand node, _DI the other one.
+   - Much of the code is written with register pseudo-variables (_AX, _SI, _DI, _ES, _BX)
+     and odd shapes (x=x, _AX=_AX). match: these keep TCC.EXE's register use and code. _SI
+     usually holds the current operand node, _DI the other one.
    - Leaf operators: 1, 4, 5, 6 symbol leaves (5 and 6 probably locals and parameters),
      2 EOP_CONST, 3 floating constant, 7 the "..." leaf (the start of the unnamed
      arguments of a variadic function, as Turbo C's va_start uses it). 0x2B is an
      argument-list cell, 0x2C pointer difference, 0x2D _seg pointer + offset, 0x33
      bitfield, 0x36 (54) call, 42 (0x2A) comma.
-   - The STCVT* and STBIN* names are the original listing names; the comment above each
-     says what it does.
+   - The STCVT* and STBIN* names come from bc20 and say nothing; the comment above each says
+     what it does.
    - LANGUAGE_MODE is the language mode (1 = strict ANSI); MACRO_MODE is set while
      parsing a #if expression. */
-/* 1.01: the type records read here are the C front end's, whose kind byte is at 0
-   (TYPE_C_KIND) where 2.0's sources say TYPE_KIND (0 in 2.0, the C++ kind word at 2 in
-   1.01). */
+/* The type records read here are the C front end's (TYPE_C_* fields), whose kind byte is at
+   0, not at TYPE_KIND. */
 #include <dos.h>
 #include "BUILD.H"
 #include "DATA.H"
@@ -57,7 +56,7 @@
 
 static unsigned int near pascal STEVALN(int minimum,unsigned int unary,int mode,int previous,unsigned int context);
 
-/* ---- STEVAL (listing ovr_1cf8_92bb:2BB0) ---- */
+/* ---- PARSE_EXPRESSION (ovr125:0000) ---- */
 /* PARSE_EXPRESSION: parses a whole expression (including commas unless mode stops
    them); unary is an identifier already read by the caller, or 0. See STEVALN. */
 unsigned int far pascal PARSE_EXPRESSION(unsigned int unary,int mode)
@@ -76,18 +75,17 @@ extern void far cdecl REPORT_WARNING();
 extern void far cdecl REPORT_AND_SKIP(unsigned int,char far *);
 extern unsigned int (far pascal *NEW_EXPR_NODE_HOOK)(unsigned int,unsigned int,unsigned int,unsigned int);
 
-/* ---- STEVALN (listing ovr_1cf8_92bb:2BC8) ---- */
+/* ---- STEVALN (ovr125:0018) ---- */
 #define NEXT (_AX=C_NEXT_TOKEN())   /* the next token, left in AX */
 /* STEVALN: precedence climbing. Parses a unary expression, then binary operators whose
    priority is at least "minimum" (equal priority only for right-associative levels,
-   LEVEL_ASSOCIATIVITY), recursing for the right operand with the operator's priority.
-   mode says which token ends the expression besides the normal ones: 1 argument list
-   (commas build argument-list cells 0x2B), 2 stop at a comma, 3 stop at ':' (middle of
-   ?:), 4 stop at token 10 (the end of a #if line, probably). previous is the operator
-   just left of this operand, for the "ambiguous operators need parentheses" warning
-   given when different operators of priorities 7..13 (probably bitwise, shift and
-   comparison levels) are mixed. context is passed to string literal handling. Returns
-   the tree, or 0 after a syntax error. */
+   LEVEL_ASSOCIATIVITY), recursing for the right operand with the operator's priority. mode
+   says which token ends the expression besides the normal ones: 1 argument list (commas
+   build argument-list cells 0x2B), 2 stop at a comma, 3 stop at ':' (middle of ?:), 4 stop
+   at TOK_EOL (the end of a #if line). previous is the operator just left of this operand,
+   for the "ambiguous operators need parentheses" warning given when different operators of
+   priorities 7..13 (probably bitwise, shift and comparison levels) are mixed. context is
+   passed to string literal handling. Returns the tree, or 0 after a syntax error. */
 static unsigned int near pascal STEVALN(int minimum,unsigned int unary,int mode,int previous,unsigned int context)
 {
     /* 1.01: the left operand is a stack variable ([bp-2]) and the priority a register
@@ -187,7 +185,7 @@ extern unsigned int far pascal MERGE_DUPLICATE_BYTES(unsigned int);
 extern unsigned int far pascal BYTE_POOL_LENGTH(void);
 extern void far pascal EMIT_VALUE(unsigned char);
 
-/* ---- STUNARY (listing ovr_1cf8_92bb:2E02) ---- */
+/* ---- STUNARY (ovr125:0253) ---- */
 #define READ_UNARY NEXT; _SI=STUNARY(0,context); if(_SI==0) return 0
 /* STUNARY: parses a unary expression: a prefix operator applied to a unary expression,
    sizeof, a cast, a parenthesised expression, a constant, a string literal, an
@@ -412,7 +410,7 @@ extern unsigned char OPTION_CALLING_CONVENTION; extern unsigned char MODEL_FAR_C
 extern int far pascal LOOKUP_SYMBOL(unsigned int,unsigned int,unsigned char);
 extern void far pascal DECLARE_SYMBOL(unsigned int,unsigned int,unsigned char,unsigned int,unsigned int,unsigned int,unsigned int);
 
-/* ---- STDEFARG (listing ovr_1cf8_92bb:384F) ---- */
+/* ---- STDEFARG (ovr125:0CA3) ---- */
 /* STDEFARG: when an undeclared identifier is called (followed by '('), declares it as
    an extern function of IMPLICIT_FUNCTION_TYPE (int f()) with the default calling
    convention and code model, warning "No declaration for function" unless
@@ -437,7 +435,7 @@ static void near pascal STDEFARG(unsigned int name)
 extern unsigned int  C_DECL_STORAGE_CLASS;
 extern unsigned int far pascal BCC_STMT_BUILD(void);
 
-/* ---- STPRIM (listing ovr_1cf8_92bb:38E1) ---- */
+/* ---- PARSE_TYPE_NAME_PAREN (ovr125:0D35) ---- */
 /* PARSE_TYPE_NAME_PAREN: parses "type-name )" after a '(' (in casts and sizeof) and
    returns the type; a storage class is an error. */
 unsigned int far pascal PARSE_TYPE_NAME_PAREN(void)
@@ -460,7 +458,7 @@ extern void (far pascal *RESET_EXPR_POOL_HOOK)(void);
 extern unsigned int far pascal EXPR_POOL_IS_RESET(void);
 extern unsigned int far pascal FOLD_EXPRESSION(unsigned int);
 
-/* ---- STCONST (listing ovr_1cf8_92bb:3960) ---- */
+/* ---- PARSE_CONSTANT_EXPR (ovr125:0DB4) ---- */
 /* PARSE_CONSTANT_EXPR: parses a constant expression for the C declaration and
    statement parsers and stores its value in TOKEN_CONST_VALUE (0 after an error). mode
    says where it stands and which token must follow: 1 array bound (then ]), 2 bitfield
@@ -534,7 +532,7 @@ unsigned int far pascal STCVTC(register unsigned int node);
 extern unsigned int DIAG_NAME_BUFFER;
 extern unsigned int far pascal BUILD_SYMBOL_OPERAND(unsigned int,unsigned int,unsigned int);
 
-/* ---- STREL (listing ovr_1cf8_92bb:3B34) ---- */
+/* ---- RESOLVE_IDENTIFIER (ovr125:0F83) ---- */
 /* RESOLVE_IDENTIFIER: the expression for a name: a symbol leaf (arrays and functions
    decayed by STCVTC). An undefined name is 0 inside #if; otherwise it is reported and
    entered as a class-9 symbol of MODE_HOOK(0) type, probably so it is reported once. */
@@ -555,7 +553,7 @@ static unsigned int near pascal RESOLVE_IDENTIFIER(register unsigned int name)
 static unsigned int near pascal SCALE_INDEX(unsigned int left,unsigned int right);
 extern unsigned int EXPR_POOL_SEG;
 
-/* ---- STMERGE (listing ovr_1cf8_92bb:3BB2) ---- */
+/* ---- BUILD_SUBSCRIPT (ovr125:1001) ---- */
 /* BUILD_SUBSCRIPT: a[i] (either operand may be the pointer) as *(a + i * element size).
    _seg pointers go through the + case of TYPECHECK_OPERATOR. */
 static unsigned int near pascal BUILD_SUBSCRIPT(register unsigned int left,register unsigned int right)
@@ -577,7 +575,7 @@ static unsigned int near pascal BUILD_SUBSCRIPT(register unsigned int left,regis
 
 static unsigned int near pascal STCVT5(register unsigned int node);
 
-/* ---- STTYPE (listing ovr_1cf8_92bb:3C52) ---- */
+/* ---- SCALE_INDEX (ovr125:10A1) ---- */
 /* SCALE_INDEX: converts the index left to int (long for a huge pointer right) and
    multiplies it by the element size of right (operator 10, EOP_MUL). */
 static unsigned int near pascal SCALE_INDEX(unsigned int left,unsigned int right)
@@ -593,7 +591,7 @@ static unsigned int near pascal SCALE_INDEX(unsigned int left,unsigned int right
     return _AX;
 }
 
-/* ---- STCHECK (listing ovr_1cf8_92bb:3CA2) ---- */
+/* ---- PROMOTE_CALL_ARGS (ovr125:10EA) ---- */
 /* PROMOTE_CALL_ARGS: default argument promotions for a call without a prototype, over
    the argument list: float to double, small integers and enums to int (STCVT6);
    a struct argument gets the "structure passed by value" warning. */
@@ -620,7 +618,7 @@ static int near pascal POINTER_KIND_COMPATIBLE(register unsigned int left,regist
 extern unsigned int EXPR_POOL_SEG;
 extern int far pascal TYPE_RECORDS_COMPATIBLE(unsigned int,unsigned int,unsigned char);
 
-/* ---- STASSIGN (listing ovr_1cf8_92bb:3D29) ---- */
+/* ---- STASSIGN (ovr125:1171) ---- */
 /* STASSIGN: converts expression to type target as assignment does, with C's warnings:
    integer to pointer ("nonportable pointer conversion", an error for long to a short
    pointer), pointers losing const/volatile or to different types ("suspicious pointer
@@ -725,7 +723,7 @@ convert:
     return CONVERT_EXPRESSION_TYPE(expression,target);
 }
 
-/* ---- STCOMPAT (listing ovr_1cf8_92bb:3FE3) ---- */
+/* ---- POINTER_TARGETS_COMPATIBLE (ovr125:142C) ---- */
 /* POINTER_TARGETS_COMPATIBLE: 1 when two C pointer types have compatible kinds and
    compatible targets (void * matches anything); mode goes to TYPE_RECORDS_COMPATIBLE. */
 static int near pascal POINTER_TARGETS_COMPATIBLE(register unsigned int left,register unsigned int right,int mode)
@@ -735,7 +733,7 @@ static int near pascal POINTER_TARGETS_COMPATIBLE(register unsigned int left,reg
     return TYPE_RECORDS_COMPATIBLE(TYPE_W(left,TYPE_C_TARGET),TYPE_W(right,TYPE_C_TARGET),(unsigned char)mode);
 }
 
-/* ---- STSAME (listing ovr_1cf8_92bb:4035) ---- */
+/* ---- POINTER_KIND_COMPATIBLE (ovr125:147E) ---- */
 /* POINTER_KIND_COMPATIBLE: 1 when a pointer of type right may be used as left as far as
    the pointer kinds go: anything converts to huge, far to anything but huge, _seg only
    to _seg, near only to near with the same segment mode. */
@@ -757,7 +755,7 @@ static int near pascal POINTER_KIND_COMPATIBLE(register unsigned int left,regist
     return 0;
 }
 
-/* ---- STWARN (listing ovr_1cf8_92bb:40AE) ---- */
+/* ---- REPORT_INCOMPATIBLE_TYPE (ovr125:14F8) ---- */
 /* REPORT_INCOMPATIBLE_TYPE: reports MSG_INCOMPATIBLE_TYPE. */
 static void near pascal REPORT_INCOMPATIBLE_TYPE(void)
 {
@@ -769,7 +767,7 @@ static unsigned int near pascal STCVT3(unsigned char flags,unsigned int status,r
 extern unsigned int EXPR_POOL_SEG; extern unsigned int CODE_SEGMENT_ID; extern unsigned int DIAG_NAME_BUFFER;
 extern unsigned int (far pascal *NEW_TEMPORARY_HOOK)(unsigned int);
 
-/* ---- STCAST (listing ovr_1cf8_92bb:40BA) ---- */
+/* ---- BUILD_FUNCTION_CALL (ovr125:1504) ---- */
 extern char far *far pascal NAME_TEXT_COPY(unsigned int);
 /* BUILD_FUNCTION_CALL: builds the call of "expression" (a function or pointer to
    function) with the argument list value. For a direct call: an intrinsic (class 10)
@@ -835,7 +833,7 @@ static unsigned int near pascal BUILD_FUNCTION_CALL(register unsigned int expres
     return NEW_EXPR_NODE_HOOK(EOP_CALL,item,expression,value);
 }
 
-/* ---- STCVT2 (listing ovr_1cf8_92bb:42D8) ---- */
+/* ---- ADD_HIDDEN_RETURN_ARG (ovr125:1722) ---- */
 /* ADD_HIDDEN_RETURN_ARG: puts the far address of the temporary "value" (of struct type)
    in front of the argument list expression (list cells, operator 43 = 0x2B). */
 static unsigned int near pascal ADD_HIDDEN_RETURN_ARG(unsigned int type,register unsigned int expression,unsigned int value)
@@ -860,7 +858,7 @@ static unsigned int near pascal ADD_HIDDEN_RETURN_ARG(unsigned int type,register
 static unsigned int near pascal STCVT4(unsigned char mode,unsigned int far *list,unsigned int node,unsigned int which);
 extern unsigned int DIAG_NAME_BUFFER;
 
-/* ---- STCVT3 (listing ovr_1cf8_92bb:437F) ---- */
+/* ---- STCVT3 (ovr125:17C9) ---- */
 /* STCVT3: checks and converts the arguments left against the parameter list status of
    the function named right (0 if called through a pointer); parameters left over give
    "too few parameters in call". flags is the function's ellipsis bit (4). */
@@ -877,7 +875,7 @@ static unsigned int near pascal STCVT3(unsigned char flags,unsigned int status,r
 static int near pascal STCVT7(register unsigned int node,unsigned int type);
 extern unsigned int EXPR_POOL_SEG; extern unsigned int DIAG_NAME_BUFFER;
 
-/* ---- STCVT4 (listing ovr_1cf8_92bb:43CD) ---- */
+/* ---- STCVT4 (ovr125:1817) ---- */
 /* STCVT4: walks the argument tree node (list cells nest through both operands) and
    pairs each argument, left to right, with the next parameter in *list: compatible
    arguments (STCVT7) are converted with STASSIGN, others give "type mismatch in
@@ -930,7 +928,7 @@ static unsigned int near pascal STCVT4(unsigned char mode,unsigned int far *list
 
 extern unsigned int far pascal PTR_SCALE_TYPE(unsigned int);
 
-/* ---- STCVT5 (listing ovr_1cf8_92bb:452E) ---- */
+/* ---- STCVT5 (ovr125:1978) ---- */
 /* STCVT5: the element size of a pointer node (or the size of a non-pointer node's type)
    as a constant of PTR_SCALE_TYPE; an unknown size is an error. */
 static unsigned int near pascal STCVT5(register unsigned int node)
@@ -946,7 +944,7 @@ static unsigned int near pascal STCVT5(register unsigned int node)
 
 extern unsigned int EXPR_POOL_SEG;
 
-/* ---- STCVT6 (listing ovr_1cf8_92bb:4587) ---- */
+/* ---- STCVT6 (ovr125:19D1) ---- */
 /* STCVT6: integral promotion of node: kinds listed in INTEGRAL_PROMOTION_KIND are
    converted to the kind given there (char/short to int); an enum gets its int or char
    type in place. */
@@ -968,12 +966,12 @@ static unsigned int near pascal STCVT6(register unsigned int node)
 
 extern unsigned int EXPR_POOL_SEG;
 
-/* ---- STCVT7 (listing ovr_1cf8_92bb:460D) ---- */
-/* STCVT7: 1 when an argument node may be passed for a parameter of type "type" at all
-   (the conversion then follows): not to arrays, functions or structs; pointers to
-   non-pointers only in Windows mode for integer kinds; near and _seg pointers do not
-   mix; a function pointer needs a compatible function type (mode 3); integers and
-   floats convert among themselves and to enums, and the literal 0 to pointers. */
+/* ---- STCVT7 (ovr125:1A57) ---- */
+/* STCVT7: 1 when an argument node may be passed for a parameter of type "type" at all (the
+   conversion then follows): not to arrays, functions or structs; no pointer to a
+   non-pointer; near and _seg pointers do not mix; a function pointer needs a compatible
+   function type (mode 3); integers and floats convert among themselves and to enums, and
+   the literal 0 to pointers. */
 static int near pascal STCVT7(register unsigned int node,unsigned int type)
 {
     int oldtype;
@@ -985,7 +983,7 @@ static int near pascal STCVT7(register unsigned int node,unsigned int type)
     }
     switch(oldtype) {
     case TK_NEAR_PTR: case TK_SEG_PTR: case TK_FAR_PTR: case TK_HUGE_PTR:
-        /* 1.01: no Windows mode, so no pointer-to-integer case here */
+        /* 1.01: in its Windows mode 2.0 lets a pointer pass as an integer here */
         if (!((unsigned int)EXPR_FLAGS[kind]&KF_PTR_OR_SEG)) return 0;
         if(oldtype==TK_SEG_PTR && kind==TK_NEAR_PTR) return 0;
         if(oldtype==TK_NEAR_PTR && kind==TK_SEG_PTR) return 0;
@@ -1005,7 +1003,7 @@ static int near pascal STCVT7(register unsigned int node,unsigned int type)
     return 1;
 }
 
-/* ---- STCVT8 (listing ovr_1cf8_92bb:475C) ---- */
+/* ---- STCVT8 (ovr125:1B7F) ---- */
 /* STCVT8: the error node (operator 0, no type). */
 unsigned int far pascal STCVT8(void)
 {
@@ -1014,7 +1012,7 @@ unsigned int far pascal STCVT8(void)
 
 unsigned int far pascal STCVTA(unsigned int node,unsigned int member);
 
-/* ---- STCVT9 (listing ovr_1cf8_92bb:476B) ---- */
+/* ---- STCVT9 (ovr125:1B8E) ---- */
 /* STCVT9: member access p->name: finds the member with LOOKUP_MEMBER in the struct p
    points to (left = name, right = scope) and builds the access (STCVTA), or 0. */
 static unsigned int near pascal STCVT9(register unsigned int node,unsigned int left,unsigned int right)
@@ -1028,7 +1026,7 @@ static unsigned int near pascal STCVT9(register unsigned int node,unsigned int l
 extern unsigned int EXPR_POOL_SEG;
 extern unsigned int (far pascal *NEW_BITFIELD_NODE_HOOK)(unsigned int,unsigned int,unsigned char,unsigned char);
 
-/* ---- STCVTA (listing ovr_1cf8_92bb:47A7) ---- */
+/* ---- STCVTA (ovr125:1BCA) ---- */
 /* STCVTA: builds *(member-type *)(p + offset) for the struct pointer node and member
    record (C layout). The pointer
    keeps its kind, qualifiers and base (huge becomes far); a _seg pointer plus offset
@@ -1069,7 +1067,7 @@ unsigned int far pascal STCVTA(unsigned int node,unsigned int member)
 
 extern unsigned int EXPR_POOL_SEG;
 
-/* ---- STCVTB (listing ovr_1cf8_92bb:48AF) ---- */
+/* ---- STCVTB (ovr125:1CD2) ---- */
 /* STCVTB: rejects an operand kind (floating and up) that the operator's flag mask does
    not allow, with the message from OPERAND_KIND_MESSAGE. Returns 1 after an error. */
 static int near pascal STCVTB(unsigned int node,unsigned int mask)
@@ -1085,7 +1083,7 @@ static int near pascal STCVTB(unsigned int node,unsigned int mask)
 
 extern unsigned int EXPR_POOL_SEG;
 
-/* ---- STCVTC (listing ovr_1cf8_92bb:48F6) ---- */
+/* ---- STCVTC (ovr125:1D17) ---- */
 /* STCVTC: an array value decays to a pointer to its first element (and its symbol is
    marked "address taken", CSYM flag 0x100); a function value to a function pointer. */
 unsigned int far pascal STCVTC(register unsigned int node)
@@ -1102,7 +1100,7 @@ unsigned int far pascal STCVTC(register unsigned int node)
 unsigned int far pascal STCVTD(unsigned int type,register unsigned int node,unsigned int force);
 extern unsigned int EXPR_POOL_SEG;
 
-/* ---- STCVTD (listing ovr_1cf8_92bb:495F) ---- */
+/* ---- STCVTD (ovr125:1D80) ---- */
 /* STCVTD: builds &node, choosing the pointer modifier for PTR_TYPE_FOR_MODIFIER: force
    gives 10 (huge), a far symbol (CSYM flag 0x10) 9 (far), a local or parameter when DS
    may differ from SS and data is near gives 3 (an SS-based near pointer, probably). */
@@ -1119,15 +1117,12 @@ unsigned int far pascal STCVTD(unsigned int type,register unsigned int node,unsi
     return NEW_EXPR_NODE_HOOK(EOP_ADDR,PTR_TYPE_FOR_MODIFIER(type,(unsigned char)(EXPR_B(node,EXPR_QUAL_FLAGS)&3),0,(unsigned char)mode),node,0);
 }
 
-/* ---- TYPECHECK_OPERATOR: binary-operator type checking (listing 49F2, formerly the native STBINOP with its jump table STJTAB2) ---- */
-/* Line numbers on (-y) for this function only: without them BC merges
-   five `lcall [NEW_EXPR_NODE_HOOK]; mov [bp-2],ax` call tails that the original keeps
-   apart (e.g. 202B, 2072, 26CD, 26EB).
-   1.01: the same call tails are kept apart in TCC.EXE, but TCC 1.01 ignores this
-   `#pragma option -y` (the build is the same with or without it), so -y is on the
-   opts line for the whole file; it changes no other function's code. */
+/* ---- TYPECHECK_OPERATOR (ovr125:1E13) ---- */
+/* match: without line numbers (-y) the compiler merges five `lcall [NEW_EXPR_NODE_HOOK];
+   mov [bp-2],ax` call tails that TCC.EXE keeps apart. TCC 1.01 ignores this `#pragma option
+   -y` (the build is the same with or without it), so -y is on the opts line for the whole
+   file; it changes no other function's code. */
 #pragma option -y
-/* row X047_03 (offset 0x1E42): stub 0CF6:0020 = TYPECHECK_OPERATOR */
 extern unsigned int (far pascal *EXPAND_COMPOUND_ASSIGN_HOOK)(unsigned int);
 /* unit functions defined later in this overlay */
 static int near pascal STBIN2(unsigned int node);
@@ -1137,16 +1132,15 @@ static int near pascal STBIN7(unsigned int type,unsigned int mask);
 /* expression nodes (EXPR_POOL_SEG), types (TYPE_POOL), statement records */
 #define KIND(n) (EXPR_I(n,EXPR_KIND))
 #define FLAGS(n) EXPR_FLAGS[EXPR_W(n,EXPR_KIND)]
-/* Type-check operator op applied to left and right (right == 0 for a unary
-   operator, in which case other aliases node): insert the conversions,
-   build the result node with NEW_EXPR_NODE_HOOK and return it; on an error return
-   STCVT8(), the error node.  TYPECHECK_OP_FLAGS[op] holds per-operator flag bits.
-   The op meanings in the case comments below are inferred from the code.
-   Some cases end in `return result;` and others in `break;` (which reaches
-   the same `return result;`): the choice is the original's and decides
-   which call tails BC merges and where it leaves its one unreachable jmp
-   (2719), so keep it.  `goto general` jumps to the shared tail that applies
-   the usual arithmetic conversions (the default case). */
+/* Type-check operator op applied to left and right (right == 0 for a unary operator, in
+   which case other aliases node): insert the conversions, build the result node with
+   NEW_EXPR_NODE_HOOK and return it; on an error return STCVT8(), the error node.
+   TYPECHECK_OP_FLAGS[op] holds per-operator flag bits. The op meanings in the case comments
+   below are inferred from the code. Some cases end in `return result;` and others in
+   `break;` (which reaches the same `return result;`): match: the choice decides which call
+   tails the compiler merges and where it leaves its one unreachable jmp, so keep it.  `goto
+   general` jumps to the shared tail that applies the usual arithmetic conversions (the
+   default case). */
 unsigned int far pascal TYPECHECK_OPERATOR(int op,unsigned int left,unsigned int right)
 {
     register unsigned int node;
@@ -1366,8 +1360,7 @@ unsigned int far pascal TYPECHECK_OPERATOR(int op,unsigned int left,unsigned int
         if(!(FLAGS(node)&KF_PTR_OR_SEG) && !(FLAGS(other)&KF_PTR_OR_SEG)) {
             node=FOLD_EXPRESSION(node);
             other=FOLD_EXPRESSION(other);
-            if(EXPR_W(other,EXPR_OP)!=EOP_CONST) /* the opcode of the left operand (result still holds left here), not
-               op: the original reads [bp-2] (27DC); kept as in the original */
+            if(EXPR_W(other,EXPR_OP)!=EOP_CONST) /* the opcode of the left operand (result still holds left here), not op: TCC.EXE reads [bp-2] */
             STBIN4(MIRROR_COMPARE_OP(EXPR_W(result,EXPR_OP)),node,EXPR_W(other,EXPR_KIND));
             else if(EXPR_W(node,EXPR_OP)!=EOP_CONST) STBIN4(EXPR_W(result,EXPR_OP),other,EXPR_W(node,EXPR_KIND));
         }
@@ -1428,7 +1421,7 @@ unsigned int far pascal TYPECHECK_OPERATOR(int op,unsigned int left,unsigned int
 #undef KIND
 #undef FLAGS
 #pragma option -y-
-/* ---- STBIN2 (listing ovr_1cf8_92bb:5635) ---- */
+/* ---- STBIN2 (ovr125:2A3F) ---- */
 /* STBIN2: 1 for a register variable (leaf 5 with CSYM flag 8, or leaf 4), whose address
    cannot be taken. */
 static int near pascal STBIN2(register unsigned int node)
@@ -1441,7 +1434,7 @@ static int near pascal STBIN2(register unsigned int node)
 
 extern unsigned int EXPR_POOL_SEG;
 
-/* ---- STBIN3 (listing ovr_1cf8_92bb:566F) ---- */
+/* ---- STBIN3 (ovr125:2A79) ---- */
 #define W(n) (*((unsigned int far *)MK_FP(_ES,_SI+(n))))
 /* STBIN3: a condition operand: comparisons, && || and ! are used as they are; anything
    else becomes (x != 0). An assignment used as a condition gets "possibly incorrect
@@ -1465,7 +1458,7 @@ unchanged:
 extern struct Range TYPE_RANGE_TABLE[];
 extern long (far pascal *TOKEN_CONVERT)(long,int);
 
-/* ---- STBIN4 (listing ovr_1cf8_92bb:56D2) ---- */
+/* ---- STBIN4 (ovr125:2ADC) ---- */
 /* STBIN4: for a comparison of a variable with the constant node, warns "constant out of
    range in comparison" when the constant cannot be a value of the variable's integer
    kind "type" (or the comparison is always true or false at the range ends); otherwise
@@ -1496,7 +1489,7 @@ static void near pascal STBIN4(int opcode,register unsigned int node,int type)
     EXPR_W(node,EXPR_KIND)=type;
 }
 
-/* ---- STBIN5 (listing ovr_1cf8_92bb:586C) ---- */
+/* ---- STBIN5 (ovr125:2C76) ---- */
 /* 1.01: the target is at TYPE_C_TARGET (+4, `mov bx,[es:si+4]`; 2.0 +3) */
 #define KIND(t) (TYPE_B(TYPE_W(t,TYPE_C_TARGET),TYPE_C_KIND))
 /* STBIN5: converts the pointer node to the pointer type "type" for a comparison,
@@ -1511,7 +1504,7 @@ static unsigned int near pascal STBIN5(unsigned int node,register unsigned int t
 }
 #undef KIND
 
-/* ---- IS_ADDRESSABLE_EXPR (listing ovr_1cf8_92bb:58CE) ---- */
+/* ---- IS_ADDRESSABLE_EXPR (ovr125:2CD8) ---- */
 /* IS_ADDRESSABLE_EXPR: 1 when node is an lvalue: a symbol leaf, *p or a bitfield (not of
    array type), or a ?: of struct type whose arms are both lvalues. */
 int far pascal IS_ADDRESSABLE_EXPR(register unsigned int node)
@@ -1530,7 +1523,7 @@ int far pascal IS_ADDRESSABLE_EXPR(register unsigned int node)
     }
 }
 
-/* ---- STBIN7 (listing ovr_1cf8_92bb:5962) ---- */
+/* ---- STBIN7 (ovr125:2D6C) ---- */
 /* STBIN7: 1 when a member of the struct type has a flag in mask (MEMB_C_FLAGS; mask 1
    probably "const"). */
 static int near pascal STBIN7(unsigned int type,unsigned int mask)
@@ -1544,7 +1537,7 @@ static int near pascal STBIN7(unsigned int type,unsigned int mask)
     return 0;
 }
 
-/* ---- STBIN8 (listing ovr_1cf8_92bb:599F) ---- */
+/* ---- APPLY_BASED_POINTER_C (ovr125:2DA9) ---- */
 struct Token { unsigned char bytes[19]; };
 extern void far pascal BCC_INPUT_STRING_PTR(unsigned int,unsigned int);
 extern void far pascal POP_INPUT_CONTEXT(unsigned int);
@@ -1557,7 +1550,6 @@ unsigned int far pascal APPLY_BASED_POINTER_C(unsigned int node)
     struct Token saved;
     _SI=node;
     saved=*(struct Token near *)&TOKEN_TYPE;
-    /* 1.01: no POOL_HASH bank; the base name is in STRING_POOL_SEG (DS:7372) */
     BCC_INPUT_STRING_PTR((unsigned)&STRING_POOL_SEG,(_ES=EXPR_POOL_SEG,_BX=ES_W(_SI,EXPR_TYPE),_ES=TYPE_POOL,ES_W(_BX,TYPE_C_PTR_BASE)));
     _AX=TOKEN_PUSHED_BACK ? (TOKEN_PUSHED_BACK=0,TOKEN_WORD) : LEX_NEXT_TOKEN();
     _DI=PARSE_EXPRESSION(0,0);
@@ -1572,7 +1564,7 @@ unsigned int far pascal APPLY_BASED_POINTER_C(unsigned int node)
 }
 #undef TOKEN_WORD
 
-/* ---- STBIN9 (listing ovr_1cf8_92bb:5A47) ---- */
+/* ---- STBIN9 (ovr125:2E51) ---- */
 /* STBIN9: 1 for a symbol leaf without EXPR_QUAL_FLAGS bit 4. FAR_POINTER_NARROW_MASK
    (expr/CONSTFLD.C) treats a leaf with bit 4 set as having a known segment, so bit 4
    probably marks a variable in the default data group. */
@@ -1583,7 +1575,7 @@ int far pascal STBIN9(register unsigned int node)
 
 int far pascal STBIN10(unsigned int value);
 
-/* ---- STBIN10 (listing ovr_1cf8_92bb:5A6C) ---- */
+/* ---- STBIN10 (ovr125:2E76) ---- */
 /* STBIN10: 1 when value is the string literal symbol C_STRING_LITERAL_SYMBOL. */
 int far pascal STBIN10(unsigned int value)
 {

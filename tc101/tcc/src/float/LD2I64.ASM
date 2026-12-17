@@ -1,9 +1,8 @@
 ; /* target: seg009_R12TRUNC */
 ; /* opts: /ml */
 ;
-; CODE_12:0084..010D, Borland run-time library (hand-written assembly).
-; pascal (long double far *src, int64 far *dst): truncates toward zero;
-; overflow gives 8000...0.
+; seg009:0080, 0x89 bytes, Borland run-time library (hand-written assembly). pascal (long
+; double far *src, int64 far *dst): truncates toward zero; overflow gives 8000...0.
 
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'

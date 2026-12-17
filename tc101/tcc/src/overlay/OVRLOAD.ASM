@@ -1,24 +1,18 @@
 ; /* target: seg003_R3OVR */
 ; /* opts: /ml */
 ;
-; Segment 059A:0004..00DD (CODE_3 through CODE_4:000D), part of the overlay
-; manager (hand-written assembly; OVRMGR holds the rest in CODE_2).
-;   far, ret 4: [bp+6] far pointer to an overlay header, [bp+4] the caller's
-;   code segment.
-; The low byte of the header segment is XORed with HOST_MODE (DS:001A).  When the header's
-; word at 10h is 0 the routine calls OVR_SEGMENT_TO_STUB and, on success,
+; seg003:000E, 0xD6 bytes: part of the overlay manager (hand-written assembly; OVRMGR holds
+;   the rest, in seg002). far, ret 4: [bp+6] far pointer to an overlay header, [bp+4] the
+;   caller's code segment.
+; When the header's word at 10h is 0 the routine calls OVR_SEGMENT_TO_STUB and, on success,
 ; LOCK_HEAP_NODE, then POOL_INIT with the header's size words (08h + 0Ah) and
-; HEAP_MODE_SET_BIT5, then (only if 4DD4 succeeded) UNLOCK_HEAP_NODE, and
-; OVR_LOAD_OVERLAY_FAR; when the word is
-; 1000h or below the same 4DD4 / 28F4 / HEAP_MODE_SET_BIT13 / 2929 sequence runs.
-; The calls into CODE_2 are far.  CODE_3:0003 is the padding byte between
-; segments (OVRMGR's ret 4 at 0..2 belongs to segment 0094); the last 14
-; bytes lay at the start of the old CODE_4 block.
+; HEAP_MODE_SET_BIT5, then (only if OVR_SEGMENT_TO_STUB succeeded) UNLOCK_HEAP_NODE, and
+; OVR_LOAD_OVERLAY_FAR; when the word is 1000h or below the same OVR_SEGMENT_TO_STUB /
+; LOCK_HEAP_NODE / HEAP_MODE_SET_BIT13 / UNLOCK_HEAP_NODE sequence runs.  The calls into
+; seg002 are far.
 ;
-; 1.01: TCC.EXE's seg003 (file 5E2E, offsets 000E..00E4).  The survey called
-; the module absent because 1.01 has no DOS extender: the header segment is
-; copied to ES unchanged (8C C2 8E C2, mov dx,es; mov es,dx), with no
-; `xor dl,DGROUP:HOST_MODE` between the two moves; the rest is 2.0's.
+; 1.01: the header segment is copied to ES unchanged (mov dx,es; mov es,dx); 2.0 changes it
+; between the two moves under its DOS extender.  The rest is 2.0's.
 
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'
@@ -49,7 +43,7 @@ OVR_ENSURE_IMAGE_LOADED	proc	far
 		push	di
 		push	ds
 		les	bx,dword ptr [bp+6]
-		mov	dx,es			; 1.01: no xor with HOST_MODE here
+		mov	dx,es			; 1.01: 2.0 has an xor here (DOS extender)
 		mov	es,dx
 		push	bx
 		mov	dx,word ptr es:[10h]

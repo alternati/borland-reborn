@@ -1,15 +1,10 @@
 ; /* target: seg002_RG2CREST */
 ; /* opts: /ml */
 ;
-; 1.01: TCC.EXE's seg002 48F0..496E (file 5D80), unchanged from 2.0.  The
-; 5-byte empty near function before it at 48EB (push bp; mov bp,sp; pop bp;
-; ret) is probably 1.01's HPSTUBIO/HPSTUBOV stub (2.0's calls itself).
-;
-; CODE_2:45E6..4664, hand-written assembly: DOS file wrappers used by the
-; CODE_2 overlay and swap code (callers at 3484..4FE1).  Near pascal.
-; RH_DOS_DELETE (delete, AH=41h) and RH_DOS_CLOSE (close, AH=3Eh), accepted as C, and
-; the dup wrapper at 4682 (AH=45h, not yet source) follow in the same
-; style; they may have been one original module.
+; seg002:48F0..496E, hand-written assembly, unchanged from 2.0: DOS file wrappers
+; used by the overlay and swap code of seg002.  Near pascal.  RH_DOS_DELETE (HPDOSDEL.C,
+; AH=41h), RH_DOS_CLOSE (HPDOSCLS.C, AH=3Eh) and the dup wrapper (HPDOSDUP.ASM, AH=45h)
+; follow in the same style; they may have been one original module.
 ;
 ; RH_DOS_OPEN(path, mode)     AH=3Dh: handle, or -1 with CF set.
 ; RH_DOS_CREATE(path, unused) AH=3Ch, attribute 0: handle, or -1 with CF.

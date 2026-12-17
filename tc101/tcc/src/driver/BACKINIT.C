@@ -3,26 +3,25 @@
    (code nodes, operands, data bytes, line numbers, variables). Entry points:
    CLEAR_BACKEND_STATE, INIT_BACKEND, SHUT_DOWN_BACKEND. Map of all sources:
    docs/SOURCE-MAP.md. */
-/* Original CO052 (ovr_1d32_9d6d) as one source. */
+/* The whole of overlay ovr136 (412 bytes). */
 /* opts: -mm -O -Z -p -Y -y -a */
-/* Overview: start and end of the back end for one source file.
-   CLEAR_BACKEND_STATE runs early in every compile (from INIT_POOLS_AND_KEYWORDS in
-   INITPOOL.C) and zeroes a 0x43-byte block of back-end globals that starts at
-   NODE_SERIAL_COUNTER. INIT_BACKEND runs once the front end reaches the back-end phase
-   (BEGIN_BACKEND_PHASE in INITPOOL.C): it takes two fresh heap owner tags, makes the
-   back-end tag the heap's default owner (SET_DEFAULT_OWNER_TAG, which sets
-   HEAP_DEFAULT_OWNER_TAG), sets up the ten back-end pools (flow blocks, case entries,
-   code ops and operands, data bytes, live values, register history, line numbers,
-   variables and a spare pool) and then calls INIT_CODEGEN_POOLS (codegen/OUTINIT.C).
-   SHUT_DOWN_BACKEND is called from END_SESSION; it closes or discards the output file
-   and frees every heap node carried by the two tags, which releases all back-end pools
-   at once.
-   Each pool is a four-word descriptor (segment, step, unit, used); the INIT_POOL macro
-   sets its growth step and calls POOL_INIT, which allocates the first segment. */
+/* Overview: start and end of the back end for one source file. CLEAR_BACKEND_STATE runs
+   early in every compile (from INIT_POOLS_AND_KEYWORDS in INITPOOL.C) and zeroes a
+   0x44-byte block of back-end globals that starts at NODE_SERIAL_COUNTER. INIT_BACKEND runs
+   once the front end reaches the back-end phase (BEGIN_BACKEND_PHASE in INITPOOL.C): it
+   takes two fresh heap owner tags, makes the back-end tag the heap's default owner
+   (SET_DEFAULT_OWNER_TAG, which sets HEAP_DEFAULT_OWNER_TAG), sets up the ten back-end
+   pools (flow blocks, case entries, code ops and operands, data bytes, live values,
+   register history, line numbers, variables and a spare pool) and then calls
+   INIT_CODEGEN_POOLS (codegen/OUTINIT.C). SHUT_DOWN_BACKEND is called from END_SESSION; it
+   closes or discards the output file and frees every heap node carried by the two tags,
+   which releases all back-end pools at once. Each pool is a four-word descriptor (segment,
+   step, unit, used); the INIT_POOL macro sets its growth step and calls POOL_INIT, which
+   allocates the first segment. */
 
 
 
-/* ---- STOVR138 (listing ovr_1d32_9d6d:D6D0) ---- */
+/* ---- CLEAR_BACKEND_STATE (ovr136:0000) ---- */
 #include "RTL.H"
 #include "STRUCTS.H"
 extern unsigned char NODE_SERIAL_COUNTER[0x44]; /* 1.01: 0x44 bytes (mov ax,44h); 2.0 0x43 */
@@ -42,7 +41,7 @@ extern void far pascal SET_DEFAULT_OWNER_TAG(signed char);
 extern unsigned int far pascal POOL_INIT(unsigned int far *,unsigned int);
 extern void far pascal INIT_CODEGEN_POOLS(char far *);
 
-/* ---- STOVR139 (listing ovr_1d32_9d6d:D6E6) ---- */
+/* ---- INIT_BACKEND (ovr136:0016) ---- */
 /* Sets up the back end for a module. filename is the module's source name (from
    BEGIN_BACKEND_PHASE); it is passed on to INIT_CODEGEN_POOLS. Allocates two owner
    tags: CURRENT_OWNER_TAG and BACKEND_OWNER_TAG. The second becomes the heap's default
@@ -70,7 +69,7 @@ extern void (far pascal *FINISH_OUTPUT_HOOK)(void);
 extern void far pascal FREE_TAG_NODES(unsigned int);
 extern void far pascal FREE_OWNER_TAG(unsigned int);
 
-/* ---- STOVR140 (listing ovr_1d32_9d6d:D82B) ---- */
+/* ---- SHUT_DOWN_BACKEND (ovr136:015B) ---- */
 /* Ends the back end. value nonzero means the compile failed: the output file is
    deleted. value zero: FINISH_OUTPUT_HOOK writes the end of the output and the file is
    closed. Then all nodes of both back-end owner tags are freed and the tags released. */

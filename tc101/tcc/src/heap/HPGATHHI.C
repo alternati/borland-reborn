@@ -16,7 +16,8 @@
    deleted.  Returns the free node when it is big enough, else 0 (the
    compaction is done anyway).  The callers pass (needed, head, end) to
    compact the whole movable area. */
-/* Unbuilt ordinary-C caller proposal; foreign move callbacks may rebase DS. */
+/* seg002:0D52, 0xC2 bytes.  The move hooks may change DS when the block they move is the
+   descriptor segment. */
 /* 1.01: compiled by Turbo C 2.01 (TC201-only bytes: see the notes in the code) */
 #include "RHHEAP.H"
 extern void near pascal RHUNLINK(HeapNode near *node);

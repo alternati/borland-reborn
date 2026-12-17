@@ -1,38 +1,37 @@
 /* target: seg002_RHAPI */
 /* compiler: TC201 */
 /* opts: -mm -G -O -Z -p -B -k -a */
-/* Role: CODE_2 far-memory heap: nodes, banks (conventional, EMS, extended, swap file),
-   overlay support. Entry points: SET_NODE_INFO, RH_HANDLE_TRY_FLAG40, ALLOC_BANK5_NODE,
+/* Role: far-memory heap: nodes, banks (conventional, EMS, extended, swap file), overlay
+   support. Entry points: SET_NODE_INFO, RH_HANDLE_TRY_FLAG40, ALLOC_BANK5_NODE,
    C31_SET_MEMORY_LIMIT, C31_MEMORY_LIMIT, SET_NODE_REQUEST_SIZE, LOCK_HEAP_NODE,
    UNLOCK_HEAP_NODE (+9 more). Map of all sources: docs/SOURCE-MAP.md. */
-/* Overview: the far entry points that the rest of BCC (pools, overlay
-   manager, start-up) uses on heap blocks, and the bank-0 allocation and mode
-   change machinery behind them.  See HEAPMAIN.C's overview for banks, nodes,
-   handles and node flags.  A caller names a block by a far pointer to its
-   handle word; the functions resolve it to a bank and node, select the bank
-   in DS, and report through HEAP_STATUS (and, on failure, the status hook
-   HEAP_HOOK_CALLSITE, which is BCC's OUT_OF_MEMORY_HANDLER).
-   The central routine is CHANGE_HEAP_NODE_MODE: it allocates (mode 800h or
-   4000h), frees (mode 4), brings a block back from another bank into bank 0,
-   resizes it (mode 1000h, new size in size), changes its reclaim bits (20h,
-   40h, 200h, 1, 2) and fixes or unfixes it at the low (8) or high (10h) end.
-   It uses ALLOC_BANK0_NODE, which allocates in bank 0 (retrying while the
-   status hook frees memory) and can take over a node from another bank,
-   copying its contents in.  Other entries set node fields (callback index
-   callback_index, request_size, lock flag 8000h), read and set the paragraph
-   reserve overlay_reserve (C31_*), and evict a block (RH_HANDLE_TRY_FLAG20/40).
-   ADOPT_EXTERNAL_REGIONS runs once at start-up (INIT_MEMORY_MANAGER in
-   MEMINIT.C).  Bank 0's record is told from the others by bank_flags & 4. */
-/* CODE_2:1D7F..2BB0, the heap's handle API (no listing; the old linkgroup
-   gap LG002).  Most entries are huge pascal functions taking a
-   handle pointer: they resolve the handle to a bank and node offset
-   (BCC_POOL_RESOLVE_WORD), switch DS to that bank, act on the node, and
-   report status in HEAP_STATUS (0, 1000h, 1002h).
-   - SET_NODE_INFO/276D set a node's callback_index from an info record; 276D also
-     allocates the node in bank 5.
-   - RH_HANDLE_TRY_FLAG40/295E try to reclaim a node (RH_TRY_FLAG40/RH_TRY_FLAG20).
-   - SET_NODE_REQUEST_SIZE sets request_size; 28F4/2929 set and clear flag 8000h; 29C1
-     returns the flags.
+/* Overview: the far entry points that the rest of TCC (pools, overlay manager, start-up)
+   uses on heap blocks, and the bank-0 allocation and mode change machinery behind them. See
+   HEAPMAIN.C's overview for banks, nodes, handles and node flags.  A caller names a block
+   by a far pointer to its handle word; the functions resolve it to a bank and node, select
+   the bank in DS, and report through HEAP_STATUS (and, on failure, the status hook
+   HEAP_HOOK_CALLSITE, which is OUT_OF_MEMORY_HANDLER). The central routine is
+   CHANGE_HEAP_NODE_MODE: it allocates (mode 800h or 4000h), frees (mode 4), brings a block
+   back from another bank into bank 0, resizes it (mode 1000h, new size in size), changes
+   its reclaim bits (20h, 40h, 200h, 1, 2) and fixes or unfixes it at the low (8) or high
+   (10h) end. It uses ALLOC_BANK0_NODE, which allocates in bank 0 (retrying while the status
+   hook frees memory) and can take over a node from another bank, copying its contents in.
+   Other entries set node fields (callback index callback_index, request_size, lock flag
+   8000h), read and set the paragraph reserve overlay_reserve (C31_*), and evict a block
+   (RH_HANDLE_TRY_FLAG20/40). ADOPT_EXTERNAL_REGIONS runs at start-up (INIT_MEMORY_MANAGER
+   in MEMINIT.C) and at the first compile (COMPILE_ONE_FILE in OPTIONS.C).  Bank 0's record
+   is told from the others by bank_flags &
+   4. */
+/* seg002:1958, 0xCC6 bytes: the heap's handle API.  Most entries are huge pascal functions
+   taking a handle pointer: they resolve the handle to a bank and node offset
+   (BCC_POOL_RESOLVE_WORD), switch DS to that bank, act on the node, and report status in
+   HEAP_STATUS (0, 1000h, 1002h).
+   - SET_NODE_INFO and ALLOC_BANK5_NODE set a node's callback_index from an info record;
+     ALLOC_BANK5_NODE also allocates the node in bank 5.
+   - RH_HANDLE_TRY_FLAG40 and RH_HANDLE_TRY_FLAG20 try to reclaim a node
+     (RH_TRY_FLAG40/RH_TRY_FLAG20).
+   - SET_NODE_REQUEST_SIZE sets request_size; LOCK_HEAP_NODE and UNLOCK_HEAP_NODE set and
+     clear flag 8000h.
    - C31_SET_MEMORY_LIMIT/C31_MEMORY_LIMIT set and read the paragraph limit
      (overlay_reserve), reclaiming space first when needed.
    - ALLOC_BANK0_NODE allocates a node in bank 0 (retrying through the heap
@@ -45,28 +44,26 @@
      as the newest entry of the handle ring (UNTAG_NODE, RH_CLEAR_TAG_ENTRY,
      RING_PUSH_NODE); CALL_SELF_FOREVER is empty in 1.01.
 
-   Compiled through TASM (-B), as the neighbouring heap modules.  Inline asm
-   is used for the CS-relative program-DS loads, saving DS around bank
-   switches, the bank loops' segment loads, long shifts without the runtime
-   helper (C31_* and 2883's free_size<<4), the byte shift by CL for bank_bits
-   (the C form (unsigned char)(bank<<3) was tried: BCC shifts by 1 three
-   times), and 2883's region walk.
-   Segment set-up is written as _DS=/_ES= assignments, as in HPALLOCH; DS goes
-   back to DGROUP either as _DS=FP_SEG(&SWAP_GROW_FILE_ALLOWED) (as HPALLOCH) or, where
-   the original's DGROUP load is asm, as asm.
-   Documented exceptions:
-   - pseudo-register reads: _AL after the bank_bits asm (21B4, 2AE9); _ES after
-     2883's walk (2937).
+   Compiled through TASM (-B), as the neighbouring heap modules.  Inline asm is used for the
+   CS-relative program-DS loads, saving DS around bank switches, the bank loops' segment
+   loads, long shifts without the runtime helper (C31_* and ADOPT_EXTERNAL_REGIONS'
+   free_size<<4), the byte shift by CL for bank_bits (the C form (unsigned char)(bank<<3)
+   was tried: the compiler shifts by 1 three times), and ADOPT_EXTERNAL_REGIONS' region
+   walk. Segment set-up is written as _DS=/_ES= assignments, as in HPALLOCH; DS goes back to
+   DGROUP either as _DS=FP_SEG(&SWAP_GROW_FILE_ALLOWED) (as HPALLOCH) or, where the
+   original's DGROUP load is asm, as asm. match:
+   - pseudo-register reads: _AL after the bank_bits asm; _ES after ADOPT_EXTERNAL_REGIONS'
+     walk.
    - register argument: __OvrPrepare (cdecl _OvrPrepare) takes the region segment in ES
-     (_ES=block.words.segment, 2B43).
-   - dummy statement: the empty arm in CHANGE_HEAP_NODE_MODE at 2461.
+     (_ES=block.words.segment).
+   - dummy statement: the empty arm in CHANGE_HEAP_NODE_MODE.
    - (1.01) ADOPT_EXTERNAL_REGIONS: free=free_size<<4 is asm (Turbo C 2.01 calls
      the helper LXLSH@, 1.01's library F_LXLSH@; TASM turns a far call to an extrn
      declared in the code segment into push cs/call near, hence db 9Ah/dd).  2.0
      computed it and lost it; 1.01 stores it.
-   - (1.01) pseudo-registers in SPLIT_NODE_TAIL's argument in
-     ADOPT_EXTERNAL_REGIONS (2509): 1.01 loads limit into AX and node->key into
-     DX, Turbo C 2.01 the other way round for every C form tried. */
+   - (1.01) pseudo-registers in SPLIT_NODE_TAIL's argument in ADOPT_EXTERNAL_REGIONS: 1.01
+     loads limit into AX and node->key into DX, Turbo C 2.01 the other way round for every C
+     form tried. */
 #include <dos.h>
 /* 1.01: compiled by Turbo C 2.01 (TC201-only bytes: see the notes in the code).
    1.01's compiler keeps int locals and parameters on the stack where Turbo C 2.01
@@ -466,8 +463,8 @@ unsigned int huge pascal CHANGE_HEAP_NODE_MODE(unsigned int mode,unsigned int ma
         if(delta<0) SHRINK_NODE(node,size);
         else if(delta>0) {
             node->flags|=HNF_LOCKED;
-            /* Documented exception (dummy statement): the empty arm gives
-               the original's reload of other at 2463 before node=other. */
+            /* match: the empty arm gives the original's reload of other before node=other.
+               */
             if(!(other=RESIZE_NODE(node,size))) ;
             else node=other;
             node->flags&=0x7fff;
@@ -802,8 +799,8 @@ void near pascal MOVE_NODE_TO_RING_HEAD(unsigned int handle)
     asm pop ds;
 }
 
-/* 1.01: empty (2.0's called itself until the stack overflowed).  No other
-   near call in CODE_2 reaches it. */
+/* 1.01: empty (2.0's called itself until the stack overflowed).  No other near call in
+   seg002 reaches it. */
 void near pascal CALL_SELF_FOREVER(void)
 {
 }

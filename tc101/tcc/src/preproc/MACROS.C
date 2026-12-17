@@ -89,7 +89,7 @@ unsigned int far pascal MACRO_DEFINE(char far *name,char far *replacement,
     }
     size=STRING_LENGTH(replacement)+length+2;
     size+=size&1;
-    /* Allocation is a modular WORD; the original threshold interprets it as int. */
+    /* Allocation is a modular WORD; the test against 64K reads it as a signed int. */
     if((long)POOL_E_UNIT+(int)size>65535L) {
         token=POOL_ALLOC(&POOL_F,size);
         record=(char far *)MK_FP(POOL_F,token);
@@ -109,14 +109,13 @@ void far pascal MACRO_REMOVE(char far *text)
 {
     HLINK_W(BCC_SYMBOL_CREATE(text,0),HLINK_MACRO)=0;
 }
-/* Nonzero if text names a macro, counting the predefined names.  Names
-   beginning "__" or "_W" first start the back end, probably because the
-   predefined memory-model and Windows macros are only defined then. */
+/* Nonzero if text names a macro, counting the predefined names.  Names beginning "__" first
+   start the back end, because the predefined memory-model macros are only defined then
+   (INIT_SEGMENT_NAMES). */
 int far pascal MACRO_DEFINED(char far *text)
 {
     if(NAME_VALIDATE(text)) return 1;
-    /* 1.01: no Windows macros, so only "__" starts the back end (TCC.EXE
-       has no cmp byte [es:bx+1],57h). */
+    /* 1.01: in 2.0 "_W" does it too, for its Windows macros. */
     if(text[0]=='_' && text[1]=='_') BEGIN_BACKEND_OUTPUT_HOOK();
     if(HLINK_W(BCC_SYMBOL_CREATE(text,0),HLINK_MACRO)) return 1;
     return 0;

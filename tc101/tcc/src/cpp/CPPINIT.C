@@ -40,11 +40,11 @@ extern unsigned int CURRENT_TOKEN_VALUE;
 extern unsigned int far pascal TYPE_LOOKUP_FAR(unsigned int);
 #define LOCATION(n) (*(struct C29Location far *)MK_FP(EXPR_POOL_SEG,(unsigned int)(n)+EXPR_SRC_FILE))
 
-/* 0000: serialize, consume the original tree, and publish its independent record. */
-/* QUEUE_INIT_EXPR: packs initialization expression (consumed) into a
-   PACKED_EXPR_POOL_SEG record and links it (word 10 of the record) in front of
-   FILE_INIT_EXPR_QUEUE outside functions or LOCAL_INIT_EXPR_LIST inside one
-   (BCC_TREE_SPECIAL.root is the function being compiled). */
+/* ---- QUEUE_INIT_EXPR (ovr082:0000) ---- */
+/* QUEUE_INIT_EXPR: packs initialization expression (consumed) into a PACKED_EXPR_POOL_SEG
+   record and links it (at PEXPR_LEFT) in front of FILE_INIT_EXPR_QUEUE outside functions or
+   LOCAL_INIT_EXPR_LIST inside one (BCC_TREE_SPECIAL.root is the function being
+   compiled). */
 void far pascal QUEUE_INIT_EXPR(register unsigned int expression)
 {
     register unsigned int record;
@@ -59,7 +59,7 @@ void far pascal QUEUE_INIT_EXPR(register unsigned int expression)
         LOCAL_INIT_EXPR_LIST=record;
     }
 }
-/* 004E: signed LONG ordering, but the real padding-count consumer is one WORD. */
+/* ---- PAD_TO_POSITION (ovr082:004E) ---- */
 /* PAD_TO_POSITION: emits zero bytes until the data position *cursor reaches end. */
 static void near pascal PAD_TO_POSITION(long end,long far *cursor)
 {
@@ -68,19 +68,18 @@ static void near pascal PAD_TO_POSITION(long end,long far *cursor)
         *cursor=end;
     }
 }
-/* 008C: reference initialization and exact temporary-scope cleanup. */
-/* INIT_REFERENCE: parses "= expression" for reference symbol of reference type type
-   and emits or queues the stored address. An lvalue of the referred type is bound
-   directly. Otherwise a temporary object of the referred type is created (and linked
-   into its name's symbol chain), initialized from the value (MSG_TEMPORARY_USED for a
-   reference to non-const), and the reference is bound to it; the temporary's own
-   initializer is emitted when constant, else queued. The reference itself is then
-   emitted as a constant address or queued as symbol = &object. Array references with
-   a different known size are an error. */
+/* ---- INIT_REFERENCE (ovr082:008C) ---- */
+/* INIT_REFERENCE: parses "= expression" for reference symbol of reference type type and
+   emits or queues the stored address. An lvalue of the referred type is bound directly.
+   Otherwise a temporary object of the referred type is created (and linked into its name's
+   symbol chain), initialized from the value (MSG_TEMPORARY_USED for a reference to
+   non-const), and the reference is bound to it; the temporary's own initializer is emitted
+   when constant, else queued. The reference itself is then emitted as a constant address or
+   queued as symbol = &object. */
 void far pascal INIT_REFERENCE(unsigned int symbol,unsigned int type)
 {
-    /* 1.01: no initial_type local (TCC.EXE reads EXPR_TYPE from the node at each use,
-       8-byte frame) and no array-size check before the reference is stored. */
+    /* 1.01: no initial_type local (TCC.EXE reads EXPR_TYPE from the node at each use) and
+       no array-size check before the reference is stored. */
     unsigned int object;
     unsigned int saved_scope;
     unsigned int tree;
@@ -100,7 +99,6 @@ void far pascal INIT_REFERENCE(unsigned int symbol,unsigned int type)
         object=CREATE_TEMP_SYMBOL(TYPE_W(type,TYPE_TARGET),1);
         SYM_W(object,SYM_NEXT)=NAME_W(SYM_W(object,SYM_NAME),NAME_SYMBOLS);
         NAME_W(SYM_W(object,SYM_NAME),NAME_SYMBOLS)=object;
-        /* 1.01: class flags read straight from the type record (byte at +20h). */
         if((EXPR_FLAGS[TYPE_W(TYPE_W(type,TYPE_TARGET),TYPE_KIND)]&KF_STRUCT) &&
            (TYPE_B(TYPE_W(type,TYPE_TARGET),TAG_CLASS_FLAGS)&TAGF_ABSTRACT))
             REPORT_DIAGNOSTIC(MSG_CANNOT_CREATE_VARIABLE,(char far *)CLASS_NAME_OF_TYPE(TYPE_W(type,TYPE_TARGET)),0L);
@@ -134,16 +132,14 @@ finish_tree:
         EMIT_CONST_INIT_VALUE(CONVERT_EXPR_TO_TYPE(MAKE_POINTER_TYPE(TYPE_W(type,TYPE_TARGET),TYPE_W(type,TYPE_KIND),0),expression,0));
     SET_STREAM(saved_scope);
 }
-/* 03B1: retain the incoming source location before any scanner work. */
-/* PARSE_OBJECT_INIT: parses the initializer of class object symbol: "= expression"
-   (an initialization node), "(args)" (a constructor call through BUILD_INIT_CALL), or
-   nothing (default construction; arrays element by element through
-   INIT_VECTOR_ELEMENTS; arrays cannot take arguments, MSG_VECTORS_CLASSES_MUST).
-   The result carries the position where the initializer started. */
-/* 1.01: "= expression" is not an initialization node but the argument list of a
-   constructor call, (expression) as a list node; "= Type(args)" with a type
-   compatible with the object's takes Type's arguments directly. Every form goes
-   through the array check and BUILD_INIT_CALL (TCC.EXE 034A..0437). */
+/* ---- PARSE_OBJECT_INIT (ovr082:034A) ---- */
+/* PARSE_OBJECT_INIT: parses the initializer of class object symbol: "= expression" (the
+   argument list of a constructor call with one argument), "= Type(args)" (Type compatible
+   with the object's: its arguments directly), "(args)", or nothing (default construction);
+   all go through BUILD_INIT_CALL (but arrays element by element through
+   INIT_VECTOR_ELEMENTS, and cannot take arguments, MSG_VECTORS_CLASSES_MUST). The result
+   carries the position where the initializer started. */
+/* 1.01: 2.0 makes an initialization node of "= expression". */
 unsigned int far pascal PARSE_OBJECT_INIT(unsigned int symbol,unsigned int type)
 {
     unsigned int named;
@@ -176,14 +172,14 @@ arguments:
     LOCATION(expression)=location;
     return expression;
 }
-/* 0478: direct class setup or expression emission, then the original outer-chain update. */
+/* ---- INIT_CLASS_OBJECT (ovr082:043A) ---- */
 /* INIT_CLASS_OBJECT: initializes class object symbol. "= {" is an aggregate list
    (INIT_DECLARATOR); anything else goes through PARSE_OBJECT_INIT, is checked and
    queued, and a static object's storage is reserved as zeros. At file scope the
    object's destructor is registered for the end of the program. */
 void far pascal INIT_CLASS_OBJECT(register unsigned int symbol,unsigned int type)
 {
-    /* 1.01: type stays on the stack and expression is DI (TCC.EXE 043A, 8-byte frame). */
+    /* 1.01: type stays on the stack and expression is DI . */
     long cursor;
     unsigned int saved_scope;
     unsigned char saved_parse;
@@ -208,14 +204,14 @@ void far pascal INIT_CLASS_OBJECT(register unsigned int symbol,unsigned int type
     if(!BCC_TREE_SPECIAL.root)
         TEMP_DESTRUCTOR_LIST=REGISTER_TEMP_DESTRUCTOR(MAKE_SYMBOL_NODE(symbol),type,TEMP_DESTRUCTOR_LIST);
 }
-/* 054E: initialize symbol category and pass the genuine LONG cursor output. */
+/* ---- DEFINE_SCALAR_INITIALIZER (ovr082:0510) ---- */
 /* DEFINE_SCALAR_INITIALIZER: turns symbol into a real variable of type initialized
    by the (non-constant) expression initial: at file scope a static (storage class 3)
    with storage in its data segment, inside a function an auto variable (class 5)
    registered with REGISTER_SYMBOL_VARIABLE; INIT_SCALAR does the initialization. */
 void far pascal DEFINE_SCALAR_INITIALIZER(register unsigned int symbol,unsigned int type,unsigned int initial)
 {
-    /* 1.01: saved_scope is DI and type stays on the stack (TCC.EXE 0510, 4-byte frame). */
+    /* 1.01: saved_scope is DI and type stays on the stack . */
     long cursor;
     register unsigned int saved_scope;
     cursor=0L;
@@ -235,12 +231,11 @@ void far pascal DEFINE_SCALAR_INITIALIZER(register unsigned int symbol,unsigned 
     if(!BCC_TREE_SPECIAL.root)
         SET_STREAM(saved_scope);
 }
-/* 05DE: scalar constant publication or the existing full initializer path. */
-/* PARSE_CONST_INITIALIZER: initializer of a const scalar. A value known at compile
-   time is stored in the symbol itself (SYM_CONST_VALUE: a long, or the 10-byte real)
-   so uses fold to the constant (RESOLVE_SYMBOL_NODE in CPPCAST.C does that for storage
-   class 9, probably set by the caller); otherwise the symbol
-   becomes an ordinary initialized variable (DEFINE_SCALAR_INITIALIZER). An
+/* ---- PARSE_CONST_INITIALIZER (ovr082:05A1) ---- */
+/* PARSE_CONST_INITIALIZER: initializer of a const scalar. A value known at compile time is
+   stored in the symbol itself (SYM_CONST_VALUE: a long, or the 10-byte real) so uses fold
+   to the constant (RESOLVE_SYMBOL_NODE in CPPCAST.C does that for SC_CONSTANT); otherwise
+   the symbol becomes an ordinary initialized variable (DEFINE_SCALAR_INITIALIZER). An
    incompatible or non-arithmetic constant is reported and the symbol's type cleared. */
 void far pascal PARSE_CONST_INITIALIZER(register unsigned int symbol,unsigned int type)
 {
@@ -269,7 +264,7 @@ store_type:
         FREE_EXPR_TREE(expression);
     }
 }
-/* 06F3: aggregate construction; the final BYTE is a genuine unused incoming formal. */
+/* ---- CONSTRUCT_ARRAY_ELEMENTS (ovr082:06B6) ---- */
 /* CONSTRUCT_ARRAY_ELEMENTS: inside an aggregate initializer, the remaining count
    elements of class type (from position *cursor of array symbol) are default
    constructed: queues a call of VECTOR_NEW_SYMBOL (VECTOR_VNEW_SYMBOL with virtual
@@ -279,7 +274,7 @@ store_type:
 void far pascal CONSTRUCT_ARRAY_ELEMENTS(long count,unsigned int symbol,register unsigned int type,
     long far *cursor,unsigned char forbidden,unsigned char unused)
 {
-    /* 1.01: constructor is DI and symbol stays on the stack (TCC.EXE 06B6, 6-byte frame). */
+    /* 1.01: constructor is DI and symbol stays on the stack . */
     unsigned int target;
     unsigned int expression;
     unsigned int owner_type;
@@ -299,7 +294,6 @@ void far pascal CONSTRUCT_ARRAY_ELEMENTS(long count,unsigned int symbol,register
     }
     target=MAKE_SYMBOL_NODE(symbol);
     EXPR_W(target,EXPR_RIGHT)+=(unsigned int)*cursor;
-    /* 1.01: class flags read straight from the type record (byte at +20h). */
     owner_type=(TYPE_B(type,TAG_CLASS_FLAGS)&TAGF_VIRTUAL_BASES)?VECTOR_VNEW_SYMBOL:VECTOR_NEW_SYMBOL;
     expression=MAKE_CALL_NODE(
         MAKE_SYMBOL_NODE(owner_type),

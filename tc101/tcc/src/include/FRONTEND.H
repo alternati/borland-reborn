@@ -178,7 +178,8 @@ void far pascal WARN_USE_BEFORE_ASSIGN(unsigned int node);
 /* TYPEREC.C: types: builds array, function, pointer and struct type records, type sizes,
    alignment, flags and compatibility, and reserves array storage */
 unsigned int far pascal MAKE_ENUM_TYPE(unsigned int value);
-/* The original call promotes signed flags to a word; the callee stores its low byte. */
+/* match: the caller widens the signed flags to a word; NEW_FUNCTION_TYPE stores the low
+   byte. */
 unsigned int far pascal NEW_FUNCTION_TYPE(unsigned int first, unsigned int second,
                                           unsigned char third, int fourth);
 unsigned int far pascal NEW_STRUCT_TYPE(signed char value);

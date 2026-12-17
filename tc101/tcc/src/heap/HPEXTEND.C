@@ -11,8 +11,7 @@
    space below it; otherwise it merges outside the movable area.  Returns the
    free node now at the top.  Used by GROW_HEAP_TO and by the swap banks after
    growing their file (HEAP_ALLOC_NODE, SWAP_MAKE_ROOM). */
-/* Unbuilt ordinary-C proposal for original resident0094:180E..1893.
-   Canonical observed unowned current-DS views; no new storage or layout. */
+/* seg002:1476, 0x65 bytes.  Runs with DS = the bank's descriptor segment. */
 /* 1.01: compiled by Turbo C 2.01 (TC201-only bytes: see the notes in the code) */
 #include "RHHEAP.H"
 extern HeapNode near * near pascal RNEWNODE(void);

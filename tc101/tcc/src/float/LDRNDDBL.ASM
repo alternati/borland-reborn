@@ -1,9 +1,8 @@
 ; /* target: seg008_R11ROUND */
 ; /* opts: /ml */
 ;
-; CODE_11:00D5..012B, Borland run-time library (hand-written assembly).
-; pascal: round a temp real to double precision (nearest even), in place;
-; retf 4.
+; seg008:00D1, 0x56 bytes, Borland run-time library (hand-written assembly). pascal: round a
+; temp real to double precision (nearest even), in place; retf 4.
 
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'

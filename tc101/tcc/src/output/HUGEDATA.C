@@ -25,10 +25,10 @@
    more than 128 KB with padding is refused as "Array size too large").
    Nothing is written once NO_ERRORS_YET is cleared by an error. */
 
-/* 0000: genuinely private FAR; the adjustment is a real FAR output. */
-/* Returns the size in bytes of the (possibly multi-dimensional) array type type, plus
-   the padding described above; *adjustment receives the padding (0 if none or if the
-   object fits in 64 KB). For arrays TYPE_PARAMS (offset 9) holds the element count. */
+/* ---- C17MEASURE (ovr070:0000) ---- */
+/* Returns the size in bytes of the (possibly multi-dimensional) array type type, plus the
+   padding described above; *adjustment receives the padding (0 if none or if the object
+   fits in 64 KB). For arrays TYPE_PARAMS holds the element count. */
 static long far pascal C17MEASURE(register unsigned int type,
     unsigned int far *adjustment)
 {
@@ -55,7 +55,7 @@ static long far pascal C17MEASURE(register unsigned int type,
     }
     return length;
 }
-/* 00FA: allocate at least one bank and retain the first bank's handle. */
+/* ---- DEFINE_HUGE_DATA_SEGMENTS (ovr070:00FB) ---- */
 /* Defines as many far data segments as an object of type type needs (at least one) and
    returns the id of the first. */
 unsigned int far pascal DEFINE_HUGE_DATA_SEGMENTS(unsigned int type)
@@ -70,7 +70,7 @@ unsigned int far pascal DEFINE_HUGE_DATA_SEGMENTS(unsigned int type)
     }
     return result;
 }
-/* 0140: emit complete bank spans, preserving callback and arena read order. */
+/* ---- EMIT_HUGE_DATA (ovr070:0141) ---- */
 /* Writes an uninitialized huge object: padding, the symbol's label, then zero bytes,
    moving to the next segment of its run after each 64 KB. */
 /* 1.01: symbol stays on the stack and prepared is a register variable (TCC.EXE:
@@ -109,7 +109,7 @@ void far pascal EMIT_HUGE_DATA(unsigned int symbol)
         ++stream;
     }
 }
-/* 0234: initialize the stream and return the previous stream handle. */
+/* ---- BEGIN_ARRAY_DATA (ovr070:0230) ---- */
 /* Starts writing the initializer of far array symbol: defines its segments if it has
    none yet (segment 0xFFFF), switches output to its first segment, places the label and
    the padding. Returns the previously selected stream so the caller can switch back. */
@@ -130,7 +130,7 @@ unsigned int far pascal BEGIN_ARRAY_DATA(register unsigned int symbol)
         RESERVE_BYTES_HOOK((unsigned int)(0x10000L%element_size));
     return previous;
 }
-/* 02CE: actual BYTE formal; this routine has no NO_ERRORS_YET guard. */
+/* ---- NEXT_DATA_BANK (ovr070:02CA) ---- */
 /* If the current segment is full (64 KB), continues in the next one: a newly defined far
    segment when advance is set, else the next segment of the run (id + 1). */
 void far pascal NEXT_DATA_BANK(unsigned char advance)
@@ -145,7 +145,7 @@ void far pascal NEXT_DATA_BANK(unsigned char advance)
         }
     }
 }
-/* 0304: process one initial span even when remaining is initially zero. */
+/* ---- EMIT_DATA_SPANS (ovr070:02FD) ---- */
 /* Adds remaining zero bytes to the data being written (the uninitialized tail of an
    initialized array), filling the current segment and moving on with NEXT_DATA_BANK. */
 void far pascal EMIT_DATA_SPANS(long remaining,unsigned char advance)
