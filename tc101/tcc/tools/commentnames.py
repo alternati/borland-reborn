@@ -34,8 +34,6 @@ EXCEPTIONS = {
     'EMS_CALL': "the 2.0 ports' name, compared in OVREXMEM.ASM",
     'M00_05': "one of the ports' files (OVREXMEM.ASM)",
 }
-# the target tables give these names to other rows; the functions are at the rows named here
-ROWS = {('ovr088', 'FREE_EXPR_TREE'): 'X023_20', ('ovr088', 'IS_CONSTANT_EXPR'): 'X023_1C'}
 COMMENT = re.compile(r'/\*.*?\*/|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.S)
 ASM_COMMENT = re.compile(r'(?m);[^\r\n]*(?:\r?\n[ \t]*;[^\r\n]*)*')
 IDENT = re.compile(r'(?<![\w@$.\\])([A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9])(?![\w@])')
@@ -124,13 +122,12 @@ def main():
             name, seg, off = m[1], m[2], int(m[3], 16)
             line = t.count('\n', 0, m.start()) + 1
             markers += 1
-            row = ROWS.get((seg, name), name)
             if seg != tg[1].split('_')[0]:
                 bad.append((p, line, 'marker', f'{name}: the target is in {tg[1].split("_")[0]}'))
-            elif row not in table:
+            elif name not in table:
                 unchecked.append((p, line, 'marker', f'{name} {seg}:{off:04X} (not in the table)'))
-            elif table[row] != off:
-                bad.append((p, line, 'marker', f'{name} {off:04X}, target {table[row]:04X}'))
+            elif table[name] != off:
+                bad.append((p, line, 'marker', f'{name} {off:04X}, target {table[name]:04X}'))
             if off <= last:
                 bad.append((p, line, 'marker', f'{name} {off:04X} after {last:04X}'))
             last = off
