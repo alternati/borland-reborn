@@ -1,0 +1,3 @@
+# build output, and recorded calls (made from your own TCC.EXE: they hold its memory)
+build/
+records/
