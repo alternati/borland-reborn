@@ -41,11 +41,12 @@ extern char near STR_C_EXT[];
 /* Callback for PROCESS_FILE_ARGUMENT, called once per file that matches a file argument.
    .obj: only strips the extension and, if no .exe name is known yet, uses this name
    (directory included) as LINK_OUTPUT_NAME. Other files: prints "path:" on stdout,
-   assembles a .asm file with TASM or compiles anything else, then takes the bare file
-   name (no directory) as the .exe name if none is set. A .cpp file is compiled with
-   C++ forced (OPTION_FLAGS bit 0); afterwards OPTION_FLAGS gets back its old value plus
-   bit 1 (value 2), probably remembering that a C++ file was compiled.
-   Always returns 1, so the wildcard walk goes on. */
+   assembles a .asm file with TASM or compiles anything else, then takes the bare file name
+   (no directory) as the .exe name if none is set. A .cpp file is compiled with C++ forced
+   (OPTION_FLAGS bit 0); afterwards OPTION_FLAGS gets back its old value plus bit 1 (value
+   2), remembering that a C++ file was compiled: COMPILE_ONE_FILE tests the whole byte, so
+   later .c files go through the C++ front end too. Always returns 1, so the wildcard walk
+   goes on. */
 static int near pascal LG0A1(char far *path)
 {
     char extension[6],base[10];

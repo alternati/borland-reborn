@@ -14,15 +14,16 @@
    switches (-w), name lists (-T for TASM), -l (linker switches), -D/-U macros, -I/-L
    directories, and EMS/extended-memory limits. A row with HANDLE_SUBTABLE_OPTION points to
    a second table for two-letter options. The option bytes most rows change lie in
-   OPTION_BLOCK (0x86 bytes); "-x." restores one of them to its value at the start of the
-   compile (from SAVED_OPTION_BLOCK) and is allowed only inside a compile, probably for
-   #pragma option. Compile: COMPILE_ONE_FILE compiles one .c/.cpp file with setjmp-style
-   error recovery (C45_SETJUMP on ERROR_JUMP_BUFFER). Fatal errors and the error limit
-   long-jump back with code 2. Code 3 (MODE_FALLBACK(3), raised when inline assembly needs
-   it) restarts the compile writing assembly and running TASM, the "restarting compile using
-   assembly" path. Options changed during a compile are undone afterwards by copying
-   SAVED_OPTION_BLOCK back. Also here: the list of source file names of a compile
-   (RECORD_SOURCE_NAME), the -D macro list (ADD/REMOVE_COMMAND_LINE_MACRO,
+   OPTION_BLOCK (0x86 bytes); "-x." is allowed only inside a compile (#pragma option) and
+   was probably meant to restore one of them to its value at the start of the compile, but
+   it copies the value in use to SAVED_OPTION_BLOCK, so it keeps it for the next files too
+   (tests/bugs/DOTOPT.C). Compile: COMPILE_ONE_FILE compiles one .c/.cpp file with
+   setjmp-style error recovery (C45_SETJUMP on ERROR_JUMP_BUFFER). Fatal errors and the
+   error limit long-jump back with code 2. Code 3 (MODE_FALLBACK(3), raised when inline
+   assembly needs it) restarts the compile writing assembly and running TASM, the
+   "restarting compile using assembly" path. Options changed during a compile are undone
+   afterwards by copying SAVED_OPTION_BLOCK back. Also here: the list of source file names
+   of a compile (RECORD_SOURCE_NAME), the -D macro list (ADD/REMOVE_COMMAND_LINE_MACRO,
    DEFINE_COMMAND_LINE_MACROS) and the include-file search (OPEN_INCLUDE_FILE). */
 #include <dos.h>
 #include "RTL.H"
@@ -75,8 +76,8 @@ extern void far pascal SET_DEFAULT_OWNER_TAG(unsigned char);
    (BEGIN_SESSION), else the C front end (COMPILE_C_SOURCE). INIT_OPTION gets a new heap
    owner tag for everything the compile allocates; option_state keeps the previous default
    tag so it can be restored at the end. ASM_OUTPUT_PATH (in the string pool) is the output
-   name without extension; when assembly was written PATH_PROCESS(path,1,0) runs TASM on it
-   and deletes the .asm file. */
+   file's name; when assembly was written PATH_PROCESS(path,1,0) runs TASM on it and deletes
+   the .asm file. */
 int far pascal COMPILE_ONE_FILE(char far *name)
 {
     int option_state;
@@ -85,7 +86,9 @@ int far pascal COMPILE_ONE_FILE(char far *name)
     register int is_object;
 
     FNSPLIT(name,0,0,0,TOKEN_TEXT_BUFFER);
-    /* 1.01: -P is a plain flag byte (cmp byte [..],0), not bit 0 of a flag set. */
+    /* 1.01: the whole byte is tested, where 2.0 tests bit 0 (-P). LG0A1 (DRVLINK.C) leaves
+       bit 1 set after a .cpp file, so a .c file that follows one is compiled by the C++
+       front end, in C mode (CPP_MODE 0); see tests/bugs/CAFTER.C. */
     if(OPTION_FLAGS || STRING_COMPARE(TOKEN_TEXT_BUFFER,STR_CPP)==0)
         is_object=1;
     else
@@ -133,12 +136,12 @@ int far pascal COMPILE_ONE_FILE(char far *name)
             }
         }
     }
-        /* Normal first entry from C45_SETJUMP. Unless a memory limit was given, keep
-           100000 bytes of conventional memory free (too little is fatal). The first
-           compile also calls ADOPT_EXTERNAL_REGIONS (heap/RHAPI.C) with the segments of
-           two placeholder marks: those named for the C++ region for a C++ compile,
-           those of the C region otherwise, so the heap takes over that span of the
-           program image. */
+        /* Normal first entry from C45_SETJUMP. With -Qs- (C31_MEMORY_OPTION 0; it is 1 by
+           default) reserve 100000 bytes of conventional memory for overlay code (too little
+           is fatal). The first compile also calls ADOPT_EXTERNAL_REGIONS (heap/RHAPI.C)
+           with the segments of two placeholder overlays, which reads the overlays between
+           them in one go, as many as fit: for C the C front end and most of the back end
+           (ovr123 to ovr159), for C++ the back end's part of them (ovr136 to ovr159). */
     else {
         /* 1.01: the limit is counted in paragraphs: 6250 (186Ah) of them, and the
            reserve is shifted to bytes (F_LXLSH@ by 4). */

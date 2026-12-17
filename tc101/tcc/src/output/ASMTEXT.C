@@ -8,10 +8,10 @@
 /* Overview: the core of the assembly-text output, used when COMPILER_MODE is set (-S, or -B
    where TASM assembles the result). The back end calls everything through a table of output
    hooks: for assembly output CREATE_ASM_OUTPUT copies ASM_TEXT_DEFAULT_HOOKS (96 bytes of
-   far function pointers) over the live table that starts at EMIT_DEPENDENCY_HOOK
-   (BEGIN_SESSION in INITPOOL.C installs the default table, probably the object-file one).
-   So most functions here have an object-file twin with the same job. What is written, in
-   file order:
+   far function pointers) over the live table that starts at EMIT_DEPENDENCY_HOOK (for an
+   object file OPEN_OUTPUT_FILE in ASMCODE.C copies OBJ_OUTPUT_DEFAULT_HOOKS there). So most
+   functions here have an object-file twin with the same job. What is written, in file
+   order:
    - CREATE_ASM_OUTPUT: creates <name>.asm, writes .286/.287 or .286p for the CPU and
      float options and the header (a dummy ?debug macro for assemblers other than TASM,
      then ?debug S "file"); EMIT_DEPENDENCY_RECORD adds a ?debug C E9 line (file time

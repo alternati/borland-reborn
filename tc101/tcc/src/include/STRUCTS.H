@@ -5,12 +5,15 @@
    types and the one table whose users all agree on its type; variables are in DATA.H, or in the
    module where a module needs its own view of one. */
 
-/* A memory pool: its segment, how much it grows by, the smallest amount it hands out room for,
-   and the bytes in use. The pool globals (TYPE_POOL, EXPR_POOL_SEG, ...) are its first word. */
+/* A memory pool, the four words POOLS.C works on: its segment, its capacity in bytes
+   (step), the bytes in use (unit) and the head of its list of freed items (used). The names
+   step, unit and used mislead. The pool globals (TYPE_POOL, EXPR_POOL_SEG, ...) are its
+   first word. */
 struct Pool { unsigned int segment,step,unit,used; };
 /* The whole descriptor of a pool whose global is declared as its segment word. */
 #define POOL_DESC(name) (*(struct Pool near *)&(name))
-/* Sets up the pool of a struct Pool variable (INIT_CODEGEN_POOLS, INIT_BACKEND). */
+/* Sets up the pool of a struct Pool variable (INIT_CODEGEN_POOLS, INIT_BACKEND). The first
+   'amount' bytes count as used, so that no item gets offset 0. */
 #define INIT_POOL(pool,amount) { \
     (pool).unit=(pool).step=(amount); \
     (pool).used=0; \

@@ -16,8 +16,9 @@
    INIT_CODEGEN_POOLS (codegen/OUTINIT.C). SHUT_DOWN_BACKEND is called from END_SESSION; it
    closes or discards the output file and frees every heap node carried by the two tags,
    which releases all back-end pools at once. Each pool is a four-word descriptor (segment,
-   step, unit, used); the INIT_POOL macro sets its growth step and calls POOL_INIT, which
-   allocates the first segment. */
+   capacity, bytes used, list of freed items; struct Pool in STRUCTS.H); the INIT_POOL macro
+   sets it up with the few bytes that are to stay unused at the front and calls POOL_INIT,
+   which allocates the block. */
 
 
 

@@ -75,8 +75,9 @@ unsigned long far pascal GENERATE_EXPRESSION(unsigned int input,unsigned int mod
         NARROW_STRUCT_TO_SCALAR(node);
     else if(EXPR_W(node,EXPR_KIND)==TK_ENUM) EXPR_W(node,EXPR_KIND)=TK_INT;
     if((int)EXPR_W(node,EXPR_OP)>=EOP_ADD_ASSIGN && (int)EXPR_W(node,EXPR_OP)<=EOP_XOR_ASSIGN) {
-        /* 1.01: no _FLAGS pseudo-variable (0xFFFF) and no copy of the register index: it is
-           asked for twice (TCC.EXE: two calls through [7C3Ch], cmp ax,0Ch / cmp ax,0Fh). */
+        /* 1.01: no test for _FLAGS (register number 0xFFFF) and no copy of the register
+           index: it is asked for twice (TCC.EXE: two calls through [7C3Ch], cmp ax,0Ch /
+           cmp ax,0Fh). */
         if(EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_OP)==EOP_REGISTER &&
            SYMBOL_INDEX_HOOK(EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_LEFT))>=REG_ES &&
            SYMBOL_INDEX_HOOK(EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_LEFT))<=REG_SS)
@@ -154,9 +155,9 @@ unsigned long far pascal GENERATE_EXPRESSION(unsigned int input,unsigned int mod
         return GENERATE_INDIRECT_LOAD(node,temporary_pair.words.high,temporary_pair.words.low);
     /* Assignment: structs through GENERATE_STRUCT_ASSIGN, bit-fields through
        GENERATE_BITFIELD_STORE; a floating assignment drops a cast between floating kinds on
-       its right side. 1.01: no assignment to _FLAGS (2.0 pushes the value and emits a
-       POPF); the left side is not kept in 'item', the right one is (TCC.EXE: mov
-       di,[es:si+0Ch]). */
+       its right side. 1.01: no case for assigning to _FLAGS, so the value is stored at DS:0
+       (tests/bugs/FLAGSET.C; 2.0 pushes the value and emits a POPF); the left side is not
+       kept in 'item', the right one is (TCC.EXE: mov di,[es:si+0Ch]). */
     case EOP_ASSIGN:
         if(EXPR_W(node,EXPR_KIND)==TK_UNION || EXPR_W(node,EXPR_KIND)==TK_STRUCT) return GENERATE_STRUCT_ASSIGN(node,mode);
         if(EXPR_W(EXPR_W(node,EXPR_LEFT),EXPR_OP)==EOP_BITFIELD) return GENERATE_BITFIELD_STORE(EXPR_W(node,EXPR_LEFT),EXPR_W(node,EXPR_RIGHT),mode);

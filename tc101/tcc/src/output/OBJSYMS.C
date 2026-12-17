@@ -20,18 +20,18 @@
    - EMIT_SCOPE_DEBUG_INFO, EMIT_LOCALS_DEBUG_INFO, BCC_DEBUG_VALUE_MARK and
      EMIT_GLOBALS_DEBUG_INFO write -v records as code is generated, through the hook
      table.
-   Turbo Debugger information travels in COMENT (88h) records whose class byte follows
-   a 0 attribute byte: E0h type of an external, E1h type of a public, E2h struct
-   members, E3h a type definition, E4h enum members, E5h a scope start, E6h a list of
-   symbols, E7h end of a scope, EBh an external with type, ECh a public with type.
-   Every type written gets a debug index (TYPE_C_DEBUG_INDEX) from DEBUG_TYPE_COUNTER.
-   In an E6h list each symbol is: name, type index, a storage byte (0 static: group,
-   segment, offset follow; 2 auto: frame offset; 4 register: register code; 6 typedef;
-   7 tag; 10 parameter: frame offset; 12 register parameter), and lists are cut every 63
-   entries. C symbol classes (CSYM_CLASS) used: 1 public, 2 external, 3 static, 4 static
-   local, 5 auto, 6 parameter, 8 typedef, 9 enum constant, 11 tag. CSYM_FLAGS: 0x80 used,
-   0x800 communal, 0x1000 in a register, 0x400 pascal name, 0x2000 '@' name, 0x100
-   address taken, 0x20 for the function flag byte. */
+   Turbo Debugger information travels in COMENT (88h) records whose class byte follows a 0
+   attribute byte: E0h type of an external, E1h type of a public, E2h struct members, E3h a
+   type definition, E4h enum members, E5h a scope start, E6h a list of symbols, E7h end of a
+   scope, EBh an external with type, ECh a public with type. Every type written gets a debug
+   index (TYPE_C_DEBUG_INDEX) from DEBUG_TYPE_COUNTER. In an E6h list each symbol is: name,
+   type index, a storage byte (0 static: group, segment, offset follow; 2 auto: frame
+   offset; 4 register: register code; 6 typedef; 7 tag; 10 parameter: frame offset; 12
+   register parameter), and lists are cut every 63 entries. C symbol classes (CSYM_CLASS)
+   used: 1 public, 2 external, 3 static, 4 static local, 5 auto, 6 parameter, 8 typedef, 9
+   enum constant, 11 tag. CSYM_FLAGS: 0x80 used, 0x800 communal, 0x1000 in a register, 0x400
+   pascal name, 0x2000 a name written with '$' after it, 0x100 address taken, 0x20 for the
+   function flag byte. */
 #include <dos.h>
 #include "RTL.H"
 #include "DATA.H"
@@ -462,8 +462,8 @@ extern unsigned char OPTION_UNDERSCORES;
 extern void far pascal OBJ_PUT_BYTE(unsigned char);
 
 /* ---- WRITE_LINKER_NAME (ovr134:0B85) ---- */
-/* Appends the linker spelling of C symbol node as a length-prefixed name: upper case
-   for pascal (0x400), '@' prefix for flag 0x2000, else '_' prefix under -u. */
+/* Appends the linker spelling of C symbol node as a length-prefixed name: upper case for
+   pascal (0x400), '$' after it for flag 0x2000, else '_' prefix under -u. */
 void far pascal WRITE_LINKER_NAME(unsigned int node)
 {
     char far *p;

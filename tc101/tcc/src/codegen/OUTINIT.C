@@ -5,14 +5,14 @@
    docs/SOURCE-MAP.md. */
 /* Overview: run once before code generation starts (the caller passes the output file
    name). It sets up the far pools the output side uses: code bytes, code fragments
-   (BLKLAYOT.C), segment data blocks and relocations (OBJSEGS.C), segment definitions,
-   plus nine pools nothing else uses (CODEGEN_UNUSED_POOL_ONE..NINE, see
-   docs/FINDINGS.md). Each pool global is four words: segment, step, unit, used, which the
-   struct Pool mirrors; INIT_POOL sets step and unit to the same growth amount, clears
-   'used' and lets POOL_INIT get the segment. It also clears the segment list head, starts
-   the debug type counter at 24, and opens either the assembly output (COMPILER_MODE set,
-   -S) or the object file. Bit 1 of CODE_OUTPUT_FLAGS is set when an object file name is
-   given and an object file is really written (not compiling via assembler). */
+   (BLKLAYOT.C), segment data blocks and relocations (OBJSEGS.C), segment definitions, plus
+   nine pools nothing else uses (CODEGEN_UNUSED_POOL_ONE..NINE, see docs/FINDINGS.md). Each
+   pool global is four words (struct Pool): segment, capacity, bytes used, list of freed
+   items; INIT_POOL makes a block of the few bytes that are to stay unused at the front, and
+   POOL_ALLOC grows it. It also clears the segment list head, starts the debug type counter
+   at 24, and opens either the assembly output (COMPILER_MODE set, -S) or the object file.
+   Bit 1 of CODE_OUTPUT_FLAGS is set when an object file name is given and an object file is
+   really written (not compiling via assembler). */
 /* 1.01: 14 pools; 2.0 has one more, for queued words. */
 #include "RTL.H"
 #include "STRUCTS.H"

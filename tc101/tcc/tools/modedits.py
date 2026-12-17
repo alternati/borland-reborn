@@ -65,9 +65,9 @@ def edit(tree):
            '    register int saved_count;\n\n    MOD_NOTE("the resident note",argc);\n    SAVED_INT18_VECTOR=',
            "MOD_NOTE")
     change("OPTIONS.C", "int far pascal COMPILE_ONE_FILE(char far *name)\n{",
-           "    FNSPLIT(name,0,0,0,TOKEN_TEXT_BUFFER);\n    /* 1.01: -P is",
-           '    MOD_OVL_NOTE("the overlaid note",1);\n    FNSPLIT(name,0,0,0,TOKEN_TEXT_BUFFER);\n'
-           "    /* 1.01: -P is", "MOD_OVL_NOTE")
+           "    FNSPLIT(name,0,0,0,TOKEN_TEXT_BUFFER);\n",
+           '    MOD_OVL_NOTE("the overlaid note",1);\n    FNSPLIT(name,0,0,0,TOKEN_TEXT_BUFFER);\n',
+           "MOD_OVL_NOTE")
     # these two cannot hold data of their own, so no string: 0
     change("MSGGET.C", "static char far * far pascal BCC_MESSAGE_TEXT(unsigned int index)\n",
            "    table=OVR_ENSURE", "    MOD_NOTE(0,index);\n    table=OVR_ENSURE", "MOD_NOTE")

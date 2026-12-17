@@ -7,6 +7,11 @@ pass on 2.0, which 2.0's and TCC.EXE's code suggested, and only a few are Borlan
 comment compares with 2.0, it says so (`1.01:` marks a difference); `match:` marks a shape kept
 for the bytes, and `name:` the evidence for a name.
 
+To read it: [docs/SUBSYSTEMS.md](docs/SUBSYSTEMS.md) says how the compiler is organised and what
+happens to a file on its way to an object, [docs/SOURCE-MAP.md](docs/SOURCE-MAP.md) has a line for
+each source, and [docs/FINDINGS.md](docs/FINDINGS.md) has its bugs, dead and duplicated code,
+differences from 2.0 and open questions.
+
 ## The original
 
 `BIN/TCC.EXE` of Turbo C++ 1.01 (the WinWorld set "Turbo C++ 1.01 (3.5)"), 465,680 bytes,
@@ -52,7 +57,9 @@ They are bc20/bcc's names and directories, so that the two trees can be compared
 [map/filenames.tsv](map/filenames.tsv) has a row for every source: its segment, bcc's file, the
 kind of name (none is Borland's own with a source for it: all are inferred or descriptive), how its
 functions compare with 2.0's, and why the name fits in 1.01. `tools/filenames.py` checks it, and
-with `--write` works out again what comes from the sources and tables. Two files have another name
+with `--write` works out again what comes from the sources and tables. `tools/sourcemap.py` does
+the same for [docs/SOURCE-MAP.md](docs/SOURCE-MAP.md), which must be written again when a source's
+`Role:` line changes. Two files have another name
 here, as bcc's was wrong: `rtl/RSTRUPR.C` (strupr; bcc's RSTRLOW.C) and `rtl/RITOA10.ASM` (int to
 decimal; bcc's RMSET0.ASM). Their targets keep the old names.
 
@@ -195,6 +202,15 @@ note at the head of the file:
 `INLINE.C`, `SWITCH3.C`, `PREPRO.C`, `FOLDS.C`, `INTRIN.C`, `OPNAMES.CPP`, `ARRMEMB.CPP`, and the errors
 on purpose of `ERRDECL.C` and `ERRTYPE.CPP`. With them the corpus runs 86% of the compiler's code
 ([docs/COVERAGE.md](docs/COVERAGE.md)); it was 83% without.
+
+The bugs of the original have tests of their own, in [tests/bugs/](tests/bugs): 19 small sources that
+Borland's TCC.EXE compiles wrongly, each with a contrast case that it compiles right
+([docs/FINDINGS.md](docs/FINDINGS.md) explains them). They are run by themselves, not as part of the
+corpus:
+
+```sh
+../../.venv/bin/python tools/bugtests.py        # "25 of 25 compiles show the bug, 31 of 31 controls are right"
+```
 
 An outside program built by Turbo C++ 1.01 can be added with `--corpus-dir` or
 `$TC101_PROGRAM_CORPUS`; no count here includes one.

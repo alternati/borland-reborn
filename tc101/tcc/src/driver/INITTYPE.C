@@ -36,8 +36,9 @@
 #define FIRST(segment) (*(unsigned int far *)MK_FP((segment),0))
 
 /* ---- INITTYPE (ovr062:0000) ---- */
-/* Creates the parser's basic pools, each with its growth step, and allocates the dummy
-   record 0 in most of them (symbol entry, type, cons cell, member, formal, label). */
+/* Creates the parser's basic pools, each with the bytes it leaves unused at the front, and
+   allocates the dummy record 0 in most of them (symbol entry, type, cons cell, member,
+   formal, label). */
 static void near pascal INITTYPE(void)
 {
     POOL_DESC(CSYM_POOL_SEG).unit=POOL_DESC(CSYM_POOL_SEG).step=10;

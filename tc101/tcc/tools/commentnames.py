@@ -10,8 +10,8 @@ under src/) and reports:
 
 - `name`: an identifier in capitals with an underscore that is neither in the code of any source
   or header nor in symbols.tsv. A sentence that names 2.0 or bc20 may use 2.0's names.
-- `file`: a source or header (NAME.C, NAME.ASM, NAME.H, NAME.INC) that is not in src/, under
-  the same rule.
+- `file`: a source or header (NAME.C, NAME.ASM, NAME.H, NAME.INC) that is neither in src/ nor in
+  tests/bugs/, under the same rule.
 - `address`: `extern ... NAME; /* DS:xxxx */` whose address is not symbols.tsv's.
 - `marker`: `/* ---- FUNCTION (ovrNNN:OOOO) ---- */` with another segment than the source's target,
   another offset than the target table's, or not after the marker above it. A static function
@@ -78,7 +78,7 @@ def main():
                 p = os.path.join(d, f)
                 texts[os.path.relpath(p, SRC)] = open(p, encoding='latin1', newline='').read()
     parts = {p: comments(p, t) for p, t in texts.items()}
-    files = {os.path.basename(p) for p in texts}
+    files = {os.path.basename(p) for p in texts} | set(os.listdir(os.path.join(TCC, 'tests', 'bugs')))
     symbols = {}
     for line in open(os.path.join(TCC, 'symbols.tsv'), encoding='latin1'):
         f = line.rstrip('\n').split('\t')

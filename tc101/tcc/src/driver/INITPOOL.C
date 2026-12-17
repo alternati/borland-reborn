@@ -8,14 +8,15 @@
 #include "FIELDS.H"
 
 /* Overview: start and end of one compile ("session") of the C++ front end, which
-   COMPILE_ONE_FILE (OPTIONS.C) uses for .cpp files and under -P (C files go through
-   COMPILE_C_SOURCE instead). BEGIN_SESSION reserves conventional memory for the overlays,
-   installs the default back-end hook table (OBJ_RECORD_HOOK, a 196-byte block of far
-   function pointers copied from C31_DEFAULT_DISPATCH), opens the source file and runs the
-   whole parse (PARSE_EXTERNAL_DECLARATIONS). Opening the source (OPEN_SESSION_SOURCE) first
-   resets the front end: INIT_POOLS_AND_KEYWORDS sets up the symbol, name, hash, expression
-   and string pools and enters every keyword into the name table (TOKEN_NAMES[token] = its
-   name record), and the lexer's state is reset. SESSION_PHASE tracks the session: 0 none, 1
+   COMPILE_ONE_FILE (OPTIONS.C) uses for .cpp files, under -P, and for every .c file after a
+   .cpp one (other C files go through COMPILE_C_SOURCE instead). BEGIN_SESSION reserves
+   conventional memory for the overlays, installs the default back-end hook table
+   (OBJ_RECORD_HOOK, a 196-byte block of far function pointers copied from
+   C31_DEFAULT_DISPATCH), opens the source file and runs the whole parse
+   (PARSE_EXTERNAL_DECLARATIONS). Opening the source (OPEN_SESSION_SOURCE) first resets the
+   front end: INIT_POOLS_AND_KEYWORDS sets up the symbol, name, hash, expression and string
+   pools and enters every keyword into the name table (TOKEN_NAMES[token] = its name
+   record), and the lexer's state is reset. SESSION_PHASE tracks the session: 0 none, 1
    parsing, 2 back end running. BEGIN_BACKEND_PHASE is the switch from 1 to 2, made once
    when the first code or data must be written: it sets up segment names, starts the back
    end (INIT_BACKEND) and defines the code, data and BSS segments; then it passes every
@@ -24,10 +25,10 @@
    file. END_SESSION records the free-memory low-water mark, shuts the back end down and
    frees everything allocated under the session's owner tag (INIT_OPTION). */
 /* ---- BEGIN_SESSION (ovr084:0000) ---- */
-/* Compiles the C++ source file name. Unless a memory limit was given (C31_MEMORY_OPTION)
-   it asks the heap to leave 135000 bytes of conventional memory free, probably for the
-   overlay buffer; too little memory is fatal. HEAP_RESERVE_BYTES records how much of
-   that reserve could not be had. */
+/* Compiles the C++ source file name. With -Qs- (C31_MEMORY_OPTION 0; it is 1 by default) it
+   asks the heap to leave 135000 bytes of conventional memory free, probably for the overlay
+   buffer; too little memory is fatal. HEAP_RESERVE_BYTES records how much of that reserve
+   could not be had. */
 void far pascal BEGIN_SESSION(char far *name)
 {
     /* 1.01: the heap's limit is in paragraphs: 8437 (20F5h, 135000/16) is pushed and
@@ -114,9 +115,10 @@ void far pascal BEGIN_BACKEND_PHASE(void)
    INIT_OPTION the heap's default owner tag (SET_DEFAULT_OWNER_TAG), sets up seven pools,
    resets the error counts, warnings and back-end state, and clears TOKEN_TEXT_BUFFER and
    the globals that follow it, 0x1086 bytes in all. Each struct Pool is a pool descriptor:
-   segment, growth step, unit (set to the same value) and the bytes used, cleared to 0;
-   POOL_INIT allocates the first segment. The writes through C31_BANKS[CURRENT_BANK_INDEX=0]
-   set CURRENT_BANK_INDEX to 0 each time and fill bank 0. */
+   segment, capacity, bytes used (set to the same value, so that the first item is not at
+   offset 0) and the list of freed items, cleared to 0; POOL_INIT allocates the block. The
+   writes through C31_BANKS[CURRENT_BANK_INDEX=0] set CURRENT_BANK_INDEX to 0 each time and
+   fill bank 0. */
 static void near pascal INIT_POOLS_AND_KEYWORDS(void)
 {
     int extended;

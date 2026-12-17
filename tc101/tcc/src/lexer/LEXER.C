@@ -1668,10 +1668,10 @@ advance:
 
 /* Return the next character of the pending pool text (or of a fresh
    string literal), or -1 at its end. */
-/* match: undefined behaviour: quote is a register local
-   that is cleared only when reset == 0 (22F4..); otherwise it is read
-   uninitialised, holding whatever the caller left in the register.  The
-   original does the same. */
+/* match: undefined behaviour: quote is a register local that is cleared only when reset ==
+   0; otherwise it is read uninitialised, holding whatever the caller left in the register.
+   The original does the same. Seen in a C++ compile: the text of S(a\\b), with S(x) defined
+   as #x, gets two backslashes where C writes one (tests/bugs/STRINGIZ.C). */
 int far pascal NEXT_POOL_CHARACTER(int reset)
 {
     register int value;

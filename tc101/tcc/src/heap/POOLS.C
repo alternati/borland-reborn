@@ -9,7 +9,7 @@
    head of a list of freed items.  An item is a byte offset in the segment; a freed item's
    first word links to the next freed one.  POOL_ALLOC hands out the next bytes at the end
    and grows the block (RESIZE_POOL_BLOCK, a heap entry) when needed: capacity starts at
-   100h and doubles up to 2000h, then grows by 2000h, at most FFFFh; a pool that would pass
+   100h and doubles up to 4000h, then grows by 2000h, at most FFFFh; a pool that would pass
    64K stops TCC with "Out of memory".  POOL_ALLOC_REUSE takes a freed item first (the
    pool's items are probably all one size, as size is not checked).  POOL_FREE_ITEM frees an
    item, POOL_TRIM drops spare capacity, POOL_SET_USED sets the used size. The block itself

@@ -36,10 +36,11 @@ extern void far pascal REPORT_PRAGMA_ERROR(unsigned int,char far *);
 /* ---- FIND_NAMED_FUNCTION (ovr126:000E) ---- */
 /* Looks up the name in NAME_BUFFER.  Returns 0xFFFF if it is undefined (reported), the
    symbol if it is a function (TK_FUNCTION) and either required is nonzero or its type has a
-   parameter list (TYPE_C_PARAMS), else 0 (why a nonempty list is wanted, the opposite of
-   the C++ version, is not clear from this code; probably "()" and "(void)" are stored
-   differently).  match: the _AX lines reproduce TCC.EXE's register use: on the failing
-   paths AX holds 0 (on the second one, probably the zero word just tested). */
+   parameter list (TYPE_C_PARAMS), else 0. So a function with parameters is taken without a
+   message, where the C++ version refuses it (tests/bugs/STARTARG.C); why a nonempty list is
+   wanted is not clear from this code.  match: the _AX lines reproduce TCC.EXE's register
+   use: on the failing paths AX holds 0 (on the second one, probably the zero word just
+   tested). */
 unsigned int far pascal FIND_NAMED_FUNCTION(unsigned int required)
 {
     register unsigned int node=LOOKUP_SYMBOL(BCC_SYMBOL_CREATE(NAME_BUFFER,0),C_DECL_SCOPE,0);

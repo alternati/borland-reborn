@@ -37,7 +37,7 @@
 #define CSF_PASCAL 0x400         /* name in capitals, no underscore */
 #define CSF_COMMUNAL 0x800
 #define CSF_IN_REGISTER 0x1000   /* lives in a register */
-#define CSF_AT_NAME 0x2000       /* name written with '@' */
+#define CSF_AT_NAME 0x2000       /* name written with '$' after it (2.0: '@' before it) */
 #define CSF_USED_ASSIGNED 0xC0   /* CSF_USED and CSF_ASSIGNED */
 /* SYM_FLAGS of a C++ symbol (EXTDECL.C sets them, CPPSCOPE.C warns by them). */
 #define SYF_DEFINED 1

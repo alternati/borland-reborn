@@ -20,9 +20,9 @@
    a "multiple declaration"), 0x40 assigned, 0x80 used, 0x200 declared at file level and
    visible, 0x1000 lives in a register (CSYM_SEGMENT then holds the register). Bit 0x10 is
    read into a variable called isconst, but DECLARE_NAMED_GLOBAL sets it for far helper
-   calls and it makes CSYM_SEGMENT 0xFFFF (no fixed segment), so it probably means "far".
-   The many small accessors at the end exist so that the back end can reach the C symbol
-   fields through the hook table. */
+   calls and it makes CSYM_SEGMENT 0xFFFF (no fixed segment): it is CSF_FAR (SYMKIND.H). The
+   many small accessors at the end exist so that the back end can reach the C symbol fields
+   through the hook table. */
 /* The whole of overlay ovr128 (3633 bytes). */
 /* opts: -mm -G -O -Z -p -Y -y -k- -a */
 #include <dos.h>

@@ -5,7 +5,10 @@ bc20/bcc's `docs/FINDINGS.md`. Each item says how sure it is: **confirmed** (see
 tracing Borland's program), **likely** (clear from the code, not tested), **possible** (an
 inference).
 
-## Likely bugs and odd behaviour (kept as they are: the source reproduces the original)
+[SUBSYSTEMS.md](SUBSYSTEMS.md) says how the program is organised, and [SOURCE-MAP.md](SOURCE-MAP.md)
+where each file named here is.
+
+## Faults found by the compile test (kept as they are: the source reproduces the original)
 
 The first two make the result of a compile depend on what lies in memory around the compiler, so a
 build with another layout cannot be compared by them. Their two files are left out of the test corpus
@@ -60,3 +63,241 @@ console text without the free memory, and the file written):
   less), so nothing is claimed from those sizes.
 - What differs between those runs was not traced: that they go wrong by the reads and the write
   above is inferred. [LAYOUT.md](LAYOUT.md), "The compiles that differed", says what was traced.
+
+## Confirmed bugs with a small test
+
+Each was seen by compiling a small source with Borland's TCC.EXE. The sources are in
+[tests/bugs/](../tests/bugs), each with a contrast case that comes out right, and one command
+repeats them all:
+
+```sh
+../../.venv/bin/python tools/bugtests.py            # Borland's TCC.EXE; or name another one
+```
+
+The sources of TCC keep these bugs, because they reproduce the original. The modding build is the
+place to mend them; `bugtests.py` given its TCC.EXE shows which ones are gone. "2.0" says what
+Borland C++ 2.0 does, from bc20/bcc's sources or by running its BCC.EXE on the same file.
+
+### Wrong code without a message
+
+- **An assignment to `_FLAGS` writes to address 0 of the data segment** (`FLAGSET.C`). `_FLAGS = 3;`
+  gives `mov word ptr ds:[0],3`. Reading `_FLAGS` is right (`pushf`, `pop ax`). Why:
+  GENERATE_EXPRESSION (`CGEXPR.C`) has no case for the register number 0FFFFh that stands for the
+  flags. Effect: the flags stay as they are and the word at DS:0 is overwritten. 2.0: mended
+  (`push`, `popf`). A port should do as 2.0.
+- **A class with an array member is not copied if the array's class has a copy constructor**
+  (`ARRCOPY.CPP`). With `struct U { P m[2]; int z; };` and `P(P&)` written by the programmer,
+  `U second = first;` leaves no code at all, and `h(first)`, with `U` passed by value, loses the
+  whole call. With `P m;` both are right. If `P(P&)` is private, the single member gives the error
+  `'P::P(P near&)' is not accessible` and the array gives nothing. Why: for an array
+  CHECK_MEMBER_CLASS_CALLABLE (`SPECMEMB.C`) runs into its failure exit even when all is well, and
+  the caller then puts an error node in place of the copy, without a message. 2.0: the
+  initialisation is lost the same way; the call is made, with an object that nothing was copied
+  into. A port should return 1 there, and look at the access too.
+- **Assigning such a class copies bytes and does not call `operator=`** (`ARRASSGN.CPP`). With
+  `P& operator=(P&)`, `struct U { P m[2]; }` and `second = first`, the code is one call of N_SCOPY@.
+  With `P m;` it calls `P::operator=`. Why: ATTACH_DECLARATOR_BASE (`DECLSPEC.C`) passes "has a
+  constructor" and "has a destructor" from the element's class on to the array type (mask 0Ch), but
+  not "has operator=" (10h), and so the class gets no `operator=` of its own. 2.0: the same. A port
+  should pass on 1Ch.
+- **`__emit__` of a local's address writes 0** (`EMITLOC.C`). `__emit__(0x8B,0x46,&b)`, with `b` at
+  `[bp-4]`, gives `db 139`, `db 70`, `db 0`, and the same for a parameter at `[bp+4]`. Why:
+  EMIT_INLINE_ARGUMENTS (`INTRINS.C`) takes the size from the variable's node but the value from the
+  address-of node above it, whose right word is 0. 2.0: mended (254 and 4).
+- **The null pointer to member function refers to a symbol without a name** (`MPTRZERO.CPP`).
+  `int (A::*p)() = 0;` at file level gives four zero bytes and then `dw DGROUP:_`, which no linker
+  can resolve. `&A::f` is right, and so is a local `p = 0`. Why: INIT_SCALAR (`INITLIST.C`) reads
+  symbol record 0 as if it were a function. 2.0: mended, it has a case for null.
+- **Overloads that differ from the 36th parameter on get one name** (`MANGLE36.CPP`). After 35 `int`
+  parameters, `S1 *` and `S2 *` both become `@g$q` + 35 `i` + `t`; after 30 they are told apart.
+  Why: C14ARGUMENTS (`MANGLE.C`) remembers the types in an array of 36 words, and the 36th type
+  lands in the counter that follows it, so the type then finds itself. 2.0: its source keeps the
+  counter elsewhere and does not have this.
+- **Folding a constant product misses overflows** (`MULOVF.C`). `65536L*65536L` gives 0 and
+  `46341L*46341L` a negative number, both without a message; `100000L*100000L` gives "Numeric
+  constant too large". Why: LMUL_WITH_OVERFLOW (`LMULOVF.ASM`) looks at the two cross products only,
+  not at the product of the high words (the first case) nor at the sign of the result (the second).
+  2.0: the same code.
+- **Stringizing a backslash** (`STRINGIZ.C`). With `#define S(x) #x`, `S(\n)` gives the bytes FCh
+  and `n`, in C and in C++; and `S(a\\b)` gives one backslash in C, as it should, but two in C++.
+  `S("\n")` is right. Why: LEX_STRING_ESCAPE (`LEXER.C`) takes the marker byte that follows the
+  backslash in the macro text for the escaped character; and NEXT_POOL_CHARACTER looks at a
+  variable, quote, that only its first call sets. 2.0: the same in both.
+
+### Right programs refused
+
+- **`main` cannot be declared before it is defined in C++** (`MAINDECL.CPP`).
+  `int main(void); int main(void) { return 0; }` gives "Cannot overload 'main'". Why: BCC_TYPE_MATCH
+  (`FUNCDECL.C`) asks whether the name is `main` before it looks for an equal declaration. 2.0: the
+  same message.
+- **C++ refuses an address plus a variable at file level** (`PTRSUM.CPP`). `char *p = a + i;` and
+  `char *p = &a[i];` give "Illegal initialization", where `b + i`, with `char *b`, is taken and
+  computed at start-up. Why: IS_CONSTANT_INITIALIZER (`INITLIST.C`) follows one operand of a sum and
+  does not ask whether the other is constant, so the value is not left for start-up, and the code
+  that writes constants refuses it. 2.0: the same.
+- **A long constant in `__emit__` stops the compile** (`EMITLONG.C`). `__emit__(0x12345678L)` gives
+  the fatal error "Bad call of intrinsic function". Why: EMIT_INLINE_ARGUMENTS writes the two words
+  and then falls into the next case, which is the error. 2.0: the same.
+- **A table that reaches 64 KB is "Out of memory"** (`TABLE64K.C`). With 5000 `extern int` in C the
+  compile stops with about 255 KB still free; 3000 compile. Why: a pool is one block of at most one
+  segment, and POOL_ALLOC (`POOLS.C`) reports a full one with the message for a full heap. The C
+  symbols fill first because they take 16 bytes each. 2.0: stops too, but says "Compiler table limit
+  exceeded".
+
+### Wrong or missing messages, and the rest
+
+- **One wrong argument of `__emit__` is reported until the error limit** (`EMITPARM.C`).
+  `__emit__(0x90,p)` gives "Illegal parameter to \_\_emit\_\_" 25 times and then "Too many error or
+  warning messages". With `-j0 -g0` (no limits) the compile had not ended after 20 seconds. Why: the
+  loop of CHECK_EMIT_ARGUMENT_LIST (`INTRINS.C`) goes round again with the same node. 2.0: the same.
+- **`#pragma warn -zzz` is accepted** (`WARNPRAG.C`), though there is no such warning. Why: the test
+  for "not found" in PRAGMA_WARN (`PREPROC.C`) asks whether a pointer is null that never is. 2.0:
+  the same. Harmless.
+- **In C `#pragma startup` takes a function with parameters** (`STARTARG.C`); C++ says "Not an
+  allowed type". Such a function runs with whatever is on the stack. Why: FIND_NAMED_FUNCTION
+  (`CPRAGFN.C`) accepts any function with a parameter list. 2.0: the same.
+- **A `.c` file after a `.cpp` file goes through the other front end** (`CAFTER.C`). `tcc X.CPP Y.C`
+  compiles Y.C as C, but with the C++ front end, which gives other messages (the one above) and
+  needs more memory. `tcc Y.C X.CPP` does not. Why: after a `.cpp` file LG0A1 (`DRVLINK.C`) leaves
+  bit 1 of OPTION_FLAGS set, and COMPILE_ONE_FILE (`OPTIONS.C`) tests the whole byte. 2.0: mended,
+  it tests bit 0 only.
+- **`#pragma option -x.` does not put an option back** (`DOTOPT.C`, `DOTNEXT.C`). After
+  `#pragma option -K` and `#pragma option -K.` a `char` is still unsigned (`mov ah,0`, where `-K-`
+  gives `cbw`), and the files that follow on the command line are compiled with `-K` too. Why:
+  HANDLE_FLAG_OPTION and RESTORE_OPTION_DEFAULT (`OPTIONS.C`) copy the value in use to
+  SAVED_OPTION_BLOCK, where the other direction was probably meant: `-w.` does give the warnings
+  their defaults back. 2.0: the same.
+- **The switch `-#` cannot be used** (`HEAPSIZE.C`). `-#n` sets the heap's size in paragraphs before
+  the heap starts (RARGV0F0, `RMAIN13C.C`), but the option table has no `#`, so the compile ends
+  with "Incorrect command line option: -#20000". With `-#60` it fails sooner, with an empty "Error:
+  ". Probably left from Borland's own tests. 2.0: the same, but with exit code 0 for `-#60`.
+
+One more is in the test corpus: an enumerator used in an `asm` statement in C++ stops with an error
+(`tests/modbuild/ASMENUM.CPP`), as in 2.0. bc20/bcc's failure with a bitfield's post-increment
+(`tests/modbuild/BITFAIL.C`) is not in 1.01.
+
+## Likely bugs, not seen to do harm
+
+Likely: clear from the code. None of these needs to be carried into a port.
+
+- **HEAP_ALLOC_HANDLE** (`HPALLOCH.C`) does not give its handle item back when the allocation fails.
+  No effect: OUT_OF_MEMORY_HANDLER does not return.
+- **ADOPT_EXTERNAL_REGIONS** (`RHAPI.C`), for an overlay that is already in memory, tests and
+  re-files the node of the space it has gathered, not the overlay's own. 2.0 has the same.
+- **RH_HANDLE_TRY_FLAG40** (`RHAPI.C`) returns 0 whatever happened. Nothing calls it.
+- **RTL_SEARCHPATH** (`SEARCHP.C`) reads one byte past the end of PATH when it does not end in `;`.
+  **STRING_FIND_CHAR** (`RSTRCHR.C`), strrchr, reads the byte before an empty string.
+  **COMPARE_NAME** (`RSCMP.C`), strcmp, gives the wrong sign for characters more than 127 apart; its
+  callers only ask whether it is
+  0. These are Turbo C 2.01's library as it was, and in 2.0 too.
+- **Ctrl-Break** ends TCC with exit code 0: LINE_HOOK (`RMAIN13C.C`) calls EXIT(0x100), and only the
+  low byte reaches DOS. 2.0 has the same.
+
+## Possible bugs
+
+Possible: something in the code is odd, and no effect was found.
+
+- **IS_FRIEND** (`ACCESS.C`) reads the friend list of type record 0 when it is called outside a
+  class; 2.0 asks first. One small test showed nothing.
+
+Looked into and settled as harmless: the code generator shifts 1 left by 0FFh for `_FLAGS`
+(`CGOPER.C`), which gives a different mask on an 8086 and a 286, but all readers of
+CODEGEN_USED_REG_MASK test other bits; GEN_DEREF_FAR_ADD_ASSIGN (`CGEXPR.C`) leaves the high word of
+its result unset when it answers "not mine", but its caller then drops the whole result; and
+PARSE_INLINE_STATEMENT (`INLINEXP.C`) returns an unset value for a stray `else`, but only after the
+error "Misplaced else".
+
+## Code that nothing uses
+
+By a search for each name in the sources and in DGROUP's tables:
+
+- **Functions**: COUNT_MASK_BITS (`REGALLOC.C`), FPU_REGISTER_VARIABLE_SCORE (`REGVARS.C`, not in
+  2.0), STORAGE_IDENTITY (`STORAGE.C`), EMIT_INSN_VAR_REG (`EMITINSN.C`), SET_PREPARED_SYMBOL_FLAGS
+  (`CPPSCOPE.C`), REQUIRED_TYPE_TEXT (`TYPESPEL.C`), RETURN_MINUS_ONE_STUB (`INPUT.C`), EMIT_DB_LINE
+  (`ASMTEXT.C`), OBJ_WRITE_RAW_RECORD (`OMFWRITE.C`), POOL_SET_USED (`POOLS.C`).
+- **In the two libraries**: GET_HEAP_NODE_FLAGS, SET_NODE_INFO, SET_NODE_REQUEST_SIZE,
+  CHANGE_TAG_NODES_MODE, MOVE_NODE_TO_RING_HEAD, RH_HANDLE_TRY_FLAG20 and RH_HANDLE_TRY_FLAG40
+  (`RHAPI.C`); RTL_ATOI, RTL_STRCHR, STRING_APPEND_N; LINEAR_TO_PARAGRAPHS (`OVRMGR.ASM`). A linker
+  takes a module whole, so this is what one expects.
+- **Empty functions without a caller**: RHCYCLE, CALL_SELF_FOREVER, CALL_SELF_FOREVER_RG2BEND and
+  the five RH_SELF_CALL ones (`HPSTUBEM.C` and its neighbours). In 2.0 they call themselves, hence
+  the names.
+- **OS/2**: RUN_LINKER can link for OS/2 (DOSCALLS.LIB, the EMU2 libraries, `/2`, a `.def` file),
+  for a DLL and for several threads, but no option sets C52_OS2_OPTION, C52_DLL_OPTION,
+  C52_MULTITHREAD_OPTION, C52_EMU_DLL_OPTION or C52_DEF_FILE_OPTION, and nothing else writes them.
+  2.0 has Windows in that place.
+- **`_fastcall`**: PATH_PROCESS passes `/D__FASTCALL__` to TASM when OPTION_CALLING_CONVENTION is 2,
+  but `-p` only gives 1 or 0, and `-pr` is "Incorrect command line option".
+- **Branches**: code 4 of the long jump in COMPILE_ONE_FILE; the part of SWAP_EXTEND_FILE after its
+  `dead:` label (`HEAPMAIN.C`); GENERATE_INTRINSIC_CALL's `pop ds` (`INTRINS.C`); every "try again"
+  of the heap (see [SUBSYSTEMS.md](SUBSYSTEMS.md), "Memory").
+- **Pools**: CODEGEN_UNUSED_POOL_ONE to CODEGEN_UNUSED_POOL_NINE (`OUTINIT.C`) are set up and never
+  used.
+- **Variables that are only written**: CONDITION_STATE and CONDITION_MARK (`PREPROC.C`).
+
+## Duplicated code
+
+The same body twice, apart from the names of locals (found by a script that compares them):
+
+| | |
+|---|---|
+| CODE_MASK, `TRUNCVAL.C` | BCC_INTEGER_COERCE, `TYPEREC.C` |
+| EXT_FIND_FREE_NODE, `EXTBANK.C` | CONV_FIND_FREE_NODE, `HEAPMAIN.C` |
+| FIND_INIT_BY_MEMBER, `CPPCTOR.C` | FIND_INIT_BY_BASE, `CPPCTOR.C` |
+| PAD_TO_POSITION, `CPPINIT.C` | PAD_INIT_DATA, `INITLIST.C` |
+| EMIT_DEBUG_END_SCOPE, `DEBUGREC.C` | EMIT_DEBUG_SYMBOLS_END, `OBJSYMS.C` |
+| ADD_JUMP_18_NEXT_FRAGMENT, `ASMDATA.C` | ADD_JUMP_18_NEXT_FRAGMENT_ALT, `OBJSEGS.C` |
+| ADD_ASM_JUMP, `ASMCODE.C` | ADD_JUMP_ASM, `ASMTEXT.C` |
+| BCC_STMT_CHECK_NEAR, `CDECL.C` | REPORT_MULTIPLE_DECLARATION, `CSYMTAB.C` |
+| GET_TYPE_FLAGS, `TYPEREC.C` | GET_TYPE_FLAGS_ALT, `TYPEREC.C` |
+
+The same job done twice, once for each front end, is the program's plan and not an accident: see the
+table in [SUBSYSTEMS.md](SUBSYSTEMS.md). The closest pairs are `EXPRMAKE.C` and `EXPRNOD2.C` (node
+makers) and `ASMENC.C` and `ASMENC2.C` (names in `asm` statements). Someone who changes one should
+read the other.
+
+## Differences from 2.0
+
+What a reader who comes from bc20/bcc will miss or find changed:
+
+- **No assembler.** An `asm` statement restarts the compile through TASM (unless `-S` or `-B` was
+  given), with "Restarting compile using assembly".
+- **No** precompiled headers, DOS extender, Windows code (`_export`, prologues), huge classes,
+  dynamically dispatched virtual functions, or far data by size (`-Ff`). OS/2 is there but not
+  reachable (above).
+- **Records are larger**: the compiler was built with `-a`, so words lie at even offsets. A class's
+  body is part of its type record, which 2.0 keeps in a pool of its own, and equal pointer types are
+  not shared.
+- **Symbol names**: a C symbol with CSF_AT_NAME gets `$` after its name; 2.0 writes `@` before it.
+- **Assembly text**: the C front end writes `extrn name:type` for all externals; the C++ one writes
+  the macro `$comm` for a communal symbol.
+- **Messages**: 369 numbers where 2.0 has 393, and no "Compiler table limit exceeded".
+- **Memory**: no swap file either way, but the reserve for loaded overlays (C31_SET_MEMORY_LIMIT,
+  `RHAPI.C`) is given in paragraphs in 1.01 and in bytes in 2.0.
+
+## Names that misled
+
+Names come from bc20/bcc so that the two trees can be compared; these say something that is not so.
+The comment at each place says what is true.
+
+- is_object in COMPILE_ONE_FILE: the file is compiled by the C++ front end.
+- CSF_AT_NAME: in 1.01 the character is `$`, and it comes last.
+- CHECK_NAME_CONTEXT (`PREPROC.C`): the handler of `#pragma inline`.
+- COMPARE_NAME, STRING_FIND_CHAR, STRING_COMPARE: strcmp, strrchr and stricmp.
+- RESTORE_OPTION_DEFAULT: keeps the value in use and restores nothing.
+- C31_MEMORY_OPTION: not a size but the switch `-Qs`.
+- struct Pool (`STRUCTS.H`): its fields step, unit and used are the pool's capacity, the bytes used
+  and the list of freed records.
+- CALL_SELF_FOREVER and the RH_SELF_CALL names: empty functions in 1.01.
+- `RSTRUPR.C` and `RITOA10.ASM` had wrong names in bc20/bcc (RSTRLOW.C, RMSET0.ASM) and were renamed
+  here.
+
+## Open questions
+
+- `OMFWRITE.C`: for relocation kind 0 the word at CSYM_NEXT of the target is patched in. Which
+  record that is was not found, nor which code asks for kind 0.
+- `PTRMOD.C`: what modes 5 and 6 of PTR_TYPE_FOR_MODIFIER stand for.
+- Operators 34h and a few others have no EOP_ name. `CDECL.C` puts 34h above the assignment that
+  fills a local array from its initial value, with the array's size as the right operand, so it is a
+  block copy.
+- Why FIND_NAMED_FUNCTION wants a parameter list at all.

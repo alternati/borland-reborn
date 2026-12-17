@@ -40,12 +40,13 @@ extern long far pascal FORMAT_SYMBOL(unsigned int);
 extern void far pascal REPORT_DIAGNOSTIC(unsigned int,long,long);
 extern unsigned char far pascal SYMBOL_ACCESSIBLE(unsigned int,unsigned int);
 typedef unsigned int (far pascal *Query)(unsigned int,unsigned char);
-/* CHECK_MEMBER_CLASS_CALLABLE: for a base or member of type node that needs a
-   constructor (TYPE_ATTRS 4): query (FIND_COPY_CTOR or FIND_COPY_ASSIGN) must find an
-   accessible member; mode (5 or 11) names it in MSG_CANNOT_FIND_COPY. Returns 1 when
-   all is well. For an array the element type's member is looked up, but the function
-   then returns 0 even when it is found (the array path falls into the failure exit),
-   so an implicit copy of a class with such an array member fails. */
+/* CHECK_MEMBER_CLASS_CALLABLE: for a base or member of type node that needs a constructor
+   (TYPE_ATTRS 4): query (FIND_COPY_CTOR or FIND_COPY_ASSIGN) must find an accessible
+   member; mode (5 or 11) names it in MSG_CANNOT_FIND_COPY. Returns 1 when all is well. For
+   an array the element type's member is looked up, but the function then returns 0 even
+   when it is found (the array path falls into the failure exit), so an implicit copy of a
+   class with such an array member is left out of the program without a message
+   (tests/bugs/ARRCOPY.CPP). */
 static unsigned char near pascal CHECK_MEMBER_CLASS_CALLABLE(register unsigned int node,
                                         unsigned int mode,Query query)
 {
