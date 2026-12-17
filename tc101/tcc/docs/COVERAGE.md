@@ -245,7 +245,7 @@ Modules by share of code that ran (lowest first):
 | HPAVAIL | 52 | 100% |
 | LD2LONG | 52 | 100% |
 | RNEWNODE | 51 | 100% |
-| RSTRLOW | 48 | 100% |
+| RSTRUPR | 48 | 100% |
 | LMULOVF | 48 | 100% |
 | ULONG2LD | 47 | 100% |
 | FILETIME | 47 | 100% |
@@ -285,7 +285,7 @@ Modules by share of code that ran (lowest first):
 | RSLEN | 27 | 100% |
 | RLMUL | 25 | 100% |
 | LDUNPACK | 25 | 100% |
-| RMSET0 | 23 | 100% |
+| RITOA10 | 23 | 100% |
 | RCOPY | 22 | 100% |
 | HPSHRNKH | 21 | 100% |
 | OWNERTAG | 20 | 100% |

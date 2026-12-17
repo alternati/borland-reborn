@@ -30,6 +30,28 @@ TCC.EXE was linked by a TLINK build that no release has (see "The exact link" be
 manager by Turbo C 2.01. bc20/bcc's sources carried unchanged give functions that match under
 TCC 1.01 and not under BCC 2.0.
 
+## The sources and their names
+
+| Directory of [src/](src) | Holds |
+|---|---|
+| `driver` | start-up, main, options, initialisation |
+| `lexer`, `preproc`, `parser` | input and tokens; directives and macros; statements and declarations |
+| `expr`, `types`, `cpp` | expression trees; types and symbols; C++ classes, members, overloading, names |
+| `codegen`, `output`, `inlasm` | code generator; object, debug and assembly output; instruction encoder |
+| `diag` | messages |
+| `heap`, `overlay` | far-memory heap and pools; overlay manager |
+| `float`, `rtl` | 80-bit real arithmetic; run-time library |
+| `data` | DGROUP |
+| `include` | headers ([README](src/include/README.md)) |
+
+They are bc20/bcc's names and directories, so that the two trees can be compared file by file.
+[map/filenames.tsv](map/filenames.tsv) has a row for every source: its segment, bcc's file, the
+kind of name (none is Borland's own with a source for it: all are inferred or descriptive), how its
+functions compare with 2.0's, and why the name fits in 1.01. `tools/filenames.py` checks it, and
+with `--write` works out again what comes from the sources and tables. Two files have another name
+here, as bcc's was wrong: `rtl/RSTRUPR.C` (strupr; bcc's RSTRLOW.C) and `rtl/RITOA10.ASM` (int to
+decimal; bcc's RMSET0.ASM). Their targets keep the old names.
+
 ## Carrying bc20/bcc back: the survey
 
 [tools/carrysurvey.py](tools/carrysurvey.py) finds each function of bc20/bcc's target tables in

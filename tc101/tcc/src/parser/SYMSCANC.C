@@ -102,7 +102,7 @@ extern void (far pascal *RESERVE_BYTES_HOOK)(unsigned int);
 extern char far * far pascal NAME_TEXT_COPY(unsigned int);
 /* End-of-file scan for the C front end.  Walks every name in the hash
    table and every C symbol on it, and as a side effect relinks all those
-   symbols into one list headed by SCOPE_TAGS of C_GLOBAL_SCOPE.  By
+   symbols into one list headed by SCOPE_C_SYMBOLS of C_GLOBAL_SCOPE.  By
    symbol class (CSYM_CLASS):
      11: a struct/union tag never defined: warning "undefined structure";
       2: drops flag 0x800 on a symbol whose type has no size (probably
@@ -113,7 +113,7 @@ extern char far * far pascal NAME_TEXT_COPY(unsigned int);
          with no body is "undefined symbol"; otherwise the variable is a
          tentative definition and gets its storage now (in BSS unless a
          segment was chosen), with "size unknown or zero" if it has no
-         size.  Arrays with TYPE_PARAMS set go to RESERVE_ARRAY_STORAGE. */
+         size.  Huge arrays go to RESERVE_ARRAY_STORAGE. */
 static void near pascal SCAN_FILE_SYMBOLS_C(void)
 {
     unsigned int next;
@@ -121,14 +121,14 @@ static void near pascal SCAN_FILE_SYMBOLS_C(void)
     unsigned int chain;
     register unsigned int record;
     register unsigned int function;
-    SCOPE_W(C_GLOBAL_SCOPE,SCOPE_TAGS)=0;
+    SCOPE_W(C_GLOBAL_SCOPE,SCOPE_C_SYMBOLS)=0;
     for(bucket=0;bucket<0x400;bucket++) {
         for(chain=NAME_HASH_TABLE[bucket];chain;chain=HLINK_W(chain,HLINK_NEXT)) {
             for(record=NAME_W(chain,NAME_SYMBOLS);record;record=next) {
                 /* Push the symbol onto the global list (see above). */
                 next=CSYM_W(record,CSYM_NEXT);
-                CSYM_W(record,CSYM_NEXT)=SCOPE_W(C_GLOBAL_SCOPE,SCOPE_TAGS);
-                SCOPE_W(C_GLOBAL_SCOPE,SCOPE_TAGS)=record;
+                CSYM_W(record,CSYM_NEXT)=SCOPE_W(C_GLOBAL_SCOPE,SCOPE_C_SYMBOLS);
+                SCOPE_W(C_GLOBAL_SCOPE,SCOPE_C_SYMBOLS)=record;
                 switch(CSYM_B(record,CSYM_CLASS)) {
                 case SC_TAG:
                     if(TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_KIND)!=TK_ENUM
@@ -163,7 +163,7 @@ static void near pascal SCAN_FILE_SYMBOLS_C(void)
                         CSYM_W(record,CSYM_SEGMENT)=BSS_SEGMENT_ID;
                     STREAM_HOOK(CSYM_W(record,CSYM_SEGMENT));
                     if(TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_KIND)==TK_ARRAY
-                       && TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_BYTE9)!=0) {
+                       && TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_ARRAY_HUGE)!=0) {
                         RESERVE_ARRAY_STORAGE(record);
                         break;
                     }

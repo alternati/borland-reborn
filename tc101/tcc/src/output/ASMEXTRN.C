@@ -116,7 +116,7 @@ void far pascal EMIT_ASM_EXTERNALS(void)
     char far *p;
     _BX=C_GLOBAL_SCOPE;
     _ES=SCOPE_POOL_SEG;
-    first=ES_W(_BX,SCOPE_TAGS);
+    first=ES_W(_BX,SCOPE_C_SYMBOLS);
     _SI=first;
     while (_SI) {
         _ES=CSYM_POOL_SEG;
@@ -215,7 +215,7 @@ static void near pascal EMIT_ASM_FUNCTION_DEBUG(unsigned int records)
         if(TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_KIND)!=TK_FUNCTION) continue;  /* 1.01: TYPE_C_KIND (cmp byte [es:bx],12h) */
         flag=0;
         if(CSYM_W(record,CSYM_FLAGS)&CSF_DEFINED)
-            flag |= TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_PTR_QUALS)==4 ? 0x98 : 0x18;
+            flag |= TYPE_B(CSYM_W(record,CSYM_TYPE),TYPE_C_CALL_CONV)==CC_INTERRUPT ? 0x98 : 0x18;
         PUT_CODE_STRING(STR_DEBUG_F);
         PUT_CODE_STRING(NAME_TEXT_COPY(CSYM_W(record,CSYM_NAME)));
         PUT_CODE_CHAR(0x20);

@@ -30,7 +30,7 @@ int far pascal COMPARE_NAME(char far *a,char far *b);                  /* RSCMP.
 char far * far pascal STRING_COPY(char far *destination,char far *source); /* RSCPY.C */
 unsigned far pascal STRING_LENGTH(char far *string);                   /* RSLEN.C */
 int far pascal STRING_COMPARE(char far *a,char far *b);                /* RSTRICMP.C */
-void far pascal RTL_STRUPR(char far *text);                      /* RSTRLOW.C */
+void far pascal RTL_STRUPR(char far *text);                      /* RSTRUPR.C */
 unsigned int far pascal RTL_TOUPPER(int value);                       /* RTOUPPER.C */
 unsigned int far pascal TOLOWER(int value);                            /* TOLOWER.C */
 

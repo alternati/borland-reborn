@@ -9,14 +9,13 @@
    function, the members of CURRENT_CLASS_TYPE, where a member of that name hides any
    outer type so the answer is "not a type"; then the global ordinary-name list
    GLOBAL_SCOPE_NAMES. A symbol counts as a type when its storage class (SYM_STORAGE_CLASS
-   bits 3-7) is 8, probably typedef, or, in C++ mode, 11, probably a class/struct tag.
+   bits 3-7) is SC_TYPEDEF or, in C++ mode, SC_TAG, a class, struct, union or enum.
    Last, in C++ mode only, a struct/union/enum tag name alone also names a type, so the
    global tag list GLOBAL_SCOPE_TAGS is tried.
    Things to trip over: CPP_MODE is the C++ flag (set from OPTION_FLAGS bit 0 by
    INIT_PARSER: -P or a .CPP file); GLOBAL_SCOPE_NAMES and GLOBAL_SCOPE_TAGS are not types but the
    heads of the global scope's name list and tag list (set in driver/INITTYPE.C C9BANKS).
-   The parameter called "type" is really a name record (NAME_POOL). Symbol fields are read
-   with raw offsets: byte 7 is SYM_STORAGE_CLASS, word [2] (offset 4) is SYM_TYPE. */
+   The parameter called "type" is really a name record (NAME_POOL). */
 
 #include <dos.h>
 #include "DATA.H"

@@ -9,16 +9,13 @@
    different shape from the C++ records that types/TYPESIZE.C works on (see
    docs/FINDINGS.md, "Two record layouts for types"). Byte 0 is always the kind (TK_*).
    By kind the other words mean:
-     array (0x11):   +3 element count (long), +7 element type (TYPE_TARGET), +9 huge flag;
+     array (0x11):   +3 element count (long), +7 element type (TYPE_C_ELEMENT), +9 huge flag;
      pointer (0x0D-0x10): +3 pointed-to type, +5 based-pointer base name (0 if none),
                      +7 qualifier byte, +8 near-pointer segment mode;
      function (0x12): +3 return type, +5 parameter list (C_PARAM_POOL_SEG records,
                      CPARM_*), +7 calling convention, +8 flags (1 far, 8 no prototype);
      struct/union (0x13/0x14): +3 size in bytes, +5 members, +7 tag symbol, +9 kind byte;
      enum (0x15):    +3 size (2), +5 a word set by the caller (0 when created).
-   Several stores use a field name that belongs to another kind at the same offset (for
-   example NEW_POINTER_TYPE writes the target through TYPE_C_SIZE); the comments below
-   say what each offset means for the kind at hand.
    The constructors are called by the C declaration parser (parser/CDECL.C, CDECLR.C) and
    the expression parser (string literal arrays). The rest of the file sizes types
    (SIZE_OF_TYPE_CHECKED, reached through SIZE_OF_TYPE_CHECKED_HOOK), compares them
@@ -76,9 +73,9 @@ unsigned int far pascal NEW_ARRAY_TYPE(long extent,unsigned int type,unsigned in
     RTL_MEMSET(MK_FP(TYPE_POOL,node),0,TYPE_C_RECSIZE);
     _ES=TYPE_POOL;
     ES_B(node,TYPE_C_KIND)=TK_ARRAY;
-    ES_W(node,TYPE_TARGET)=type;
+    ES_W(node,TYPE_C_ELEMENT)=type;
     ES_L(node,TYPE_C_SIZE)=extent;
-    ES_B(node,TYPE_C_BYTE9)=(unsigned char)flag;
+    ES_B(node,TYPE_C_ARRAY_HUGE)=(unsigned char)flag;
     return node;
 }
 
@@ -120,8 +117,7 @@ unsigned int far pascal NEW_FUNCTION_TYPE(unsigned int first,unsigned int second
 
 /* NEW_POINTER_TYPE: makes a C pointer type. owner = pointed-to type (stored at +3,
    through the name TYPE_C_SIZE), kind = TK_NEAR_PTR..TK_HUGE_PTR, qualifier = const and
-   volatile bits (+7), value = based-pointer base name (+5, through the name
-   TYPE_C_PARAMS), flags = near-pointer segment mode (+8). Called by
+   volatile bits (+7), value = based-pointer base name (TYPE_C_PTR_BASE), flags = near-pointer segment mode (+8). Called by
    PTR_TYPE_FOR_MODIFIER (types/PTRMOD.C). */
 /* ---- STOVR102 (listing ovr_1d22_9b84:B99E) ---- */
 unsigned int far pascal NEW_POINTER_TYPE(unsigned int owner,unsigned char kind,
@@ -138,8 +134,8 @@ unsigned int far pascal NEW_POINTER_TYPE(unsigned int owner,unsigned char kind,
 }
 
 /* NEW_STRUCT_TYPE: makes an empty struct record (kind 0x13, size 0 until the body is
-   declared); value, the kind the caller in parser/CDECL.C passes (probably struct or
-   union), is kept in byte 9. */
+   declared); value, the kind the caller in parser/CDECL.C passes (1 struct,
+   2 union), is kept in TYPE_C_STRUCT_KIND. */
 /* ---- STOVR103 (listing ovr_1d22_9b84:B9F0) ---- */
 /* -Z: ES is kept across far stores into the same segment (user-accepted, batch290-admission/policy-Z-extension.json). */
 unsigned int far pascal NEW_STRUCT_TYPE(signed char value)
@@ -147,7 +143,7 @@ unsigned int far pascal NEW_STRUCT_TYPE(signed char value)
     register unsigned int node=POOL_ALLOC_REUSE((char far *)&TYPE_POOL,TYPE_C_RECSIZE);   /* 1.01: 12 bytes */
     RTL_MEMSET(MK_FP(TYPE_POOL,node),0,TYPE_C_RECSIZE);
     TYPE_B(node,TYPE_C_KIND)=TK_STRUCT;
-    TYPE_B(node,TYPE_C_BYTE9)=value;
+    TYPE_B(node,TYPE_C_STRUCT_KIND)=value;
     return node;
 }
 
@@ -170,7 +166,7 @@ long far pascal SIZE_OF_TYPE_CHECKED(unsigned int node)   /* size in bytes; repo
     length=1L;
     while(TYPE_B(current,TYPE_C_KIND)==TK_ARRAY) {
         length*=TYPE_L(current,TYPE_C_SIZE);
-        current=TYPE_W(current,TYPE_TARGET);
+        current=TYPE_W(current,TYPE_C_ELEMENT);
     }
     switch((unsigned int)TYPE_B(current,TYPE_C_KIND)) {
     case TK_STRUCT: case TK_UNION:
@@ -239,8 +235,8 @@ int far pascal TYPE_RECORDS_COMPATIBLE(register unsigned int left,unsigned int r
   switch(K(left)) {
   case TK_ARRAY:
    if(TYPE_L(left,TYPE_C_SIZE)!=TYPE_L(right,TYPE_C_SIZE) && TYPE_L(left,TYPE_C_SIZE) && TYPE_L(right,TYPE_C_SIZE)) return 0;
-   left=TYPE_W(left,TYPE_TARGET);
-   right=TYPE_W(right,TYPE_TARGET);
+   left=TYPE_W(left,TYPE_C_ELEMENT);
+   right=TYPE_W(right,TYPE_C_ELEMENT);
    break;
   case TK_STRUCT:case TK_UNION:case TK_ENUM:
    return 0;
@@ -271,28 +267,28 @@ parameters_done:
    goto children;
   /* near pointer: based pointers must have the same base name, then fall through */
   case TK_NEAR_PTR:
-   if(!TYPE_W(left,TYPE_C_PARAMS)) {
-    if(TYPE_W(right,TYPE_C_PARAMS)) return 0;
+   if(!TYPE_W(left,TYPE_C_PTR_BASE)) {
+    if(TYPE_W(right,TYPE_C_PTR_BASE)) return 0;
    } else {
-    if(!TYPE_W(right,TYPE_C_PARAMS)) return 0;
+    if(!TYPE_W(right,TYPE_C_PTR_BASE)) return 0;
     _ES=TYPE_POOL;
     /* 1.01: the base names are in STRING_POOL_SEG (no POOL_HASH bank) */
-    if(COMPARE_NAME(MK_FP(STRING_POOL_SEG,ES_W(left,TYPE_C_PARAMS)),MK_FP(STRING_POOL_SEG,ES_W(right,TYPE_C_PARAMS)))) return 0;
+    if(COMPARE_NAME(MK_FP(STRING_POOL_SEG,ES_W(left,TYPE_C_PTR_BASE)),MK_FP(STRING_POOL_SEG,ES_W(right,TYPE_C_PTR_BASE)))) return 0;
    }
   case TK_SEG_PTR:case TK_FAR_PTR:case TK_HUGE_PTR:
    if(TYPE_SC(left,TYPE_C_FUNC_FLAGS)!=TYPE_SC(right,TYPE_C_FUNC_FLAGS)) return 0;
    if(mode==0 && TYPE_SC(left,TYPE_C_PTR_QUALS)!=TYPE_SC(right,TYPE_C_PTR_QUALS)) return 0;
    if(mode==3) {
     if(TYPE_SC(left,TYPE_C_PTR_QUALS)!=TYPE_SC(right,TYPE_C_PTR_QUALS)) return 0;
-    if((K(TYPE_W(left,TYPE_C_SIZE))==TK_VOID && K(TYPE_W(right,TYPE_C_SIZE))<=TK_UCHAR) ||
-       (K(TYPE_W(left,TYPE_C_SIZE))<=TK_UCHAR && K(TYPE_W(right,TYPE_C_SIZE))==TK_VOID)) return 1;
+    if((K(TYPE_W(left,TYPE_C_TARGET))==TK_VOID && K(TYPE_W(right,TYPE_C_TARGET))<=TK_UCHAR) ||
+       (K(TYPE_W(left,TYPE_C_TARGET))<=TK_UCHAR && K(TYPE_W(right,TYPE_C_TARGET))==TK_VOID)) return 1;
    } else if(mode==1) {
     if((TYPE_SC(left,TYPE_C_PTR_QUALS)&1)>(TYPE_SC(right,TYPE_C_PTR_QUALS)&1) || (TYPE_SC(left,TYPE_C_PTR_QUALS)&2)>(TYPE_SC(right,TYPE_C_PTR_QUALS)&2)) return 0;
    }
-/* step down to the target / return type (offset +3, named TYPE_C_SIZE) */
+/* step down to the target / return type (TYPE_C_TARGET) */
 children:
-   left=TYPE_W(left,TYPE_C_SIZE);
-   right=TYPE_W(right,TYPE_C_SIZE);
+   left=TYPE_W(left,TYPE_C_TARGET);
+   right=TYPE_W(right,TYPE_C_TARGET);
   }
   if(mode==2) mode=1;
  } while(left && right);
@@ -359,7 +355,7 @@ static long far pascal ARRAY_DATA_LENGTH(unsigned int node,unsigned int far *adj
     length=1L;
     while(TYPE_B(current,TYPE_C_KIND)==TK_ARRAY) {
         length*=TYPE_L(current,TYPE_C_SIZE);
-        current=TYPE_W(current,TYPE_TARGET);
+        current=TYPE_W(current,TYPE_C_ELEMENT);
     }
     alignment=SIZE_OF_TYPE_CHECKED_HOOK(current);
     length*=alignment;
@@ -455,7 +451,7 @@ void far pascal RESERVE_ARRAY_REMAINDER(unsigned int node,unsigned int offset)  
     long remaining;
     unsigned int adjustment;
     register unsigned int current=node;
-    remaining=ARRAY_DATA_LENGTH(TYPE_W(current,TYPE_TARGET),&adjustment);
+    remaining=ARRAY_DATA_LENGTH(TYPE_W(current,TYPE_C_ELEMENT),&adjustment);
     remaining-=adjustment;
     remaining*=TYPE_L(current,TYPE_C_SIZE)-offset;
     chunk=0x10000L-CURRENT_SEGMENT_SIZE();
@@ -481,11 +477,11 @@ extern signed char KIND_INFO_TABLE[];
 int far pascal TYPE_ALIGNMENT_OR_HUGE_PAD(register unsigned int node)   /* huge-array padding, else element alignment */
 {
     unsigned int result;
-    if(TYPE_B(node,TYPE_C_KIND)==TK_ARRAY && TYPE_B(node,TYPE_C_BYTE9)!=0) {
+    if(TYPE_B(node,TYPE_C_KIND)==TK_ARRAY && TYPE_B(node,TYPE_C_ARRAY_HUGE)!=0) {
         ARRAY_DATA_LENGTH(node,&result);
         return result;
     }
-    while(TYPE_B(node,TYPE_C_KIND)==TK_ARRAY) node=TYPE_W(node,TYPE_TARGET);
+    while(TYPE_B(node,TYPE_C_KIND)==TK_ARRAY) node=TYPE_W(node,TYPE_C_ELEMENT);
     return KIND_INFO_TABLE[(unsigned int)TYPE_B(node,TYPE_C_KIND)*4+2];
 }
 
@@ -502,7 +498,7 @@ int far pascal GET_TYPE_FLAGS(unsigned int node)
 /* ---- STOVR117 (listing ovr_1d22_9b84:C298) ---- */
 int far pascal IS_BASED_POINTER(register unsigned int node)
 {
-    return TYPE_B(node,TYPE_C_KIND)==TK_NEAR_PTR && TYPE_W(node,TYPE_C_PARAMS)!=0;
+    return TYPE_B(node,TYPE_C_KIND)==TK_NEAR_PTR && TYPE_W(node,TYPE_C_PTR_BASE)!=0;
 }
 /* GET_TYPE_QUALIFIERS: returns the pointer qualifier byte (+7, const and volatile bits) of node. */
 /* ---- STOVR118 (listing ovr_1d22_9b84:C2BC) ---- */

@@ -410,7 +410,7 @@ static unsigned int near pascal MERGE_DECLARED_TYPES(unsigned int first,unsigned
 }
 
 /* LOOKUP_MEMBER: finds the struct or union member "name". With a struct type, searches
-   its member list (word +5, TYPE_C_MEMBERS, read here as TYPE_C_PARAMS). With type 0
+   its member list (TYPE_C_MEMBERS). With type 0
    (the left operand of . or -> is not a struct, which old C allowed, and the inline
    assembler) it searches the members of every struct tag visible from scope input, then
    of all global tags; the search stops at the first member of the same name that has a
@@ -449,7 +449,7 @@ unsigned int far pascal LOOKUP_MEMBER(unsigned int name,unsigned int input,unsig
 static int near pascal FIND_MEMBER_IN_STRUCT(unsigned int owner,register unsigned int name,unsigned int far *found)   /* searches one tag's members */
 {
     register unsigned int node;
-    node=TYPE_W(CSYM_W(owner,CSYM_TYPE),TYPE_C_PARAMS);
+    node=TYPE_W(CSYM_W(owner,CSYM_TYPE),TYPE_C_MEMBERS);
     while(node) {
         if(MEMBER_W(node,MEMB_NAME)==name) {
             if(*found==0) {*found=node;return 1;}
@@ -613,12 +613,12 @@ void far pascal WARN_USE_BEFORE_ASSIGN(unsigned int node)   /* warns: possible u
 /* ---- STOVR34 (listing 81C8) ---- */
 #include <dos.h>
 /* 1.01: input is a plain parameter (mov bx,[bp+6]); the element type is at 8
-   (mov si,[es:si+8]), TYPE_TARGET of the -a type record. */
+   (mov si,[es:si+8]), TYPE_C_ELEMENT. */
 unsigned char far pascal SYMBOL_ELEMENT_KIND(unsigned int input)   /* type kind, arrays looked through */
 {
     register unsigned int node;
     node=CSYM_W(input,CSYM_TYPE);
-    while(TYPE_B(node,TYPE_C_KIND)==TK_ARRAY) node=TYPE_W(node,TYPE_TARGET);
+    while(TYPE_B(node,TYPE_C_KIND)==TK_ARRAY) node=TYPE_W(node,TYPE_C_ELEMENT);
     return TYPE_B(node,TYPE_C_KIND);
 }
 

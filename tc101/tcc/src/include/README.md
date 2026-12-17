@@ -98,9 +98,11 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
     offset, and the tool removed TYPE_ENUM_BASE.)
   - The C layout is 2.0's under `-a` for every kind, read from TCC.EXE's builders (ovr133,
     all allocate 0Ch): kind byte 0, debug index 2; array: count (long) 4, **element 8**
-    (TYPE_TARGET, as in 2.0 where it is 7 in both layouts), huge flag 0x0A; function: return
+    (TYPE_C_ELEMENT; 2.0 reads it as TYPE_TARGET, 7 in both its layouts), huge flag 0x0A
+    (TYPE_C_ARRAY_HUGE); function: return
     type 4 (TYPE_C_TARGET), parameters 6, calling convention 8, flags 9; pointer: target 4,
-    base 6, qualifiers 8, flags 9; struct: size 4, members 6, tag symbol 8, byte 0x0A; enum:
+    base 6, qualifiers 8, flags 9; struct: size 4, members 6, tag symbol 8, 1 struct or 2 union
+    at 0x0A (TYPE_C_STRUCT_KIND); enum:
     size 4, its word 6. An array's element is not TYPE_C_TARGET (STMTC.C reads it at 8).
     DS:1454's C column (6 for scalars, 0Eh for arrays and functions, 10h for pointers,
     structs, enums) does not describe this layout: it sizes the C++ layout's records (kind
@@ -115,7 +117,8 @@ bc20/bcc's headers stay as they are. A file not listed below is still bc20/bcc's
     `python3 tools/fields101.py` prints the list. Where the C front end's record has another
     size, it has its own name (TYPE_C_RECSIZE, SCOPE_C_RECSIZE, EXPR_C_RECSIZE, CSYM_RECSIZE).
   - **Fields bc20/bcc's FIELDS.H does not name**, which the sources reached by number (NEW101 in
-    the tool, with the evidence): TAG_FRIENDS (0x12, the friend list), SYM_NEXT_ENUMERATOR
+    the tool, with the evidence): TYPE_C_ELEMENT, TYPE_C_ARRAY_HUGE and TYPE_C_STRUCT_KIND (for
+    the C layout, where bc20/bcc has TYPE_TARGET and TYPE_C_BYTE9), TAG_FRIENDS (0x12, the friend list), SYM_NEXT_ENUMERATOR
     (0x0A of an enumerator's symbol, where a function has SYM_FUNC_FLAGS), CSYM_PREP_ and
     PSTOR_ (the prepared storage records of codegen/STORAGE.C), PEXPR_ (the packed
     expressions of expr/EXPRPACK.C), BPATH_ and VTHUNK_ (cpp/CPPFINAL.C's base paths and

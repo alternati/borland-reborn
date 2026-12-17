@@ -6,7 +6,7 @@
    library's character class table, indexed by the character plus 1 (entry
    0 is for EOF); the bit with value 8 (_IS_LOW) marks a lower-case letter, which is changed by
    subtracting 32.  Only the low byte of value is used, so EOF (-1) comes
-   back as 255.  The caller is RTL_STRUPR (RSTRLOW.C). */
+   back as 255.  The caller is RTL_STRUPR (RSTRUPR.C). */
 extern unsigned char _CTYPE[];
 unsigned int far pascal RTL_TOUPPER(int value)   /* toupper: returns value in upper case. */
 {

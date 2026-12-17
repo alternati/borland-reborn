@@ -3,7 +3,7 @@
 ;
 ; CODE_40:00CC..00E3, Borland run-time library (hand-written assembly).
 ; void pascal itoa10(char far *buf, int v): cwd, then the signed core AEAF;
-; retf 6.  (Named RMSET0 by the old layout; it is not memset.)
+; retf 6.  (RMSET0 in the target and bc20/bcc; it is not memset.)
 
 DGROUP		group	_DATA,_BSS
 _DATA		segment word public 'DATA'

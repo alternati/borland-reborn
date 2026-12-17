@@ -1,0 +1,284 @@
+segment	file	bcc file	kind	functions	evidence
+ovr174_C215UNIT	codegen/BITFIELD.C	codegen/BITFIELD.C	inferred	5, 1 same, 4 similar	bitfield load, store and increment
+ovr150_C114UNIT	codegen/BLKLAYOT.C	codegen/BLKLAYOT.C	descriptive	17, 11 same, 6 similar	block layout, jump shortening, assembly or object byte output
+ovr146_C221UNIT	codegen/BYTEPOOL.C	codegen/BYTEPOOL.C	descriptive	3, 2 same, 1 other	the data byte pool: appends bytes and merges a byte string with an earlier identical copy (probably string literals)
+ovr175_C208UNIT	codegen/CGCALL.C	codegen/CGCALL.C	inferred	12, 1 same, 7 similar, 4 other; only 1.01: COUNT_REGISTER_ARGUMENTS NEXT_REGISTER_ARGUMENT GENERATE_REGISTER_ARGUMENT LOAD_REGISTER_ARGUMENT	calls and argument passing; in 1.01 also the arguments that go in registers (LOAD_REGISTER_ARGUMENT)
+ovr148_C220UNIT	codegen/CGDRIVER.C	codegen/CGDRIVER.C	descriptive	3, 2 same, 1 similar	per-function back-end driver (GENERATE_FUNCTION_CODE)
+ovr145_C203UNIT	codegen/CGEXPR.C	codegen/CGEXPR.C	descriptive	23, 3 same, 20 similar	x86 expression code generator (GENERATE_EXPRESSION)
+ovr172_R7MAIN	codegen/CGOPER.C	codegen/CGOPER.C codegen/CGCONV.C	descriptive	2, 2 similar	GENERATE_OPERATOR generates code for one operator node through the OPERATOR_RULES table; in 1.01 the same module has GENERATE_CONVERSION, which bc20/bcc has apart in CGCONV.C
+ovr144_C216UNIT	codegen/CODENODE.C	codegen/CODENODE.C	descriptive	5, 1 same, 4 similar	code-node pool allocators
+ovr173_C223UNIT	codegen/CODEOP.C	codegen/CODEOP.C	descriptive	4, 4 similar; only 1.01: REFINE_KIND_10_OPERAND_STUB HIGHEST_SET_BIT LOWEST_SET_BIT; only 2.0: REFINE_KIND_10_OPERAND	maps an expression node to its code operation number through operand-kind tables; in 1.01 also two bit helpers (HIGHEST_SET_BIT, LOWEST_SET_BIT)
+ovr152_C205UNIT	codegen/CODEPASS.C	codegen/CODEPASS.C	inferred	20, 7 same, 13 similar; only 2.0: SIMPLIFY_BLOCK_ZERO_CONSTS	code-node passes and register masks
+ovr168_C106UNIT	codegen/CROSSJMP.C	codegen/CROSSJMP.C	descriptive	4, 1 same, 3 similar	cross-jumping, merging common code tails (CROSS_JUMP_PASS, SPLIT_COMMON_TAIL)
+ovr159_STAOV0F6	codegen/EMITBIN.C	codegen/EMITBIN.C	descriptive	1, 1 similar	emits a binary operation using the registers assigned to its operands, adding register moves as needed
+ovr159_STAOV0F4	codegen/EMITBLK.C	codegen/EMITBLK.C	descriptive	1, 1 similar	emits the x86 instructions for one block's code nodes, dispatching on code op and replaying register history
+ovr159_STAOV0F7	codegen/EMITFPU.C	codegen/EMITFPU.C	descriptive	1, 1 similar	emits an instruction whose operand is on the 8087 stack, with fast-float and stored-symbol variants
+ovr159_STAOV0F3	codegen/EMITFUNC.C	codegen/EMITFUNC.C	descriptive	1, 1 similar	emits a function body block by block (instruction blocks, inline asm, scope debug hooks, jumps and returns)
+ovr159_STAOV0F5	codegen/EMITHELP.C	codegen/EMITHELP.C	descriptive	1, 1 similar	replaces a code node with a call to a named run-time helper and emits the near or far call
+ovr159_STAOV0F8	codegen/EMITHIST.C	codegen/EMITHIST.C	descriptive	1, 1 similar	replays the register history entries for an instruction (register moves, pushes, pops, spills) before emitting it
+ovr158_C104UNIT	codegen/EMITINSN.C	codegen/EMITINSN.C	descriptive	20, 19 similar, 1 other; only 1.01: EMIT_INSN_VAR_REG IS_WORD_REGISTER; only 2.0: EMIT_INSN_REG_STACK	instruction emitters (EMIT_INSN_*)
+ovr143_C113UNIT	codegen/FLOWBLK.C	codegen/FLOWBLK.C	descriptive	23, 11 same, 12 similar	flow-graph blocks for the code generator (NEW_BRANCH_BLOCK, NEW_RETURN_JUMP_BLOCK)
+ovr156_C207UNIT	codegen/FRAME.C	codegen/FRAME.C	inferred	9, 1 same, 8 similar; only 1.01: EMIT_FRAME_ALLOCATE; only 2.0: EMIT_FRAME_SETUP EMIT_WINDOWS_PROLOGUE EMIT_WINDOWS_EPILOGUE	prologue, epilogue and frame offsets; no Windows prologue in 1.01
+ovr171_STAOV15F	codegen/INITDATA.C	codegen/INITDATA.C	descriptive	1, 1 other; only 1.01: EMIT_INITIALIZER_VALUE_FAR; only 2.0: EMIT_INITIALIZER_VALUE	EMIT_INITIALIZER_VALUE_FAR emits the bytes of a constant initialiser (integers, float and double from long double, addresses through hooks) and reports an illegal one
+ovr178_C214UNIT	codegen/INTRINS.C	codegen/INTRINS.C	inferred	5, 5 similar	intrinsic calls, __emit__
+ovr167_C105UNIT	codegen/JUMPOPT.C	codegen/JUMPOPT.C	descriptive	15, 8 same, 7 similar	jump optimisation (OPTIMIZE_JUMPS, RESOLVE_JUMP_TARGETS, MERGE_JUMP_OVER_JUMP)
+ovr137_STOVR141	codegen/OUTINIT.C	codegen/OUTINIT.C	descriptive	1, 1 other	initialises the code-output pools and opens the object file or the assembly output file
+ovr169_C101UNIT	codegen/PEEPHOLE.C	codegen/PEEPHOLE.C	descriptive	6, 2 same, 4 similar	peephole pass over the code-node list: tracks register contents, drops redundant loads (ELIMINATE_REDUNDANT_LOADS)
+ovr154_C204UNIT	codegen/REGALLOC.C	codegen/REGALLOC.C	inferred	22, 4 same, 18 similar	register allocator (MSG_REGISTER_ALLOCATION on failure)
+ovr159_STAG001	codegen/REGMOVOP.C	codegen/REGMOVOP.C	descriptive	1, 1 similar	picks one of two register-to-register opcodes for a code op from the opcode descriptor table
+ovr153_C212UNIT	codegen/REGVARS.C	codegen/REGVARS.C	inferred	8, 2 same, 5 similar, 1 other; only 1.01: FPU_REGISTER_VARIABLE_SCORE	register variable allocation
+ovr155_C109UNIT	codegen/SAVEREGS.C	codegen/SAVEREGS.C	inferred	23, 6 same, 17 similar	saved registers (EMIT_SAVED_REG_PUSHES, EMIT_SAVED_REG_POPS) and temporaries around calls (SPILL_EVAL_STACK_TO_TEMPS); the rest is 8087 support (GEN_FPU_BINARY_OP, GEN_FPU_COMPARE, EMIT_FLOAT_CONSTANT), which the name does not say
+ovr055_C77UNIT	codegen/STMTBLK.C	codegen/STMTBLK.C	descriptive	25, 9 same, 16 similar	parser-to-back-end interface; appends function, scope, jump, return and expression blocks to the flow graph only while code generation is enabled
+ovr054_C76UNIT	codegen/STORAGE.C	codegen/STORAGE.C	descriptive	25, 13 same, 12 similar	queries and setters for symbol storage records and type classes, runtime helper symbol declaration, parameter counts; probably called through back-end hooks
+ovr149_C209UNIT	codegen/SWITCH.C	codegen/SWITCH.C	descriptive	8, 2 same, 6 similar	switch lowering (compare tree, table scan, jump table)
+ovr151_STAOV087	codegen/VARUSES.C	codegen/VARUSES.C	descriptive	1, 1 similar	tallies loop-weighted uses of each variable over the code-node list, probably to score register-variable candidates
+ovr164_C112UNIT	cpp/ACCESS.C	cpp/ACCESS.C	descriptive	9, 1 same, 8 similar	C++ classes: member lookup through base classes (ambiguity report), friend tests and access checks for members and symbols
+ovr162_C116UNIT	cpp/BASECONV.C	cpp/BASECONV.C	descriptive	13, 1 same, 12 similar; only 2.0: ADJUST_NODE_BASE_OFFSET	C++ expressions: reference binding and dereference, derived-to-base and base-to-derived pointer conversion, virtual base pointers, base offsets, temporary objects
+ovr117_C201UNIT	cpp/CLASSDEF.C	cpp/CLASSDEF.C	descriptive	26, 1 same, 25 similar; only 2.0: TYPE_SETUP TYPE_INHERIT	C++ classes: parses class definitions: base-class lists, access specifiers, member, friend and virtual function declarations, pure specifiers, member type finishing
+ovr118_C131UNIT	cpp/CLSMEMB.C	cpp/CLSMEMB.C	descriptive	10, 1 same, 9 similar	C++ classes: struct/class body members: data members and bitfields, layout and size checks, closing a class type, enum bodies
+ovr071_C18UNIT	cpp/CPPCALL.C	cpp/CPPCALL.C	descriptive	13, 2 same, 11 similar	C++ expressions: function calls: overloaded call resolution, virtual calls through the vtable, operator function calls, member-pointer calls, argument conversion and defaults
+ovr073_C229UNIT	cpp/CPPCAST.C	cpp/CPPCAST.C	descriptive	5, 5 similar	C++ expressions: resolves symbol references (overloaded names), casts, and class-to-integral or class-to-scalar conversion through conversion functions
+ovr068_C236UNIT	cpp/CPPCTOR.C	cpp/CPPCTOR.C	inferred	54, 9 same, 44 similar, 1 other	C++ constructors, destructors, virtual bases
+ovr074_C230UNIT	cpp/CPPEXPCK.C	cpp/CPPEXPCK.C	descriptive	12, 1 same, 11 similar	C++ expressions: class assignment, initialization and return checks, member selection and .*, member-pointer comparison, new and delete expressions
+ovr072_C228UNIT	cpp/CPPEXPR.C	cpp/CPPEXPR.C	descriptive	4, 4 similar	C++ expression parsing: new, member selection, qualified names
+ovr066_C13UNIT	cpp/CPPFINAL.C	cpp/CPPFINAL.C	descriptive	21, 21 other; only 2.0: C13BASE C13SPECIAL	C++ classes: end-of-file processing: static initializer and destructor functions, virtual tables (with this-adjust thunks), pending inline and deferred definitions
+ovr082_C29UNIT	cpp/CPPINIT.C	cpp/CPPINIT.C	descriptive	8, 1 same, 7 similar	C++ initialization: references, class objects through constructors, constant initializers, array element construction, queued initializer expressions
+ovr098_C235UNIT	cpp/CPPSCOPE.C	cpp/CPPSCOPE.C	inferred	33, 13 same, 20 similar; only 2.0: FIND_EQUIVALENT_TYPE INTERN_QUALIFIED_TYPE ALLOC_TYPE_RECORD ALLOC_ENUM_LINK ALLOC_STRUCT_LINK GET_TYPE_DEBUG_ID SET_TYPE_DEBUG_ID C9_CLEAR_MEMBER_TABLES CACHE_MEMBER_LOOKUP	C++ type and scope tables
+ovr064_C11FIND	cpp/CTORBODY.C	cpp/CTORBODY.C	descriptive	8, 1 same, 7 similar	C++ classes: parses constructor member-initializer lists and compiles constructor and destructor bodies with base, virtual-base, member and vptr setup
+ovr116_C103UNIT	cpp/FUNCDECL.C	cpp/FUNCDECL.C	descriptive	8, 8 similar	C++ declarations: checks function and member declarations: storage classes, overloading and extern "C", main, operator new/delete signatures, constructor/destructor rules, global anonymous unions
+ovr065_C12CHECK	cpp/IMPLMEMB.C	cpp/IMPLMEMB.C	descriptive	13, 1 same, 12 similar	C++ classes: declares the implicit special members (default and copy constructor, assignment, destructor) at class end; checks const/reference members and pure functions
+ovr079_C26UNIT	cpp/INLINEBD.C	cpp/INLINEBD.C	descriptive	2, 2 similar	C++ inline functions: records the tokens of an inline body for later and compiles the recorded body; rejects asm in inline functions
+ovr067_C14UNIT	cpp/MANGLE.C	cpp/MANGLE.C	descriptive	18, 6 same, 11 similar, 1 other	C++ names: name mangling for symbols, member functions, operators, conversions and argument types; decimal output used by type spelling
+ovr076_C23UNIT	cpp/MEMBPTR.C	cpp/MEMBPTR.C	descriptive	2, 2 similar	C++ expressions: builds pointer-to-member values (&X::m) and initialized temporary objects
+ovr094_C39UNIT	cpp/OVERLOAD.C	cpp/OVERLOAD.C	descriptive	14, 14 similar	C++ expressions: overload resolution: ranks argument conversions, picks the best candidate, finds and applies user conversion functions
+ovr163_C132UNIT	cpp/SPECMEMB.C	cpp/SPECMEMB.C	inferred	11, 1 same, 9 similar, 1 other	C++ compiler-generated special members (constructors, assignment)
+-	data/DGROUP.ASM	-	descriptive	-	the data segment, which Borland's linker names DGROUP; written by tools/gendata.py from the original's data, the name is bc20/bcc's
+ovr078_C25UNIT	diag/DIAG.C	diag/DIAG.C	descriptive	13, 6 same, 7 similar	diagnostic helpers (REPORT_DIAGNOSTIC_*, SKIP_TO_SYNC_TOKEN)
+seg004_RG4A	diag/DIAGFMT.C	diag/DIAGFMT.C	descriptive	1, 1 similar	BCC_FORMAT_DIAGNOSTIC prints one message line: kind, file name, line number, message text with arguments, and the function name
+seg004_R5B8B	diag/ERRREPT.C	diag/ERRREPT.C	descriptive	1, 1 similar	REPORT_ERROR prints an error message, counts it, and stops the compile through a long jump when the error limit is reached
+seg004_R5B44	diag/FATAL.C	diag/FATAL.C	descriptive	1, 1 similar	REPORT_FATAL prints a fatal message and ends the compilation
+ovr092_C71MSG	diag/MESSAGES.C	diag/MESSAGES.C	descriptive	0	the table of the compiler's message texts ("Declaration syntax error" and the rest), in an overlay of its own with no code
+seg004_MSGGET	diag/MSGGET.C	diag/MSGGET.C	descriptive	1, 1 similar	returns the text of a message number from the message table, after loading the overlay that holds it; the name is made from message and get
+ovr086_C33UNIT	diag/TYPESPEL.C	diag/TYPESPEL.C	descriptive	16, 2 same, 14 similar	spells types, symbols, members, operators and call signatures as text for messages
+seg004_R5BED	diag/WARNREPT.C	diag/WARNREPT.C	descriptive	1, 1 similar	REPORT_WARNING prints a warning when that warning is enabled, counts it, and stops the compile when the warning limit is reached
+ovr136_C219UNIT	driver/BACKINIT.C	driver/BACKINIT.C	descriptive	3, 2 same, 1 similar	back end: initialisation and shutdown: owner tags and the code-generation pools (code nodes, operands, data bytes, line numbers, variables)
+seg000_C0	driver/C0.ASM	driver/C0.ASM	descriptive	6, 6 other; only 1.01: C0_OVERLAY_RUNTIME_ERROR C0_OVERLAY_INIT_ERROR	the start-up code at the program's entry point 0000:0000 (BCC_START, C0_TERMINATE); C0 is what Borland calls its start-up modules (C0.ASM and C0x.OBJ of its compilers); that TCC's own had the name is not known
+ovr108_C53UNIT	driver/CONFIG.C	driver/CONFIG.C	descriptive	3, 1 same, 2 similar; only 2.0: FILE_TEST	READ_CONFIG_AND_ARGS reads the configuration file (TURBOC.CFG, from the current directory or TCC.EXE's) and the command-line options
+ovr106_C51UNIT	driver/DRVLINK.C	driver/DRVLINK.C	descriptive	20, 6 same, 14 similar; only 2.0: BCC_STRING_CONCAT_NEAR	handles each command-line file (PROCESS_FILE_ARGUMENT: compiles .C and .CPP, assembles .ASM through TASM), writes TLINK's response file and runs it (RUN_LINKER), expands @response files (EXPAND_RESPONSE_FILES)
+ovr084_C31UNIT	driver/INITPOOL.C	driver/INITPOOL.C	descriptive	5, 5 similar	compiler initialisation: pools, keywords
+ovr062_C9INIT	driver/INITTYPE.C	driver/INITTYPE.C	descriptive	14, 1 same, 13 similar	basic types and token tables initialisation
+ovr100_C238UNIT	driver/OPTIONS.C	driver/OPTIONS.C	descriptive	29, 6 same, 23 similar; only 2.0: SET_INT_NUMBER_OPTION HANDLE_CPP_EXT_OPTION HANDLE_EMS_OPTION	command-line option handlers
+seg001_RMAIN13C	driver/RMAIN13C.C	rtl/RCTRL23.C rtl/REXIT09F.C rtl/RINIT.C rtl/RIRQ1B.C rtl/RARGV0F0.C driver/RMAIN13C.C driver/RDRV388.C	descriptive	7, 1 same, 6 similar; only 1.01: COMPILER_MAIN_ENTRY; only 2.0: RMAIN13C	the compiler's main function (COMPILER_MAIN_ENTRY, which passes the version banner at DS:0022 to WRITE_STDOUT_STRING), running TASM and TLINK (RUN_PROGRAM), the Ctrl-C and Ctrl-Break handlers and EXIT; the name is main's address in 2.0 (CODE_1:013C), kept so that the two trees can be compared; one module in 1.01, seven files in bc20/bcc
+ovr107_C52UNIT	driver/SEGNAMES.C	driver/SEGNAMES.C	descriptive	9, 1 same, 8 similar	options and initialisation: per-module setup of segment, group and class names from memory model and -z options, predefined macros, far data segments, #pragma startup/exit records
+ovr058_C5UNIT	expr/CALLCHK.C	expr/CALLCHK.C	descriptive	7, 7 similar	function call analysis; checks call arguments against the prototype (count, types, void values, structures passed by value, const/volatile this)
+ovr057_C4FLAT	expr/COMMAEXP.C	expr/COMMAEXP.C	descriptive	1, 1 similar	analyses a comma expression, setting the comma node's type from its right operand
+ovr127_C123UNIT	expr/CONSTFLD.C	expr/CONSTFLD.C	descriptive	11, 1 same, 10 similar	constant folding (FOLD_EXPRESSION)
+ovr115_TVALUE	expr/CONSTVAL.C	expr/CONSTVAL.C	descriptive	1, 1 similar	parses a constant expression and returns its long value, else reports "Constant expression required"
+ovr060_C7UNIT	expr/CONVERT.C	expr/CONVERT.C	descriptive	19, 2 same, 17 similar	conversions; dereference, address-of, array/function decay, rvalue, casts, enum to int, usual arithmetic conversions, with pointer-conversion warnings
+ovr057_C120UNIT	expr/EXPRCHK.C	expr/EXPRCHK.C	descriptive	19, 1 same, 18 similar	expression semantic checks (CHECK_SUBSCRIPT, CHECK_INTEGRAL_OP)
+ovr056_C78UNIT	expr/EXPRDISP.C	expr/EXPRDISP.C	inferred	3, 3 similar	expression builder dispatch
+ovr130_C85UNIT	expr/EXPRMAKE.C	expr/EXPRMAKE.C	descriptive	22, 14 same, 8 similar	expression-node constructors (binary, leaf, constant, real, bitfield), retyping and narrowing, compound assignment and post-increment expansion, side-effect test
+ovr113_C58UNIT	expr/EXPRNOD2.C	expr/EXPRNOD2.C	descriptive	13, 10 same, 3 similar	second set of expression-node constructors and rewriting of compound assignment and post-increment trees with temporaries; probably reached through back-end hooks
+ovr097_C42UNIT	expr/EXPRPACK.C	expr/EXPRPACK.C	descriptive	4, 2 same, 2 similar	packs expression trees into compact records in a separate pool and rebuilds them; used for inline bodies and default arguments, with pool mark/reset
+ovr125_C119UNIT	expr/EXPRPARS.C	expr/EXPRPARS.C	descriptive	37, 8 same, 29 similar	precedence parser (PARSE_EXPRESSION), unary operators, identifiers, subscripts, calls and arguments, assignment and pointer compatibility checks, conversions (STCVT*)
+ovr088_C234UNIT	expr/EXPRPOOL.C	expr/EXPRPOOL.C	descriptive	42, 19 same, 23 similar	expression node pool: allocate/free nodes and trees, constants, temporaries, null pointer constants, copying and comparing trees
+ovr090_C233UNIT	expr/INLINEXP.C	expr/INLINEXP.C	descriptive	21, 4 same, 17 similar; only 2.0: APPEND_EXPR_CHAIN APPEND_TAIL_TO_BRANCHES PARSE_INLINE_IF	inline function expansion
+ovr095_C40UNIT	expr/LOWEREXP.C	expr/LOWEREXP.C	descriptive	4, 3 similar, 1 other	lowers expression trees before code generation, probably turning member-pointer constants into initialized temporaries
+ovr096_C239UNIT	expr/SIMPLIFY.C	expr/SIMPLIFY.C	descriptive	52, 25 same, 27 similar; only 2.0: SIMPLIFY_COMMA	tree simplifier and constant arithmetic (SIMPLIFY_*, FOLD_*)
+ovr110_CODEMASK	expr/TRUNCVAL.C	expr/TRUNCVAL.C	descriptive	1, 1 similar	truncates a long constant to a given width, with or without sign extension, using the int, char and long masks
+ovr059_C6BUILD	expr/UNARYOP.C	expr/UNARYOP.C	descriptive	9, 8 similar, 1 other	unary-operator expression builders
+seg009_R12EXT	float/I642LD.ASM	float/I642LD.ASM	descriptive	1, 1 same	converts a 64-bit integer to an 80-bit real
+seg008_R11P64	float/LD2DBL.ASM	float/LD2DBL.ASM	descriptive	1, 1 same	converts an 80-bit real to a double
+seg008_R11P32	float/LD2FLOAT.ASM	float/LD2FLOAT.ASM	descriptive	1, 1 same	converts an 80-bit real to a float
+seg009_R12TRUNC	float/LD2I64.ASM	float/LD2I64.ASM	descriptive	1, 1 same	converts an 80-bit real to a 64-bit integer, truncating toward zero
+seg009_R12I16	float/LD2LONG.ASM	float/LD2LONG.ASM	descriptive	1, 1 same	converts an 80-bit real to a long through LD2I64; out of range gives 80000000h
+seg009_R12I32	float/LD2ULONG.ASM	float/LD2ULONG.ASM	descriptive	1, 1 same	converts an 80-bit real to an unsigned long; out of range gives FFFFFFFFh
+seg006_R9UNIT	float/LDARITH.ASM	float/LDARITH.ASM	descriptive	5, 5 same	adds, subtracts, multiplies and divides 80-bit reals in software, for constant folding (RTL_LDOUBLE_ADD and the rest)
+seg007_R10CMP	float/LDCMP.ASM	float/LDCMP.ASM	descriptive	1, 1 same	compares two 80-bit reals and returns -1, 0 or 1
+seg006_R9SPEC	float/LDISNAN.C	float/LDISNAN.C	descriptive	1, 1 same	run-time library: BCC_EXTENDED_HAS_PAYLOAD tests whether an 80-bit real is a NaN (exponent 7FFFh with a mantissa other than infinity's)
+seg008_R11ROUND	float/LDRNDDBL.ASM	float/LDRNDDBL.ASM	descriptive	1, 1 same	rounds an 80-bit real to a double's precision, in place
+seg008_R11NORM	float/LDRNDFLT.ASM	float/LDRNDFLT.ASM	descriptive	1, 1 same	rounds an 80-bit real to a float's precision, in place
+seg006_R9UNPACK	float/LDUNPACK.ASM	float/LDUNPACK.ASM	descriptive	1, 1 same	unpacks an 80-bit real into the 12-byte work format of LDARITH.ASM
+ovr132_C141UNIT	float/LMULOVF.ASM	float/LMULOVF.ASM	descriptive	1, 1 same	LMUL_WITH_OVERFLOW, a signed 32-bit multiply that reports overflow, for constant folding
+seg009_R12FROMI	float/LONG2LD.ASM	float/LONG2LD.ASM	descriptive	1, 1 same	converts a long to an 80-bit real
+seg010_RPOW10	float/RPOW10.ASM	float/RPOW10.ASM	descriptive	1, 1 same	scales an 80-bit real by a power of ten
+seg011_RSTRTOD	float/RSTRTOD.ASM	float/RSTRTOD.ASM	descriptive	1, 1 same	scans a decimal number into an 80-bit real, the work of the library's strtod
+seg009_R12FROMU	float/ULONG2LD.ASM	float/ULONG2LD.ASM	descriptive	1, 1 same	converts an unsigned long to an 80-bit real
+seg005_R5CLEAN	heap/BANKINIT.C	heap/BANKINIT.C	descriptive	1, 1 same	INIT_EMS_EXT_BANKS sets up the EMS and extended-memory banks when their limits allow
+seg002_RG2BEND	heap/EMSBANK.C	heap/EMSBANK.C	descriptive	7, 7 similar	the EMS bank; read, write and move nodes and find free space in EMS pages, INIT_EMS_BANK, and the empty null bank
+seg002_RG2BMID	heap/EXTBANK.C	heap/EXTBANK.C	descriptive	5, 5 similar	the extended-memory bank; read, write and move nodes and find free space there, and INIT_EXT_BANK sets the bank up
+seg002_GETSTAT	heap/GETSTAT.C	heap/GETSTAT.C	descriptive	1, 1 similar	returns HEAP_STATUS, the result of the last heap call (get status)
+seg002_RG2BTAIL	heap/HEAPMAIN.C	heap/HEAPMAIN.C	descriptive	17, 1 same, 16 similar; only 2.0: RH_SELF_CALL_BEFORE_SWAP SWAP_PREPARE_FILE	main heap set-up (INIT_MAIN_HEAP), conventional bank, swap-file bank, handle pointers, segment pinning and block moves
+seg002_RHFADD	heap/HPADDFRE.C	heap/HPADDFRE.C	descriptive	1, 1 other	ADD_FREE_NODE links a node into the free list
+seg002_RH110A	heap/HPALLOC.C	heap/HPALLOC.C	descriptive	1, 1 other	HEAP_ALLOC_NODE allocates a node: rounds the request, reclaims or extends space, first fit on the free list, then the request bank
+seg002_RH1B9A	heap/HPALLOCH.C	heap/HPALLOCH.C	descriptive	1, 1 similar	the far allocation entry: allocates a node and a handle item pointing at it
+seg002_RH0D8E	heap/HPAVAIL.C	heap/HPAVAIL.C	descriptive	1, 1 similar	RH_AVAILABLE_SPACE returns the free space in the active heap, probably less a reserve kept for overlay code nodes
+seg002_RG2A4	heap/HPCOPYD.C	heap/HPCOPYD.C	descriptive	1, 1 similar	RH_COPY_DESCRIPTOR copies a node descriptor's data bytes from one bank's descriptor table to another's
+seg002_R3504	heap/HPDEFTAG.C	heap/HPDEFTAG.C	descriptive	1, 1 similar	returns the default owner tag for new heap nodes
+seg002_RG2A	heap/HPDESC.C	heap/HPDESC.C	descriptive	3, 3 similar	the descriptor table: grow it, release flagged entries, prepare it for a request
+seg002_RG2B	heap/HPDISP.C	heap/HPDISP.C	descriptive	3, 1 same, 2 similar	RH_HEAP_DISPATCH calls a bank's operation, RH_UPDATE_NODE_ADDRESS reports a node's address, BCC_POOL_RESOLVE_WORD finds a handle's node and bank
+seg002_RH4674	heap/HPDOSCLS.C	heap/HPDOSCLS.C	descriptive	1, 1 same	RH_DOS_CLOSE closes a file handle (DOS 3Eh), used for the swap file
+seg002_RH4664	heap/HPDOSDEL.C	heap/HPDOSDEL.C	descriptive	1, 1 same	RH_DOS_DELETE deletes a file (DOS 41h), used for the swap file
+seg002_RHDOSDUP	heap/HPDOSDUP.ASM	-	descriptive	1, 1 other	RH_DOS_DUP duplicates a file handle (DOS 45h) for the overlay manager; named here, after its neighbours HPDOSCLS, HPDOSDEL and HPDOSIO: in 2.0 the function is the head of OVRMGR.ASM, in 1.01 it stands after HPDOSCLS at the end of seg002
+seg002_RG2CREST	heap/HPDOSIO.ASM	heap/HPDOSIO.ASM	descriptive	5, 5 same	the DOS file calls (open, create, read, write, seek) of the swap file and the overlay manager
+seg002_RH3CDD	heap/HPEMSREL.C	heap/HPEMSREL.C	descriptive	1, 1 same	RELEASE_EMS_BANK frees the EMS bank's handle
+seg002_RG2A6	heap/HPEVICT.C	heap/HPEVICT.C	descriptive	3, 3 similar	moves a node's contents out to another bank (RH_TRY_FLAG20) or to bank 5 (RH_TRY_FLAG40) and frees its place; clears ring entries
+seg002_RH180E	heap/HPEXTEND.C	heap/HPEXTEND.C	descriptive	1, 1 similar	EXTEND_HEAP grows the heap by an amount and returns the new free node
+seg002_RH3F7E	heap/HPEXTREL.C	heap/HPEXTREL.C	descriptive	1, 1 same	RH_CALL_EXT_RELEASE releases the extended-memory bank through the overlay manager's OVR_RELEASE_EXT_MEMORY
+seg002_RH12D3	heap/HPFIXHI.C	heap/HPFIXHI.C	descriptive	1, 1 other	ALLOC_FIXED_HIGH allocates a node fixed at the high end of the heap, reclaiming and gathering free space as needed
+seg002_RH1222	heap/HPFIXLO.C	heap/HPFIXLO.C	descriptive	1, 1 similar	ALLOC_FIXED_LOW allocates a node fixed at the low end of the heap, reclaiming and gathering free space as needed
+seg002_RH1C4F	heap/HPFREEHB.C	heap/HPFREEHB.C	descriptive	1, 1 similar	frees a handle's block (FREE_HANDLE_BLOCK)
+seg002_R25FF	heap/HPFREETG.C	heap/HPFREETG.C	descriptive	1, 1 other	FREE_TAG_NODES releases every heap node owned by a given tag
+seg002_RH19FB	heap/HPGATHER.C	heap/HPGATHER.C	descriptive	1, 1 same	GATHER_ALL_FREE_SPACE moves nodes so all free space forms one block at the high end
+seg002_RH0F0A	heap/HPGATHHI.C	heap/HPGATHHI.C	descriptive	1, 1 other	GATHER_FREE_AT_HIGH_END moves nodes to collect a free block of the needed size at the high end of the heap
+seg002_RH100A	heap/HPGATHLO.C	heap/HPGATHLO.C	descriptive	1, 1 other	GATHER_FREE_AT_LOW_END moves nodes to collect a free block of the needed size at the low end of the heap
+seg002_RH0349	heap/HPGETITM.C	heap/HPGETITM.C	descriptive	1, 1 other	takes a free handle item from the first heap page with room, adding a page when needed
+seg002_RH1AE0	heap/HPGROW.C	heap/HPGROW.C	descriptive	1, 1 similar	GROW_HEAP_TO grows the heap up to a requested top, used after TASM or TLINK has run
+seg002_RH2C48	heap/HPHSIZE.C	heap/HPHSIZE.C	descriptive	1, 1 similar	HANDLE_BLOCK_SIZE returns the size of the block behind a handle
+seg002_RH2C7B	heap/HPINBNK5.C	heap/HPINBNK5.C	descriptive	1, 1 similar	HANDLE_IN_BANK_5 tells whether a handle's node currently lives in bank 5
+seg002_RH1893	heap/HPINITBK.C	heap/HPINITBK.C	descriptive	1, 1 similar	INIT_BANK builds the descriptor table and free list of a newly set-up bank
+seg002_RH19BD	heap/HPNEWB5.C	heap/HPNEWB5.C	descriptive	1, 1 other	NEW_BANK5_NODE allocates a node in bank 5
+seg002_RG2A2	heap/HPNEWPG.C	heap/HPNEWPG.C	descriptive	1, 1 similar	RH_NEWPAGE allocates a heap node of the active heap's page size
+seg002_R3513	heap/HPOWNTAG.C	heap/HPOWNTAG.C	descriptive	2, 1 same, 1 similar	allocates and frees the owner tags that group heap nodes for release together
+seg002_RH03B6	heap/HPPUTITM.C	heap/HPPUTITM.C	descriptive	1, 1 similar	returns a handle item to its page and frees the page when it empties
+seg002_RH0DCB	heap/HPRCLNOD.C	heap/HPRCLNOD.C	descriptive	1, 1 other	RH_RECLAIM_NODE decides whether a node can be given up to make room, moving it to another bank (flag 20h) or discarding it (flag 40h)
+seg002_RG2A7	heap/HPRCLSPC.C	heap/HPRCLSPC.C	descriptive	1, 1 similar	RECLAIM_FOR_SPACE walks the nodes, giving up reclaimable ones until the needed space is free
+seg002_R19EC	heap/HPRELCB.C	heap/HPRELCB.C	descriptive	1, 1 same	BCC_RESIDENT_RELEASE_CALLBACK, a release callback that unlinks a pool node and returns 0
+seg002_RH0826	heap/HPRELFIX.C	heap/HPRELFIX.C	descriptive	1, 1 other	RH_RELEASE_SPECIAL releases a fixed node through UNFIX_LOW_NODE or UNFIX_HIGH_NODE
+seg002_RH0845	heap/HPRELND.C	heap/HPRELND.C	descriptive	1, 1 other	RH_RELEASE_DESCRIPTOR frees a node: drops its bank copy and ring entry, unfixes it, and returns it to the free list
+seg002_RG2A9	heap/HPRESIZE.C	heap/HPRESIZE.C	descriptive	2, 2 similar	RESIZE_NODE grows or shrinks a node in place or by moving it, with SWAP_WITH_FREE_NODE exchanging a node with a free one
+seg002_RH1441	heap/HPRESIZH.C	heap/HPRESIZH.C	descriptive	1, 1 similar	RESIZE_HANDLE_BLOCK changes the size of the block behind a handle
+seg002_RG2A8	heap/HPRING.C	heap/HPRING.C	descriptive	2, 2 similar	the 256-slot handle ring; RING_PUSH_NODE records a node as newest and tags or untags older ones, RING_ADVANCE_CURSOR moves the tag cursor
+seg002_RH1A2F	heap/HPSHRINK.C	heap/HPSHRINK.C	descriptive	1, 1 similar	shrinks the heap to a given size (SHRINK_HEAP_TO)
+seg002_R1A1A	heap/HPSHRNKH.C	heap/HPSHRNKH.C	descriptive	1, 1 same	SHRINK_HEAP_FULLY shrinks the heap as far as it will go and returns the new top
+seg002_RH1399	heap/HPSHRNKN.C	heap/HPSHRNKN.C	descriptive	1, 1 other	SHRINK_NODE shrinks a node and returns the freed tail to the free list
+seg002_RH2D67	heap/HPSHUTDN.C	heap/HPSHUTDN.C	descriptive	1, 1 same	at exit releases the swap, EMS and extended-memory banks and shuts the overlay manager down (SHUTDOWN_HEAP_BANKS)
+seg002_RG2A1	heap/HPSLICE.C	heap/HPSLICE.C	descriptive	3, 3 other	RHSLICE splits a free node to a requested size; RH_COALESCE_FREE and RH_MARK_FREE_AND_MERGE merge free neighbours
+seg002_R36F7	heap/HPSPACE.C	heap/HPSPACE.C	descriptive	1, 1 same	HEAP_SPACE_BELOW_LIMIT returns the heap space still available below the limit
+seg002_RH3CE7	heap/HPSTUBEM.C	heap/HPSTUBEM.C	descriptive	1, 1 similar	an empty function (push bp; mov bp,sp; pop bp; ret) that nothing calls; 2.0's, which gave the name, calls itself. It stands after the EMS bank (RH_SELF_CALL_AFTER_EMS_BANK)
+seg002_RH2CA7	heap/HPSTUBIN.C	heap/HPSTUBIN.C	descriptive	1, 1 similar	an empty function (push bp; mov bp,sp; pop bp; ret) that nothing calls; 2.0's, which gave the name, calls itself. It stands before the heap's start-up entry, RHINIT.C (RH_SELF_CALL_BEFORE_INIT)
+seg002_RH45DE	heap/HPSTUBIO.C	heap/HPSTUBIO.C	descriptive	1, 1 other	an empty function (push bp; mov bp,sp; pop bp; ret) that nothing calls; 2.0's, which gave the name, calls itself. It stands before the DOS file routines (RH_SELF_CALL_BEFORE_DOS_IO)
+seg002_RH45D6	heap/HPSTUBOV.C	heap/HPSTUBOV.C	descriptive	1, 1 other	an empty function (push bp; mov bp,sp; pop bp; ret) that nothing calls; 2.0's, which gave the name, calls itself. It stands after the overlay code (RH_SELF_CALL_AFTER_OVR_CODE)
+seg002_RH38FB	heap/HPSTUBSW.C	heap/HPSTUBSW.C	descriptive	1, 1 similar	an empty function (push bp; mov bp,sp; pop bp; ret) that nothing calls; 2.0's, which gave the name, calls itself. It stands after the swap bank (RH_SELF_CALL_AFTER_SWAP_BANK)
+seg002_RH38C7	heap/HPSWPDIS.C	heap/HPSWPDIS.C	descriptive	1, 1 similar	DISCARD_SWAP_BANK closes and deletes a swap-file bank
+seg002_RH0C40	heap/HPTAG.C	heap/HPTAG.C	descriptive	1, 1 similar	TAG_NODE marks a node as tagged, adds its size to the tagged total and tells its bank
+seg002_RH07D4	heap/HPUNFXHI.C	heap/HPUNFXHI.C	descriptive	1, 1 other	UNFIX_HIGH_NODE releases a node that was fixed at the high end of the heap
+seg002_RH077F	heap/HPUNFXLO.C	heap/HPUNFXLO.C	descriptive	1, 1 other	UNFIX_LOW_NODE releases a node that was fixed at the low end of the heap
+seg002_RH0C86	heap/HPUNTAG.C	heap/HPUNTAG.C	descriptive	1, 1 similar	UNTAG_NODE clears a node's tagged flag and tells its bank
+seg005_C5INIT	heap/MEMINIT.C	heap/MEMINIT.C	descriptive	1, 1 similar	INIT_MEMORY_MANAGER, the start-up of the far heap: the main heap with its out-of-memory handler, the start-up code's region given to the heap, the malloc pool
+seg005_C5CB	heap/OOMHAND.C	heap/OOMHAND.C	descriptive	1, 1 same	out-of-memory callback; frees the name and hash pools, then reports "Out of memory" and exits or reports it as fatal
+seg002_R34F0	heap/OWNERTAG.C	heap/OWNERTAG.C	descriptive	1, 1 similar	SET_DEFAULT_OWNER_TAG stores the owner tag the heap gives new nodes
+seg002_RH1B1C	heap/POOLINIT.C	heap/POOLINIT.C	descriptive	1, 1 similar	POOL_INIT allocates a pool's bank-0 block and keeps its segment in the pool's handle word
+seg005_STPAIR	heap/POOLMARK.C	heap/POOLMARK.C	descriptive	2, 2 similar	saves and restores the length mark of the malloc pool (mark and release)
+ovr121_C237UNIT	heap/POOLS.C	heap/POOLS.C	descriptive	5, 4 same, 1 similar	memory: growable near pools (segment, capacity, used, free list): allocate, reuse, free, trim; reports compiler table limit
+seg002_RHAPI	heap/RHAPI.C	heap/RHAPI.C	descriptive	17, 15 similar, 2 other	the heap's far entries for the rest of the compiler: SET_NODE_INFO, LOCK_HEAP_NODE, UNLOCK_HEAP_NODE and others (API)
+seg002_RHCYCLE	heap/RHCYCLE.C	heap/RHCYCLE.C	descriptive	1, 1 similar	an empty function (push bp; mov bp,sp; pop bp; ret) that nothing calls; 2.0's, which gave the name, calls itself. In 1.01 nothing in it is a cycle; kept for comparison
+seg002_RHINIT	heap/RHINIT.C	heap/RHINIT.C	descriptive	1, 1 similar	INIT_HEAP, the heap's start-up entry (banks, handle-item pages, hooks)
+seg002_RHLINK	heap/RHLINK.C	heap/RHLINK.C	descriptive	1, 1 other	links a node into the active bank's address-ordered node chain (RHLINK)
+seg002_RHSETCUR	heap/RHSETCUR.C	heap/RHSETCUR.C	descriptive	1, 1 similar	sets the active bank's roving cursor (its current node) past the node just allocated (RHSETCUR)
+seg002_RHSWAP	heap/RHSWAP.C	heap/RHSWAP.C	descriptive	1, 1 other	exchanges a node with the next one in the address chain (RHSWAP); it has nothing to do with the swap file, which is HEAPMAIN.C's and HPSWPDIS.C's
+seg002_RHUNLINK	heap/RHUNLINK.C	heap/RHUNLINK.C	descriptive	1, 1 similar	unlinks a free node from the free list, leaving it in the address chain (RHUNLINK)
+seg002_RNEWNODE	heap/RNEWNODE.C	heap/RNEWNODE.C	descriptive	1, 1 similar	takes a new node's descriptor from the shared free-descriptor list (RNEWNODE)
+seg002_RNOOPS	heap/RNOOPS.C	heap/RNOOPS.C	descriptive	2, 2 same	two hooks of the empty bank that do nothing (BANK5_NOOP_NODE_HOOK, BANK5_NOOP_REQUEST_HOOK)
+seg002_RRETNDES	heap/RRETNDES.C	heap/RRETNDES.C	descriptive	1, 1 similar	unlinks a node from the address chain and returns its descriptor to the free list (RRETNDES)
+seg002_RT2F09	heap/RT2F09.C	heap/RT2F09.C	descriptive	1, 1 same	RESOLVE_HANDLE_FAR, a far wrapper that gives a heap handle's bank and node; the name is its address in 2.0 (CODE_2:2F09), not 1.01's, kept for comparison
+ovr139_C84UNIT	inlasm/ASMCODE.C	inlasm/ASMCODE.C	descriptive	24, 13 same, 11 similar	code bytes (EMIT_CODE_BYTE, EMIT_CODE_WORD) and the encoder of one assembler instruction (ENCODE_ASM_INSTRUCTION), used for -c by the code generator as well as by inline assembly
+ovr166_C222UNIT	inlasm/ASMENC.C	inlasm/ASMENC.C	inferred	3, 3 similar	inline assembly of the C mode: turns the C names of an asm statement into coded text (ENCODE_ASM_SYMBOL)
+ovr085_C227UNIT	inlasm/ASMENC2.C	inlasm/ASMENC2.C	inferred	4, 4 similar	the same three jobs as ASMENC.C for the C++ mode, on the C++ symbol records
+ovr104_C133UNIT	lexer/INPUT.C	lexer/INPUT.C	descriptive	19, 10 same, 9 similar	lexer and input: the input stack: opening source files, macro-expansion and argument contexts, buffer refill, string literal copying, input position, source echo
+ovr103_C226UNIT	lexer/LEXER.C	lexer/LEXER.C	descriptive	24, 2 same, 22 similar; only 2.0: CLASSIFY_IDENTIFIER_BODY	the lexer: reads the next token from the input text (LEX_NEXT_TOKEN)
+ovr115_EARGS	lexer/STRLIT.C	lexer/STRLIT.C	descriptive	1, 1 same	joins adjacent string-literal tokens into one byte string in the data pool, counting characters and merging duplicate strings
+ovr099_C44UNIT	lexer/TOKADV.C	lexer/TOKADV.C	descriptive	3, 1 same, 2 similar	token advance; reads the next token from nested playback streams or the lexer, records tokens, and drains unread string-literal characters
+ovr081_C28UNIT	lexer/TOKSTRM.C	lexer/TOKSTRM.C	descriptive	22, 10 same, 12 similar	token record/playback stream
+ovr177_C102UNIT	output/ASMDATA.C	output/ASMDATA.C	descriptive	14, 3 same, 11 similar	assembly text output (-S): data, procedures, externals (EMIT_DB_DATA, EMIT_PROC_BEGIN)
+ovr165_C218UNIT	output/ASMEXTRN.C	output/ASMEXTRN.C	descriptive	4, 3 similar, 1 other	assembly text output (-S): externals and COMM declarations, function debug information, hex byte lists, symbol names
+ovr111_C56UNIT	output/ASMSYMS.C	output/ASMSYMS.C	descriptive	7, 7 similar	assembly text output (-S): end-of-module symbol declarations (EXTRN, PUBLIC, COMM, EQU), ?debug hex records and symbol name text
+ovr176_C107UNIT	output/ASMTEXT.C	output/ASMTEXT.C	descriptive	23, 2 same, 21 similar; only 2.0: EMIT_COMM_DECLARATION	assembly text output (-S): header, trailer, instructions (CREATE_ASM_OUTPUT)
+ovr119_C127UNIT	output/DEBUGREC.C	output/DEBUGREC.C	descriptive	16, 3 same, 13 similar	debug information records (EMIT_DEBUG_*)
+ovr070_C17UNIT	output/HUGEDATA.C	output/HUGEDATA.C	descriptive	6, 6 similar	data output: huge and far arrays: defines the data segments a huge object needs and emits array data bank by bank
+ovr112_C231UNIT	output/OBJPUBS.C	output/OBJPUBS.C	descriptive	5, 5 similar	object output: EXTDEF and PUBDEF records with mangled names, and function debug records
+ovr142_C108UNIT	output/OBJSEGS.C	output/OBJSEGS.C	inferred	15, 8 same, 7 similar; only 2.0: ANY_SEGMENT_HAS_DATA	object output: segment, group and data-buffer manager
+ovr134_C100UNIT	output/OBJSYMS.C	output/OBJSYMS.C	inferred	12, 2 same, 10 similar	object output: OMF symbol records and Turbo Debugger comment records
+ovr141_C117UNIT	output/OMFWRITE.C	output/OMFWRITE.C	descriptive	21, 12 same, 8 similar, 1 other; only 1.01: OBJ_WRITE_RAW_RECORD; only 2.0: OBJ_QUEUE_WORD OBJ_FLUSH_QUEUED_WORDS	OMF object-file writer (OBJ_*)
+ovr157_C82UNIT	output/SRCSEGS.C	output/SRCSEGS.C	descriptive	4, 4 same	object output: numbered records tying source files to code segments (new, clone on segment change, find by serial); probably for line-number debug records
+seg002_RG2BREST	overlay/OVREXMEM.ASM	overlay/OVREXMEM.ASM	descriptive	11, 11 other	the overlay manager's EMS and extended-memory support (DETECT_EMS, DETECT_EXTENDED_MEMORY; the device name EMMXXXX0) and the heap's far callback table
+seg003_R3OVR	overlay/OVRLOAD.ASM	overlay/OVRLOAD.ASM	descriptive	1, 1 other	OVR_ENSURE_IMAGE_LOADED brings an overlay's code image into memory before a call into it
+seg002_RG2CEND	overlay/OVRMGR.ASM	overlay/OVRMGR.ASM	descriptive	6, 6 other; only 2.0: RH_DOS_DUP	the overlay manager (VROOMM); its publics __OVRINIT, __OVRGROUP and __OvrPrepare are Borland's own names
+ovr114_C129UNIT	parser/ASMSTMT.C	parser/ASMSTMT.C	descriptive	11, 3 same, 8 similar	inline assembly statements (asm keyword): scans asm tokens, mnemonics and operands and hands each statement to the assembler encoder
+ovr124_C202UNIT	parser/CDECL.C	parser/CDECL.C	descriptive	24, 4 same, 20 similar	parser (C mode): external and local declarations: storage classes, struct fields and bitfields, initializers and their data, function definitions
+ovr131_C125UNIT	parser/CDECLR.C	parser/CDECLR.C	descriptive	12, 3 same, 9 similar	parser (C mode): declarators: parameter and abstract declarators, declarator trees, parameter lists, binding a declarator to its type, building function types
+ovr069_C16UNIT	parser/DECLSPEC.C	parser/DECLSPEC.C	descriptive	19, 19 similar; only 2.0: STRIP_CV_QUALIFIERS	parser (C++ mode): declarations: declaration specifiers, pointer/array/function declarators, type modifiers, struct/union/class and enum specifiers, tags, cv-qualifiers
+ovr053_C83UNIT	parser/EXTDECL.C	parser/EXTDECL.C	descriptive	12, 1 same, 11 similar; only 2.0: C0FINAL	external (file-level) declarations; declares functions, typedefs and variables, merges redeclarations, parses declaration initialisers
+ovr080_C27UNIT	parser/FUNCDEF.C	parser/FUNCDEF.C	descriptive	6, 6 similar	parser (C++ mode): function definitions: old-style parameters, parameter declaration, hidden return parameter, function body begin and end
+ovr089_C36UNIT	parser/INITLIST.C	parser/INITLIST.C	descriptive	11, 1 same, 9 similar, 1 other	initializers: brace lists, sized and unsized arrays, struct members and packed bitfields, scalar initializers and their data output
+ovr083_C30UNIT	parser/LOOKAHD.C	parser/LOOKAHD.C	descriptive	5, 5 similar	parser (C++ mode): lookahead that decides whether tokens form a type or declaration, skipping balanced token groups
+ovr087_C232UNIT	parser/OPPREC.C	parser/OPPREC.C	descriptive	21, 6 same, 15 similar	operator-precedence expression parser (PUSH_OPERATOR, REDUCE_OPERATOR)
+ovr129_C122UNIT	parser/STMTC.C	parser/STMTC.C	descriptive	12, 5 same, 7 similar	statement parser, C mode (PARSE_BLOCK_BODY)
+ovr061_C121UNIT	parser/STMTCPP.C	parser/STMTCPP.C	descriptive	32, 3 same, 29 similar	statement parser, C++ mode (PARSE_IF_STATEMENT), with declarations
+ovr075_C22UNIT	parser/SYMSCAN.C	parser/SYMSCAN.C	descriptive	2, 1 same, 1 similar	end-of-file symbol scan: undefined, unused, zero-size symbols (SCAN_FILE_SYMBOLS)
+ovr123_C240UNIT	parser/SYMSCANC.C	parser/SYMSCANC.C	descriptive	5, 5 similar	end-of-file symbol scan, C mode (SCAN_FILE_SYMBOLS_C), and initialisation
+ovr115_TASSERT	parser/TASSERT.C	parser/TASSERT.C	descriptive	1, 1 similar	accepts a comma, or the given closing token, else reports MSG_EXPECTED_202 (", expected"): it asserts a token
+ovr115_TCALL	parser/TCALL.C	parser/TCALL.C	descriptive	1, 1 same	TREE_INVOKE requires a token and advances, else reports a message with an argument and sets IN_ERROR_RECOVERY; TCALL says little of this; kept for comparison
+ovr115_TCHECK	parser/TCHECK.C	parser/TCHECK.C	descriptive	1, 1 same	REQUIRE_TOKEN_BODY checks that the current token is the expected one and advances, else reports the given error
+ovr115_TINT	parser/TYPSTART.C	parser/TYPSTART.C	descriptive	1, 1 similar	tests whether a token starts a type (a type keyword or an identifier naming a type)
+ovr077_C24UNIT	preproc/CPPIFEXP.C	preproc/CPPIFEXP.C	descriptive	2, 2 similar	preprocessor (C++ mode): evaluates a #if constant condition, and looks up the function named in #pragma startup/exit
+ovr126_C224UNIT	preproc/CPRAGFN.C	preproc/CPRAGFN.C	descriptive	2, 1 same, 1 similar	preprocessor (C mode): #if expression parsing hook, and looking up the function named in #pragma startup/exit
+ovr105_C49UNIT	preproc/MACROS.C	preproc/MACROS.C	descriptive	8, 4 same, 4 similar	preprocessor: macro table; define (warns on incompatible redefinition), undefine, test if defined, and find a name in a macro's parameter list
+ovr102_C130UNIT	preproc/PREPROC.C	preproc/PREPROC.C preproc/DIRTAIL.C preproc/SKIPLINE.C lexer/COMMENT.C	descriptive	38, 11 same, 27 similar; only 2.0: BCC_SCAN_FINISH_FAR	preprocessor directives and #pragma handlers (PRAGMA_*); in 1.01 the module also has the scanners for comments and the rest of a directive line, bc20/bcc's COMMENT.C, DIRTAIL.C and SKIPLINE.C
+seg037_RABBB	rtl/DPRINTF.C	rtl/DPRINTF.C	descriptive	1, 1 same	RTL_DPRINTF, the front end of a small printf to the console: passes its arguments to RTL_DVPRINTF
+seg037_RG39A	rtl/DVPRINTF.C	rtl/DVPRINTF.C	descriptive	1, 1 same	RTL_DVPRINTF, the formatter of that printf, which takes the argument pointer as vprintf does; C in 1.01 (bc20/bcc's is assembly)
+seg005_R5PAIR	rtl/EXECMEM.C	rtl/EXECMEM.C	descriptive	2, 1 same, 1 similar	shrinks the compiler's memory before it runs TASM or TLINK (exec) and grows it back afterwards (RESTORE_MEMORY_AFTER_EXEC)
+ovr109_FILETIME	rtl/FILETIME.C	rtl/FILETIME.C	descriptive	1, 1 same	FILE_TIME returns a file's DOS date and time through FINDFIRST, or 0; used by the object and assembly writers and, as an existence test, by the driver
+seg005_R5ALLOC	rtl/R5ALLOC.C	rtl/R5ALLOC.C	descriptive	1, 1 similar	MALLOC allocates a block from the malloc pool in seg005 (CODE_5 in 2.0, the 5 of the name)
+seg013_RADDSL	rtl/RADDSL.C	rtl/RADDSL.C	descriptive	1, 1 same	ADD_TRAILING_BACKSLASH adds a backslash to a directory name (add slash)
+seg038_RAHELP	rtl/RAHELP.ASM	rtl/RAHELP.ASM	descriptive	2, 2 same	the cores of the number-to-decimal routines, RTL_ULTOA_CORE and RTL_LTOA_CORE, helpers of RLTOA.ASM and RITOA10.ASM
+seg012_RATOL	rtl/RATOL.C	rtl/RATOL.C	descriptive	2, 2 same	Turbo C's run-time library: atol and atoi (RTL_ATOL, RTL_ATOI)
+seg017_RBSRCH	rtl/RBSRCH.C	rtl/RBSRCH.C	descriptive	1, 1 same	Turbo C's run-time library: bsearch (BCC_BINARY_SEARCH)
+seg018_RCHMOD	rtl/RCHMOD.C	rtl/RCHMOD.C	descriptive	1, 1 same	Turbo C's run-time library: _chmod (DOS 43h)
+seg019_RCLOSE	rtl/RCLOSE.C	rtl/RCLOSE.C	descriptive	1, 1 same	Turbo C's run-time library: _close (RTL_CLOSE, DOS 3Eh)
+seg000_RCOPY	rtl/RCOPY.ASM	rtl/RCOPY.ASM	descriptive	1, 1 same; only 1.01: F_SCOPY@; only 2.0: BCC_RUNTIME_COPY	the compiler helper F_SCOPY@, which copies a struct; the public is Borland's own name
+seg020_RCREAT	rtl/RCREAT.C	rtl/RCREAT.C	descriptive	1, 1 same	Turbo C's run-time library: _creat (RTL_CREAT, DOS 3Ch)
+seg024_RDATE	rtl/RDATE.C	rtl/RDATE.C	descriptive	2, 2 same	Turbo C's run-time library: getdate and gettime (RTL_GETDATE, RTL_GETTIME; DOS 2Ah, 2Ch)
+seg000_RDIV	rtl/RDIV.ASM	rtl/RDIV.ASM	descriptive	4, 4 same	the compiler helpers for long division, F_LDIV@, F_LUDIV@, F_LMOD@ and F_LUMOD@; the publics are Borland's own names
+seg014_RDOSAH	rtl/RDOSAH.C	rtl/RDOSAH.C	descriptive	1, 1 same	DOS_CALL_AH calls the DOS function given for AH, like the library's bdos
+seg015_RDOSPTR	rtl/RDOSPTR.C	rtl/RDOSPTR.C	descriptive	1, 1 same	RTL_DOS_CALL_PTR calls a DOS function that takes a far pointer, like the library's bdosptr
+seg022_REXEC	rtl/REXEC.C	rtl/REXEC.C	descriptive	1, 1 same	Turbo C's run-time library: _exec (RTL_EXEC, DOS 4Bh), behind spawnl
+seg023_RFFIND	rtl/RFFIND.C	rtl/RFFIND.C	descriptive	2, 2 same	Turbo C's run-time library: findfirst and findnext (FINDFIRST, FINDNEXT)
+ovr140_RFILEIO	rtl/RFILEIO.C	rtl/RFILEIO.C	descriptive	5, 5 same	the compiler's one buffered output file: CREATE_OUTPUT_FILE, OUTPUT_CHAR, CLOSE_OUTPUT_FILE, DISCARD_OUTPUT_FILE; it only writes
+seg016_RFNSPLIT	rtl/RFNSPLIT.C	rtl/RFNSPLIT.C	descriptive	3, 3 same	Turbo C's run-time library: fnsplit and fnmerge (FNSPLIT, FNMERGE)
+seg025_RGETENV	rtl/RGETENV.C	rtl/RGETENV.C	descriptive	1, 1 same	Turbo C's run-time library: getenv (RTL_GETENV)
+seg038_RMSET0	rtl/RITOA10.ASM	rtl/RMSET0.ASM	descriptive	1, 1 same	renamed from bc20/bcc's RMSET0.ASM: RTL_ITOA10 writes an int as decimal text (cwd, then the signed core RTL_LTOA_CORE of RAHELP.ASM); it is no memset, which is RMSET.C (seg039)
+seg000_RLMUL	rtl/RLMUL.ASM	rtl/RLMUL.ASM	descriptive	1, 1 same	the compiler helper for long multiplication, F_LXMUL@; the public is Borland's own name
+seg027_RLSEEK	rtl/RLSEEK.C	rtl/RLSEEK.C	descriptive	1, 1 same	Turbo C's run-time library: lseek (RTL_LSEEK, DOS 42h)
+seg000_RLSHL	rtl/RLSHL.ASM	rtl/RLSHL.ASM	descriptive	1, 1 same	the compiler helper for long shift left, F_LXLSH@; the public is Borland's own name
+seg000_RLSHR	rtl/RLSHR.ASM	rtl/RLSHR.ASM	descriptive	1, 1 same	the compiler helper for unsigned long shift right, F_LXURSH@; the public is Borland's own name
+seg038_RLTOA	rtl/RLTOA.ASM	rtl/RLTOA.ASM	descriptive	3, 3 same	number to decimal text: RTL_ULTOA10 and the long and unsigned ones beside it, like the library's ltoa
+seg042_RMMOVE	rtl/RMMOVE.C	rtl/RMMOVE.C	descriptive	1, 1 same	Turbo C's run-time library: memmove (RTL_MEMMOVE)
+seg039_RMSET	rtl/RMSET.C	rtl/RMSET.C	descriptive	1, 1 same	Turbo C's run-time library: memset (RTL_MEMSET)
+seg028_ROPEN	rtl/ROPEN.C	rtl/ROPEN.C	descriptive	1, 1 same	Turbo C's run-time library: _open (RTL_OPEN, DOS 3Dh)
+seg001_RPUTS	rtl/RPUTS.C	rtl/RPUTS.C driver/USAGE.C	descriptive	2, 1 same, 1 similar	WRITE_STDOUT_STRING writes a string to standard output, like the library's fputs; in 1.01 the module also has PRINT_USAGE_AND_EXIT ("Syntax is: TCC [ options ] file[s]"), bc20/bcc's driver/USAGE.C
+seg029_RREAD	rtl/RREAD.C	rtl/RREAD.C	descriptive	1, 1 same	Turbo C's run-time library: _read (RTL_READ, DOS 3Fh)
+seg043_RSCAT	rtl/RSCAT.C	rtl/RSCAT.C	descriptive	2, 2 same	Turbo C's run-time library: strcat and strncat (STRING_APPEND, STRING_APPEND_N)
+seg031_RSCMP	rtl/RSCMP.C	rtl/RSCMP.C	descriptive	1, 1 same	Turbo C's run-time library: strcmp (COMPARE_NAME)
+seg041_RSCPY	rtl/RSCPY.C	rtl/RSCPY.C	descriptive	2, 2 same	Turbo C's run-time library: strcpy and strncpy (STRING_COPY, RTL_STRNCPY)
+seg000_RSHAR	rtl/RSHAR.ASM	rtl/RSHAR.ASM	descriptive	1, 1 same	the compiler helper for signed long shift right (as the instruction SAR), F_LXRSH@; the public is Borland's own name
+seg033_RSLEN	rtl/RSLEN.C	rtl/RSLEN.C	descriptive	1, 1 same	Turbo C's run-time library: strlen (STRING_LENGTH)
+seg000_RSTACK	rtl/RSTACK.ASM	rtl/RSTACK.ASM	descriptive	1, 1 same; only 1.01: F_SPUSH@; only 2.0: BCC_RUNTIME_BUILD	the compiler helper F_SPUSH@, which copies a struct to the stack; the public is Borland's own name
+seg030_RSTRCHR	rtl/RSTRCHR.C	rtl/RSTRCHR.C	descriptive	2, 2 same	Turbo C's run-time library: strchr and strrchr (RTL_STRCHR, STRING_FIND_CHAR)
+seg032_RSTRICMP	rtl/RSTRICMP.C	rtl/RSTRICMP.C	descriptive	1, 1 same	Turbo C's run-time library: stricmp (STRING_COMPARE)
+seg001_RSTRLOW	rtl/RSTRUPR.C	rtl/RSTRLOW.C	descriptive	1, 1 same	renamed from bc20/bcc's RSTRLOW.C: RTL_STRUPR changes a string to upper case through RTL_TOUPPER, the library's strupr; nothing in it makes lower case (strlwr)
+seg034_RTOUPPER	rtl/RTOUPPER.C	rtl/RTOUPPER.C	descriptive	1, 1 same	Turbo C's run-time library: toupper (RTL_TOUPPER)
+seg035_RACCESS	rtl/RUNLINK.C	rtl/RUNLINK.C	descriptive	1, 1 same	Turbo C's run-time library: unlink: DELETE_FILE deletes a file (DOS 41h)
+seg026_RVECT	rtl/RVECT.C	rtl/RVECT.C	descriptive	2, 2 same	Turbo C's run-time library: getvect and setvect (RTL_GETVECT, RTL_SETVECT; DOS 35h, 25h)
+seg036_RWRITE	rtl/RWRITE.C	rtl/RWRITE.C	descriptive	1, 1 same	Turbo C's run-time library: _write (RTL_WRITE, DOS 40h)
+seg040_SEARCHP	rtl/SEARCHP.C	rtl/SEARCHP.C	descriptive	1, 1 same	Turbo C's run-time library: searchpath (RTL_SEARCHPATH), finds a file in the current directory or along PATH
+seg005_R5SETBLK	rtl/SETTOP.C	rtl/SETTOP.C	descriptive	1, 1 similar	SET_PROGRAM_TOP resizes the program's memory block (DOS 4Ah) to end at the paragraph top
+seg034_TOLOWER	rtl/TOLOWER.C	rtl/TOLOWER.C	descriptive	1, 1 same	Turbo C's run-time library: tolower
+seg038_RAE41	rtl/ULDIV10.ASM	rtl/ULDIV10.ASM	descriptive	1, 1 same	RTL_ULDIV10 divides the unsigned long in DX:AX by 10
+ovr128_C124UNIT	types/CSYMTAB.C	types/CSYMTAB.C	descriptive	28, 5 same, 12 similar, 11 other	types and symbols (C mode): scopes and symbol table: lookup, declaring locals and globals, member lookup, unused/never-used/use-before-assign warnings
+ovr093_C38UNIT	types/FLDPLACE.C	types/FLDPLACE.C	descriptive	3, 3 similar	places struct members and bitfields at offsets (honouring word alignment); builds the hidden return slot address
+ovr101_C140UNIT	types/NAMEPOOL.C	types/NAMEPOOL.C	descriptive	2, 2 other	the symbol-name pool: hashes and interns names, copying new name text into pool banks
+ovr131_STOVR95	types/PTRMOD.C	types/PTRMOD.C	descriptive	1, 1 similar	builds the pointer type for a near, far, huge or _seg modifier, defaulting by memory model and function type
+ovr115_TLOOK	types/TLOOK.C	types/TLOOK.C	descriptive	1, 1 same	looks up an identifier as a type name (typedef or, with CPP_MODE, a class) in the scopes and the current class
+ovr133_C111UNIT	types/TYPEREC.C	types/TYPEREC.C	descriptive	20, 1 same, 19 similar; only 2.0: PARAMS_UNCHANGED_BY_PROMOTE ARRAY_DATA_LENGTH	builds array, function, pointer and struct type records, type sizes, alignment, flags and compatibility, and reserves array storage
+ovr063_C10TYPE	types/TYPESIZE.C	types/TYPESIZE.C	descriptive	6, 1 same, 4 similar, 1 other	type sizes and compatibility (TYPE_SIZE)

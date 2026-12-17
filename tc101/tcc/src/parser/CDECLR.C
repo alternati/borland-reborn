@@ -379,7 +379,7 @@ unsigned int far pascal BCC_STMT_BIND_TYPE(unsigned int input,unsigned int type)
         if(DCLR_SC(node,DCLR_KIND)==TK_ARRAY) {
             /* 1.01: the C type record's kind byte, TYPE_C_KIND */
             if(TYPE_B(type,TYPE_C_KIND)==TK_FUNCTION || TYPE_B(type,TYPE_C_KIND)==TK_VOID) REPORT_TYPE_NOT_ALLOWED();
-            if(TYPE_B(type,TYPE_C_KIND)==TK_ARRAY && TYPE_B(type,TYPE_C_BYTE9)!=0) DCLR_SC(node,DCLR_FLAGS)=1;
+            if(TYPE_B(type,TYPE_C_KIND)==TK_ARRAY && TYPE_B(type,TYPE_C_ARRAY_HUGE)!=0) DCLR_SC(node,DCLR_FLAGS)=1;
             type=NEW_ARRAY_TYPE(DCLR_L(node,DCLR_ARRAY_SIZE),type,DCLR_SC(node,DCLR_FLAGS));
         } else if(DCLR_SC(node,DCLR_KIND)==TK_FUNCTION) {
             second=DCLR_SC(node,DCLR_DISTANCE);first=DCLR_SC(node,DCLR_CALL_CONV);

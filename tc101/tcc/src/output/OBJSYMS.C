@@ -92,7 +92,7 @@ void far pascal EMIT_OBJ_SYMBOLS(unsigned int offset)
                     extent=1UL;
                     while(TYPE_B(item,TYPE_C_KIND)==TK_ARRAY) {
                         extent*=TYPE_UL(item,TYPE_C_SIZE);
-                        item=TYPE_W(item,TYPE_TARGET);
+                        item=TYPE_W(item,TYPE_C_ELEMENT);
                     }
                     if(extent<=127UL) OBJ_PUT_BYTE((unsigned char)extent);
                     else if(extent<=32767UL) {
@@ -260,12 +260,12 @@ static void near pascal EMIT_TYPE_DEBUG_INFO(register unsigned int node)
             --DEBUG_TYPE_COUNTER;
             return;
         }
-        kind=TYPE_B(node,TYPE_C_BYTE9)==1 ? 30 : 31;
+        kind=TYPE_B(node,TYPE_C_STRUCT_KIND)==1 ? 30 : 31;
         EMIT_STRUCT_DEBUG_INFO(node,kind);
         if(TYPE_W(node,TYPE_C_TAG_SYMBOL)) name=NODE_NAME(node);
         break;
     case TK_ARRAY:
-        EMIT_TYPE_DEBUG_INFO(TYPE_W(node,TYPE_TARGET));
+        EMIT_TYPE_DEBUG_INFO(TYPE_W(node,TYPE_C_ELEMENT));
         break;
     case TK_NEAR_PTR:
         if(TYPE_W(node,TYPE_C_PTR_BASE)) ++DEBUG_TYPE_COUNTER;
@@ -291,7 +291,7 @@ static void near pascal EMIT_TYPE_DEBUG_INFO(register unsigned int node)
         break;
     case TK_ARRAY:
         OBJ_PUT_BYTE(0x1a);
-        OBJ_PUT_INDEX(TYPE_W(TYPE_W(node,TYPE_TARGET),TYPE_C_DEBUG_INDEX));
+        OBJ_PUT_INDEX(TYPE_W(TYPE_W(node,TYPE_C_ELEMENT),TYPE_C_DEBUG_INDEX));
         break;
     case TK_NEAR_PTR:
         OBJ_PUT_BYTE(TYPE_W(node,TYPE_C_PTR_BASE) ? 0x30 : 0x15);
@@ -343,7 +343,7 @@ extern void far pascal OBJ_PUT_BYTE(unsigned char);
 
 /* ---- STOVR126 (listing ovr_1d2b_9c35:CC67) ---- */
 /* COMENT E4h list of enum members: a flag byte (80h on the last), name, value (the
-   member's MEMB_FLAGS word holds the value in the C layout). Records are cut at about
+   member's MEMB_C_OFFSET word). Records are cut at about
    210 bytes. */
 static void near pascal EMIT_ENUM_DEBUG_INFO(unsigned int node)
 {
@@ -360,7 +360,7 @@ static void near pascal EMIT_ENUM_DEBUG_INFO(unsigned int node)
         }
         OBJ_PUT_BYTE(MEMBER_W(item,MEMB_NEXT) ? 0 : 0x80);
         WRITE_DEBUG_NAME(MEMBER_W(item,MEMB_NAME));
-        OBJ_PUT_WORD(MEMBER_W(item,MEMB_FLAGS));
+        OBJ_PUT_WORD(MEMBER_W(item,MEMB_C_OFFSET));
         item=MEMBER_W(item,MEMB_NEXT);
     }
     OBJ_WRITE_RECORD(0x88);
@@ -396,12 +396,12 @@ static void near pascal EMIT_STRUCT_DEBUG_INFO(unsigned int node,unsigned int ki
     OBJ_PUT_WORD(0xE200);
     item=TYPE_W(node,TYPE_C_MEMBERS);
     while(item) {
-        if(kind==30 && MEMBER_W(item,MEMB_FLAGS)!=position) {
-            delta=MEMBER_W(item,MEMB_FLAGS)-position;
+        if(kind==30 && MEMBER_W(item,MEMB_C_OFFSET)!=position) {
+            delta=MEMBER_W(item,MEMB_C_OFFSET)-position;
             OBJ_PUT_BYTE((unsigned char)delta*8-(unsigned char)bits);
             OBJ_PUT_BYTE(0);
             OBJ_PUT_BYTE(0);
-            position=MEMBER_W(item,MEMB_FLAGS);
+            position=MEMBER_W(item,MEMB_C_OFFSET);
             bits=0;
         }
         if(OBJ_RECORD_LENGTH()>214) {

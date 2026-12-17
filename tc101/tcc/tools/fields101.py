@@ -266,6 +266,18 @@ NEW101 = {
     'TYPE_C_KIND': {'as20': 'TYPE_KIND', 'before': 'TYPE_ATTRS',
                     'comment': 'kind byte (C layout); 2.0 reads it as TYPE_KIND, which is the C++ '
                                'record\'s kind (at 2 in 1.01)'},
+    # The C layout's array and struct fields that bc20/bcc names by the C++ layout (the element)
+    # or by their 2.0 byte number (TYPE_C_BYTE9).
+    'TYPE_C_ELEMENT': {'value': 0x08, 'before': 'TYPE_C_CALL_CONV',
+                       'comment': 'C layout: array element type (2.0 reads it as TYPE_TARGET)',
+                       'where': 'TCC.EXE ovr133 NEW_ARRAY_TYPE; parser/STMTC.C'},
+    'TYPE_C_ARRAY_HUGE': {'value': 0x0A, 'before': 'TYPE_C_BYTE9',
+                          'comment': 'C layout: array: not 0 for a huge array, which may pass 64K',
+                          'where': 'types/TYPEREC.C NEW_ARRAY_TYPE, RESERVE_ARRAY_STORAGE'},
+    'TYPE_C_STRUCT_KIND': {'value': 0x0A, 'before': 'TYPE_C_BYTE9',
+                           'comment': 'C layout: 1 struct, 2 union (TYPE_C_KIND is TK_STRUCT for both)',
+                           'where': 'types/TYPEREC.C NEW_STRUCT_TYPE; output/OBJSYMS.C (debug type 1Eh or '
+                                    '1Fh); parser/CDECL.C STINIT (a union takes one initializer)'},
     # Fields that bc20/bcc's FIELDS.H leaves unnamed (readability pass, 9c); each `where` is the
     # code that shows what the field holds.
     'TAG_FRIENDS': {'value': 0x12, 'before': 'TAG_BASES',

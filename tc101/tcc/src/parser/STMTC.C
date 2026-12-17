@@ -802,10 +802,10 @@ void far pascal MARK_SYMBOLS_REFERENCED(unsigned int input)
         case EOP_ADDR:
             child=EXPR_I(node,EXPR_LEFT);
             if(EXPR_I(child,EXPR_OP)==EOP_SYMBOL || EXPR_I(child,EXPR_OP)==EOP_PARAM || EXPR_I(child,EXPR_OP)==EOP_AUTO) CSYM_W(EXPR_I(child,EXPR_LEFT),CSYM_FLAGS)|=0x1C0;
-            /* 1.01: the kind byte is TYPE_C_KIND; the element is TYPE_TARGET (8,
+            /* 1.01: the kind byte is TYPE_C_KIND; the element is TYPE_C_ELEMENT (8,
                after the count), not TYPE_C_TARGET (4, a pointer's target) */
             if(EXPR_I(child,EXPR_KIND)==TK_ARRAY) {
-                EXPR_I(child,EXPR_TYPE)=TYPE_W(EXPR_I(child,EXPR_TYPE),TYPE_TARGET);
+                EXPR_I(child,EXPR_TYPE)=TYPE_W(EXPR_I(child,EXPR_TYPE),TYPE_C_ELEMENT);
                 EXPR_I(child,EXPR_KIND)=TYPE_B(EXPR_I(child,EXPR_TYPE),TYPE_C_KIND);
             }
         default:

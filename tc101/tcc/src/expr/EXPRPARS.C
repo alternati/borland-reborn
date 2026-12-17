@@ -245,7 +245,7 @@ static unsigned int near pascal STUNARY(unsigned int name,unsigned int context)
                 TOKEN_CONST_VALUE=(unsigned long)SIZE_OF_TYPE_CHECKED_HOOK(type);
                 if(TOKEN_CONST_VALUE==0L) REPORT_ERROR(MSG_NOT_ALLOWED_TYPE);
                 _ES=TYPE_POOL;_BX=type;
-                if(ES_B(_BX,TYPE_C_KIND)==TK_ARRAY && ES_B(_BX,TYPE_C_BYTE9)) mode=8;
+                if(ES_B(_BX,TYPE_C_KIND)==TK_ARRAY && ES_B(_BX,TYPE_C_ARRAY_HUGE)) mode=8;
                 else mode=6;
                 _AX=NEW_CONST_NODE_HOOK(MODE_HOOK(mode),TOKEN_CONST_VALUE);goto result;
             }
@@ -277,7 +277,7 @@ static unsigned int near pascal STUNARY(unsigned int name,unsigned int context)
             if(TOKEN_CONST_VALUE==0L) REPORT_ERROR(MSG_NOT_ALLOWED_TYPE);
         }
         _ES=TYPE_POOL;_BX=type;
-        if(ES_B(_BX,TYPE_C_KIND)==TK_ARRAY && ES_B(_BX,TYPE_C_BYTE9)) mode=8;
+        if(ES_B(_BX,TYPE_C_KIND)==TK_ARRAY && ES_B(_BX,TYPE_C_ARRAY_HUGE)) mode=8;
         else mode=6;
         _AX=NEW_CONST_NODE_HOOK(MODE_HOOK(mode),TOKEN_CONST_VALUE);goto result;
     /* ( type ) cast, or a parenthesised expression */
@@ -326,7 +326,7 @@ valid_this:
         type=NEW_ARRAY_TYPE((unsigned long)(count+1),STRING_CHAR_TYPE,0);
         _SI=NEW_SYMBOL_NODE_HOOK(1,type,C_STRING_LITERAL_SYMBOL,mode,4);
         _BX=type;_ES=TYPE_POOL;
-        _AX=DECAY_TO_POINTER_HOOK(ES_W(_BX,TYPE_TARGET),_SI,0);goto result;
+        _AX=DECAY_TO_POINTER_HOOK(ES_W(_BX,TYPE_C_ELEMENT),_SI,0);goto result;
     default:REPORT_AND_SKIP(MSG_EXPRESSION_SYNTAX,(char far *)0);return 0;
     }
 named:
@@ -1030,8 +1030,7 @@ extern unsigned int (far pascal *NEW_BITFIELD_NODE_HOOK)(unsigned int,unsigned i
 
 /* ---- STCVTA (listing ovr_1cf8_92bb:47A7) ---- */
 /* STCVTA: builds *(member-type *)(p + offset) for the struct pointer node and member
-   record (C layout read with C++ field names: MEMB_FLAGS at offset 4 is the C offset
-   MEMB_C_OFFSET, MEMB_VALUE byte 6 is the bit offset MEMB_C_BIT_OFFSET). The pointer
+   record (C layout). The pointer
    keeps its kind, qualifiers and base (huge becomes far); a _seg pointer plus offset
    becomes a far pointer (0x2D). A bitfield member is wrapped in a bitfield node. */
 unsigned int far pascal STCVTA(unsigned int node,unsigned int member)
@@ -1093,8 +1092,8 @@ unsigned int far pascal STCVTC(register unsigned int node)
 {
     if(EXPR_W(node,EXPR_KIND)==TK_ARRAY) {
         CSYM_W(EXPR_W(node,EXPR_LEFT),CSYM_FLAGS)|=CSF_ADDRESS_TAKEN;
-        node=DECAY_TO_POINTER_HOOK(TYPE_W(EXPR_W(node,EXPR_TYPE),TYPE_TARGET),node,
-                        (int)TYPE_SC(EXPR_W(node,EXPR_TYPE),TYPE_PARAMS));
+        node=DECAY_TO_POINTER_HOOK(TYPE_W(EXPR_W(node,EXPR_TYPE),TYPE_C_ELEMENT),node,
+                        (int)TYPE_SC(EXPR_W(node,EXPR_TYPE),TYPE_C_ARRAY_HUGE));
     }
     if(EXPR_W(node,EXPR_KIND)==TK_FUNCTION) node=DECAY_TO_POINTER_HOOK(EXPR_W(node,EXPR_TYPE),node,0);
     return node;
@@ -1196,7 +1195,7 @@ unsigned int far pascal TYPECHECK_OPERATOR(int op,unsigned int left,unsigned int
         if(TYPE_B(type,TYPE_C_KIND)==TK_ARRAY) {
             node=NEW_EXPR_NODE_HOOK(EOP_DEREF,type,node,0);
             EXPR_W(node,EXPR_QUAL_FLAGS)=TYPE_SC(original,TYPE_C_PTR_QUALS);
-            result=NEW_EXPR_NODE_HOOK(EOP_ADDR,NEW_POINTER_TYPE(TYPE_W(type,TYPE_TARGET),TYPE_B(original,TYPE_C_KIND),TYPE_SC(original,TYPE_C_PTR_QUALS),TYPE_W(original,TYPE_C_PTR_BASE),TYPE_SC(original,TYPE_C_FUNC_FLAGS)),node,0);
+            result=NEW_EXPR_NODE_HOOK(EOP_ADDR,NEW_POINTER_TYPE(TYPE_W(type,TYPE_C_ELEMENT),TYPE_B(original,TYPE_C_KIND),TYPE_SC(original,TYPE_C_PTR_QUALS),TYPE_W(original,TYPE_C_PTR_BASE),TYPE_SC(original,TYPE_C_FUNC_FLAGS)),node,0);
         } else if(TYPE_B(type,TYPE_C_KIND)==TK_FUNCTION) {
             node=NEW_EXPR_NODE_HOOK(EOP_DEREF,type,node,0);
             EXPR_W(node,EXPR_QUAL_FLAGS)=TYPE_SC(original,TYPE_C_PTR_QUALS);
@@ -1532,12 +1531,12 @@ int far pascal IS_ADDRESSABLE_EXPR(register unsigned int node)
 }
 
 /* ---- STBIN7 (listing ovr_1cf8_92bb:5962) ---- */
-/* STBIN7: 1 when a member of the struct type has a flag in mask (the byte read through
-   MEMB_TYPE, offset 8, is MEMB_C_FLAGS in the C layout; mask 1 probably "const"). */
+/* STBIN7: 1 when a member of the struct type has a flag in mask (MEMB_C_FLAGS; mask 1
+   probably "const"). */
 static int near pascal STBIN7(unsigned int type,unsigned int mask)
 {
     register unsigned int member;
-    member=TYPE_W(type,TYPE_C_PARAMS);
+    member=TYPE_W(type,TYPE_C_MEMBERS);
     while(member!=0) {
         if(mask & (unsigned int)MEMBER_B(member,MEMB_C_FLAGS)) return 1;
         member=MEMBER_W(member,MEMB_NEXT);

@@ -67,10 +67,13 @@
 #define TYPE_C_PTR_BASE              0x06   /* based pointer's base name (C layout, a POOL_HASH string) */
 #define TYPE_DEBUG_ID                0x00   /* debug type id of a pointer, array or function type */
 #define TYPE_TAG_BODY                0x0C   /* struct/union/enum: its body record (LINK pool) */
+#define TYPE_C_ELEMENT               0x08   /* C layout: array element type (2.0 reads it as TYPE_TARGET) */
 #define TYPE_C_CALL_CONV             0x08   /* calling convention byte of a function (C layout) */
 #define TYPE_C_PTR_QUALS             0x08   /* C layout: pointer cv-qualifier byte (1 const, 2 volatile) */
 #define TYPE_C_FUNC_FLAGS            0x09   /* C layout: function flags (1 far, 4, 8 no prototype); near pointer segment mode */
 #define TYPE_ARRAY_COUNT             0x0A   /* array element count (long) */
+#define TYPE_C_ARRAY_HUGE            0x0A   /* C layout: array: not 0 for a huge array, which may pass 64K */
+#define TYPE_C_STRUCT_KIND           0x0A   /* C layout: 1 struct, 2 union (TYPE_C_KIND is TK_STRUCT for both) */
 #define TYPE_C_BYTE9                 0x0A   /* C layout byte 9: array huge flag; struct/union byte */
 #define TYPE_PARAMS                  0x0A   /* function parameter list (FORMAL/SYM2 records) */
 #define TYPE_PTR_BASE                0x0A   /* based pointer's base name */

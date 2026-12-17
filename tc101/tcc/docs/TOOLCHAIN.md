@@ -95,7 +95,7 @@ The 44 TCC-only matches are of the kind the survey reported: byte read-modify-wr
 (`SWAP_OPERANDS`, `IS_NAMED_OBJECT_EXPR`, eleven STMTBLK.C/CPPCTOR.C node builders and more) and
 one-byte differences in inline-assembly files (DIAG.C, CPPSCOPE.C; both are plain C in 1.01
 and merged). Modules the survey called
-whole `same` (TLOOK, STRLIT, TCHECK, TCALL, SRCSEGS, OOMHAND, RSTRICMP, RFILEIO, RPUTS, RSTRLOW,
+whole `same` (TLOOK, STRLIT, TCHECK, TCALL, SRCSEGS, OOMHAND, RSTRICMP, RFILEIO, RPUTS, RSTRUPR,
 BANKINIT) match as whole segments under both compilers: their code has none of the shapes that
 tell the two apart.
 

@@ -285,7 +285,7 @@ static unsigned int near pascal BCC_STMT_ALLOC(int kind)
             } else {
                 _BX=symbol;_ES=CSYM_POOL_SEG;result=ES_W(_BX,CSYM_TYPE);
                 _BX=result;_ES=TYPE_POOL;
-                if(ES_SC(_BX,TYPE_C_BYTE9)==kind) goto reference_done;
+                if(ES_SC(_BX,TYPE_C_STRUCT_KIND)==kind) goto reference_done;
                 DIAG_NAME_BUFFER=0;
                 REPORT_ERROR(MSG_TYPE_MISMATCH,NAME_TEXT_COPY(name));
                 goto done;
@@ -313,7 +313,7 @@ reference_done:
             _BX=result;_ES=TYPE_POOL;
             if(ES_W(_BX,TYPE_C_MEMBERS)) BCC_STMT_CHECK_NEAR(name);
             _BX=result;_ES=TYPE_POOL;
-            if(ES_SC(_BX,TYPE_C_BYTE9)!=kind) {
+            if(ES_SC(_BX,TYPE_C_STRUCT_KIND)!=kind) {
                 DIAG_NAME_BUFFER=0;
                 REPORT_ERROR(MSG_TYPE_MISMATCH,NAME_TEXT_COPY(name));
             }
@@ -682,7 +682,7 @@ again:
         if(C_DECL_DISTANCE==MOD_FAR) {
             /* 1.01: no communal (-Fc) test: a far object always gets its segment */
             _ES=TYPE_POOL;_BX=type;
-            if(ES_B(_BX,TYPE_C_KIND)==TK_ARRAY && ES_B(_BX,TYPE_C_BYTE9)!=0) _AX=ALLOC_ARRAY_SEGMENTS(type);
+            if(ES_B(_BX,TYPE_C_KIND)==TK_ARRAY && ES_B(_BX,TYPE_C_ARRAY_HUGE)!=0) _AX=ALLOC_ARRAY_SEGMENTS(type);
             else _AX=DEFINE_FAR_SEGMENT();
             linkage=_AX;
             _DI|=CSF_FAR;
@@ -715,7 +715,7 @@ define:
             if(!(ES_W(_SI,CSYM_FLAGS)&1) || OPTION_MERGE_STRINGS==0) goto ordinary_output;
             _BX=ES_W(_SI,CSYM_TYPE);_ES=TYPE_POOL;
             if(ES_B(_BX,TYPE_C_KIND)!=TK_ARRAY) goto ordinary_output;
-            _ES=CSYM_POOL_SEG;_BX=ES_W(_SI,CSYM_TYPE);_ES=TYPE_POOL;_BX=ES_W(_BX,TYPE_TARGET);
+            _ES=CSYM_POOL_SEG;_BX=ES_W(_SI,CSYM_TYPE);_ES=TYPE_POOL;_BX=ES_W(_BX,TYPE_C_ELEMENT);
             if(ES_B(_BX,TYPE_C_KIND)>TK_UCHAR) goto ordinary_output;
             {
                 temporary=1;buffer=BYTE_POOL_LENGTH();output=2;
@@ -982,7 +982,7 @@ void far pascal BCC_STMT_BIND_FIELD(unsigned int field,unsigned int name,unsigne
             if(_DI) {
                 _ES=TYPE_POOL;
                 if(ES_B(_DI,TYPE_C_KIND)==TK_ARRAY)
-                    _DI=PTR_TYPE_FOR_MODIFIER(ES_W(_DI,TYPE_TARGET),0,0,0);
+                    _DI=PTR_TYPE_FOR_MODIFIER(ES_W(_DI,TYPE_C_ELEMENT),0,0,0);
                 else {
                     _ES=TYPE_POOL;
                     if(ES_B(_DI,TYPE_C_KIND)==TK_FUNCTION)
@@ -1052,7 +1052,7 @@ unsigned int far pascal BCC_STMT_ADD_FIELD(unsigned int head,unsigned int name,u
     if(type) {
         _ES=TYPE_POOL;
         if(ES_B(type,TYPE_C_KIND)==TK_ARRAY)
-            type=PTR_TYPE_FOR_MODIFIER(ES_W(type,TYPE_TARGET),0,0,0);
+            type=PTR_TYPE_FOR_MODIFIER(ES_W(type,TYPE_C_ELEMENT),0,0,0);
         else {
             _ES=TYPE_POOL;
             if(ES_B(type,TYPE_C_KIND)==TK_FUNCTION)
@@ -1175,7 +1175,7 @@ unsigned int far pascal STINIT(unsigned int type,unsigned int fixed,unsigned int
         _BX=type;_ES=TYPE_POOL;
         if(ES_L(_BX,TYPE_C_SIZE)==0L) limit=0xFFFF;
         else {_BX=type;_ES=TYPE_POOL;limit=ES_W(_BX,TYPE_C_SIZE);}
-        _BX=type;_ES=TYPE_POOL;_BX=ES_W(_BX,TYPE_TARGET);
+        _BX=type;_ES=TYPE_POOL;_BX=ES_W(_BX,TYPE_C_ELEMENT);
         if(ES_B(_BX,TYPE_C_KIND)<=TK_UCHAR && TOKEN_TYPE==TOK_STRING) {
             _SI=0;
             do {BCC_LEX_RESTORE(mode);_SI+=(unsigned int)TOKEN_CONST_VALUE;_AX=C_NEXT_TOKEN();} while(_AX==TOK_STRING);
@@ -1198,10 +1198,10 @@ unsigned int far pascal STINIT(unsigned int type,unsigned int fixed,unsigned int
             if(fixed) FAIL(0xD7);
             initialized=1;_SI=0;
             while(_SI<limit) {
-                if(!STINIT((_BX=type,_ES=TYPE_POOL,ES_W(_BX,TYPE_TARGET)),0,mode)) return 0;
+                if(!STINIT((_BX=type,_ES=TYPE_POOL,ES_W(_BX,TYPE_C_ELEMENT)),0,mode)) return 0;
                 if(TOKEN_TYPE!=TOK_COMMA && TOKEN_TYPE!=TOK_SEMICOLON && TOKEN_TYPE!=TOK_RBRACE) FAIL(0xC9);
                 ++_SI;
-                _BX=type;_ES=TYPE_POOL;if(ES_B(_BX,TYPE_C_BYTE9)) ADVANCE_IF_SEGMENT_FULL();
+                _BX=type;_ES=TYPE_POOL;if(ES_B(_BX,TYPE_C_ARRAY_HUGE)) ADVANCE_IF_SEGMENT_FULL();
                 if(TOKEN_TYPE==TOK_COMMA && _SI<limit) _AX=C_NEXT_TOKEN();
                 if(TOKEN_TYPE==TOK_RBRACE || TOKEN_TYPE==TOK_SEMICOLON) goto array_done;
             }
@@ -1211,9 +1211,9 @@ unsigned int far pascal STINIT(unsigned int type,unsigned int fixed,unsigned int
             while(TOKEN_TYPE!=TOK_RBRACE) {
                 if(_SI>=limit) {REPORT_ERROR(MSG_TOO_MANY_INITIALIZERS);limit=0xFFFF;}
                 initialized=1;
-                if(!STINIT((_BX=type,_ES=TYPE_POOL,ES_W(_BX,TYPE_TARGET)),0,mode)) return 0;
+                if(!STINIT((_BX=type,_ES=TYPE_POOL,ES_W(_BX,TYPE_C_ELEMENT)),0,mode)) return 0;
                 if(TOKEN_TYPE!=TOK_COMMA && TOKEN_TYPE!=TOK_RBRACE) FAIL(0xC9);
-                _BX=type;_ES=TYPE_POOL;if(ES_B(_BX,TYPE_C_BYTE9)) ADVANCE_IF_SEGMENT_FULL();
+                _BX=type;_ES=TYPE_POOL;if(ES_B(_BX,TYPE_C_ARRAY_HUGE)) ADVANCE_IF_SEGMENT_FULL();
                 if(TOKEN_TYPE==TOK_COMMA) _AX=C_NEXT_TOKEN();
                 ++_SI;
             }
@@ -1224,24 +1224,24 @@ array_done:
         _BX=type;_ES=TYPE_POOL;
         if(ES_L(_BX,TYPE_C_SIZE)==0L) {
             if(fixed==0) REPORT_ERROR(MSG_SIZE_TYPE_UNKNOWN_ZERO);
-            else type=NEW_ARRAY_TYPE((unsigned long)_SI,(_BX=type,_ES=TYPE_POOL,ES_W(_BX,TYPE_TARGET)),0);
+            else type=NEW_ARRAY_TYPE((unsigned long)_SI,(_BX=type,_ES=TYPE_POOL,ES_W(_BX,TYPE_C_ELEMENT)),0);
             TYPE_POOL_LENGTH_MARK=TYPE_POOL_LENGTH;
             break;
         }
         _BX=type;_ES=TYPE_POOL;
         if(ES_L(_BX,TYPE_C_SIZE)>(long)_SI) {
             _BX=type;_ES=TYPE_POOL;
-            if(ES_B(_BX,TYPE_C_BYTE9)) RESERVE_ARRAY_REMAINDER(type,_SI);
+            if(ES_B(_BX,TYPE_C_ARRAY_HUGE)) RESERVE_ARRAY_REMAINDER(type,_SI);
             else {
                 _BX=type;_ES=TYPE_POOL;
-                RESERVE_BYTES_HOOK((unsigned int)((TYPE_L(type,TYPE_C_SIZE)-(long)_SI)*(unsigned long)SIZE_OF_TYPE_CHECKED_HOOK(ES_W(_BX,TYPE_TARGET))));
+                RESERVE_BYTES_HOOK((unsigned int)((TYPE_L(type,TYPE_C_SIZE)-(long)_SI)*(unsigned long)SIZE_OF_TYPE_CHECKED_HOOK(ES_W(_BX,TYPE_C_ELEMENT))));
             }
         }
         break;
     case TK_STRUCT:
         _BX=type;_ES=TYPE_POOL;_DI=ES_W(_BX,TYPE_C_MEMBERS);
         BITFIELD_INIT_BITS=0;BITFIELD_INIT_PENDING=0;
-        if(ES_B(_BX,TYPE_C_BYTE9)==2) {
+        if(ES_B(_BX,TYPE_C_STRUCT_KIND)==2) {
             _ES=MEMBER_SEGMENT;
             if(ES_B(_DI,MEMB_C_BIT_WIDTH)) {if(!BCC_STMT_BITFIELD_NEAR(_DI)) return 0;}
             else if(!STINIT((_ES=MEMBER_SEGMENT,ES_W(_DI,MEMB_C_TYPE)),0,mode)) return 0;
@@ -1259,7 +1259,7 @@ array_done:
             initialized=1;_SI=0;
             while(_DI) {
                 if(BITFIELD_INIT_PENDING) {
-                    while((_ES=MEMBER_SEGMENT,ES_W(_DI,MEMB_FLAGS))!=BITFIELD_INIT_OFFSET) {
+                    while((_ES=MEMBER_SEGMENT,ES_W(_DI,MEMB_C_OFFSET))!=BITFIELD_INIT_OFFSET) {
                         BCC_STMT_OUTPUT_NEAR((unsigned char)BITFIELD_INIT_BITS);BITFIELD_INIT_BITS>>=8;++BITFIELD_INIT_OFFSET;++_SI;
                     }
                     if(BITFIELD_INIT_BITS==0) BITFIELD_INIT_PENDING=0;
@@ -1281,7 +1281,7 @@ array_done:
             while(TOKEN_TYPE!=TOK_RBRACE && _DI) {
                 initialized=1;
                 if(BITFIELD_INIT_PENDING) {
-                    while((_ES=MEMBER_SEGMENT,ES_W(_DI,MEMB_FLAGS))>BITFIELD_INIT_OFFSET) {
+                    while((_ES=MEMBER_SEGMENT,ES_W(_DI,MEMB_C_OFFSET))>BITFIELD_INIT_OFFSET) {
                         BCC_STMT_OUTPUT_NEAR((unsigned char)BITFIELD_INIT_BITS);BITFIELD_INIT_BITS>>=8;++BITFIELD_INIT_OFFSET;++_SI;
                     }
                     if(BITFIELD_INIT_BITS==0) BITFIELD_INIT_PENDING=0;
@@ -1351,8 +1351,8 @@ static unsigned int near pascal BCC_STMT_BITFIELD_NEAR(unsigned int member)
     _ES=MEMBER_SEGMENT;
     value=((1<<ES_B(_DI,MEMB_C_BIT_WIDTH))-1)&(_ES=EXPR_POOL_SEG,ES_W(_SI,EXPR_LEFT));
     _ES=MEMBER_SEGMENT;
-    BITFIELD_INIT_BITS+=value<<ES_B(_DI,MEMB_VALUE);
-    BITFIELD_INIT_OFFSET=ES_W(_DI,MEMB_FLAGS);
+    BITFIELD_INIT_BITS+=value<<ES_B(_DI,MEMB_C_BIT_OFFSET);
+    BITFIELD_INIT_OFFSET=ES_W(_DI,MEMB_C_OFFSET);
     if(braces) {
         if(TOKEN_TYPE!=TOK_RBRACE) {REPORT_AND_SKIP(MSG_EXPECTED_230,(char far *)0);return 0;}
         _AX=C_NEXT_TOKEN();
