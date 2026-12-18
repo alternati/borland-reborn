@@ -52,8 +52,9 @@ STRUCT_ARGUMENTS = {
     "MAKE_MEMBER_NODE": ("u16", ["u16", "u16", "u16", "u16"], False, False),
     # parser/EXTDECL.C DECLARE_TYPEDEF(type, struct DeclarationAttributes {storage, calling,
     # qualifier}, name): the 3-byte structure takes 4 bytes; its high word is the qualifier
-    # and a pad byte, which is not compared
-    "DECLARE_TYPEDEF": ("void", ["u16", "u8", "u16", "u16"], False, False),
+    # and a pad byte.  1.01 (-a) sizes the structure 4 and copies all of it into the
+    # symbol, pad byte included (SYM_STORAGE+3), so the high word is taken whole (u16)
+    "DECLARE_TYPEDEF": ("void", ["u16", "u16", "u16", "u16"], False, False),
     # parser/EXTDECL.C DECLARE_VARIABLE(input, name, token, defining, struct
     # DeclarationAttributes): the structure's high word (qualifier and a pad byte) first
     "DECLARE_VARIABLE": ("u16", ["u16", "u16", "u16", "u8", "u8", "u16"], False, False),
@@ -78,8 +79,10 @@ STRUCT_ARGUMENTS = {
     # retf 4), the pad byte in DH the argument's; BCC.EXE through a hidden far pointer
     # (retf 8).  The high word whole, as for PARSE_TYPE_MODIFIERS
     "BCC_STMT_BEGIN": ("u32", ["u16", "u16"], False, False),
-    # parser/CDECLR.C NEW_DECLARATOR_NODE(kind, value, first, second, flags, struct Flags)
-    "NEW_DECLARATOR_NODE": ("u16", ["u16", "i32", "u16", "u16", "u8", "u8", "u16"], True, False),
+    # parser/CDECLR.C NEW_DECLARATOR_NODE(kind, value, first, second, flags, struct C16Spec).
+    # 1.01 (-a) sizes the structure 4 and copies all of it into the node, pad byte included
+    # (DCLR_EXTRA_MODS+1), so its high word is taken whole (u16), as for DECLARE_TYPEDEF
+    "NEW_DECLARATOR_NODE": ("u16", ["u16", "i32", "u16", "u16", "u8", "u16", "u16"], True, False),
     # cpp/CPPCTOR.C ADD_UNIQUE_PARAM(list, struct ParameterItem {next, type, offset, scope,
     # qualifier, used}, found): the 9-byte record takes 10 bytes, its words last first; the
     # high word is used and a pad byte, which is not compared

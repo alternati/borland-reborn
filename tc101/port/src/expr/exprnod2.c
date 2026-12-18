@@ -11,7 +11,10 @@
    but for names and constants); the file's other functions are not translated yet.
 
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
-   BCC_NODE_INTEGER (the same but for names and constants). */
+   BCC_NODE_INTEGER (the same but for names and constants).
+
+   Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   BCC_NODE_NORMALIZE, NEW_BITFIELD_NODE_ALT (the same but for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -194,4 +197,40 @@ u16 BCC_NODE_INTEGER(u16 type, i32 value)
     NW(node, 2) = kind_of;
     SD(MK_FP(EXPR_POOL_SEG, node + 10)) = value;
     return node;
+}
+
+/* ---- stage 10c part 5: NEW_BITFIELD_NODE_ALT, BCC_NODE_NORMALIZE ---- */
+
+/* a bitfield access node (EOP_BITFIELD) of left: first the width, second the shift */
+u16 NEW_BITFIELD_NODE_ALT(u16 left, u16 type, u8 first, u8 second)
+{
+    u16 node = new_node();
+    NW(node, EXPR_TYPE) = type;
+    K(node) = EOP_BITFIELD;
+    u16 kind_of = type_kind(type);
+    NW(node, EXPR_KIND) = kind_of;
+    NW(node, EXPR_QUAL_FLAGS) = 0;
+    NB(node, EXPR_NODE_FLAGS) = 0;
+    NB(node, EXPR_NODE_FLAGS2) = 0;
+    NW(node, EXPR_LEFT) = left;
+    NB(node, EXPR_BIT_WIDTH) = first;
+    NB(node, EXPR_BIT_SHIFT) = second;
+    return node;
+}
+
+/* *p (or a bitfield of *p) into *(t = p), leaving the node reading *t */
+u16 BCC_NODE_NORMALIZE(u16 node)
+{
+    u16 root = K(node) == EOP_BITFIELD ? NW(node, EXPR_LEFT) : node;
+    u16 child = NW(root, EXPR_LEFT);
+    u16 classification = (u16)CALL_FAR(NEW_TEMPORARY_HOOK, A16(NW(child, EXPR_TYPE)));
+    u16 first = (u16)CALL_FAR(NEW_SYMBOL_NODE_HOOK, A16(5), A16(NW(child, EXPR_TYPE)), A16(classification), A16(0), A16(0));
+    u16 second = (u16)CALL_FAR(NEW_SYMBOL_NODE_HOOK, A16(5), A16(NW(child, EXPR_TYPE)), A16(classification), A16(0), A16(0));
+    NW(root, EXPR_LEFT) = second;
+    u16 binary = (u16)CALL_FAR(NEW_EXPR_NODE_HOOK, A16(EOP_ASSIGN), A16(NW(child, EXPR_TYPE)), A16(first), A16(child));
+    u16 result = (u16)CALL_FAR(NEW_EXPR_NODE_HOOK, A16(EOP_DEREF), A16(NW(root, EXPR_TYPE)), A16(binary), A16(0));
+    if (K(node) == EOP_BITFIELD)
+        result = (u16)CALL_FAR(NEW_BITFIELD_NODE_HOOK, A16(result), A16(NW(node, EXPR_TYPE)),
+                               A16(NB(node, EXPR_BIT_WIDTH)), A16(NB(node, EXPR_BIT_SHIFT)));
+    return result;
 }

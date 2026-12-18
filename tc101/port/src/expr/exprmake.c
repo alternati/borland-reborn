@@ -21,7 +21,11 @@
 
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    NARROWEST_EXPR_KIND, RETYPE_EXPR_TREE, TREE_HAS_SIDE_EFFECTS (the same but for names and
-   constants). */
+   constants).
+
+   Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   CONVERT_EXPRESSION_TYPE, HOIST_LVALUE_ADDR_TO_TEMP, NEW_BITFIELD_NODE, NEW_CONSTANT_EXPR,
+   NEW_REAL_CONSTANT_NODE (the same but for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -371,4 +375,224 @@ i16 TREE_HAS_SIDE_EFFECTS(u16 node)
         }
     }
     return 0;
+}
+
+/* ---- stage 10c part 5: the rest of the file ---- */
+
+#define LANGUAGE_MODE B(LANGUAGE_MODE_P)
+#define LANG_ANSI 1
+#define VALUE_AT(node) MK_FP(EXPR_POOL_SEG, (node) + EXPR_LEFT)
+
+/* an integer constant of type with the long value */
+u16 NEW_CONSTANT_EXPR(u16 type, i32 value)
+{
+    u16 node = POOL_ALLOC(EXPR_POOL_SEG_P, EXPR_C_RECSIZE);
+    EXPR_I(node, EXPR_TYPE) = (i16)type;
+    EXPR_I(node, EXPR_OP) = EOP_CONST;
+    EXPR_I(node, EXPR_QUAL_FLAGS) = 0;
+    EXPR_B(node, EXPR_NODE_FLAGS) = 0;
+    EXPR_B(node, EXPR_NODE_FLAGS2) = 0;
+    if (type)
+        EXPR_I(node, EXPR_KIND) = type_kind(type);
+    else
+        EXPR_I(node, EXPR_KIND) = TK_UNDEFINED;
+    SD(VALUE_AT(node)) = value;
+    return node;
+}
+
+/* a floating constant (EOP_REAL) from the 10 bytes at value */
+u16 NEW_REAL_CONSTANT_NODE(farptr value, u16 type)
+{
+    u16 node = POOL_ALLOC(EXPR_POOL_SEG_P, EXPR_C_RECSIZE);
+    EXPR_I(node, EXPR_TYPE) = (i16)type;
+    EXPR_I(node, EXPR_OP) = EOP_REAL;
+    EXPR_I(node, EXPR_KIND) = type_kind(type);
+    EXPR_I(node, EXPR_QUAL_FLAGS) = 0;
+    EXPR_B(node, EXPR_NODE_FLAGS) = 0;
+    EXPR_B(node, EXPR_NODE_FLAGS2) = 0;
+    RTL_MEMMOVE(VALUE_AT(node), value, 10);
+    return node;
+}
+
+/* a bitfield access (EOP_BITFIELD) of value: left the width, right the shift */
+u16 NEW_BITFIELD_NODE(u16 value, u16 type, u8 left, u8 right)
+{
+    u16 node = POOL_ALLOC(EXPR_POOL_SEG_P, EXPR_C_RECSIZE);
+    EXPR_W(node, EXPR_TYPE) = type;
+    EXPR_W(node, EXPR_OP) = EOP_BITFIELD;
+    EXPR_W(node, EXPR_KIND) = type_kind(type);
+    EXPR_W(node, EXPR_QUAL_FLAGS) = 0;
+    EXPR_B(node, EXPR_NODE_FLAGS) = 0;
+    EXPR_B(node, EXPR_NODE_FLAGS2) = 0;
+    EXPR_W(node, EXPR_LEFT) = value;
+    EXPR_B(node, EXPR_BIT_WIDTH) = left;
+    EXPR_B(node, EXPR_BIT_SHIFT) = right;
+    return node;
+}
+
+/* an integer constant's value as a long double, rounded to the kind; in strict ANSI an
+   out-of-range value is an error */
+static u16 integer_to_real(u16 current, u16 oldkind, u16 kind, u16 type)
+{
+    u16 mark = scratch_mark();
+    farptr temp = scratch_alloc(10);
+    if (EXPR_FLAGS_AT(oldkind) & KF_UNSIGNED)
+        RTL_ULONG_TO_LDOUBLE((u32)EXPR_L(current, EXPR_VALUE), temp);
+    else
+        RTL_LONG_TO_LDOUBLE(EXPR_L(current, EXPR_VALUE), temp);
+    if (kind == TK_FLOAT)
+        RTL_LDOUBLE_ROUND_TO_FLOAT(temp);
+    else if (kind == TK_DOUBLE)
+        RTL_LDOUBLE_ROUND_TO_DOUBLE(temp);
+    if (LANGUAGE_MODE == LANG_ANSI && LEX_COMPARE(temp))
+        REPORT_ERROR(MSG_NUMERIC_CONSTANT_TOO);
+    u16 node = NEW_REAL_CONSTANT_NODE(temp, type);
+    scratch_release(mark);
+    return node;
+}
+
+/* a floating constant rounded to float or double, or made an integer constant */
+static u16 real_constant_to(u16 current, u16 kind, u16 type)
+{
+    u16 mark = scratch_mark();
+    farptr temp = scratch_alloc(10);
+    RTL_MEMMOVE(temp, VALUE_AT(current), 10);
+    if (kind == TK_FLOAT) {
+        RTL_LDOUBLE_ROUND_TO_FLOAT(temp);
+        RTL_MEMMOVE(VALUE_AT(current), temp, 10);
+    } else if (kind == TK_DOUBLE) {
+        RTL_LDOUBLE_ROUND_TO_DOUBLE(temp);
+        RTL_MEMMOVE(VALUE_AT(current), temp, 10);
+    } else if (kind != TK_LDOUBLE) {
+        if (EXPR_FLAGS_AT(kind) & KF_UNSIGNED) {
+            u32 value = RTL_LDOUBLE_TO_ULONG(temp);
+            EXPR_L(current, EXPR_VALUE) = (i32)value;
+        } else {
+            i32 value = RTL_LDOUBLE_TO_LONG(temp);
+            EXPR_L(current, EXPR_VALUE) = value;
+        }
+        EXPR_W(current, EXPR_OP) = EOP_CONST;
+    }
+    scratch_release(mark);
+    return retype(current, kind, type);
+}
+
+/* node converted to type: the new tree, or 0 when the conversion is impossible (to an
+   array, function, struct or union; between a pointer and a floating type; from void,
+   struct or union), which the caller reports.  An error node comes back unchanged; enums
+   convert as their int or char type (1.01: the enum test reads the C record's kind byte,
+   TYPE_C_KIND).  Constants are converted now, with the run-time library's long double
+   helpers for floating values */
+u16 CONVERT_EXPRESSION_TYPE(u16 node, u16 type)
+{
+    u16 current = node;
+    if (EXPR_W(current, EXPR_OP) == EOP_ERROR)
+        return current;
+    current = FOLD_EXPRESSION(current);
+    if (TYPE_B(type, TYPE_C_KIND) == TK_ENUM)
+        type = TYPE_W(type, TYPE_C_SIZE) == 1 ? mode_type(TK_CHAR) : PLAIN_INT_TYPE;
+    if (EXPR_W(current, EXPR_TYPE) == type)
+        return current;
+    u16 oldkind = EXPR_W(current, EXPR_KIND);
+    u16 kind = type_kind(type);
+    /* first, targets that need no work or are impossible */
+    switch (kind) {
+    case TK_VOID:
+        return new_node(EOP_CAST, type, current, 0);
+    case TK_ARRAY: case TK_FUNCTION: case TK_STRUCT: case TK_UNION:
+        return 0;
+    case TK_NEAR_PTR: case TK_SEG_PTR: case TK_FAR_PTR: case TK_HUGE_PTR:
+        if (EXPR_W(current, EXPR_OP) == EOP_ADDR && oldkind == kind &&
+            TYPE_RECORDS_COMPATIBLE(EXPR_W(current, EXPR_TYPE), type, 1)) {
+            EXPR_W(current, EXPR_TYPE) = type;
+            return current;
+        }
+        break;
+    }
+    /* then sources: pointers (a based pointer becomes far first), floats, void */
+    switch (oldkind) {
+    case TK_NEAR_PTR: case TK_SEG_PTR: case TK_FAR_PTR: case TK_HUGE_PTR:
+        if (EXPR_FLAGS_AT(kind) & KF_FLOATING)
+            return 0;
+        if ((i16)CALL_FAR(IS_BASED_POINTER_HOOK, A16(EXPR_W(current, EXPR_TYPE))) && kind == TK_FAR_PTR)
+            current = APPLY_BASED_POINTER_C(current);
+        if (EXPR_W(current, EXPR_OP) == EOP_CONST && kind == TK_FAR_PTR && oldkind != TK_FAR_PTR)
+            return new_node(EOP_CAST, type, current, 0);
+        if (LANGUAGE_MODE != LANG_ANSI && kind == oldkind) {
+            u16 from = (u16)CALL_FAR(GET_TYPE_FLAGS_ALT_HOOK, A16(EXPR_W(current, EXPR_TYPE)));
+            if (from == (u16)CALL_FAR(GET_TYPE_FLAGS_ALT_HOOK, A16(type))) {
+                EXPR_W(current, EXPR_TYPE) = type;
+                return current;
+            }
+        }
+        break;
+    case TK_FLOAT: case TK_DOUBLE:
+        if (EXPR_FLAGS_AT(kind) & KF_PTR_OR_SEG)
+            return 0;
+        break;
+    case TK_VOID: case TK_STRUCT: case TK_UNION:
+        return 0;
+    }
+    /* an addressable object (a symbol or *p) narrowed to a smaller integer or pointer is
+       read with the smaller type (far to _seg reads the segment word) */
+    if (LANGUAGE_MODE != LANG_ANSI && IS_ADDRESSABLE_NODE(current) && !(EXPR_FLAGS_AT(oldkind) & KF_FLOATING) &&
+        !(EXPR_FLAGS_AT(kind) & KF_FLOATING)) {
+        u16 size = (u16)CALL_FAR(SIZE_OF_TYPE_CHECKED_HOOK, A16(type));
+        u16 oldsize = (u16)CALL_FAR(SIZE_OF_TYPE_CHECKED_HOOK, A16(EXPR_W(current, EXPR_TYPE)));
+        if (size > oldsize)
+            return new_node(EOP_CAST, type, current, 0);
+        SEG_PTR_FROM_FAR_ADJUST(current, oldkind, kind);
+        return retype(current, kind, type);
+    }
+    if (EXPR_W(current, EXPR_OP) == EOP_ADDR && (EXPR_FLAGS_AT(kind) & KF_PTR_OR_SEG))
+        return retype(current, kind, type);
+    if (LANGUAGE_MODE != LANG_ANSI && KIND_INFO(oldkind * 4) == KIND_INFO(kind * 4))
+        return retype(current, kind, type);
+    /* an integer constant: the value converted now */
+    if (EXPR_W(current, EXPR_OP) == EOP_CONST) {
+        switch (kind) {
+        case TK_FLOAT: case TK_DOUBLE: case TK_LDOUBLE:
+            return integer_to_real(current, oldkind, kind, type);
+        case TK_SEG_PTR:
+            if (oldkind == TK_FAR_PTR || oldkind == TK_HUGE_PTR || oldkind == TK_ULONG || oldkind == TK_LONG)
+                EXPR_L(current, EXPR_VALUE) = (i32)(u32)EXPR_W(current, EXPR_RIGHT);
+            break;
+        }
+        EXPR_L(current, EXPR_VALUE) = token_convert(EXPR_L(current, EXPR_VALUE), kind);
+        return retype(current, kind, type);
+    }
+    if (EXPR_W(current, EXPR_OP) == EOP_REAL)
+        return real_constant_to(current, kind, type);
+    /* an integer expression narrowed: the narrower type pushed down into the tree where
+       the operators allow it */
+    if (LANGUAGE_MODE != LANG_ANSI && (EXPR_FLAGS_AT(kind) & KF_INTEGRAL) && (EXPR_FLAGS_AT(oldkind) & KF_INTEGRAL) &&
+        KIND_INFO(kind * 4 + 1) < KIND_INFO(oldkind * 4 + 1)) {
+        if (EXPR_RETYPE_SHAPE_AT(EXPR_W(current, EXPR_OP)) == 0)
+            return new_node(EOP_CAST, type, current, 0);
+        return RETYPE_EXPR_TREE(current, type_kind(type));
+    }
+    /* (float)(double)f gives back f */
+    if (LANGUAGE_MODE != LANG_ANSI && kind == TK_FLOAT && oldkind == TK_DOUBLE && EXPR_W(current, EXPR_OP) == EOP_CAST &&
+        EXPR_W(EXPR_W(current, EXPR_LEFT), EXPR_KIND) == TK_FLOAT)
+        return EXPR_W(current, EXPR_LEFT);
+    return new_node(EOP_CAST, type, current, 0);
+}
+
+/* node is *p (EOP_DEREF), perhaps inside a bitfield node: a temporary t made for p, node
+   changed in place to read *t, and a new tree *(t = p) (with the same bitfield wrapper)
+   returned, so that using the new tree once and node afterwards evaluates p once */
+u16 HOIST_LVALUE_ADDR_TO_TEMP(u16 node)
+{
+    u16 root = EXPR_W(node, EXPR_OP) == EOP_BITFIELD ? EXPR_W(node, EXPR_LEFT) : node;
+    u16 child = EXPR_W(root, EXPR_LEFT);
+    u16 classification = (u16)CALL_FAR(NEW_TEMPORARY_HOOK, A16(EXPR_W(child, EXPR_TYPE)));
+    u16 first = (u16)CALL_FAR(NEW_SYMBOL_NODE_HOOK, A16(5), A16(EXPR_W(child, EXPR_TYPE)), A16(classification), A16(0), A16(0));
+    u16 second = (u16)CALL_FAR(NEW_SYMBOL_NODE_HOOK, A16(5), A16(EXPR_W(child, EXPR_TYPE)), A16(classification), A16(0), A16(0));
+    EXPR_W(root, EXPR_LEFT) = second;
+    u16 binary = new_node(EOP_ASSIGN, EXPR_W(child, EXPR_TYPE), first, child);
+    u16 result = new_node(EOP_DEREF, EXPR_W(root, EXPR_TYPE), binary, 0);
+    if (EXPR_W(node, EXPR_OP) == EOP_BITFIELD)
+        result = (u16)CALL_FAR(NEW_BITFIELD_NODE_HOOK, A16(result), A16(EXPR_W(node, EXPR_TYPE)),
+                               A16(EXPR_B(node, EXPR_BIT_WIDTH)), A16(EXPR_B(node, EXPR_BIT_SHIFT)));
+    return result;
 }

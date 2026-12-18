@@ -38,7 +38,13 @@
    SIMPLIFY_ASSIGN, SIMPLIFY_EXPRESSION (the source the same).
 
    1.01: REAL_ONE and REAL_MINUS_ONE at TCC's DS:0960 and 096A (bc20/port's C named BCC's
-   09B7, 09C1). */
+   09B7, 09C1).
+
+   Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   CHECK_COMPARE_RANGE, NEGATE_CONSTANT, SIMPLIFY_BINARY, SIMPLIFY_CALL, SIMPLIFY_MEMBER,
+   SIMPLIFY_NODE.  1.01: a comma goes to SIMPLIFY_BINARY (2.0 SIMPLIFY_COMMA);
+   SIMPLIFY_MEMBER's offset is always size_t and takes a direct object's address by
+   MAKE_UNARY_NODE. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -51,6 +57,7 @@
 #include "variadic.h"
 #include "fields.h"
 #include "token.h"
+#include "stack.h"
 
 #define OP(n) EXPR_W((n), EXPR_OP)
 #define LEFT(n) EXPR_W((n), EXPR_LEFT)
@@ -1052,5 +1059,253 @@ u16 SIMPLIFY_UNARY(u16 expr, u16 flags, u16 mode)
     }
     if (old)
         FREE_EXPR_NODE(old);
+    return expr;
+}
+
+/* ---- stage 10c part 5: the rest of the file's similar functions ---- */
+
+#define RANGE_MIN(kind) SD(fp_add(TYPE_RANGE_TABLE_P, (kind) * 8))
+#define RANGE_MAX(kind) SD(fp_add(TYPE_RANGE_TABLE_P, (kind) * 8 + 4))
+#define ENF_ANALYZED 1               /* ../tcc/src/include/SYMKIND.H */
+#define ENF_BITFIELD 4
+#define SYF_ASSIGNED 2
+
+/* an integer or floating constant negated in place (a long double by its sign bit) */
+void NEGATE_CONSTANT(u16 expr)
+{
+    if (OP(expr) == EOP_CONST)
+        VALUE(expr) = token_convert((i32)(0u - (u32)VALUE(expr)), TYPE_W(TYPE_OF(expr), TYPE_KIND));
+    else if (OP(expr) == EOP_REAL) {
+        u16 mark = scratch_mark();
+        farptr value = scratch_alloc(10);
+        RTL_MEMMOVE(value, MK_FP(EXPR_POOL_SEG, expr + EXPR_LEFT), 10);
+        W(fp_add(value, 8)) ^= 0x8000;
+        RTL_MEMMOVE(MK_FP(EXPR_POOL_SEG, expr + EXPR_LEFT), value, 10);
+        scratch_release(mark);
+    }
+}
+
+/* the callee (as an object) and every argument simplified; an error operand makes the
+   call an error node */
+u16 SIMPLIFY_CALL(u16 expr)
+{
+    u16 operand = SIMPLIFY_NODE(LEFT(expr), 4, 2);
+    LEFT(expr) = operand;
+    u8 zero = OP(LEFT(expr)) == EOP_ERROR;
+    for (u16 item = RIGHT(expr); item; item = LEFT(item)) {
+        operand = SIMPLIFY_NODE(RIGHT(item), 4, 1);
+        RIGHT(item) = operand;
+        if (!zero && RIGHT(item))
+            zero = OP(RIGHT(item)) == EOP_ERROR;
+    }
+    if (zero)
+        expr = REPORT_EXPR_ERROR_PLAIN(0, expr);
+    return expr;
+}
+
+/* object.member after its operands were simplified: for a variable the member offset is
+   added to the symbol leaf's offset, otherwise the member is reached as *(&object +
+   offset).  A ?:, = or EOP_MEMBER_PTR object is used through its address.  A bitfield
+   keeps its member node, its offset now 0.  A member node naming a symbol becomes a
+   silent error.  1.01 always adds a SIZE_T_TYPE offset (2.0 has a long one through a huge
+   pointer and the far form EOP_SEG_OFFSET through a _seg pointer), and takes a direct
+   object's address with MAKE_UNARY_NODE(TOK_OP_ADDRESS) (2.0 MAKE_ADDRESS_OF) */
+u16 SIMPLIFY_MEMBER(u16 expr, u16 mode)
+{
+    u16 left = LEFT(expr), right = RIGHT(expr);
+    if (OP(right) == EOP_SYMBOL)
+        return REPORT_EXPR_ERROR_PLAIN(0, expr);
+    u8 direct = OP(left) == EOP_QUESTION || OP(left) == EOP_ASSIGN || OP(left) == EOP_MEMBER_PTR;
+    if (OP(left) == EOP_SYMBOL)
+        RIGHT(left) += LEFT(right);
+    else if (LEFT(right) || direct) {
+        u16 temp = MAKE_ADDRESS_OF(left);
+        if (!direct) {
+            temp = MAKE_BINARY_NODE(TOK_PLUS, temp, MAKE_INT_CONSTANT(SIZE_T_TYPE, (i32)LEFT(right)));
+            EXPR_W(temp, EXPR_TYPE) = TYPE_OF(LEFT(temp));
+            EXPR_B(temp, EXPR_NODE_FLAGS) = ENF_ANALYZED;
+            left = SIMPLIFY_NODE(MAKE_DEREFERENCE(temp), mode == 0 ? 0 : 4, mode);
+        } else {
+            left = MAKE_UNARY_NODE(TOK_OP_ADDRESS, temp);
+            EXPR_B(left, EXPR_NODE_FLAGS) = ENF_ANALYZED;
+        }
+    }
+    EXPR_W(left, EXPR_TYPE) = TYPE_OF(expr);
+    if (EXPR_B(right, EXPR_NODE_FLAGS) & ENF_BITFIELD) {
+        LEFT(right) = 0;
+        LEFT(expr) = left;
+    } else {
+        FREE_EXPR_NODE(right);
+        FREE_EXPR_NODE(expr);
+        expr = left;
+    }
+    return expr;
+}
+
+/* "constant out of range in comparison" when a comparison of an integer variable smaller
+   than long with a constant is always true or false.  A constant on the left swaps the
+   comparison through COMPARE_NEGATE_TABLE (which holds the mirrored operator) */
+void CHECK_COMPARE_RANGE(u16 expr)
+{
+    i32 value;
+    i16 kind, op = (i16)OP(expr);
+    if (OP(LEFT(expr)) == EOP_CONST) {
+        value = VALUE(LEFT(expr));
+        kind = (i16)TYPE_W(TYPE_OF(RIGHT(expr)), TYPE_KIND);
+        op = COMPARE_NEGATE_TABLE_AT(op);
+    } else {
+        value = VALUE(RIGHT(expr));
+        kind = (i16)TYPE_W(TYPE_OF(LEFT(expr)), TYPE_KIND);
+    }
+    if (kind >= TK_LONG)
+        return;
+    if (EXPR_FLAGS_AT(kind) & KF_UNSIGNED) {
+        u16 low = (u16)value;
+        if ((i32)low > RANGE_MAX(kind) || (op == EOP_GE && value == 0) || (op == EOP_LE && (i32)low >= RANGE_MAX(kind)))
+            REPORT_DIAGNOSTIC_AT(MSG_CONSTANT_OUT_RANGE, 0, 0, EXPR_W(expr, EXPR_SRC_LINE), 0);
+    } else if (RANGE_MAX(kind) < value || RANGE_MIN(kind) > value || (op == EOP_GE && RANGE_MIN(kind) == value) ||
+               (op == EOP_LE && RANGE_MAX(kind) == value))
+        REPORT_DIAGNOSTIC_AT(MSG_CONSTANT_OUT_RANGE, 0, 0, EXPR_W(expr, EXPR_SRC_LINE), 0);
+}
+
+/* a binary node's operands simplified and the operator's rule applied.  Operators with a
+   side effect (EXPR_OP_FLAGS 1: assignments) have an object on the left (mode 2), read and
+   written (flags 6), only written (flags 2 added) for plain =; the left of "." keeps the
+   caller's mode and flags.  An error operand makes the node an error node.  1.01 simplifies
+   commas here too (2.0 has SIMPLIFY_COMMA): the left operand discarded, the right with the
+   caller's mode, a side-effect-free left operand (or right one, discarded) dropped */
+u16 SIMPLIFY_BINARY(u16 expr, u16 flags, u16 mode)
+{
+    u16 old = 0, level;
+    u8 relation = EXPR_OP_FLAGS_AT(OP(expr)) & 1;
+    u16 want = (mode == 0 && !relation) ? 0 : 4;
+    if (OP(expr) == EOP_COMMA)
+        level = 0;
+    else if (OP(expr) == EOP_DOT)
+        level = mode;
+    else if (relation)
+        level = 2;
+    else
+        level = 1;
+    if (OP(expr) == EOP_ASSIGN)
+        flags |= 2;
+    else if (relation)
+        flags = 6;
+    else if (OP(expr) != EOP_DOT)
+        flags = want;
+    u16 operand = SIMPLIFY_NODE(LEFT(expr), flags, level);
+    LEFT(expr) = operand;
+    level = (OP(expr) == EOP_COMMA || OP(expr) == EOP_ANDAND || OP(expr) == EOP_OROR) ? mode : 1;
+    operand = SIMPLIFY_NODE(RIGHT(expr), want, level);
+    RIGHT(expr) = operand;
+    if (LEFT(expr) && OP(LEFT(expr)) == EOP_ERROR) {
+        old = expr;
+        expr = LEFT(old);
+        FREE_EXPR_TREE(RIGHT(old));
+    }
+    if (OP(expr) && RIGHT(expr) && OP(RIGHT(expr)) == EOP_ERROR) {
+        old = expr;
+        expr = RIGHT(old);
+        FREE_EXPR_TREE(LEFT(old));
+    }
+    if (OP(expr)) {
+        switch (OP(expr)) {
+        case EOP_DOT: expr = SIMPLIFY_MEMBER(expr, mode); break;
+        case EOP_MUL: expr = SIMPLIFY_MULTIPLY(expr, mode); break;
+        case EOP_DIV: expr = SIMPLIFY_DIVIDE(expr); break;
+        case EOP_MOD: expr = SIMPLIFY_MODULO(expr); break;
+        case EOP_ADD: expr = SIMPLIFY_ADD(expr); break;
+        case EOP_SEG_OFFSET: expr = FOLD_FAR_POINTER_CONSTANT(expr); break;
+        case EOP_SUB: expr = SIMPLIFY_SUBTRACT(expr); break;
+        case EOP_AND: expr = SIMPLIFY_AND(expr); break;
+        case EOP_XOR: expr = SIMPLIFY_XOR(expr); break;
+        case EOP_OR: expr = SIMPLIFY_OR(expr); break;
+        case EOP_SHL: expr = SIMPLIFY_SHIFT(expr, 1); break;
+        case EOP_SHR: expr = SIMPLIFY_SHIFT(expr, -1); break;
+        case EOP_LT: expr = SIMPLIFY_COMPARISON(expr, 0, -1); break;
+        case EOP_GT: expr = SIMPLIFY_COMPARISON(expr, 0, 1); break;
+        case EOP_LE: expr = SIMPLIFY_COMPARISON(expr, 1, -1); break;
+        case EOP_GE: expr = SIMPLIFY_COMPARISON(expr, 1, 1); break;
+        case EOP_EQ: expr = SIMPLIFY_COMPARISON(expr, 1, 0); break;
+        case EOP_NE: expr = SIMPLIFY_COMPARISON(expr, 0, 0); break;
+        case EOP_COMMA:
+            if (IS_SIDE_EFFECT_FREE(LEFT(expr))) {
+                old = expr;
+                expr = RIGHT(expr);
+                FREE_EXPR_TREE(LEFT(old));
+            } else if (mode == 0 && IS_SIDE_EFFECT_FREE(RIGHT(expr))) {
+                old = expr;
+                expr = LEFT(expr);
+                FREE_EXPR_TREE(RIGHT(old));
+            }
+            break;
+        case EOP_ASSIGN: expr = SIMPLIFY_ASSIGN(expr); break;
+        }
+    }
+    if (old)
+        FREE_EXPR_NODE(old);
+    return expr;
+}
+
+/* the dispatcher.  Symbol leaves record their use and may warn about use before
+   definition (not for storage classes 1, 2, 3, 7 and 10, probably those always
+   initialised such as statics and functions).  Discarded, a side-effect-free result is
+   freed and 0 returned.  1.01 sends commas to SIMPLIFY_BINARY */
+u16 SIMPLIFY_NODE(u16 expr, u16 flags, u16 mode)
+{
+    STACK_CHECK(SIMPLIFY_NODE);     /* if(_SP<STACK_FLOOR) REPORT_FATAL(MSG_OUT_MEMORY) */
+    if (expr) {
+        switch (OP(expr)) {
+        case EOP_CALL:
+            expr = SIMPLIFY_CALL(expr);
+            break;
+        case EOP_CAST:
+            expr = SIMPLIFY_CAST(expr, flags, mode);
+            break;
+        case EOP_NEG: case EOP_COMPL: case EOP_NOT: case EOP_DEREF: case EOP_ADDR:
+        case EOP_INC: case EOP_DEC: case EOP_PLUS:
+            expr = SIMPLIFY_UNARY(expr, flags, mode);
+            break;
+        case EOP_ADD: case EOP_SUB: case EOP_MUL: case EOP_DIV: case EOP_MOD: case EOP_SHL:
+        case EOP_SHR: case EOP_AND: case EOP_OR: case EOP_XOR: case EOP_ASSIGN: case EOP_ADD_ASSIGN:
+        case EOP_SUB_ASSIGN: case EOP_MUL_ASSIGN: case EOP_DIV_ASSIGN: case EOP_MOD_ASSIGN: case EOP_SHL_ASSIGN:
+        case EOP_SHR_ASSIGN: case EOP_AND_ASSIGN: case EOP_OR_ASSIGN: case EOP_XOR_ASSIGN: case EOP_EQ: case EOP_NE:
+        case EOP_GT: case EOP_LT: case EOP_GE: case EOP_LE: case EOP_LIST: case EOP_SEG_OFFSET: case EOP_DOT:
+        case EOP_COMMA:
+            expr = SIMPLIFY_BINARY(expr, flags, mode);
+            break;
+        case EOP_ANDAND:
+            expr = SIMPLIFY_LOGICAL_AND(expr, mode);
+            break;
+        case EOP_OROR:
+            expr = SIMPLIFY_LOGICAL_OR(expr, mode);
+            break;
+        case EOP_QUESTION:
+            expr = SIMPLIFY_CONDITIONAL(expr, mode);
+            break;
+        case EOP_SYMBOL: {
+            u16 symbol = LEFT(expr);
+            switch (SYM_B(symbol, SYM_STORAGE_CLASS) >> 3) {
+            case 1: case 2: case 3: case 7: case 10:
+                break;
+            default:
+                if (TYPE_W(TYPE_OF(expr), TYPE_KIND) == TK_FUNCTION)
+                    flags &= (u16)~2;
+                SYM_B(symbol, SYM_FLAGS) |= (u8)flags;
+                if (LOOP_NEST_FACTOR == 1 && (flags & 4) && !(SYM_B(symbol, SYM_FLAGS) & SYF_ASSIGNED)) {
+                    REPORT_DIAGNOSTIC_AT(MSG_POSSIBLE_USE_BEFORE, (i32)SYMBOL_NAME_TEXT(symbol), 0,
+                                         EXPR_W(expr, EXPR_SRC_LINE), EXPR_W(expr, EXPR_SRC_WORD3));
+                    SYM_B(symbol, SYM_FLAGS) |= SYF_ASSIGNED;
+                }
+                break;
+            }
+            break;
+        }
+        }
+    }
+    if (mode == 0 && IS_SIDE_EFFECT_FREE(expr)) {
+        FREE_EXPR_TREE(expr);
+        expr = 0;
+    }
     return expr;
 }

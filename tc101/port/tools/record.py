@@ -218,7 +218,9 @@ def boundary(functions):
     be called through a pointer): what their translations call as stand-ins"""
     import ready
     where, _, graph = ready.call_graph()
-    done = set(genadapters.prototypes())
+    # the statics the port runs as helpers under other names run in the port too: what
+    # they call is reached
+    done = set(genadapters.prototypes()) | RUN_THROUGH
     out, seen, todo = set(), set(), list(functions)
     # functions called through pointers (callbacks, hook tables) are not in the call graph:
     # every function whose address is taken somewhere may be called that way
@@ -254,8 +256,13 @@ def boundary(functions):
 # another name, protos.h giving theirs to another function: never a boundary of a recording,
 # the recorder runs through them as replay runs the helper.  EXPR_REGISTER_NEED: INLINEXP.C's
 # far static (ovr090:04AB, the name's offset here; inlinexp.c's param_index), FLOWBLK.C's
-# near one (ovr143:0DDB) holding the name in protos.h and having no offset by it
-RUN_THROUGH = {"EXPR_REGISTER_NEED"}
+# near one (ovr143:0DDB) holding the name in protos.h and having no offset by it.  Stage 10c
+# part 5: 1.01 statics with no TCC.EXE symbol at all (carry.tsv's "-"), translated as
+# lowercase statics: EXPRDISP.C's C78 helpers (exprdisp.c), INLINEXP.C's COUNT_SYMBOL_USES
+# and PARSE_INLINE_IF (inlinexp.c).  boundary() walks through all of these to their callees
+RUN_THROUGH = {"EXPR_REGISTER_NEED", "C78_special_symbol", "C78_reconcile_pair",
+               "C78_lower_value", "C78_apply_value_type", "COUNT_SYMBOL_USES",
+               "PARSE_INLINE_IF"}
 
 
 def main():

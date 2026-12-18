@@ -35,7 +35,14 @@
    the based pointer's base text is in STRING_POOL_SEG (2.0: POOL_HASH).
 
    Stage 10c part 4 carries STCVT3 (set aside in part 3): its status word is a scratch word,
-   and replay.c maps TCC.EXE's stack address of it onto that word only below the arguments. */
+   and replay.c maps TCC.EXE's stack address of it onto that word only below the arguments.
+
+   Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   SCALE_INDEX, STASSIGN, STBIN4, STBIN5, STCVT4, STCVT7, STEVALN, STUNARY,
+   TYPECHECK_OPERATOR.  1.01: STBIN5 reads the target at TYPE_C_TARGET (+4; 2.0 +3); STUNARY
+   decays strings through TYPE_C_ELEMENT and leaves no type after the sizeof-bitfield error;
+   TYPECHECK_OPERATOR's flags are at op-8 and a compound assignment widens when the other
+   kind is larger (2.0 ranked kinds); STCVT7 has no Windows mode. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -47,6 +54,7 @@
 #include "calls.h"
 #include "fields.h"
 #include "token.h"
+#include "stack.h"
 #undef READ_UNARY
 
 #define OP(n) EXPR_W((n), EXPR_OP)
@@ -519,4 +527,896 @@ u16 STCVTC(u16 node)
     if (KIND(node) == 0x12)
         node = decay(TYPE_OF(node), node, 0);
     return node;
+}
+
+/* ---- stage 10c part 5: the rest of the file's similar functions ---- */
+
+#define TOKEN_AUX SB(TOKEN_AUX_P)
+#define TOKEN_CONST_VALUE D(TOKEN_CONST_VALUE_P)
+#define LOW W(TOKEN_CONST_VALUE_P)
+#define LANGUAGE_MODE B(LANGUAGE_MODE_P)
+#define LANG_ANSI 1                  /* ../tcc/src/include/SYMKIND.H */
+#define FF_ELLIPSIS 4                /* ../tcc/src/include/SYMKIND.H */
+#define CSF_ADDRESS_TAKEN 0x100
+#define RANGE_MIN(kind) SD(fp_add(TYPE_RANGE_TABLE_P, (kind) * 8))
+#define RANGE_MAX(kind) SD(fp_add(TYPE_RANGE_TABLE_P, (kind) * 8 + 4))
+
+/* precedence climbing: a unary expression, then binary operators of priority at least
+   minimum (equal priority only at right-associative levels), the right operand parsed with
+   the operator's priority.  mode: which token ends the expression besides the usual ones (1
+   an argument list, where commas build EOP_LIST cells; 2 a comma; 3 ':' in the middle of
+   ?:; 4 TOK_EOL, the end of a #if line).  previous is the operator left of this operand,
+   for the "ambiguous operators need parentheses" warning.  0 after a syntax error */
+u16 STEVALN(i16 minimum, u16 unary, i16 mode, i16 previous, u16 context)
+{
+    STACK_CHECK(STEVALN);     /* if(_SP<STACK_FLOOR) REPORT_FATAL(MSG_OUT_MEMORY) */
+    u16 left = STUNARY(unary, context);
+    if (!left)
+        return 0;
+    i16 associativity = LEVEL_ASSOCIATIVITY_AT(minimum);
+    for (;;) {
+        i16 token = (i16)TOKEN_TYPE;
+        if (token > TOK_GE || (mode == 4 && token == TOK_EOL) || (mode == 2 && token == TOK_COMMA) ||
+            (mode == 3 && token == TOK_COLON))
+            break;
+        i16 priority = BINARY_PRIORITY_BY_TOKEN_AT(token);
+        if (!priority)
+            break;
+        i16 op = OPERATOR_BY_TOKEN_AT(token);
+        u16 line = CURRENT_LINE;
+        LOGICAL_LINE = line;
+        if (op != previous && minimum >= 7 && priority >= 7 &&
+            ((minimum <= 12 && priority <= 12) || (minimum == 13 && priority == 12) || (minimum == 12 && priority == 13)))
+            REPORT_WARNING(MSG_AMBIGUOUS_OPERATORS);
+        if (minimum > priority || (minimum == priority && associativity == 1))
+            break;
+        u16 right;
+        if (op == EOP_QUESTION) {       /* ?: the middle up to ':', then the right at TERNARY_ELSE_LEVEL */
+            next_token();
+            right = STEVALN(0, 0, 3, 0, context);
+            if (!right)
+                return 0;
+            if (TOKEN_TYPE != TOK_COLON) {
+                REPORT_AND_SKIP(MSG_EXPRESSION_SYNTAX, 0);
+                return 0;
+            }
+            next_token();
+            u16 temp = STEVALN(TERNARY_ELSE_LEVEL, 0, mode, 0, context);
+            if (!temp)
+                return 0;
+            LOGICAL_LINE = line;
+            right = TYPECHECK_OPERATOR(EOP_COLON, right, temp);
+            left = TYPECHECK_OPERATOR(EOP_QUESTION, left, right);
+        } else {
+            next_token();
+            right = STEVALN(priority, 0, mode, op, context);
+            if (!right)
+                return 0;
+            LOGICAL_LINE = line;
+            if (op == EOP_COMMA)     /* the comma operator: in an argument list a list cell */
+                left = mode == 1 ? new_node(EOP_LIST, PLAIN_INT_TYPE, left, right) : new_node(EOP_COMMA, TYPE_OF(right), left, right);
+            else
+                left = TYPECHECK_OPERATOR(op, left, right);
+        }
+    }
+    return left;
+}
+
+/* sizeof's constant: unsigned, or unsigned long (MODE_HOOK(8)) for a huge array */
+static u16 size_constant(u16 type)
+{
+    u16 mode = (TYPE_B(type, TYPE_C_KIND) == TK_ARRAY && TYPE_B(type, TYPE_C_ARRAY_HUGE)) ? 8 : 6;
+    return new_const(mode_type(mode), TOKEN_CONST_VALUE);
+}
+
+/* the operand of a prefix operator */
+#define READ_UNARY() do { next_token(); node = STUNARY(0, context); if (!node) return 0; } while (0)
+
+/* a unary expression: a prefix operator on a unary expression, sizeof, a cast, a
+   parenthesised expression, a constant, a string literal, an identifier (or, with name
+   nonzero, the one the caller read), followed by any postfix operators.  context nonzero:
+   string literals are emitted into the data being built.  0 after a syntax error.  1.01
+   reads the C type record's kind at TYPE_C_KIND, and sets no type after "sizeof may not be
+   applied to a bit field" (2.0 int): TCC.EXE then reads a stack word never written, which
+   the port starts at 0 */
+u16 STUNARY(u16 name, u16 context)
+{
+    u16 node, other, type = 0;
+    LOGICAL_LINE = CURRENT_LINE;
+    if (name)
+        goto named;
+    switch (TOKEN_TYPE) {
+    /* prefix * & - ! ~ + ++ --: ++x and --x are built as x += 1 and x -= 1 */
+    case TOK_STAR:
+        READ_UNARY();
+        node = TYPECHECK_OPERATOR(EOP_DEREF, node, 0);
+        goto postfix;
+    case TOK_AMPERSAND:
+        READ_UNARY();
+        node = TYPECHECK_OPERATOR(EOP_ADDR, node, 0);
+        goto postfix;
+    case TOK_MINUS:
+        READ_UNARY();
+        node = TYPECHECK_OPERATOR(EOP_NEG, node, 0);
+        goto postfix;
+    case TOK_PLUS:
+        READ_UNARY();
+        if (KIND(node) == TK_UNDEFINED)
+            goto postfix;
+        if (STCVTB(node, 0x10)) {
+            node = STCVT8();
+            goto postfix;
+        }
+        node = STCVT6(node);
+        goto postfix;
+    case TOK_NOT:
+        READ_UNARY();
+        node = TYPECHECK_OPERATOR(EOP_NOT, node, 0);
+        goto postfix;
+    case TOK_TILDE:
+        READ_UNARY();
+        node = TYPECHECK_OPERATOR(EOP_COMPL, node, 0);
+        goto postfix;
+    case TOK_INC:
+        READ_UNARY();
+        other = new_const(PLAIN_INT_TYPE, 1);
+        node = TYPECHECK_OPERATOR(EOP_ADD_ASSIGN, node, other);
+        goto postfix;
+    case TOK_DEC:
+        READ_UNARY();
+        other = new_const(PLAIN_INT_TYPE, 1);
+        node = TYPECHECK_OPERATOR(EOP_SUB_ASSIGN, node, other);
+        goto postfix;
+    /* sizeof (type) or sizeof expr */
+    case TOK_SIZEOF:
+        if (next_token() == TOK_LPAREN) {
+            u16 token = next_token();
+            if (TOKEN_STARTS_TYPE(token)) {
+                type = PARSE_TYPE_NAME_PAREN();
+                if (!type)
+                    return 0;
+                TOKEN_CONST_VALUE = size_of_type(type);
+                if (!TOKEN_CONST_VALUE)
+                    REPORT_ERROR(MSG_NOT_ALLOWED_TYPE);
+                node = size_constant(type);
+                goto postfix;
+            }
+            other = STEVALN(0, 0, 0, 0, 0);
+            if (!other)
+                return 0;
+            if (TOKEN_TYPE != TOK_RPAREN) {
+                REPORT_AND_SKIP(MSG_EXPRESSION_SYNTAX, 0);
+                return 0;
+            }
+            next_token();
+        } else {
+            other = STUNARY(0, context);
+            if (!other)
+                return 0;
+        }
+        if (OP(other) == EOP_ADDR && (KIND(LEFT(other)) == TK_ARRAY || KIND(LEFT(other)) == TK_FUNCTION))
+            type = TYPE_OF(LEFT(other));
+        else if (OP(other) == EOP_BITFIELD)
+            REPORT_ERROR(MSG_SIZEOF_MAY_NOT_APPLIED);
+        else
+            type = TYPE_OF(other);
+        if (TYPE_B(type, TYPE_C_KIND) == TK_FUNCTION) {
+            REPORT_ERROR(MSG_SIZEOF_MAY_NOT_APPLIED_257);
+            TOKEN_CONST_VALUE = 1;
+        } else {
+            TOKEN_CONST_VALUE = size_of_type(type);
+            if (!TOKEN_CONST_VALUE)
+                REPORT_ERROR(MSG_NOT_ALLOWED_TYPE);
+        }
+        node = size_constant(type);
+        goto postfix;
+    /* ( type ) cast, or a parenthesised expression */
+    case TOK_LPAREN: {
+        u16 token = next_token();
+        if (TOKEN_STARTS_TYPE(token)) {
+            type = PARSE_TYPE_NAME_PAREN();
+            if (!type)
+                return 0;
+            node = STUNARY(0, context);
+            if (!node)
+                return 0;
+            other = CONVERT_EXPRESSION_TYPE(node, type);
+            if (!other) {
+                if (KIND(node) == TK_VOID)
+                    REPORT_ERROR(MSG_NOT_ALLOWED_TYPE);
+                else
+                    REPORT_INCOMPATIBLE_TYPE();
+                goto postfix;
+            }
+            node = other;
+            goto postfix;
+        }
+        node = STEVALN(0, 0, 0, 0, context);
+        if (!node)
+            return 0;
+        if (TOKEN_TYPE != TOK_RPAREN) {
+            REPORT_AND_SKIP(MSG_EXPRESSION_SYNTAX, 0);
+            return 0;
+        }
+        next_token();
+        goto postfix;
+    }
+    /* "..." in a variadic function: the address of the unnamed arguments */
+    case TOK_ELLIPSIS:
+        if (LANGUAGE_MODE == LANG_ANSI || C_DECL_SCOPE == C_GLOBAL_SCOPE ||
+            !(TYPE_B(CSYM_W(C_CURRENT_FUNCTION_SYMBOL, CSYM_TYPE), TYPE_C_FUNC_FLAGS) & FF_ELLIPSIS))
+            REPORT_ERROR(MSG_EXPRESSION_SYNTAX);
+        node = NEW_EXPR_LEAF(EOP_ELLIPSIS, PLAIN_INT_TYPE, 0);
+        node = TYPECHECK_OPERATOR(EOP_ADDR, node, 0);
+        next_token();
+        goto postfix;
+    case TOK_IDENT:
+        name = LOW;
+        next_token();
+        goto named;
+    case TOK_INT_CONST: case TOK_CHAR_CONST:
+        node = new_const(mode_type((u16)(i16)TOKEN_AUX), TOKEN_CONST_VALUE);
+        next_token();
+        goto postfix;
+    case TOK_FLOAT_CONST:
+        if (MACRO_MODE && LANGUAGE_MODE == LANG_ANSI) {
+            REPORT_AND_SKIP(MSG_ILLEGAL_USE_FLOATING, 0);
+            return 0;
+        }
+        node = NEW_REAL_CONSTANT_NODE(TOKEN_CONST_VALUE_P, mode_type((u16)(i16)TOKEN_AUX));
+        next_token();
+        goto postfix;
+    /* adjacent string literals concatenated into the byte pool: an array of char at an
+       offset in C_STRING_LITERAL_SYMBOL, decayed to a pointer */
+    case TOK_STRING: {
+        u16 start = BYTE_POOL_LENGTH(), count = 0;
+        do {
+            BCC_LEX_RESTORE((i16)context);
+            count += LOW;
+        } while (next_token() == TOK_STRING);
+        if (context) {
+            EMIT_VALUE(0);
+            if (OPTION_MERGE_STRINGS)
+                start = MERGE_DUPLICATE_BYTES(start);
+        }
+        type = NEW_ARRAY_TYPE((i32)(u16)(count + 1), STRING_CHAR_TYPE, 0);
+        node = (u16)CALL_FAR(NEW_SYMBOL_NODE_HOOK, A16(EOP_SYMBOL), A16(type), A16(C_STRING_LITERAL_SYMBOL), A16(start), A16(4));
+        node = decay(TYPE_W(type, TYPE_C_ELEMENT), node, 0);
+        goto postfix;
+    }
+    default:
+        REPORT_AND_SKIP(MSG_EXPRESSION_SYNTAX, 0);
+        return 0;
+    }
+named:
+    STDEFARG(name);
+    node = RESOLVE_IDENTIFIER(name);
+postfix:
+    for (;;) {
+        switch (TOKEN_TYPE) {
+        case TOK_INC:
+            node = TYPECHECK_OPERATOR(EOP_POSTINC, node, 0);
+            break;
+        case TOK_DEC:
+            node = TYPECHECK_OPERATOR(EOP_POSTDEC, node, 0);
+            break;
+        case TOK_LBRACKET:
+            next_token();
+            other = STEVALN(0, 0, 0, 0, context);
+            if (!other)
+                return 0;
+            if (TOKEN_TYPE != TOK_RBRACKET) {
+                REPORT_AND_SKIP(MSG_MISSING, STR_SUBSCRIPTING_2_P);
+                return 0;
+            }
+            node = BUILD_SUBSCRIPT(node, other);
+            break;
+        case TOK_LPAREN:
+            if (next_token() == TOK_RPAREN)
+                other = 0;
+            else {
+                other = STEVALN(0, 0, 1, 0, context);
+                if (!other)
+                    return 0;
+                if (TOKEN_TYPE != TOK_RPAREN) {
+                    REPORT_AND_SKIP(MSG_FUNCTION_CALL_MISSING, 0);
+                    return 0;
+                }
+            }
+            LOGICAL_LINE = CURRENT_LINE;
+            node = BUILD_FUNCTION_CALL(node, other);
+            break;
+        /* object.member: the object a struct; its address taken (a temporary address for a
+           non-lvalue such as a function result) and handled as p->member */
+        case TOK_DOT:
+            if (next_token() != TOK_IDENT) {
+                REPORT_AND_SKIP(MSG_INVALID_USE_DOT, 0);
+                return 0;
+            }
+            LOGICAL_LINE = CURRENT_LINE;
+            if (KIND(node) == TK_UNDEFINED)
+                break;
+            if (KIND(node) != TK_STRUCT) {
+                REPORT_ERROR(MSG_ILLEGAL_STRUCTURE);
+                node = STCVT8();
+                break;
+            }
+            if (!IS_ADDRESSABLE_EXPR(node)) {
+                if (OP(node) == EOP_COMMA) {
+                    u16 pointer = PTR_TYPE_FOR_MODIFIER(TYPE_OF(node), 0, 0, 0);
+                    u16 address = new_node(EOP_ADDR, pointer, RIGHT(node), 0);
+                    RIGHT(node) = address;
+                    EXPR_W(node, EXPR_KIND) = KIND(RIGHT(node));
+                    EXPR_W(node, EXPR_TYPE) = TYPE_OF(RIGHT(node));
+                } else {
+                    u16 pointer = NEW_POINTER_TYPE(TYPE_OF(node), TK_NEAR_PTR, 0, 0, 3);
+                    node = new_node(EOP_ADDR, pointer, node, 0);
+                }
+            } else
+                node = TYPECHECK_OPERATOR(EOP_ADDR, node, 0);
+            node = STCVT9(node, LOW, C_DECL_SCOPE);
+            if (node)
+                break;
+            DIAG_NAME_BUFFER = 0;
+            REPORT_ERROR(MSG_UNDEFINED_SYMBOL, NAME_TEXT_COPY(LOW));
+            node = STCVT8();
+            break;
+        case TOK_ARROW:
+            if (next_token() != TOK_IDENT) {
+                REPORT_AND_SKIP(MSG_FIELD_IDENTIFIER, 0);
+                return 0;
+            }
+            LOGICAL_LINE = CURRENT_LINE;
+            if (KIND(node) == TK_UNDEFINED)
+                break;
+            if (!(FLAGS(node) & KF_PTR_OR_SEG) || TYPE_B(TYPE_W(TYPE_OF(node), TYPE_C_TARGET), TYPE_C_KIND) != TK_STRUCT) {
+                REPORT_ERROR(MSG_POINTER_REQUIRED_LEFT);
+                node = STCVT8();
+                break;
+            }
+            node = STCVT9(node, LOW, C_DECL_SCOPE);
+            if (!node) {
+                DIAG_NAME_BUFFER = 0;
+                REPORT_ERROR(MSG_UNDEFINED_SYMBOL, NAME_TEXT_COPY(LOW));
+                node = STCVT8();
+            }
+            break;
+        default:
+            return node;
+        }
+        next_token();
+    }
+}
+#undef READ_UNARY
+
+/* the index left converted to int (long for a huge pointer right) and multiplied by
+   right's element size (EOP_MUL) */
+u16 SCALE_INDEX(u16 left, u16 right)
+{
+    u16 type = mode_type(KIND(right) == TK_HUGE_PTR ? TK_LONG : TK_INT);
+    left = STASSIGN(left, type);
+    return new_node(EOP_MUL, type, left, STCVT5(right));
+}
+
+/* expression converted to target as assignment does it, with C's warnings: integer to
+   pointer ("nonportable pointer conversion", an error for long to a short pointer),
+   pointers losing const or volatile or to other types ("suspicious pointer conversion",
+   or "mixing pointers to signed and unsigned char"), long to int ("conversion may lose
+   significant digits"); arrays, functions and structs as targets are "incompatible type".
+   The literal 0 converts to any pointer silently.  1.01 reads the target's kind at
+   TYPE_C_KIND */
+u16 STASSIGN(u16 expression, u16 target)
+{
+    if (OP(expression) == EOP_ERROR)
+        return expression;
+    u16 old_type = TYPE_OF(expression);
+    if (old_type == target)
+        return expression;
+    expression = FOLD_EXPRESSION(expression);
+    i16 old_kind = (i16)KIND(expression);
+    i16 kind = TYPE_B(target, TYPE_C_KIND);
+    switch (kind) {
+    case TK_VOID:
+        return CONVERT_EXPRESSION_TYPE(expression, target);
+    case TK_ARRAY: case TK_FUNCTION: case TK_STRUCT:
+        REPORT_INCOMPATIBLE_TYPE();
+        return expression;
+    case TK_NEAR_PTR: case TK_SEG_PTR: case TK_FAR_PTR: case TK_HUGE_PTR:
+        expression = NARROW_FAR_POINTER(expression);
+        old_kind = (i16)KIND(expression);
+        old_type = TYPE_OF(expression);
+        if (OP(expression) == EOP_CONST && EXPR_L(expression, EXPR_LEFT) == 0 &&
+            (old_kind != TK_NEAR_PTR || (kind != TK_FAR_PTR && kind != TK_HUGE_PTR))) {
+            EXPR_W(expression, EXPR_TYPE) = target;
+            EXPR_W(expression, EXPR_KIND) = (u16)kind;
+            return expression;
+        }
+        if (EXPR_FLAGS_AT(old_kind) & KF_INTEGRAL) {
+            if (kind != TK_FAR_PTR && (old_kind == TK_LONG || old_kind == TK_ULONG))
+                REPORT_ERROR(MSG_NONPORTABLE_POINTER);
+            else
+                REPORT_WARNING(MSG_NONPORTABLE_POINTER_375);
+        } else if (EXPR_FLAGS_AT(old_kind) & KF_PTR_OR_SEG) {
+            i16 old_flags = TYPE_SC(old_type, TYPE_C_PTR_QUALS), new_flags = TYPE_SC(target, TYPE_C_PTR_QUALS);
+            i16 old_bit = old_flags & 1, new_bit = new_flags & 1;
+            old_flags &= 2;
+            new_flags &= 2;
+            if (new_flags < old_flags || new_bit < old_bit)
+                REPORT_WARNING(MSG_SUSPICIOUS_POINTER);
+            else if (!POINTER_TARGETS_COMPATIBLE(old_type, target, 1)) {
+                if (TYPE_B(TYPE_W(old_type, TYPE_C_TARGET), TYPE_C_KIND) <= TK_UCHAR &&
+                    TYPE_B(TYPE_W(target, TYPE_C_TARGET), TYPE_C_KIND) <= TK_UCHAR &&
+                    POINTER_KIND_COMPATIBLE(old_type, target))
+                    REPORT_WARNING(MSG_MIXING_POINTERS_SIGNED);
+                else
+                    REPORT_WARNING(MSG_SUSPICIOUS_POINTER);
+            }
+        }
+        if (OP(expression) == EOP_ADDR && old_kind == kind &&
+            TYPE_RECORDS_COMPATIBLE(TYPE_W(old_type, TYPE_C_TARGET), TYPE_W(target, TYPE_C_TARGET), 1)) {
+            EXPR_W(expression, EXPR_TYPE) = target;
+            return expression;
+        }
+        break;
+    }
+    switch (old_kind) {
+    case TK_LONG: case TK_ULONG:
+        if (kind == TK_INT || kind == TK_UINT)
+            REPORT_WARNING(MSG_CONVERSION_MAY_LOSE);
+        break;
+    case TK_NEAR_PTR: case TK_SEG_PTR: case TK_FAR_PTR: case TK_HUGE_PTR:
+        if (EXPR_FLAGS_AT(kind) & KF_FLOATING)
+            REPORT_INCOMPATIBLE_TYPE();
+        if (EXPR_FLAGS_AT(kind) & KF_INTEGRAL) {
+            u8 wide = kind == TK_LONG || kind == TK_ULONG;
+            if (old_kind == TK_FAR_PTR ? wide : !wide)
+                REPORT_WARNING(MSG_NONPORTABLE_POINTER_375);
+            else
+                REPORT_ERROR(MSG_NONPORTABLE_POINTER);
+        }
+        break;
+    case TK_FLOAT: case TK_DOUBLE:
+        if (EXPR_FLAGS_AT(kind) & KF_PTR_OR_SEG)
+            REPORT_INCOMPATIBLE_TYPE();
+        break;
+    case TK_VOID:
+        REPORT_ERROR(MSG_NOT_ALLOWED_TYPE);
+        break;
+    case TK_STRUCT:
+        REPORT_INCOMPATIBLE_TYPE();
+        return expression;
+    }
+    return CONVERT_EXPRESSION_TYPE(expression, target);
+}
+
+/* the argument tree node (list cells nest through both operands) walked left to right,
+   each argument paired with the next parameter in *list: a compatible one (STCVT7)
+   converted with STASSIGN, others "type mismatch in parameter" (named or numbered by
+   CALL_ARGUMENT_NUMBER).  An argument with no parameter left is an "extra parameter"
+   unless the function has an ellipsis (mode 4); which is the function's name record, or
+   0.  1.01 reads an enum parameter's kind at TYPE_C_KIND */
+u16 STCVT4(u8 mode, farptr list, u16 node, u16 which)
+{
+    if (!node)
+        return 0;
+    if (OP(node) == EOP_LIST) {
+        u16 part = STCVT4(mode, list, LEFT(node), which);
+        LEFT(node) = part;
+        part = STCVT4(mode, list, RIGHT(node), which);
+        RIGHT(node) = part;
+        return node;
+    }
+    u16 parameter = W(list);
+    if (parameter) {
+        W(list) = CPARM_W(parameter, CPARM_NEXT);
+        u16 type = CPARM_W(parameter, CPARM_TYPE);
+        if (TYPE_B(type, TYPE_C_KIND) == TK_ENUM)
+            type = TYPE_W(type, TYPE_C_SIZE) == 1 ? mode_type(TK_CHAR) : PLAIN_INT_TYPE;
+        if (STCVT7(node, type))
+            node = STASSIGN(node, type);
+        else if (CPARM_W(parameter, CPARM_NAME)) {
+            DIAG_NAME_BUFFER = 0;
+            farptr function = NAME_TEXT_COPY(which);      /* cdecl: the last argument first */
+            farptr name = NAME_TEXT_COPY(CPARM_W(parameter, CPARM_NAME));
+            REPORT_ERROR(which ? MSG_TYPE_MISMATCH_78 : MSG_TYPE_MISMATCH_80, name, function);
+        } else {
+            DIAG_NAME_BUFFER = 0;
+            farptr function = NAME_TEXT_COPY(which);
+            REPORT_ERROR(which ? MSG_TYPE_MISMATCH_77 : MSG_TYPE_MISMATCH_79, (long)(i16)CALL_ARGUMENT_NUMBER, function);
+        }
+        ++CALL_ARGUMENT_NUMBER;
+    } else if (mode != 4) {
+        DIAG_NAME_BUFFER = 0;
+        REPORT_ERROR(which ? MSG_EXTRA_PARAMETER_CALL_97 : MSG_EXTRA_PARAMETER_CALL, NAME_TEXT_COPY(which));
+    }
+    return node;
+}
+
+/* 1 when an argument node may be passed for a parameter of type at all (the conversion
+   follows): not to arrays, functions or structs; no pointer to a non-pointer (1.01 has no
+   Windows mode, where 2.0 lets one pass as an integer); near and _seg pointers do not mix;
+   a function pointer needs a compatible function type; integers and floats convert among
+   themselves and to enums, the literal 0 to pointers */
+i16 STCVT7(u16 node, u16 type)
+{
+    if (TYPE_OF(node) == type)
+        return 1;
+    i16 old_type = (i16)KIND(node);
+    i16 kind = TYPE_B(type, TYPE_C_KIND);
+    if (kind == TK_ARRAY || kind == TK_FUNCTION || kind == TK_STRUCT)
+        return 0;
+    switch (old_type) {
+    case TK_NEAR_PTR: case TK_SEG_PTR: case TK_FAR_PTR: case TK_HUGE_PTR:
+        if (!(EXPR_FLAGS_AT(kind) & KF_PTR_OR_SEG))
+            return 0;
+        if ((old_type == TK_SEG_PTR && kind == TK_NEAR_PTR) || (old_type == TK_NEAR_PTR && kind == TK_SEG_PTR))
+            return 0;
+        if (TYPE_B(TYPE_W(type, TYPE_C_TARGET), TYPE_C_KIND) == TK_FUNCTION &&
+            !TYPE_RECORDS_COMPATIBLE(TYPE_W(type, TYPE_C_TARGET), TYPE_W(TYPE_OF(node), TYPE_C_TARGET), 3))
+            return 0;
+        break;
+    case TK_CHAR: case TK_UCHAR: case TK_SHORT: case TK_USHORT: case TK_INT: case TK_UINT:
+    case TK_LONG: case TK_ULONG: case TK_FLOAT: case TK_DOUBLE: case TK_LDOUBLE: case TK_ENUM:
+        if (OP(node) == EOP_CONST && !EXPR_L(node, EXPR_LEFT) && (EXPR_FLAGS_AT(kind) & KF_PTR_OR_SEG))
+            return 1;
+        if (kind <= TK_LDOUBLE || kind == TK_ENUM)
+            break;
+        return 0;
+    case TK_STRUCT:
+        return 0;
+    }
+    return 1;
+}
+
+/* a pointer type like type but to target, with its kind, qualifiers and base */
+static u16 pointer_like(u16 target, u16 kind, u16 type)
+{
+    return NEW_POINTER_TYPE(target, (u8)kind, TYPE_SC(type, TYPE_C_PTR_QUALS), TYPE_W(type, TYPE_C_PTR_BASE), TYPE_SC(type, TYPE_C_FUNC_FLAGS));
+}
+
+/* the targets of two pointer types incompatible (neither void) */
+static int targets_clash(u16 type, u16 other_type)
+{
+    return TYPE_B(TYPE_W(type, TYPE_C_TARGET), TYPE_C_KIND) != TK_VOID && TYPE_B(TYPE_W(other_type, TYPE_C_TARGET), TYPE_C_KIND) != TK_VOID &&
+           !TYPE_RECORDS_COMPATIBLE(TYPE_W(type, TYPE_C_TARGET), TYPE_W(other_type, TYPE_C_TARGET), 0);
+}
+
+/* the _seg pointer + offset node (EOP_SEG_OFFSET), a far pointer */
+static u16 seg_plus(u16 type, u16 seg, u16 offset)
+{
+    u16 pointer = NEW_POINTER_TYPE(TYPE_W(type, TYPE_C_TARGET), TK_FAR_PTR, 0, 0, 0);
+    return new_node(EOP_SEG_OFFSET, pointer, seg, offset);
+}
+
+/* operator op on left and right (right 0 for a unary operator, other then the same node):
+   the conversions inserted and the result node built, or the error node.  The operator's
+   flags (1.01: TYPECHECK_OP_FLAGS[op - 8], the table at DS:3164): 8000h needs a modifiable
+   lvalue, 2000h integral promotion of both, 10h (cleared for pointers) and others the
+   operand mask, 3 the conversion of the right operand, 4 no widening of the left, 8 an int
+   result.  1.01 widens through EXPAND_COMPOUND_ASSIGN for any operator but = whose right
+   operand's kind is greater (2.0: += to %= only, by KIND_INFO_TABLE's ranks) */
+u16 TYPECHECK_OPERATOR(i16 op, u16 left, u16 right)
+{
+    u16 node = left, other = right, result, type, mask;
+    if (KIND(node) == TK_UNDEFINED)
+        return node;
+    if (other && KIND(other) == TK_UNDEFINED)
+        return other;
+    if (!other)
+        other = node;
+    result = node;
+    mask = (op < EOP_ADD || op > EOP_BITFIELD) ? 0 : TYPECHECK_OP_FLAGS_AT(op - 8);
+    if (mask & 0x8000) {
+        if (!IS_ADDRESSABLE_EXPR(node)) {
+            REPORT_ERROR(MSG_LVALUE_REQUIRED);
+            return STCVT8();
+        }
+        if ((EXPR_W(node, EXPR_QUAL_FLAGS) & 1) ||
+            ((KIND(node) == TK_STRUCT || KIND(node) == TK_UNION) && STBIN7(TYPE_OF(node), 1))) {
+            REPORT_ERROR(MSG_CANNOT_MODIFY_CONST);
+            return STCVT8();
+        }
+    }
+    if ((FLAGS(node) & KF_PTR_OR_SEG) || (FLAGS(other) & KF_PTR_OR_SEG))
+        mask &= 0xFFEF;
+    if (STCVTB(node, mask) || STCVTB(other, mask))
+        return STCVT8();
+    switch (op) {
+    case EOP_DEREF: {        /* unary * */
+        if (!(FLAGS(node) & KF_PTR_OR_SEG)) {
+            REPORT_ERROR(MSG_INVALID_INDIRECTION);
+            return STCVT8();
+        }
+        u16 original = TYPE_OF(node);
+        if (TYPE_W(original, TYPE_C_PTR_BASE)) {
+            node = APPLY_BASED_POINTER_C(node);
+            original = TYPE_OF(node);
+        }
+        type = TYPE_W(original, TYPE_C_TARGET);
+        if (TYPE_B(type, TYPE_C_KIND) == TK_VOID) {
+            REPORT_ERROR(MSG_NOT_ALLOWED_TYPE);
+            return STCVT8();
+        }
+        if (TYPE_B(type, TYPE_C_KIND) == TK_ARRAY) {
+            node = new_node(EOP_DEREF, type, node, 0);
+            EXPR_W(node, EXPR_QUAL_FLAGS) = (u16)TYPE_SC(original, TYPE_C_PTR_QUALS);
+            u16 pointer = pointer_like(TYPE_W(type, TYPE_C_ELEMENT), TYPE_B(original, TYPE_C_KIND), original);
+            result = new_node(EOP_ADDR, pointer, node, 0);
+        } else if (TYPE_B(type, TYPE_C_KIND) == TK_FUNCTION) {
+            node = new_node(EOP_DEREF, type, node, 0);
+            EXPR_W(node, EXPR_QUAL_FLAGS) = (u16)TYPE_SC(original, TYPE_C_PTR_QUALS);
+            result = new_node(EOP_ADDR, original, node, 0);
+        } else if (OP(node) == EOP_ADDR && IS_ADDRESSABLE_NODE(LEFT(node))) {
+            node = LEFT(node);
+            EXPR_W(node, EXPR_TYPE) = type;
+            EXPR_W(node, EXPR_KIND) = TYPE_B(type, TYPE_C_KIND);
+            EXPR_W(node, EXPR_QUAL_FLAGS) &= 0xFFFC;
+            EXPR_W(node, EXPR_QUAL_FLAGS) |= (u16)TYPE_SC(original, TYPE_C_PTR_QUALS);
+            return node;
+        } else {
+            result = new_node((u16)op, type, node, 0);
+            EXPR_W(result, EXPR_QUAL_FLAGS) = (u16)TYPE_SC(original, TYPE_C_PTR_QUALS);
+        }
+        return result;
+    }
+    case EOP_ADDR:          /* unary & */
+        if (OP(node) == EOP_ADDR) {
+            if (TYPE_W(TYPE_OF(node), TYPE_C_TARGET) != TYPE_OF(LEFT(node))) {
+                type = TYPE_OF(node);
+                u16 pointer = pointer_like(TYPE_OF(LEFT(node)), EXPR_B(node, EXPR_KIND), type);
+                EXPR_W(node, EXPR_TYPE) = pointer;
+                return node;
+            }
+            REPORT_WARNING(MSG_SUPERFLUOUS_FUNCTION);
+            return node;
+        }
+        if (STBIN2(node) || OP(node) == EOP_BITFIELD || !IS_ADDRESSABLE_EXPR(node)) {
+            REPORT_ERROR(MSG_MUST_TAKE_ADDRESS);
+            return STCVT8();
+        }
+        if (OP(node) == EOP_DEREF) {
+            result = LEFT(node);
+            type = TYPE_OF(result);
+            type = pointer_like(TYPE_OF(node), EXPR_B(result, EXPR_KIND), type);
+            EXPR_W(result, EXPR_TYPE) = type;
+            EXPR_W(result, EXPR_KIND) = TYPE_B(type, TYPE_C_KIND);
+            return result;
+        }
+        if (OP(node) == EOP_QUESTION) {
+            u16 list = RIGHT(node);
+            u16 first = TYPECHECK_OPERATOR(EOP_ADDR, LEFT(list), 0);
+            LEFT(list) = first;
+            u16 second = TYPECHECK_OPERATOR(EOP_ADDR, RIGHT(list), 0);
+            RIGHT(list) = second;
+            EXPR_W(list, EXPR_KIND) = KIND(first);
+            EXPR_W(node, EXPR_KIND) = KIND(list);
+            EXPR_W(list, EXPR_TYPE) = TYPE_OF(first);
+            EXPR_W(node, EXPR_TYPE) = TYPE_OF(list);
+            return node;
+        }
+        if (OP(node) == EOP_SYMBOL || OP(node) == EOP_AUTO)
+            CSYM_W(LEFT(node), CSYM_FLAGS) |= CSF_ADDRESS_TAKEN;
+        return decay(TYPE_OF(node), node, 0);
+    case EOP_NOT:          /* ! (an int result); - and ~ below */
+        node = STCVT6(node);
+        return new_node(EOP_NOT, PLAIN_INT_TYPE, node, 0);
+    case EOP_NEG:
+    case EOP_COMPL:
+        node = STCVT6(node);
+        return new_node((u16)op, TYPE_OF(node), node, 0);
+    case EOP_POSTINC:          /* postfix ++ and --; prefix ++x is built as x += 1 */
+    case EOP_POSTDEC:
+        if (FLAGS(node) & KF_PTR_OR_SEG)
+            result = STCVT5(node);
+        else {
+            u16 one = new_const(PLAIN_INT_TYPE, 1);
+            result = STASSIGN(one, TYPE_OF(node));
+        }
+        return new_node((u16)op, TYPE_OF(node), node, result);
+    case EOP_ADD:             /* binary + */
+        if (FLAGS(node) & KF_PTR_OR_SEG) {
+            type = TYPE_OF(node);
+            if (KIND(node) == TK_SEG_PTR) {
+                if (KIND(other) == TK_SEG_PTR || KIND(other) == TK_FAR_PTR) {
+                    REPORT_ERROR(MSG_INVALID_POINTER);
+                    return STCVT8();
+                }
+                if (KIND(other) != TK_NEAR_PTR)
+                    other = SCALE_INDEX(other, node);
+                else if (targets_clash(type, TYPE_OF(other))) {
+                    REPORT_ERROR(MSG_ILLEGAL_USE_POINTER);
+                    return STCVT8();
+                }
+                if (TYPE_B(TYPE_W(type, TYPE_C_TARGET), TYPE_C_KIND) == TK_VOID)
+                    type = TYPE_OF(other);
+                return seg_plus(type, node, other);
+            }
+            if (KIND(other) == TK_SEG_PTR) {
+                if (KIND(node) == TK_FAR_PTR) {
+                    REPORT_ERROR(MSG_INVALID_POINTER);
+                    return STCVT8();
+                }
+                if (targets_clash(type, TYPE_OF(other))) {
+                    REPORT_ERROR(MSG_ILLEGAL_USE_POINTER);
+                    return STCVT8();
+                }
+                if (TYPE_B(TYPE_W(type, TYPE_C_TARGET), TYPE_C_KIND) == TK_VOID)
+                    type = TYPE_OF(other);
+                return seg_plus(type, other, node);
+            }
+            if (FLAGS(other) & KF_PTR_OR_SEG) {
+                REPORT_ERROR(MSG_INVALID_POINTER);
+                return STCVT8();
+            }
+            other = SCALE_INDEX(other, node);
+            result = new_node(EOP_ADD, type, node, other);
+        } else if (FLAGS(other) & KF_PTR_OR_SEG) {
+            if (KIND(other) == TK_SEG_PTR) {
+                node = SCALE_INDEX(node, other);
+                return seg_plus(TYPE_OF(other), other, node);
+            }
+            node = SCALE_INDEX(node, other);
+            result = new_node(EOP_ADD, TYPE_OF(other), other, node);
+        } else
+            goto general;
+        return result;
+    case EOP_ADD_ASSIGN:          /* += */
+        if (FLAGS(node) & KF_PTR_OR_SEG) {
+            if (FLAGS(other) & KF_PTR_OR_SEG) {
+                REPORT_ERROR(MSG_INVALID_POINTER);
+                return STCVT8();
+            }
+            other = SCALE_INDEX(other, node);
+            return new_node((u16)op, TYPE_OF(node), node, other);
+        }
+        if (!(FLAGS(other) & KF_PTR_OR_SEG))
+            goto general;
+        REPORT_ERROR(MSG_ILLEGAL_USE_POINTER);
+        return STCVT8();
+    case EOP_SUB:             /* binary - and -= */
+    case EOP_SUB_ASSIGN:
+        if (FLAGS(node) & KF_PTR_OR_SEG) {
+            if (FLAGS(other) & KF_PTR_OR_SEG) {
+                if (op == EOP_SUB_ASSIGN) {
+                    REPORT_ERROR(MSG_ILLEGAL_POINTER);
+                    return STCVT8();
+                }
+                other = STASSIGN(other, TYPE_OF(node));
+                u16 scale = STCVT5(node);
+                type = mode_type((KIND(other) == TK_FAR_PTR || KIND(other) == TK_HUGE_PTR) ? TK_LONG : TK_INT);
+                if (TYPE_B(type, TYPE_C_KIND) == TK_LONG && KIND(other) == TK_FAR_PTR) {
+                    u16 common = mode_type(TK_UINT);
+                    node = CONVERT_EXPRESSION_TYPE(node, common);
+                    other = CONVERT_EXPRESSION_TYPE(other, common);
+                }
+                result = new_node(EOP_PTR_DIFF, type, node, other);
+                scale = CONVERT_EXPRESSION_TYPE(scale, type);
+                result = new_node(EOP_DIV, TYPE_OF(result), result, scale);
+            } else {
+                other = SCALE_INDEX(other, node);
+                result = new_node((u16)op, TYPE_OF(node), node, other);
+            }
+        } else {
+            if (!(FLAGS(other) & KF_PTR_OR_SEG))
+                goto general;
+            REPORT_ERROR(MSG_ILLEGAL_POINTER);
+            return STCVT8();
+        }
+        return result;
+    case EOP_QUESTION:          /* ?: (other the EOP_COLON node) */
+        if (OP(node) != EOP_CONST)
+            node = STBIN3(node);
+        if (OP(other) != EOP_COLON)
+            REPORT_ERROR(MSG_EXPRESSION_SYNTAX);
+        return new_node(EOP_QUESTION, TYPE_OF(other), node, other);
+    case EOP_ASSIGN:          /* =: struct assignment here, other types the general path */
+        if (KIND(node) != TK_STRUCT && KIND(other) != TK_STRUCT)
+            goto general;
+        if (!TYPE_RECORDS_COMPATIBLE(TYPE_OF(node), TYPE_OF(other), 1)) {
+            REPORT_ERROR(MSG_ILLEGAL_STRUCTURE);
+            return STCVT8();
+        }
+        return new_node(EOP_ASSIGN, TYPE_OF(node), node, other);
+    case EOP_EQ: case EOP_NE: case EOP_GT: case EOP_LT: case EOP_GE: case EOP_LE:   /* comparisons */
+        if (!(FLAGS(node) & KF_PTR_OR_SEG) && !(FLAGS(other) & KF_PTR_OR_SEG)) {
+            node = FOLD_EXPRESSION(node);
+            other = FOLD_EXPRESSION(other);
+            /* the left operand's operator (result still holds left), not op, as in the original */
+            if (OP(other) != EOP_CONST)
+                STBIN4((i16)MIRROR_COMPARE_OP(OP(result)), node, (i16)KIND(other));
+            else if (OP(node) != EOP_CONST)
+                STBIN4((i16)OP(result), other, (i16)KIND(node));
+        }
+        if ((FLAGS(node) & KF_PTR_OR_SEG) && (FLAGS(other) & KF_PTR_OR_SEG)) {
+            if (KIND(other) == TK_FAR_PTR && KIND(node) != TK_FAR_PTR)
+                node = STBIN5(node, TYPE_OF(other));
+            else
+                other = STBIN5(other, TYPE_OF(node));
+        }
+        goto general;
+    case EOP_ANDAND:          /* && and || */
+    case EOP_OROR:
+        node = STBIN3(node);
+        other = STBIN3(other);
+        return new_node((u16)op, PLAIN_INT_TYPE, node, other);
+    default:
+    general:
+        if (mask & 0x2000) {
+            other = STCVT6(other);
+            node = STCVT6(node);
+        }
+        switch (mask & 3) {
+        case 3:
+            other = CONVERT_EXPRESSION_TYPE(other, mode_type(TK_UCHAR));
+            break;
+        case 1:
+            if (op != EOP_ASSIGN && KIND(other) > KIND(node)) {
+                result = new_node((u16)op, TYPE_OF(other), node, other);
+                result = (u16)CALL_FAR(EXPAND_COMPOUND_ASSIGN_HOOK, A16(result));
+                u16 child = RIGHT(result);
+                u16 converted = STASSIGN(LEFT(child), TYPE_OF(other));
+                LEFT(child) = converted;
+                converted = STASSIGN(child, TYPE_OF(node));
+                RIGHT(result) = converted;
+                EXPR_W(result, EXPR_KIND) = KIND(node);
+                EXPR_W(result, EXPR_TYPE) = TYPE_OF(node);
+                return result;
+            }
+            other = STASSIGN(other, TYPE_OF(node));
+            goto widen;
+        case 2:
+            other = STASSIGN(other, mode_type(TK_UCHAR));
+            goto widen;
+        default:
+            if ((FLAGS(node) & KF_PTR_OR_SEG) && OP(other) == EOP_CONST && EXPR_L(other, EXPR_VALUE) == 0)
+                other = CONVERT_EXPRESSION_TYPE(other, TYPE_OF(node));
+            else if ((FLAGS(other) & KF_PTR_OR_SEG) && OP(node) == EOP_CONST && EXPR_L(node, EXPR_VALUE) == 0)
+                node = CONVERT_EXPRESSION_TYPE(node, TYPE_OF(other));
+            else if (EXPR_I(other, EXPR_KIND) < EXPR_I(node, EXPR_KIND))
+                other = STASSIGN(other, TYPE_OF(node));
+        widen:
+            if (!(mask & 4) && EXPR_I(node, EXPR_KIND) < EXPR_I(other, EXPR_KIND))
+                node = STASSIGN(node, TYPE_OF(other));
+        }
+        type = (mask & 8) ? PLAIN_INT_TYPE : TYPE_OF(node);
+        result = new_node((u16)op, type, node, other);
+    }
+    return result;
+}
+
+/* for a comparison of a variable with the constant node: "constant out of range in
+   comparison" when the constant cannot be a value of the variable's integer kind type (or
+   the comparison is always true or false at the range's ends); else the constant takes
+   that kind so that the comparison can be done in it */
+void STBIN4(i16 opcode, u16 node, i16 type)
+{
+    if (OP(node) != EOP_CONST || type >= TK_LONG)
+        return;
+    i32 value = EXPR_L(node, EXPR_VALUE);
+    if (EXPR_FLAGS_AT(type) & KF_UNSIGNED) {
+        if ((u32)value > (u32)RANGE_MAX(type) || (opcode == EOP_GE && value == 0) ||
+            (opcode == EOP_LE && (u32)value == (u32)RANGE_MAX(type))) {
+            REPORT_WARNING(MSG_CONSTANT_OUT_RANGE);
+            return;
+        }
+    } else if (value < RANGE_MIN(type) || value > RANGE_MAX(type) || (opcode == EOP_GE && value == RANGE_MIN(type)) ||
+               (opcode == EOP_LE && value == RANGE_MAX(type))) {
+        REPORT_WARNING(MSG_CONSTANT_OUT_RANGE);
+        return;
+    }
+    EXPR_L(node, EXPR_VALUE) = (i32)CALL_FAR(TOKEN_CONVERT, A32((u32)value), A16((u16)type));
+    EXPR_W(node, EXPR_KIND) = (u16)type;
+}
+
+/* the pointer node converted to the pointer type for a comparison, with a warning when
+   the targets are not compatible (1.01: the target at TYPE_C_TARGET, +4; 2.0 +3) */
+u16 STBIN5(u16 node, u16 type)
+{
+    u16 left = TYPE_OF(node);
+    if (!POINTER_TARGETS_COMPATIBLE(left, type, 3)) {
+        u8 chars = TYPE_B(TYPE_W(left, TYPE_C_TARGET), TYPE_C_KIND) <= TK_UCHAR &&
+                   TYPE_B(TYPE_W(type, TYPE_C_TARGET), TYPE_C_KIND) <= TK_UCHAR && POINTER_KIND_COMPATIBLE(left, type);
+        REPORT_WARNING(chars ? MSG_MIXING_POINTERS_SIGNED : MSG_SUSPICIOUS_POINTER);
+    }
+    return CONVERT_EXPRESSION_TYPE(node, type);
 }

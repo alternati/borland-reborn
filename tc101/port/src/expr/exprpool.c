@@ -22,7 +22,11 @@
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    BUILD_SYMBOL_EXPR, EXPRESSIONS_EQUAL, IS_CONSTANT_EXPR, IS_LINK_TIME_CONSTANT,
    NULL_CONSTANT_TO_POINTER (the same but for names and constants); SWAP_OPERANDS (the
-   source the same). */
+   source the same).
+
+   Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   FREE_EXPR_TREE, MAKE_MEMBER_NODE, NEAR_PTR_BASES_MATCH, TOKEN_TO_OPERATOR (the same but
+   for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -336,4 +340,112 @@ u16 SWAP_OPERANDS(u16 node)
     LEFT(node) = RIGHT(node);
     RIGHT(node) = left;
     return node;
+}
+
+/* ---- stage 10c part 5: the rest of the file's similar functions ---- */
+
+#define MBF_BITFIELD 0x40      /* ../tcc/src/include/SYMKIND.H */
+#define ENF_ANALYZED 1
+#define ENF_BITFIELD 4
+
+/* token op as its binary operator, or with flag set as the unary operator of the same
+   token: + EOP_PLUS, - EOP_NEG, * EOP_DEREF, & EOP_ADDR, TOK_OP_ADDRESS EOP_ADDRESS_OF */
+u16 TOKEN_TO_OPERATOR(u16 op, u8 flag)
+{
+    u16 code = TOKEN_OPERATOR_CODE_AT(op);
+    if (!flag)
+        return code;
+    switch (code) {
+    case EOP_ADD: return EOP_PLUS;
+    case EOP_SUB: return EOP_NEG;
+    case EOP_MUL: return EOP_DEREF;
+    case EOP_AND: return EOP_ADDR;
+    case EOP_XOR: return EOP_ADDRESS_OF;
+    }
+    return code;
+}
+
+/* every node of a tree freed without recursion: a node with a right operand is pushed on
+   a stack threaded through its own EXPR_RIGHT while the right subtree goes; popped, its
+   right word is cleared and it is freed after its left operand is taken.  Leaves are freed
+   without looking at their operand words */
+void FREE_EXPR_TREE(u16 node)
+{
+    u16 stack = 0;
+    for (;;) {
+        if (!node) {
+            if (!stack)
+                return;
+            node = stack;
+            stack = RIGHT(node);
+            RIGHT(node) = 0;
+        }
+        if (OP_FLAGS(node) & 4) {
+            POOL_FREE_ITEM(EXPR_POOL_SEG_P, node);
+            node = 0;
+        } else if (RIGHT(node)) {
+            u16 right = RIGHT(node);
+            RIGHT(node) = stack;
+            stack = node;
+            node = right;
+        } else {
+            u16 next = node;
+            node = LEFT(node);
+            POOL_FREE_ITEM(EXPR_POOL_SEG_P, next);
+        }
+    }
+}
+
+/* a member node (EOP_MEMBER): type, offset (MEMB_VALUE), name and, for a bitfield, shift
+   and width with node flag ENF_BITFIELD.  The original takes the source position as a
+   structure {file, line, word3} by value: the port has its words in the order they are
+   pushed (genadapters' STRUCT_ARGUMENTS) */
+u16 MAKE_MEMBER_NODE(u16 member, u16 word3, u16 line, u16 file)
+{
+    u16 node = ALLOC_EXPR_NODE();
+    EXPR_B(node, EXPR_NODE_FLAGS) = ENF_ANALYZED;
+    EXPR_W(node, EXPR_OP) = EOP_MEMBER;
+    EXPR_W(node, EXPR_SRC_FILE) = file;
+    EXPR_W(node, EXPR_SRC_LINE) = line;
+    EXPR_W(node, EXPR_SRC_WORD3) = word3;
+    EXPR_W(node, EXPR_TYPE) = MEMBER_W(member, MEMB_TYPE);
+    LEFT(node) = MEMBER_W(member, MEMB_VALUE);
+    EXPR_B(node, EXPR_MEMB_BIT_SHIFT) = 0;
+    EXPR_B(node, EXPR_MEMB_BIT_WIDTH) = 0;
+    EXPR_W(node, EXPR_MEMBER_NAME) = MEMBER_W(member, MEMB_NAME);
+    if (MEMBER_B(member, MEMB_FLAGS) & MBF_BITFIELD) {
+        EXPR_B(node, EXPR_NODE_FLAGS) |= ENF_BITFIELD;
+        EXPR_B(node, EXPR_MEMB_BIT_SHIFT) = MEMBER_B(member, MEMB_BITFIELD) & 7;
+        EXPR_B(node, EXPR_MEMB_BIT_WIDTH) = MEMBER_B(member, MEMB_BITFIELD) >> 3;
+    }
+    EXPR_W(node, EXPR_TYPE) = MEMBER_W(member, MEMB_TYPE);    /* a second time, as in the original */
+    return node;
+}
+
+static int void_pointer(u16 type)
+{
+    return (FLAGS(type) & KF_PTR_OR_SEG) && TYPE_W(TYPE_W(type, TYPE_TARGET), TYPE_KIND) == TK_VOID;
+}
+
+/* 1 when two pointer types may convert into each other as far as their segment goes:
+   anything not a near pointer, and void pointers, pass; near pointers need the same
+   TYPE_PTR_MODE (PTM_SS and PTM_DS together unless DS may differ from SS: 1.01 tests only
+   DS_NOT_SS and a far data model, 2.0 also -ss) and the same base name for based pointers
+   (1.01: the names in STRING_POOL_SEG; 2.0 a pool of their own) */
+u8 NEAR_PTR_BASES_MATCH(u16 left, u16 right)
+{
+    if (TYPE_W(left, TYPE_KIND) != TK_NEAR_PTR || void_pointer(left) || void_pointer(right))
+        return 1;
+    i16 lsize = (i8)TYPE_B(left, TYPE_PTR_MODE), rsize = (i8)TYPE_B(right, TYPE_PTR_MODE);
+    if (lsize != rsize) {
+        if ((lsize == PTM_SS && rsize == PTM_DS) || (lsize == PTM_DS && rsize == PTM_SS))
+            return !(OPTION_DS_NOT_SS || MODEL_FAR_DATA);
+        return 0;
+    }
+    if (TYPE_W(left, TYPE_PTR_BASE) || TYPE_W(right, TYPE_PTR_BASE)) {
+        if (!TYPE_W(left, TYPE_PTR_BASE) || !TYPE_W(right, TYPE_PTR_BASE) ||
+            COMPARE_NAME(MK_FP(STRING_POOL_SEG, TYPE_W(left, TYPE_PTR_BASE)), MK_FP(STRING_POOL_SEG, TYPE_W(right, TYPE_PTR_BASE))))
+            return 0;
+    }
+    return 1;
 }

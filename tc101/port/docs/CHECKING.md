@@ -31,6 +31,17 @@ python3 tools/inject.py NAME ... --variants 120   # those TCC.EXE never calls: m
 make check
 ```
 
+Measured on 12 cores with the 1091 carried functions (stage 10c part 5): `record.py --all
+--max 200` took about 50 min over all 1759 compile steps; the 4 that give calls only when
+recorded on their own (part 4's, below) about 15 min; `inject.py` with 120 variants, for
+the 47 left (and, run once by mistake before those 4 were recorded, for them too: their
+injected records replaced the corpus ones, and 6 of PROCESS_FILE_ARGUMENT's injected calls
+did not match, not yet looked into; recorded again from the corpus they all do), about 47
+min. `make check` replays 171202 calls of 1079
+functions, every one matching: 1032 reached by the corpus, 47 only by injected calls. Run
+`make check > build/check.txt` after the functions recorded on their own, before
+`inject.py`, which takes its list from that file.
+
 Measured on 12 cores with the 973 carried functions (stage 10c part 4): `record.py --all
 --max 200` took about 33 min over all 1759 compile steps, and reached 925; 4 more
 (COMPILE_FILE_REPORT_ERRORS, COMPILE_ONE_FILE, LG0A1, PROCESS_FILE_ARGUMENT) gave calls
@@ -127,11 +138,20 @@ replayed against its records, then the error removed (`make check` passes again)
 | NEW_POINTER_TYPE (types, stage 10c part 4) | the target at 2.0's offset 3 (1.01: 4) | 0 of 200 |
 | BCC_STMT_BEGIN (parser, stage 10c part 4) | the first two specifier bytes swapped in AX | 80 of 200 |
 | SUBSTITUTE_PARAMETER (expr, stage 10c part 4) | param_index gives 0, not -1, for a name not in the map | 192 of 200 |
+| TYPECHECK_OPERATOR (expr, stage 10c part 5) | the operator flags at op, not 1.01's op-8 | 4 of 200: `calls IS_ADDRESSABLE_EXPR, where TCC.EXE made no more calls` |
+| BCC_PARSE_QUERY (parser, stage 10c part 5) | the closing ')' consumed, as 2.0 does | 0 of 200: `calls LEX_NEXT_TOKEN, where TCC.EXE made no more calls` |
+| NEW_DECLARATOR_NODE (parser, stage 10c part 5) | 2.0's 3-byte modifier copy (1.01 -a: 4, the pad byte too) | 0 of 200: `byte 4180B is F4, TCC.EXE left 00` |
+| PARSE_STATEMENT_C (parser, stage 10c part 5) | the function type's kind at 2.0's TYPE_KIND (1.01: TYPE_C_KIND) | 192 of 200: `calls REPORT_WARNING, where TCC.EXE called NEW_RETURN_JUMP_BLOCK` |
 
 Two more planted in stage 10c part 4 were not caught (200 of 200 each), so the records do
 not cover these cases: WARN_UNUSED_SYMBOLS reading an undefined tag's size at 2.0's
 offset 3, and BCC_STMT_BEGIN clearing DH. Which recorded calls would have to differ is not
 yet looked into.
+
+One more planted in stage 10c part 5 was not caught (200 of 200): lowerexp.c's REAL_ONE_P put
+back at BCC.EXE's DS:09B7, the latent error part 5 fixed (TCC.EXE's 1.0 is at DS:0960).
+None of MAKE_STEP_CONSTANT's 200 recorded calls depends on it; which call would (a
+floating-point step) is not yet looked into.
 
 COMPARE_NAME's is not caught: no recorded call compares two bytes that differ by more than 127,
 where the two forms part. Nor STREAM_PUT_INT's first: no recorded call writes the value 254.

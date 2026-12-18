@@ -13,7 +13,11 @@
    HOIST_SIDE_EFFECTS (the same but for names and constants).
 
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
-   NARROW_FAR_POINTER (the same but for names and constants). */
+   NARROW_FAR_POINTER (the same but for names and constants).
+
+   Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   FAR_POINTER_NARROW_MASK, FOLD_CONSTANT_NODE, FOLD_EXPRESSION, RETYPE_POINTER_TREE (the
+   same but for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -27,6 +31,7 @@
 #include "longops.h"
 #include "fields.h"
 #include "token.h"
+#include "stack.h"
 
 #define KIND(n) EXPR_W((n), EXPR_KIND)
 
@@ -204,4 +209,441 @@ u16 NARROW_FAR_POINTER(u16 node)
         node = FOLD_EXPRESSION(node);
     }
     return node;
+}
+
+/* ---- stage 10c part 5: the rest of the file ---- */
+
+#define UNSIGNED(n) (EXPR_FLAGS_AT(KIND(n)) & KF_UNSIGNED)
+static u16 mode_type(u16 kind) { return (u16)CALL_FAR(MODE_HOOK, A16(kind)); }
+static i16 log2_of(u16 constant) { return LOG2_POWER_OF_TWO((u32)VALUE(constant)); }
+
+/* simplifies the tree (see the file comment) and returns the new tree.  Enum-typed nodes
+   are given their int or char type first (1.01: the kind read at TYPE_C_KIND); casts and
+   leaves come back unchanged; a bitfield node only folds its object */
+u16 FOLD_EXPRESSION(u16 input)
+{
+    STACK_CHECK(FOLD_EXPRESSION);     /* if(_SP<STACK_FLOOR) REPORT_FATAL(MSG_OUT_MEMORY) */
+    u16 node = input, left, right, temp;
+    i16 bit;
+    if (!node || KIND(node) == TK_UNDEFINED || OP(node) == EOP_CAST)
+        return node;
+    if (KIND(node) == TK_ENUM) {
+        u16 type = TYPE_OF(node);
+        if (TYPE_W(type, TYPE_C_SIZE) == 1) {
+            u16 t = mode_type(TK_CHAR);
+            EXPR_W(node, EXPR_TYPE) = t;
+        } else
+            EXPR_W(node, EXPR_TYPE) = PLAIN_INT_TYPE;
+        EXPR_W(node, EXPR_KIND) = TYPE_B(TYPE_OF(node), TYPE_C_KIND);
+    }
+    if ((i16)OP(node) <= EOP_ELLIPSIS)
+        return node;
+    left = FOLD_EXPRESSION(LEFT(node));
+    LEFT(node) = left;
+    if (OP(node) == EOP_BITFIELD)
+        return node;
+    right = FOLD_EXPRESSION(RIGHT(node));
+    RIGHT(node) = right;
+    switch (OP(node)) {
+    case EOP_MUL:
+        if (OP(left) == OP(node))
+            node = REASSOCIATE_OPERANDS(node, left, right);
+        else if (OP(right) == OP(node))
+            node = REASSOCIATE_OPERANDS(node, right, left);
+        else if (OP(left) == EOP_CONST) {
+            LEFT(node) = right;
+            RIGHT(node) = left;
+        }
+        right = RIGHT(node);
+        left = LEFT(node);
+        /* x * 2^n becomes x << n, x * 1 x, x * 0 (x, 0) to keep x's side effects */
+        if (OP(right) == EOP_CONST) {
+            if (VALUE(right) > 0) {
+                bit = log2_of(right);
+                if (bit == 0)
+                    return left;
+                if (bit > 0) {
+                    VALUE(right) = bit;
+                    EXPR_W(right, EXPR_KIND) = TK_UCHAR;
+                    EXPR_W(node, EXPR_OP) = EOP_SHL;
+                }
+            } else if (VALUE(right) == 0 && OP(left) != EOP_CONST) {
+                EXPR_W(node, EXPR_OP) = EOP_COMMA;
+                return node;
+            }
+        }
+        break;
+    case EOP_DIV:
+        if (OP(right) == EOP_CONST && VALUE(right) > 0) {
+            bit = log2_of(right);
+            if (bit == 0)
+                return left;
+            if (bit > 0 && UNSIGNED(node)) {
+                VALUE(right) = bit;
+                EXPR_W(right, EXPR_KIND) = TK_UCHAR;
+                EXPR_W(node, EXPR_OP) = EOP_SHR;
+            }
+        }
+        break;
+    case EOP_MOD:
+        if (OP(right) == EOP_CONST && VALUE(right) > 0) {
+            bit = log2_of(right);
+            if (bit == 0) {
+                VALUE(right) = 0;
+                return right;
+            }
+            if (bit > 0 && UNSIGNED(node)) {
+                --VALUE(right);
+                EXPR_W(node, EXPR_OP) = EOP_AND;
+            }
+        }
+        break;
+    /* *&x is x; a far pointer that can be near is narrowed first */
+    case EOP_DEREF:
+        left = NARROW_FAR_POINTER(left);
+        if (OP(left) == EOP_ADDR && IS_ADDRESSABLE_NODE(LEFT(left))) {
+            left = LEFT(left);
+            EXPR_W(left, EXPR_TYPE) = TYPE_OF(node);
+            EXPR_W(left, EXPR_KIND) = KIND(node);
+            return left;
+        }
+        LEFT(node) = left;
+        return node;
+    case EOP_ADDR:
+        if (OP(left) == EOP_DEREF)
+            return CONVERT_EXPRESSION_TYPE(LEFT(left), TYPE_OF(node));
+        return node;
+    /* address + constant: the constant goes into the variable leaf's offset */
+    case EOP_ADD: {
+        u16 type = TYPE_OF(node);
+        if (OP(right) == EOP_CONST && VALUE(right) == 0)
+            return CONVERT_EXPRESSION_TYPE(left, type);
+        if (OP(left) == EOP_ADDR) {
+            if (OP(right) == EOP_CONST) {
+                if (OP(LEFT(left)) != EOP_SYMBOL && OP(LEFT(left)) != EOP_AUTO)
+                    break;
+                temp = LEFT(left);
+                RIGHT(temp) += LEFT(right);
+                return left;
+            }
+            FOLD_ADDRESS_OFFSET(left, right);
+        } else if (OP(right) == EOP_ADDR)
+            FOLD_ADDRESS_OFFSET(right, left);
+        if (OP(left) == EOP_CONST || OP(left) == EOP_ADDR) {
+            temp = right;
+            right = left;
+            left = temp;
+        }
+        RIGHT(node) = right;
+        LEFT(node) = left;
+        if (OP(left) == OP(node))
+            return REASSOCIATE_OPERANDS(node, left, right);
+        if (OP(right) == OP(node))
+            return REASSOCIATE_OPERANDS(node, right, left);
+        if (OP(right) == EOP_CONST && VALUE(right) == 0) {
+            if (KIND(left) != KIND(node))
+                left = CONVERT_EXPRESSION_TYPE(left, TYPE_OF(node));
+            return left;
+        }
+        break;
+    }
+    case EOP_AND:
+        if (OP(left) == OP(node))
+            return REASSOCIATE_OPERANDS(node, left, right);
+        if (OP(right) == OP(node))
+            return REASSOCIATE_OPERANDS(node, right, left);
+        break;
+    case EOP_OR: case EOP_XOR:
+        if (OP(left) == OP(node))
+            return REASSOCIATE_OPERANDS(node, left, right);
+        if (OP(right) == OP(node))
+            return REASSOCIATE_OPERANDS(node, right, left);
+        if (OP(right) != EOP_CONST || VALUE(right) != 0)
+            break;
+        return left;
+    case EOP_PTR_DIFF:
+        if (OP(right) == EOP_CONST && VALUE(right) == 0) {
+            EXPR_W(left, EXPR_KIND) = KIND(node);
+            EXPR_W(left, EXPR_TYPE) = TYPE_OF(node);
+            return left;
+        }
+        break;
+    case EOP_SUB:
+        if (OP(right) != EOP_CONST)
+            break;
+        if (VALUE(right) == 0)
+            return left;
+        if (OP(left) == EOP_ADDR && (OP(LEFT(left)) == EOP_SYMBOL || OP(LEFT(left)) == EOP_AUTO)) {
+            node = LEFT(left);
+            RIGHT(node) -= LEFT(right);
+            return left;
+        }
+        if (UNSIGNED(node))
+            break;
+        VALUE(right) = (i32)(0u - (u32)VALUE(right));
+        EXPR_W(node, EXPR_OP) = EOP_ADD;
+        if (OP(left) == EOP_ADD)
+            return REASSOCIATE_OPERANDS(node, left, right);
+        break;
+    case EOP_QUESTION:
+        if (OP(left) == EOP_CONST)
+            return VALUE(left) != 0 ? LEFT(right) : RIGHT(right);
+        return node;
+    case EOP_NOT:
+        switch (OP(LEFT(node))) {
+        case EOP_EQ: case EOP_NE: case EOP_GT: case EOP_LT: case EOP_GE: case EOP_LE:
+            node = LEFT(node);
+            temp = INVERT_COMPARE_OP(OP(node));
+            EXPR_W(node, EXPR_OP) = temp;
+            return node;
+        }
+        break;
+    /* far pointers: < > <= >= compare the offsets only, as unsigned int */
+    case EOP_GT: case EOP_LT: case EOP_GE: case EOP_LE: {
+        if (KIND(left) != TK_FAR_PTR)
+            break;
+        u16 newtype = mode_type(TK_UINT);
+        temp = CONVERT_EXPRESSION_TYPE(left, newtype);
+        LEFT(node) = temp;
+        temp = CONVERT_EXPRESSION_TYPE(right, newtype);
+        RIGHT(node) = temp;
+        EXPR_W(node, EXPR_TYPE) = newtype;
+        EXPR_W(node, EXPR_KIND) = TK_UINT;
+        break;
+    }
+    /* x == 0 and x != 0 can be tested in the narrowest kind x fits */
+    case EOP_EQ: case EOP_NE:
+        if (OP(right) == EOP_CONST && VALUE(right) == 0) {
+            left = NARROW_INTEGER_EXPR(left);
+            LEFT(node) = left;
+            EXPR_W(right, EXPR_KIND) = KIND(left);
+        } else if (OP(left) == EOP_CONST && VALUE(left) == 0) {
+            right = NARROW_INTEGER_EXPR(right);
+            RIGHT(node) = right;
+            EXPR_W(left, EXPR_KIND) = KIND(right);
+        }
+        break;
+    }
+    return FOLD_CONSTANT_NODE(node);
+}
+
+/* the folded floating node: a and b the 10-byte operands in the scratch area */
+static u16 fold_real(u16 node, u16 left, u16 right)
+{
+    u16 mark = scratch_mark();
+    farptr a = scratch_alloc(10), b = scratch_alloc(10);
+    RTL_MEMMOVE(a, MK_FP(EXPR_POOL_SEG, left + EXPR_LEFT), 10);
+    if (right)
+        RTL_MEMMOVE(b, MK_FP(EXPR_POOL_SEG, right + EXPR_LEFT), 10);
+    u16 op = OP(node);
+    switch ((i16)op) {
+    case EOP_EQ: case EOP_NE: case EOP_GT: case EOP_LT: case EOP_GE: case EOP_LE: {
+        i16 r = RTL_LDOUBLE_COMPARE(a, b);
+        switch (op) {
+        case EOP_EQ: r = r == 0; break;
+        case EOP_NE: r = r != 0; break;
+        case EOP_GT: r = r > 0; break;
+        case EOP_LT: r = r < 0; break;
+        case EOP_GE: r = r >= 0; break;
+        case EOP_LE: r = r <= 0; break;
+        }
+        u16 int_type = mode_type(TK_INT);
+        left = (u16)CALL_FAR(NEW_CONST_NODE_HOOK, A16(int_type), A32((u32)(i32)r));
+        scratch_release(mark);
+        return left;
+    }
+    case EOP_ADD: RTL_LDOUBLE_ADD(a, b); break;
+    case EOP_SUB: RTL_LDOUBLE_SUB(a, b); break;
+    case EOP_MUL: RTL_LDOUBLE_MUL(a, b); break;
+    case EOP_DIV: RTL_LDOUBLE_DIV(a, b); break;
+    case EOP_NEG: W(fp_add(a, 8)) ^= 0x8000; break;
+    default:
+        scratch_release(mark);
+        return node;
+    }
+    RTL_MEMMOVE(MK_FP(EXPR_POOL_SEG, left + EXPR_LEFT), a, 10);
+    scratch_release(mark);
+    return left;
+}
+
+/* a unary or binary node whose operands are all constants computed: integers as longs,
+   written back into the left operand node, which is returned; floating compares give a new
+   node.  node unchanged when its operands are not all constants or the operator does not
+   fold.  A signed overflow in +, - or * is an error and the value becomes 1 */
+u16 FOLD_CONSTANT_NODE(u16 node)
+{
+    u16 left = LEFT(node), right = RIGHT(node);
+    if (OP(left) == EOP_REAL && (!right || OP(right) == EOP_REAL))
+        return fold_real(node, left, right);
+    if (OP(left) != EOP_CONST || (right && OP(right) != EOP_CONST))
+        return node;
+    i32 lv = VALUE(left), rv = 0;   /* rv is left unset for a unary operator in the original */
+    if (right)
+        rv = VALUE(right);
+    u32 ul = (u32)lv, ur = (u32)rv;
+    switch (OP(node)) {
+    case EOP_ADD: {
+        i32 sum = (i32)(ul + ur);
+        if (((lv ^ sum) & (rv ^ sum)) < 0 && !UNSIGNED(node)) {
+            REPORT_CONSTANT_TOO_LARGE();
+            sum = 1;
+        }
+        lv = sum;
+        break;
+    }
+    case EOP_SEG_OFFSET:      /* a segment and an offset combined into one 32-bit value */
+        if (KIND(left) == TK_SEG_PTR)
+            lv = (i32)(((u32)(u16)lv << 16) + ur);
+        else
+            lv = (i32)(((u32)(u16)rv << 16) + ul);
+        break;
+    case EOP_SUB: {
+        i32 difference = (i32)(ul - ur);
+        if (((lv ^ rv) & (lv ^ difference)) < 0 && !UNSIGNED(node)) {
+            REPORT_CONSTANT_TOO_LARGE();
+            difference = 1;
+        }
+        lv = difference;
+        break;
+    }
+    case EOP_MUL:
+        if (!UNSIGNED(node)) {
+            lv = LMUL_WITH_OVERFLOW(lv, rv);
+            if (lmul_overflow) {
+                REPORT_CONSTANT_TOO_LARGE();
+                lv = 1;
+            }
+        } else
+            lv = (i32)(ul * ur);
+        break;
+    case EOP_DIV:
+        if (rv == 0)
+            REPORT_WARNING(MSG_DIVISION_ZERO_381);
+        else if (UNSIGNED(node))
+            lv = (i32)(ul / ur);
+        else
+            lv = long_div(lv, rv);
+        break;
+    case EOP_MOD:
+        if (rv == 0)
+            REPORT_WARNING(MSG_DIVISION_ZERO_381);
+        else if (UNSIGNED(node))
+            lv = (i32)(ul % ur);
+        else
+            lv = long_mod(lv, rv);
+        break;
+    case EOP_SHL:
+        lv = long_shl(lv, (u8)rv);
+        break;
+    case EOP_SHR:
+        lv = long_shr(lv, (u8)rv, UNSIGNED(node) != 0);
+        break;
+    case EOP_AND: lv &= rv; break;
+    case EOP_OR: lv |= rv; break;
+    case EOP_XOR: lv ^= rv; break;
+    case EOP_NOT: lv = !(i16)lv; break;
+    case EOP_NEG: lv = (i32)(0u - ul); break;
+    case EOP_COMPL: lv = ~lv; break;
+    case EOP_EQ: lv = lv == rv; break;
+    case EOP_NE: lv = lv != rv; break;
+    case EOP_LT: lv = UNSIGNED(left) ? ul < ur : lv < rv; break;
+    case EOP_GT: lv = UNSIGNED(left) ? ul > ur : lv > rv; break;
+    case EOP_LE: lv = UNSIGNED(left) ? ul <= ur : lv <= rv; break;
+    case EOP_GE: lv = UNSIGNED(left) ? ul >= ur : lv >= rv; break;
+    case EOP_ANDAND: lv = (i16)lv && (i16)rv; break;
+    case EOP_OROR: lv = (i16)lv || (i16)rv; break;
+    case EOP_PTR_DIFF:      /* pointer difference: near the int difference, huge below, far the offsets' */
+        if (KIND(node) == TK_NEAR_PTR)
+            lv = (i32)(i16)lv - (i16)rv;
+        else if (KIND(node) == TK_HUGE_PTR) {
+            /* huge pointers: (seg << 12) + off in 16-bit unsigned arithmetic (the original
+               truncates), then subtracted */
+            u16 l = (u16)((u16)(ul >> 16) << 12) + (u16)ul;
+            u16 r = (u16)((u16)(ur >> 16) << 12) + (u16)ur;
+            lv = (i32)l - (i32)r;
+        } else
+            lv = (i32)(ul & 0xFFFF) - (i32)(ur & 0xFFFF);
+        break;
+    default:
+        return node;
+    }
+    EXPR_W(left, EXPR_KIND) = KIND(node);
+    EXPR_W(left, EXPR_TYPE) = TYPE_OF(node);
+    VALUE(left) = (i32)CALL_FAR(TOKEN_CONVERT, A32((u32)lv), A16(KIND(left)));
+    return left;
+}
+
+/* every far pointer node of the tree given the near pointer type type; a cast from a near
+   pointer goes by copying its operand over it */
+void RETYPE_POINTER_TREE(u16 node, u16 type)
+{
+    if (!node || EXPR_I(node, EXPR_KIND) != TK_FAR_PTR)
+        return;
+    EXPR_I(node, EXPR_TYPE) = (i16)type;
+    EXPR_I(node, EXPR_KIND) = TYPE_B(type, TYPE_C_KIND);
+    switch (EXPR_I(node, EXPR_OP)) {
+    case EOP_CAST:
+        if (EXPR_I(EXPR_I(node, EXPR_LEFT), EXPR_KIND) == TK_NEAR_PTR) {
+            copy_node(node, (u16)EXPR_I(node, EXPR_LEFT));
+            EXPR_I(node, EXPR_TYPE) = (i16)type;
+        }
+        break;
+    case EOP_COMMA:
+        RETYPE_POINTER_TREE((u16)EXPR_I(node, EXPR_RIGHT), type);
+        break;
+    case EOP_SYMBOL: case EOP_CONST: case EOP_REAL: case EOP_REGISTER: case EOP_AUTO: case EOP_PARAM: case EOP_ELLIPSIS:
+    case EOP_DEREF: case EOP_ADDR: case EOP_BITFIELD:
+        break;
+    default:
+        RETYPE_POINTER_TREE((u16)EXPR_I(node, EXPR_LEFT), type);
+        RETYPE_POINTER_TREE((u16)EXPR_I(node, EXPR_RIGHT), type);
+        break;
+    }
+}
+
+/* the near pointer mode (2 code, 3 stack, 4 data) that every value of the far pointer
+   expression shares, or 0 when unknown: the address of a variable whose leaf STBIN9 passes
+   2 for a function and 4 otherwise; the address of a local 3 (1.01: always; 2.0 4 when SS
+   equals DS); a cast from a near pointer that pointer's mode (1.01: read at
+   TYPE_C_FUNC_FLAGS, 9; 2.0 8); arithmetic its pointer operand's; both arms of ?: must
+   agree */
+i16 FAR_POINTER_NARROW_MASK(u16 node)
+{
+    if (!node || EXPR_I(node, EXPR_KIND) != TK_FAR_PTR)
+        return 0;
+    u16 left = (u16)EXPR_I(node, EXPR_LEFT);
+    switch (EXPR_I(node, EXPR_OP)) {
+    case EOP_SYMBOL: case EOP_CONST: case EOP_REAL: case EOP_REGISTER: case EOP_AUTO: case EOP_PARAM: case EOP_ELLIPSIS:
+    case EOP_ASSIGN: case EOP_ADD_ASSIGN: case EOP_SUB_ASSIGN: case EOP_KEEP_LEFT: case EOP_DEREF: case EOP_BITFIELD:
+    case EOP_CALL:
+        return 0;
+    case EOP_CAST:
+        if (EXPR_I(left, EXPR_KIND) == TK_NEAR_PTR)
+            return (i8)TYPE_B((u16)EXPR_I(left, EXPR_TYPE), TYPE_C_FUNC_FLAGS);
+        return 0;
+    case EOP_ADDR:
+        if (EXPR_I(left, EXPR_OP) == EOP_SYMBOL) {
+            if (!STBIN9(left))
+                return EXPR_I(left, EXPR_KIND) == TK_FUNCTION ? 2 : 4;
+            return 0;
+        }
+        if (EXPR_I(left, EXPR_OP) == EOP_CALL || EXPR_I(left, EXPR_OP) == EOP_DEREF)
+            return 0;
+        return 3;
+    case EOP_COMMA:
+        return FAR_POINTER_NARROW_MASK((u16)EXPR_I(node, EXPR_RIGHT));
+    case EOP_COLON: {
+        i16 mode = FAR_POINTER_NARROW_MASK(left);
+        if (!mode || FAR_POINTER_NARROW_MASK((u16)EXPR_I(node, EXPR_RIGHT)) != mode)
+            return 0;
+        return mode;
+    }
+    default: {
+        i16 mode = FAR_POINTER_NARROW_MASK(left);
+        if (mode)
+            return mode;
+        break;
+    }
+    }
+    return FAR_POINTER_NARROW_MASK((u16)EXPR_I(node, EXPR_RIGHT));
 }

@@ -33,7 +33,12 @@
    Stage 10c part 4 carries BCC_STMT_BEGIN (set aside in part 3). 1.01: it returns its
    3-byte struct C16Spec in DX:AX (retf 4), the high byte of DX the caller's own (2.0
    returned it through a hidden far pointer); genadapters.py's RETURN_OVERRIDES give it a
-   u32 return. */
+   u32 return.
+
+   Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   BUILD_FUNCTION_TYPE (1.01 reads the kind at TYPE_C_KIND), IS_BARE_DECLARATOR,
+   NEW_DECLARATOR_NODE (1.01: a 14-byte node; the 4-byte modifier structure, -a, is copied
+   whole, pad byte included, so its high word is passed whole: tools/genadapters.py). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -266,4 +271,73 @@ u16 PARSE_CV_QUALIFIERS(void)
         }
         next_token();
     }
+}
+
+/* ---- stage 10c part 5 ---- */
+
+/* nonzero if the DCLR tree is just a name (kind 0) */
+i16 IS_BARE_DECLARATOR(u16 node)
+{
+    return DCLR_B(node, DCLR_KIND) == 0;
+}
+
+/* a 14-byte DCLR node: kind, array size value, inner node first, parameter list or
+   pointer base second, flags (cv-qualifiers, function flags, or the huge-array mark) and
+   the modifiers (their structure's words: low first and second, high third and the
+   caller's pad byte).  1.01 (-a) copies the 4-byte structure whole, so the pad byte lands
+   after DCLR_EXTRA_MODS (2.0: a 13-byte node and a 3-byte copy) */
+u16 NEW_DECLARATOR_NODE(u16 kind, i32 value, u16 first, u16 second, u8 flags, u16 high, u16 low)
+{
+    u16 node = POOL_ALLOC_REUSE(DECLARATOR_NODE_POOL_SEG_P, DCLR_RECSIZE);
+    DCLR_B(node, DCLR_KIND) = (u8)kind;
+    DCLR_W(node, DCLR_PARAMS) = second;
+    DCLR_L(node, DCLR_ARRAY_SIZE) = value;
+    DCLR_B(node, DCLR_FLAGS) = flags;
+    DCLR_W(node, DCLR_CHILD) = first;
+    DCLR_W(node, DCLR_CALL_CONV) = low;
+    DCLR_W(node, DCLR_EXTRA_MODS) = high;
+    return node;
+}
+
+#define FF_FAR 1
+#define FF_FAR_LOADS_DS 3
+#define FF_NEAR 0x40
+#define MM_HUGE 5
+#define OPTION_CALLING_CONVENTION SB(OPTION_CALLING_CONVENTION_P)
+#define OPTION_MEMORY_MODEL B(OPTION_MEMORY_MODEL_P)
+#define MODEL_FAR_CODE B(MODEL_FAR_CODE_P)
+
+/* the type "function returning node" with parameter list value.  mode is the calling
+   convention (0: the default from -p, OPTION_CALLING_CONVENTION); an interrupt function is
+   always far (FF_FAR_LOADS_DS).  Without an explicit distance (near, far or huge flags)
+   the memory model decides.  A function may not return an array or a function.  1.01 reads
+   the kind at TYPE_C_KIND */
+u16 BUILD_FUNCTION_TYPE(u16 node, u16 value, u8 mode, i8 flags)
+{
+    if (mode == CC_INTERRUPT)
+        flags |= FF_FAR_LOADS_DS;
+    else {
+        if (mode == 0) {
+            switch (OPTION_CALLING_CONVENTION) {
+            case 0: mode = CC_CDECL; break;
+            case 1: mode = CC_PASCAL; break;
+            case 2: mode = CC_REGISTER; break;
+            }
+        }
+        if ((u8)(flags & 0x43) == 0) {
+            if (OPTION_MEMORY_MODEL == MM_HUGE)
+                flags |= FF_FAR_LOADS_DS;
+            else if (MODEL_FAR_CODE)
+                flags |= FF_FAR;
+            else
+                flags |= (i8)FF_NEAR;
+        }
+    }
+    switch (TYPE_B(node, TYPE_C_KIND)) {
+    case 0x11:
+    case 0x12:
+        REPORT_TYPE_NOT_ALLOWED();
+        break;
+    }
+    return NEW_FUNCTION_TYPE(node, value, mode, flags);
 }

@@ -24,7 +24,11 @@
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    INIT_SIZED_ARRAY, PARSE_SCALAR_INITIALIZER (the same but for names and constants).
 
-   1.01: message numbers one lower. */
+   1.01: message numbers one lower.
+
+   Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   INIT_DECLARATOR, INIT_OBJECT, INIT_STRUCT_MEMBERS, INIT_UNSIZED_ARRAY (1.01: a struct's
+   member list and class flags in its type record). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -223,5 +227,221 @@ void PARSE_SCALAR_INITIALIZER(u16 symbol, u16 initializer)
     if (!is_local(symbol))
         SET_STREAM(saved);
     close_braces(braced);
+    scratch_release(mark);
+}
+
+/* ---- stage 10c part 5 ---- */
+
+/* from SYMKIND.H */
+#define TA_CTOR 4
+#define TA_FAR_ARRAY 0x40
+#define MBF_KIND 3
+#define MBK_FIELD 0
+
+/* an array declared without a size: from string literals (char arrays) or a brace list.
+   type the element type, size its size; *count gets the number of elements.  For a static
+   array each element starts at its own offset (padding any gap); for a local the position
+   is just reset to it */
+void INIT_UNSIZED_ARRAY(u16 symbol, u16 type, u8 advance, farptr count, i32 size, farptr position)
+{
+    SD(count) = 0;
+    i32 target = POS(position);
+    u8 braced = open_braces();
+    if (CURRENT_TOKEN == TOK_STRING && is_char_kind(type)) {
+        while (CURRENT_TOKEN == TOK_STRING) {
+            u16 index = 0;
+            i16 value;
+            while ((value = NEXT_LITERAL_CHAR(index++)) != -1) {
+                SD(count)++;
+                EMIT_BYTE_IF_ENABLED((u8)value);
+            }
+            ADVANCE_TOKEN();
+        }
+        EMIT_BYTE_IF_ENABLED(0);
+        SD(count)++;
+        POS(position) += SD(count);
+    } else {
+        if (!braced)
+            REPORT_CURRENT_TOKEN(MSG_INITIALIZATION_ONLY);
+        while (starts_value()) {
+            if (is_local(symbol))
+                POS(position) = target;
+            else
+                PAD_INIT_DATA(target, position);
+            INIT_OBJECT(symbol, type, position, advance, 1);
+            SD(count)++;
+            target = target + size;
+            if (CURRENT_TOKEN != TOK_RBRACE)
+                element_separator();
+        }
+    }
+    close_braces(braced);
+}
+
+/* an object of type at *position in symbol, by kind.  advance: the object is in a far
+   array, so NEXT_DATA_BANK(empty) follows it.  A struct of unknown size cannot be
+   initialised (the braces are skipped).  A class with a constructor is initialised like a
+   scalar, by an expression.  1.01's struct type record holds its member list itself */
+void INIT_OBJECT(u16 symbol, u16 type, farptr position, u8 advance, u8 empty)
+{
+    if (TYPE_W(type, TYPE_KIND) == TK_ARRAY) {
+        advance = advance || (TYPE_B(type, TYPE_ATTRS) & TA_FAR_ARRAY);
+        if (TYPE_SIZE(type) == 0) {
+            u16 mark = scratch_mark();
+            farptr count = scratch_alloc(4);
+            u16 element = TYPE_W(type, TYPE_TARGET);
+            INIT_UNSIZED_ARRAY(symbol, element, advance, count, TYPE_SIZE(element), position);
+            TYPE_L(type, TYPE_ARRAY_COUNT) = SD(count);
+            scratch_release(mark);
+        } else {
+            u16 element = TYPE_W(type, TYPE_TARGET);
+            i32 count = TYPE_L(type, TYPE_ARRAY_COUNT);
+            INIT_SIZED_ARRAY(symbol, element, advance, empty, count, TYPE_SIZE(element), position);
+        }
+    } else if (EXPR_FLAGS_AT(TYPE_W(type, TYPE_KIND)) & KF_STRUCT) {
+        if (TYPE_SIZE(type) == 0) {
+            IN_ERROR_RECOVERY = 1;
+            END_BRACE_INIT();
+            return;
+        }
+        if (TYPE_W(type, TYPE_KIND) == TK_UNION) {
+            u16 member = TYPE_W(type, TAG_MEMBERS);
+            MEMBER_B(0, MEMB_FLAGS) = 0;
+            while ((MEMBER_B(member, MEMB_FLAGS) & MBF_KIND) != MBK_FIELD)
+                member = MEMBER_W(member, MEMB_NEXT);
+            type = MEMBER_W(member, MEMB_TYPE);
+            INIT_OBJECT(symbol, type, position, 0, 0);
+        } else if (TYPE_B(type, TYPE_ATTRS) & TA_CTOR)
+            INIT_SCALAR(symbol, type, position, 0);
+        else
+            INIT_STRUCT_MEMBERS(symbol, type, position);
+    } else
+        INIT_SCALAR(symbol, type, position, 0);
+    if (advance)
+        NEXT_DATA_BANK(empty);
+}
+
+#define MBF_BITFIELD 0x40   /* SYMKIND.H */
+
+/* the data members of a struct in order, from a brace list.  Static members, functions and
+   other non-data members are skipped.  Consecutive bitfields in one unit are collected in
+   packed (shift and width from MEMB_BITFIELD) and written as one or two bytes when the
+   unit changes.  The flags of the member record at offset 0 are cleared first so that it
+   ends the skipping loops.  1.01's struct type record holds its member list itself */
+void INIT_STRUCT_MEMBERS(u16 symbol, u16 type, farptr position)
+{
+    u16 mark = scratch_mark();
+    farptr value = scratch_alloc(4);
+    i32 stride = 0;
+    i16 bits = 0;
+    u8 braced = 0;
+    if (CURRENT_TOKEN == TOK_LBRACE) {
+        ADVANCE_TOKEN();
+        braced = 1;
+        if (CURRENT_TOKEN == TOK_RBRACE)
+            REPORT_CURRENT_TOKEN(MSG_EXPRESSION_EXPECTED);
+    } else
+        REPORT_CURRENT_TOKEN(MSG_INITIALIZATION_ONLY);
+    u8 active = 0;
+    i32 base = POS(position);
+    u16 packed = 0;
+    u16 member = TYPE_W(type, TAG_MEMBERS);
+    while (member && starts_value()) {
+        MEMBER_B(0, MEMB_FLAGS) = 0;
+        while ((MEMBER_B(member, MEMB_FLAGS) & MBF_KIND) || ((MEMBER_B(member, MEMB_FLAGS) & 0x20) && !(MEMBER_B(member, MEMB_FLAGS) & 0x80)))
+            member = MEMBER_W(member, MEMB_NEXT);
+        if (member == 0)
+            continue;
+        i32 target = base + MEMBER_W(member, MEMB_VALUE);
+        if (MEMBER_B(member, MEMB_FLAGS) & MBF_BITFIELD) {
+            i16 shift = MEMBER_B(member, MEMB_BITFIELD) & 7;
+            i16 width = MEMBER_B(member, MEMB_BITFIELD) >> 3;
+            if (!active || POS(position) != target) {
+                if (active) {
+                    EMIT_BYTE_IF_ENABLED((u8)(packed & 0xFF));
+                    packed >>= 8;
+                    bits -= 8;
+                    if (stride > 1) {
+                        EMIT_BYTE_IF_ENABLED((u8)packed);
+                        packed = 0;
+                        bits = 0;
+                    }
+                    POS(position) += stride;
+                }
+                active = 1;
+                PAD_INIT_DATA(target, position);
+                stride = BITFIELD_UNIT_SIZE(type, member);
+            }
+            CONST_EXPR_VALUE_BODY(8, value);
+            /* a 16-bit shift: a width of 16 gives 0 - 1, all ones */
+            u16 masked = (u16)((1U << (width & 31)) - 1) & (u16)SD(value);
+            packed |= (u16)(masked << shift);
+            bits = width + shift;
+        } else {
+            if (active) {
+                EMIT_BYTE_IF_ENABLED((u8)(packed & 0xFF));
+                if (stride > 1)
+                    EMIT_BYTE_IF_ENABLED((u8)(packed >> 8));
+                packed = 0;
+                POS(position) += stride;
+                active = 0;
+                bits = 0;
+            }
+            PAD_INIT_DATA(target, position);
+            INIT_OBJECT(symbol, MEMBER_W(member, MEMB_TYPE), position, 0, 0);
+        }
+        member = MEMBER_W(member, MEMB_NEXT);
+        if (CURRENT_TOKEN != TOK_RBRACE && member)
+            element_separator();
+    }
+    if (active) {
+        EMIT_BYTE_IF_ENABLED((u8)(packed & 0xFF));
+        ++POS(position);
+        if (bits > 8) {
+            EMIT_BYTE_IF_ENABLED((u8)(packed >> 8));
+            ++POS(position);
+        }
+    }
+    close_braces(braced);
+    scratch_release(mark);
+}
+
+#define SC_AUTO 5
+
+/* the initializer of declarator symbol of type, after the '='.  First checks that a brace
+   list is used where one is needed (and not for a C++ class that forbids it, class flag
+   40h); IN_ERROR_RECOVERY is set after such an error to quiet follow-on messages.  For
+   statics, output goes to the symbol's own data stream and is padded to the full size.
+   1.01 reads the class flags as a byte of the type record itself */
+void INIT_DECLARATOR(u16 symbol, u16 type)
+{
+    u16 saved = 0;
+    if (CPP_MODE && (EXPR_FLAGS_AT(TYPE_W(type, TYPE_KIND)) & KF_STRUCT) && CURRENT_TOKEN == TOK_LBRACE &&
+        (TYPE_B(type, TAG_CLASS_FLAGS) & 0x40)) {
+        REPORT_CURRENT_TOKEN(MSG_CLASSES_CANNOT);
+        IN_ERROR_RECOVERY = 1;
+    } else if (((EXPR_FLAGS_AT(TYPE_W(type, TYPE_KIND)) & KF_STRUCT) ||
+                (TYPE_W(type, TYPE_KIND) == TK_ARRAY && CURRENT_TOKEN != TOK_STRING && !(TYPE_B(type, TYPE_ATTRS) & TA_CTOR))) &&
+               CURRENT_TOKEN != TOK_LBRACE) {
+        REPORT_CURRENT_TOKEN(MSG_EXPECTED_216);
+        IN_ERROR_RECOVERY = 1;
+    } else
+        IN_ERROR_RECOVERY = 0;
+    u16 mark = scratch_mark();
+    farptr position = scratch_alloc(4);
+    POS(position) = 0;
+    u8 advance = TYPE_W(type, TYPE_KIND) == TK_ARRAY && (TYPE_B(type, TYPE_ATTRS) & TA_FAR_ARRAY);
+    u8 empty = advance && TYPE_SIZE(type) == 0;
+    if (!is_local(symbol))
+        saved = advance ? BEGIN_ARRAY_DATA(symbol) : SELECT_SYMBOL_STREAM(symbol);
+    INIT_OBJECT(symbol, type, position, advance, empty);
+    if (!is_local(symbol)) {
+        if (advance)
+            EMIT_DATA_SPANS(TYPE_SIZE(type) - POS(position), empty);
+        else
+            PAD_INIT_DATA(TYPE_SIZE(type), position);
+        IN_ERROR_RECOVERY = 0;
+        SET_STREAM(saved);
+    }
     scratch_release(mark);
 }

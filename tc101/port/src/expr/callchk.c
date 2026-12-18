@@ -16,7 +16,11 @@
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    ANALYZE_CALL, C5ARG, C5WRAP (the same but for names and constants).
 
-   1.01: MSG_TYPE_MISMATCH_77 4Ch (2.0: 4Dh). */
+   1.01: MSG_TYPE_MISMATCH_77 4Ch (2.0: 4Dh).
+
+   Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   C5CHECK, CHECK_CALL_ARGUMENTS (the same but for names and constants; 1.01's checkers take
+   no mode argument). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -147,4 +151,176 @@ u16 C5WRAP(u16 expression)
     else if ((FLAGS_OF(node) & 2) && (i16)KIND_OF(node) < TK_LDOUBLE)
         node = CONVERT_EXPR_TO_TYPE(DOUBLE_TYPE, node, 0);
     return node;
+}
+
+/* ---- stage 10c part 5: C5CHECK, CHECK_CALL_ARGUMENTS ---- */
+
+/* ../tcc/src/include/SYMKIND.H */
+#define TA_CONST 1
+#define TA_VOLATILE 2
+#define SC_INTRINSIC 10
+#define SYF_ASSIGNED 2
+#define FF_ELLIPSIS 4
+#define FF_NO_PROTOTYPE 8
+#define FK_CTOR 3
+#define ENF_ANALYZED 1
+
+/* storage class SC_INTRINSIC: a function the compiler expands */
+static int builtin(u16 symbol) { return (SYM_B(symbol, SYM_STORAGE_CLASS) >> 3) == SC_INTRINSIC; }
+
+/* in C++, a warning for calling a non-const (non-volatile) member function on a const
+   (volatile) object, the object being the first argument */
+static void warn_qualifier(i16 message, u16 symbol, u16 argument)
+{
+    i32 text = symbol ? (i32)FORMAT_SYMBOL(symbol) : (i32)POINTER_TEXT_P;
+    REPORT_DIAGNOSTIC_AT(message, text, 0, EXPR_W(argument, EXPR_SRC_LINE), EXPR_W(argument, EXPR_SRC_WORD3));
+}
+
+/* the preparation for CHECK_CALL_ARGUMENTS.  Out: *symbol_out the called symbol when the
+   callee is a plain name, *type_out the function type, *selected code from
+   LOWER_VIRTUAL_CALL, *restricted 1 when the call is to be expanded inline.  In C++ it
+   also checks const and volatile objects (1.01 then gives the object its class's own
+   record, TYPE_TAG_BODY, where 2.0 strips the qualifiers) and queues used inline functions
+   that have a body (1.01: SYM_FUNC_FLAGS a byte).  A call through a function pointer gets
+   the pointer dereferenced.  The call node takes the function's return type. */
+void C5CHECK(u16 node, farptr selected, farptr restricted, farptr symbol_out, farptr type_out)
+{
+    W(selected) = 0;
+    B(restricted) = 0;
+    u16 callee = EXPR_W(node, EXPR_LEFT);
+    u16 symbol = EXPR_W(callee, EXPR_OP) == EOP_SYMBOL ? EXPR_W(callee, EXPR_LEFT) : 0;
+    W(symbol_out) = symbol;
+    if (CPP_MODE && KIND_OF(callee) == TK_FUNCTION) {
+        u16 argument = EXPR_W(node, EXPR_RIGHT) ? EXPR_W(EXPR_W(node, EXPR_RIGHT), EXPR_RIGHT) : 0;
+        if (TYPE_W(EXPR_W(callee, EXPR_TYPE), TYPE_MEMBER_CLASS) && argument) {
+            u16 argument_qualifiers = TYPE_B(EXPR_W(argument, EXPR_TYPE), TYPE_ATTRS);
+            u16 function_qualifiers = TYPE_B(EXPR_W(callee, EXPR_TYPE), TYPE_ATTRS);
+            if ((argument_qualifiers & TA_CONST) && !(function_qualifiers & TA_CONST))
+                warn_qualifier(MSG_NON_CONST_FUNCTION, symbol, argument);
+            if ((argument_qualifiers & TA_VOLATILE) && !(function_qualifiers & TA_VOLATILE))
+                warn_qualifier(MSG_NON_VOLATILE_FUNCTION, symbol, argument);
+            EXPR_W(argument, EXPR_TYPE) = TYPE_W(EXPR_W(argument, EXPR_TYPE), TYPE_TAG_BODY);
+        }
+        if (symbol)
+            LOWER_VIRTUAL_CALL(node, selected);
+        if (EXPR_W(EXPR_W(node, EXPR_LEFT), EXPR_OP) == EOP_SYMBOL && !builtin(symbol) &&
+            ((SYM_B(symbol, SYM_INLINE_ACCESS) & 3) == 1 || (SYM_B(symbol, SYM_INLINE_ACCESS) & 3) == 2)) {
+            B(restricted) = (SYM_B(symbol, SYM_FUNC_FLAGS) & SYMF_INLINE_ACTIVE) && NO_ERRORS_YET &&
+                            (EXPAND_INLINES_FLAG || (SYM_B(symbol, SYM_INLINE_ACCESS) & 3) == 2);
+            if (!(SYM_B(symbol, SYM_FLAGS) & SYF_ASSIGNED)) {
+                REPORT_DIAGNOSTIC_AT(MSG_NO_BODY_DEFINED_THIS, (i32)FORMAT_SYMBOL(symbol), 0,
+                                     EXPR_W(node, EXPR_SRC_LINE), 0);
+                B(restricted) = 0;
+            } else if (!B(restricted))
+                QUEUE_DEFERRED_SYMBOL(symbol);
+        }
+    }
+    callee = EXPR_W(node, EXPR_LEFT);
+    if ((FLAGS_OF(callee) & KF_PTR_OR_SEG) && TYPE_W(TYPE_W(EXPR_W(callee, EXPR_TYPE), TYPE_TARGET), TYPE_KIND) == TK_FUNCTION) {
+        u16 dereferenced = MAKE_DEREFERENCE(callee);
+        EXPR_W(node, EXPR_LEFT) = dereferenced;
+    }
+    W(type_out) = EXPR_W(EXPR_W(node, EXPR_LEFT), EXPR_TYPE);
+    EXPR_W(node, EXPR_TYPE) = TYPE_W(W(type_out), TYPE_KIND) == TK_FUNCTION ? TYPE_W(W(type_out), TYPE_TARGET) : 0;
+}
+
+/* the arguments of a call node checked and converted (see the file comment); other a
+   destination for a returned structure, or 0.  Returns the analysed call, possibly
+   expanded inline or wrapped by C5VALUE.  Wrong counts give "Extra parameter in call"
+   and "Too few parameters in call" (each with the name when known; 1.01's numbers one
+   lower than 2.0's).  1.01 reads a class's flags in its type record (2.0 its tag body) */
+u16 CHECK_CALL_ARGUMENTS(u16 expression, u16 other)
+{
+    u16 node = expression;
+    if (EXPR_W(EXPR_W(node, EXPR_LEFT), EXPR_OP) == EOP_ERROR)
+        return REPORT_EXPR_ERROR_PLAIN(0, node);
+
+    u16 mark = scratch_mark();
+    farptr out = scratch_alloc(8);          /* selected, restricted, symbol, type */
+    C5CHECK(node, out, fp_add(out, 2), fp_add(out, 4), fp_add(out, 6));
+    u16 selected = W(out), symbol = W(fp_add(out, 4)), type = W(fp_add(out, 6));
+    u8 restricted = B(fp_add(out, 2));
+    scratch_release(mark);
+
+    if (!CPP_MODE && (TYPE_B(type, TYPE_FUNC_FLAGS) & FF_NO_PROTOTYPE)) {
+        if (symbol) {
+            if (!builtin(symbol))
+                REPORT_DIAGNOSTIC(MSG_CALL_FUNCTION_NO, (i32)SYMBOL_NAME_TEXT(symbol), 0);
+        } else
+            REPORT_CURRENT_TOKEN(MSG_CALL_FUNCTION_NO_360);
+    }
+    u8 warned = (TYPE_B(type, TYPE_FUNC_FLAGS) & FF_ELLIPSIS) || (TYPE_B(type, TYPE_FUNC_FLAGS) & FF_NO_PROTOTYPE);
+    u16 parameters = (TYPE_B(type, TYPE_FUNC_FLAGS) & FF_NO_PROTOTYPE) ? 0 : TYPE_W(type, TYPE_PARAMS);
+    u16 argument = EXPR_W(node, EXPR_RIGHT);
+    if (TYPE_SIZE(EXPR_W(node, EXPR_TYPE)) == 0 && EXPR_W(node, EXPR_TYPE) != VOID_TYPE && KIND_OF(node) != TK_UNDEFINED)
+        return REPORT_EXPR_ERROR_PLAIN(MSG_SIZE_THIS_EXPRESSION, node);
+    if (CPP_MODE && !argument) {
+        argument = DEFAULT_ARGUMENT(parameters);
+        EXPR_W(node, EXPR_RIGHT) = argument;
+    }
+    /* position counts arguments for messages; a member function's first argument is the
+       object, so counting starts at 0 (or -1 for a constructor of a class with virtual
+       bases, which gets one more hidden argument) */
+    i16 position = 1;
+    if (CPP_MODE && TYPE_W(type, TYPE_MEMBER_CLASS)) {
+        position = 0;
+        if (symbol && SYM_W(symbol, SYM_FUNC_KIND) == FK_CTOR &&
+            (TYPE_B(TYPE_W(type, TYPE_MEMBER_CLASS), TAG_CLASS_FLAGS) & TAGF_VIRTUAL_BASES))
+            position = -1;
+    }
+    while (argument) {
+        EXPR_B(argument, EXPR_NODE_FLAGS) |= ENF_ANALYZED;
+        if (!parameters) {
+            if (!warned) {
+                i32 text = 0;
+                u16 error = MSG_EXTRA_PARAMETER_CALL;
+                if (symbol) {
+                    error = MSG_EXTRA_PARAMETER_CALL_97;
+                    text = symbol_text(symbol);
+                }
+                REPORT_DIAGNOSTIC_AT((i16)error, text, 0, EXPR_W(EXPR_W(argument, EXPR_RIGHT), EXPR_SRC_LINE), 0);
+                warned = 1;
+            }
+            if (!symbol || !builtin(symbol)) {
+                u16 wrapped = C5WRAP(EXPR_W(argument, EXPR_RIGHT));
+                EXPR_W(argument, EXPR_RIGHT) = wrapped;
+            }
+        } else {
+            u16 converted = CPP_MODE ? CONVERT_ARGUMENT(EXPR_W(argument, EXPR_RIGHT), parameters, symbol, position)
+                                     : C5ARG(EXPR_W(argument, EXPR_RIGHT), parameters, symbol, position);
+            EXPR_W(argument, EXPR_RIGHT) = converted;
+        }
+        if (FLAGS_OF(EXPR_W(argument, EXPR_RIGHT)) & KF_STRUCT)
+            REPORT_DIAGNOSTIC_AT(MSG_STRUCTURE_PASSED_VALUE, 0, 0, EXPR_W(EXPR_W(argument, EXPR_RIGHT), EXPR_SRC_LINE), 0);
+        if (parameters)
+            parameters = FORMAL_W(parameters, FORMAL_NEXT);
+        if (CPP_MODE && !EXPR_W(argument, EXPR_LEFT)) {
+            u16 next = DEFAULT_ARGUMENT(parameters);
+            EXPR_W(argument, EXPR_LEFT) = next;
+        }
+        argument = EXPR_W(argument, EXPR_LEFT);
+        ++position;
+    }
+    /* parameters left over: too few arguments */
+    if (parameters) {
+        i32 text = 0;
+        u16 error = MSG_TOO_FEW_PARAMETERS;
+        if (symbol) {
+            error = MSG_TOO_FEW_PARAMETERS_46;
+            text = symbol_text(symbol);
+        }
+        node = REPORT_EXPR_ERROR(error, (farptr)text, 0, node);
+    }
+    EXPR_B(node, EXPR_NODE_FLAGS) |= ENF_ANALYZED;
+    u16 result_type = EXPR_W(node, EXPR_TYPE);
+    if (restricted && EXPR_W(node, EXPR_OP) == EOP_CALL && NO_ERRORS_YET) {
+        ++SUPPRESS_WARNINGS_DEPTH;
+        node = EXPAND_INLINE_CALL(node);
+        --SUPPRESS_WARNINGS_DEPTH;
+    } else if ((EXPR_FLAGS_AT(TYPE_W(result_type, TYPE_KIND)) & KF_STRUCT) ||
+               ((int)((EXPR_FLAGS_AT(TYPE_W(result_type, TYPE_KIND)) & KF_PTR_OR_SEG) &&
+                 TYPE_W(TYPE_W(result_type, TYPE_TARGET), TYPE_KIND) == TK_FUNCTION) &
+                (int)(TYPE_W(result_type, TYPE_KIND) == TK_NEAR_PTR && TYPE_B(result_type, TYPE_PTR_MODE) == PTM_MEMBER)))
+        node = C5VALUE(node, other);
+    return ANALYZE_EXPRESSION(JOIN_COMMA_EXPR(selected, node), 0, 0);
 }

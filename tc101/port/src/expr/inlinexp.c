@@ -45,7 +45,15 @@
    Stage 10c part 4 carries SUBSTITUTE_PARAMETER and SUBSTITUTE_LVALUE_PARAM (set aside in
    part 3), and param_index, 1.01's static EXPR_REGISTER_NEED (ovr090:04AB): the parameter's
    index in the map, a call where bc20/port's C has the lookup inline; the recorder runs
-   through it (record.py RUN_THROUGH), its name being another function's in protos.h. */
+   through it (record.py RUN_THROUGH), its name being another function's in protos.h.
+
+   Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   BIND_INLINE_PARAMETERS, CHECK_RECURSIVE_EXPANSION, EXPAND_CONSTRUCTOR_BODY,
+   EXPAND_DESTRUCTOR_BODY, EXPAND_INLINE_CALL, PARSE_INLINE_STATEMENT, with
+   1.01's statics COUNT_SYMBOL_USES and PARSE_INLINE_IF (no TCC.EXE symbol, so the recorder
+   runs through them; here the statics count_symbol_uses and parse_inline_if).
+   1.01: the context is 6 bytes (no temporaries field), the map B0h; an if goes to
+   PARSE_INLINE_IF and does not set *flag. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -435,4 +443,358 @@ u16 SUBSTITUTE_PARAMETER(u16 node, farptr map)
     if (convert)
         node = MAKE_ADDRESS_OF(CONVERT_TO_RVALUE(node));
     return node;
+}
+
+/* ---- stage 10c part 5: the rest of the file's similar functions ---- */
+/* 1.01 statics with no TCC.EXE symbol: the recorder runs through them, and the port
+   keeps them static under lowercase names (as inlinexp.c's param_index) */
+static u16 count_symbol_uses(u16 name, u16 node);
+static void parse_inline_if(farptr result, farptr rest, farptr context);
+
+
+/* struct C25Context in 1.01 (-a): returned at 0, type at 2, by_ref at 4, no temps list
+   (2.0: type at 1, by_ref at 3, temps at 4) */
+#define CTX_TYPE(c) W(fp_add((c), 2))
+#define CTX_BY_REF(c) B(fp_add((c), 4))
+#define CTX_SIZE 6
+#define MAP_SIZE 0xB0                /* 1.01 (2.0: 9Fh) */
+#define RETURN_FORM_SEEN W(RETURN_FORM_SEEN_P)
+#define TA_REFERENCE 0x20            /* ../tcc/src/include/SYMKIND.H */
+#define TA_CTOR 4
+#define SYF_MEMBER 0x10
+
+/* one statement of an inline body as an expression; labels ("name :" and a stray ":")
+   are skipped.  0 for dead code (after a return).  1.01: an if gives its result through
+   PARSE_INLINE_IF's first pointer (a second one takes the statements it pulled in) and
+   does not set *flag */
+u16 PARSE_INLINE_STATEMENT(farptr flag, farptr context)
+{
+    u16 result = 0;     /* unset in the original for "else" and bad tokens */
+    u8 saved = CTX_RETURNED(context);
+    while ((CURRENT_TOKEN == TOK_IDENT && peek_kind() == TOK_COLON) || CURRENT_TOKEN == TOK_COLON) {
+        if (CURRENT_TOKEN != TOK_COLON)
+            ADVANCE_TOKEN();
+        ADVANCE_TOKEN();
+    }
+    B(flag) = 0;
+    switch (CURRENT_TOKEN) {
+    case TOK_SEMICOLON:
+        ADVANCE_TOKEN();
+        result = MAKE_INT_CONSTANT(INT_TYPE, 0);
+        break;
+    case TOK_LBRACE:
+        result = PARSE_INLINE_BLOCK(flag, context);
+        break;
+    case TOK_IF: {
+        u16 mark = scratch_mark();
+        farptr out = scratch_alloc(4);
+        W(out) = result;
+        parse_inline_if(out, fp_add(out, 2), context);
+        result = W(out);
+        scratch_release(mark);
+        break;
+    }
+    case TOK_ELSE:
+        ADVANCE_TOKEN();
+        break;
+    case TOK_RETURN:
+        if (TYPE_FLAGS_AT(peek_kind()) & EXPR_START_FLAG_MASK) {
+            ADVANCE_TOKEN();
+            result = PARSE_COMMA_EXPRESSION(TOK_SEMICOLON);
+        } else {
+            result = MAKE_INT_CONSTANT(INT_TYPE, 0);
+            ADVANCE_TOKEN();
+        }
+        REQUIRE_TOKEN_BODY(TOK_SEMICOLON, MSG_STATEMENT_MISSING_234);
+        if (!CTX_RETURNED(context)) {
+            result = CTX_BY_REF(context) ? MAKE_UNARY_NODE(TOK_OP_ADDRESS, result) : MAKE_CAST_NODE(CTX_TYPE(context), result);
+            B(flag) = 1;
+            CTX_RETURNED(context) = 1;
+        }
+        break;
+    case TOK_LPAREN: case TOK_PLUS: case TOK_MINUS: case TOK_STAR: case TOK_AMPERSAND: case TOK_COLON:
+    case TOK_NOT: case TOK_TILDE: case TOK_SIZEOF: case TOK_INC: case TOK_DEC:
+    case TOK_IDENT: case TOK_INT_CONST: case TOK_FLOAT_CONST: case TOK_STRING:
+    case TOK_CHAR_CONST: case TOK_SCOPE: case TOK_DELETE: case TOK_NEW: case TOK_OPERATOR: case TOK_THIS:
+        result = MAKE_CAST_NODE(VOID_TYPE, PARSE_COMMA_EXPRESSION(TOK_SEMICOLON));
+        REQUIRE_TOKEN_BODY(TOK_SEMICOLON, MSG_STATEMENT_MISSING_234);
+        break;
+    default:
+        SKIP_TO_SYNC_TOKEN(TOK_SEMICOLON);
+    }
+    if (saved) {
+        FREE_EXPR_TREE(result);
+        return 0;
+    }
+    return result;
+}
+
+/* the binding table built from the parameters of the function being expanded
+   (BCC_TREE_SPECIAL) and the call's arguments, and the body's parameter uses substituted.
+   A reference parameter binds the argument as it is; an argument by value that needs
+   construction (TA_CTOR) is taken by address.  An argument used more than once and not
+   trivial is evaluated first into a temporary (or, a named object, evaluated for its side
+   effects and then reused).  Returns (setup, body); MEMBER_INIT_EXPR is substituted too
+   when the constructor assigned to "this".  1.01's table entries are 10 bytes (ENTRY) */
+u16 BIND_INLINE_PARAMETERS(u16 call, u16 body)
+{
+    u16 mark = scratch_mark();
+    farptr map = scratch_alloc(MAP_SIZE);
+    MAP_LIST(map) = 0;
+    u16 argument = RIGHT(call);
+    MAP_COUNT(map) = 0;
+    MAP_RESULT(map) = 0;
+    CTOR_THIS_ASSIGNED = 0;
+    for (u16 parameter = TYPE_W(SYM_W(BCC_TREE_SPECIAL, SYM_TYPE), TYPE_PARAMS); parameter;
+         parameter = FORMAL_W(parameter, FORMAL_NEXT)) {
+        farptr entry = ENTRY(map, MAP_COUNT(map));
+        MAP_COUNT(map)++;
+        E_NAME(entry) = FIND_NAME_IN_LIST(FORMAL_W(parameter, FORMAL_NAME), SCOPE_W(CURRENT_SCOPE, SCOPE_NAMES));
+        E_TYPE(entry) = FORMAL_W(parameter, FORMAL_TYPE);
+        E_BY_REF(entry) = (FLAGS(E_TYPE(entry)) & KF_PTR_OR_SEG) && (TYPE_B(E_TYPE(entry), TYPE_ATTRS) & TA_REFERENCE);
+        u8 reference = (FLAGS(E_TYPE(entry)) & KF_STRUCT) && (TYPE_B(E_TYPE(entry), TYPE_ATTRS) & TA_CTOR);
+        if (reference) {
+            u16 by_address = ANALYZE_AND_DECAY(MAKE_UNARY_NODE(TOK_STAR, RIGHT(argument)), 0);
+            RIGHT(argument) = by_address;
+        }
+        u16 simplified = SIMPLIFY_EXPRESSION(RIGHT(argument), 0);
+        RIGHT(argument) = simplified;
+        E_VALUE(entry) = RIGHT(argument);
+        if (count_symbol_uses(E_NAME(entry), body) > 1 && !IS_TRIVIAL_ARGUMENT(E_VALUE(entry))) {
+            if (IS_NAMED_OBJECT_EXPR(E_VALUE(entry))) {
+                E_TEMP(entry) = FIND_LVALUE_SYMBOL(E_VALUE(entry));
+                MAP_LIST(map) = JOIN_COMMA_EXPR(MAP_LIST(map), COPY_EXPR_TREE(E_VALUE(entry)));
+            } else {
+                E_TEMP(entry) = CREATE_LOCAL_TEMP(E_TYPE(entry));
+                u16 symbol = MAKE_SYMBOL_NODE(E_TEMP(entry));
+                u16 copy = COPY_EXPR_TREE(E_VALUE(entry));
+                MAP_LIST(map) = JOIN_COMMA_EXPR(MAP_LIST(map), MAKE_BINARY_NODE(TOK_OP_INIT, symbol, copy));
+            }
+        } else
+            E_TEMP(entry) = 0;
+        argument = LEFT(argument);
+    }
+    if (body)
+        body = SUBSTITUTE_PARAMETERS(body, map);
+    u16 result = JOIN_COMMA_EXPR(MAP_LIST(map), body);
+    if (CTOR_THIS_ASSIGNED && MEMBER_INIT_EXPR) {
+        MAP_LIST(map) = 0;
+        MEMBER_INIT_EXPR = SUBSTITUTE_PARAMETERS(MEMBER_INIT_EXPR, map);
+    }
+    scratch_release(mark);
+    return result;
+}
+
+/* an inline constructor's member initialiser list and body, with the arguments bound.
+   1.01 reads the class flags byte in the class's own type record (TAG_CLASS_FLAGS; 2.0
+   through TYPE_TAG_BODY) */
+u16 EXPAND_CONSTRUCTOR_BODY(u16 call, farptr context)
+{
+    CTOR_DTOR_MODE = 1;
+    IN_ERROR_RECOVERY = 0;
+    CTOR_THIS_SYMBOL = FIND_NAME_IN_LIST(THIS_NAME, SCOPE_W(CURRENT_SCOPE, SCOPE_NAMES));
+    u8 member = (TYPE_B(CURRENT_CLASS_TYPE, TAG_CLASS_FLAGS) & TAGF_SIMPLE_BASES) != 0;
+    u16 name = FIND_NAME_IN_LIST(VTABLE_PTR_NAME, SCOPE_W(CURRENT_SCOPE, SCOPE_NAMES));
+    MEMBER_INIT_EXPR = PARSE_MEMBER_INITIALIZERS(member, name);
+    TREE_INVOKE(TOK_LBRACE, MSG_EXPECTED_216, 0, 0);
+    BLOCK_NEST_LEVEL++;
+    u16 body = body_statements(context);
+    CTOR_THIS_ASSIGNED = 0;
+    CTOR_CHECK_THIS_ASSIGN = member;
+    finish_constructor(member, &body, &call);
+    return BIND_INLINE_PARAMETERS(call, body);
+}
+
+/* an inline destructor's body with the member and base destructor calls appended (the
+   delete flag parameter passed on), all guarded by "this != 0" */
+u16 EXPAND_DESTRUCTOR_BODY(u16 call, farptr context)
+{
+    CTOR_DTOR_MODE = 2;
+    u16 name = FIND_NAME_IN_LIST(THIS_NAME, SCOPE_W(CURRENT_SCOPE, SCOPE_NAMES));
+    u16 alias = FIND_NAME_IN_LIST(OPERATOR_DELETE_NAME, SCOPE_W(CURRENT_SCOPE, SCOPE_NAMES));
+    IN_ERROR_RECOVERY = 0;
+    TREE_INVOKE(TOK_LBRACE, MSG_EXPECTED_216, 0, 0);
+    BLOCK_NEST_LEVEL++;
+    u16 body = body_statements(context);
+    body = JOIN_COMMA_EXPR(body, BUILD_DESTRUCTOR_BODY(CURRENT_CLASS_TYPE, name, ASSIGNS_TO_THIS(body), alias));
+    u16 value = BUILD_THIS_NODE(name);
+    u16 result = MAKE_CONDITIONAL_NODE(TOK_OP_SELECT, value, body, MAKE_INT_CONSTANT(VOID_TYPE, 0));
+    CTOR_CHECK_THIS_ASSIGN = (TYPE_B(CURRENT_CLASS_TYPE, TAG_CLASS_FLAGS) & TAGF_SIMPLE_BASES) != 0;
+    return BIND_INLINE_PARAMETERS(call, result);
+}
+
+/* 1 when symbol is already being expanded; else pushed on INLINE_FUNCTION_STACK */
+u8 CHECK_RECURSIVE_EXPANSION(u16 symbol)
+{
+    if (LIST_CONTAINS_VALUE(symbol, INLINE_FUNCTION_STACK))
+        return 1;
+    INLINE_FUNCTION_STACK = LIST_CONS(INLINE_FUNCTION_STACK, symbol);
+    return 0;
+}
+
+/* the call node replaced by the expanded body of the called inline function, analysed.
+   A recursive call stays a call: the function is queued for normal compilation and loses
+   its "expand" flag (SYMF_INLINE_ACTIVE; 1.01's SYM_FUNC_FLAGS is a byte).  Otherwise the
+   current function's context is saved, a scope with the callee's parameters opened, the
+   body expanded, and all put back */
+u16 EXPAND_INLINE_CALL(u16 node)
+{
+    u16 function = LEFT(LEFT(node));
+    if (CHECK_RECURSIVE_EXPANSION(function)) {
+        QUEUE_DEFERRED_SYMBOL(function);
+        SYM_B(function, SYM_FUNC_FLAGS) &= (u8)~SYMF_INLINE_ACTIVE;
+        node = ANALYZE_AND_DECAY(node, TYPE_W(SYM_W(function, SYM_TYPE), TYPE_TARGET));
+        if (OP(node) == EOP_CALL)
+            SYM_B(LEFT(LEFT(node)), SYM_FUNC_FLAGS) |= SYMF_INLINE_ACTIVE;
+        return node;
+    }
+    INLINE_EXPANSION_DEPTH++;
+    u16 saved_class_type = CURRENT_CLASS_TYPE;
+    function = BCC_TREE_SPECIAL;
+    u16 saved_root = CURRENT_FUNCTION_TYPE;
+    u16 saved_ctor_mode = CTOR_DTOR_MODE;
+    u16 saved_this_symbol = CTOR_THIS_SYMBOL;
+    u8 saved_this_assigned = CTOR_THIS_ASSIGNED;
+    u8 saved_check_this = CTOR_CHECK_THIS_ASSIGN;
+    u16 saved_packed_init = PACKED_INIT_EXPR;
+    PUSH_SCOPE(1);
+    SCOPE_W(CURRENT_SCOPE, SCOPE_ENTER_BLOCK) = SCOPE_W(SCOPE_W(CURRENT_SCOPE, SCOPE_PARENT), SCOPE_ENTER_BLOCK);
+    BCC_TREE_SPECIAL = LEFT(LEFT(node));
+    u8 is_inline = (SYM_B(BCC_TREE_SPECIAL, SYM_INLINE_ACCESS) & 3) == 2;
+    CURRENT_CLASS_TYPE = (SYM_B(BCC_TREE_SPECIAL, SYM_FLAGS) & SYF_MEMBER) ? SYM_W(SYM_W(BCC_TREE_SPECIAL, SYM_OWNER_CLASS), SYM_TYPE) : 0;
+    CURRENT_FUNCTION_TYPE = SYM_W(BCC_TREE_SPECIAL, SYM_TYPE);
+    CTOR_DTOR_MODE = 0;
+    CTOR_THIS_ASSIGNED = 0;
+    CTOR_CHECK_THIS_ASSIGN = 0;
+    PACKED_INIT_EXPR = 0;
+    for (u16 cache = CACHE_HEAD; cache; cache = FNCACHE_W(cache, FNCACHE_NEXT))
+        if (FNCACHE_W(cache, FNCACHE_FUNCTION) == BCC_TREE_SPECIAL) {
+            RETURN_FORM_SEEN = FNCACHE_W(cache, FNCACHE_LIST);
+            break;
+        }
+    u16 mark = scratch_mark();
+    farptr context = scratch_alloc(CTX_SIZE);
+    CTX_TYPE(context) = TYPE_W(CURRENT_FUNCTION_TYPE, TYPE_TARGET);
+    u16 function_type = TYPE_W(CURRENT_FUNCTION_TYPE, TYPE_PARAMS);
+    if (EXPR_FLAGS_AT(TYPE_W(TYPE_W(CURRENT_FUNCTION_TYPE, TYPE_TARGET), TYPE_KIND)) & KF_STRUCT)
+        DECLARE_HIDDEN_RETURN_PARAM(CURRENT_FUNCTION_TYPE, 1);
+    DECLARE_PARAMETERS(function_type, 1);
+    CTOR_THIS_SYMBOL = LOOKUP_NAME(THIS_NAME);
+    CTX_BY_REF(context) = (FLAGS(CTX_TYPE(context)) & KF_PTR_OR_SEG) && (TYPE_B(CTX_TYPE(context), TYPE_ATTRS) & TA_REFERENCE);
+    if (CTX_BY_REF(context))
+        CTX_TYPE(context) = TYPE_W(CTX_TYPE(context), TYPE_TARGET);
+    u16 body;
+    if (is_inline)
+        body = EXPAND_SPECIAL_MEMBER_BODY(node);
+    else {
+        SCOPE_W(CURRENT_SCOPE, SCOPE_NEST_LEVEL)++;
+        body = REPLAY_FUNCTION_BODY(node, context);
+    }
+    FREE_EXPR_TREE(node);
+    body = CTX_BY_REF(context) ? MAKE_UNARY_NODE(TOK_STAR, body) : MAKE_RVALUE(body);
+    scratch_release(mark);
+    node = ANALYZE_AND_DECAY(body, 0);
+    CURRENT_CLASS_TYPE = saved_class_type;
+    BCC_TREE_SPECIAL = function;
+    CURRENT_FUNCTION_TYPE = saved_root;
+    CTOR_DTOR_MODE = saved_ctor_mode;
+    CTOR_THIS_SYMBOL = saved_this_symbol;
+    CTOR_THIS_ASSIGNED = saved_this_assigned;
+    CTOR_CHECK_THIS_ASSIGN = saved_check_this;
+    PACKED_INIT_EXPR = saved_packed_init;
+    INLINE_EXPANSION_DEPTH--;
+    u16 pending = INLINE_FUNCTION_STACK;
+    INLINE_FUNCTION_STACK = CONS_W(INLINE_FUNCTION_STACK, CONS_NEXT);
+    LIST_CELL_FREE(pending);
+    return node;
+}
+
+/* ---- the two helpers with no TCC.EXE symbol (checked through their callers) ---- */
+
+/* the number of leaves in the tree naming symbol name (not below EXPR_OP_FLAGS 4
+   operators) */
+static u16 count_symbol_uses(u16 name, u16 node)
+{
+    if (!node || OP(node) == EOP_ERROR)
+        return 0;
+    if (OP(node) == EOP_SYMBOL)
+        return LEFT(node) == name;
+    if (EXPR_OP_FLAGS_AT(OP(node)) & 4)
+        return 0;
+    return count_symbol_uses(name, LEFT(node)) + count_symbol_uses(name, RIGHT(node));
+}
+
+/* "if (cond) stmt [else stmt]" as cond ? then : else (missing arms 0) in *result.  If only
+   the else arm returns the arms are swapped and the condition negated.  When the then arm
+   returns and the else arm does not, the statements after the if are parsed into the else
+   arm and also given in *rest, so that an enclosing if can append a copy of them to its
+   other arm.  A dead if (after a return) is parsed and dropped.  1.01's whole handling of
+   pending statements (2.0's PARSE_INLINE_IF, APPEND_EXPR_CHAIN, APPEND_TAIL_TO_BRANCHES and
+   the context's temps list differ); its locals whose addresses are passed are in the
+   scratch area */
+static void parse_inline_if(farptr result, farptr rest, farptr context)
+{
+    u16 mark = scratch_mark();
+    farptr then_part = scratch_alloc(2), else_part = scratch_alloc(2);
+    farptr then_rest = scratch_alloc(2), else_rest = scratch_alloc(2);
+    farptr then_flag = scratch_alloc(1), else_flag = scratch_alloc(1);
+    W(rest) = 0;
+    u8 saved = CTX_RETURNED(context);
+    B(then_flag) = 0;
+    B(else_flag) = 0;
+    W(then_rest) = 0;
+    W(else_rest) = 0;
+    IN_ERROR_RECOVERY = 0;
+    ADVANCE_TOKEN();
+    TREE_INVOKE(TOK_LPAREN, MSG_STATEMENT_MISSING, FP_SEG(STR_IF_2_P), FP_OFF(STR_IF_2_P));
+    u16 condition = PARSE_COMMA_EXPRESSION(TOK_RPAREN);
+    TREE_INVOKE(TOK_RPAREN, MSG_STATEMENT_MISSING_63, FP_SEG(STR_IF_2_P), FP_OFF(STR_IF_2_P));
+    if (CURRENT_TOKEN == TOK_IF)
+        parse_inline_if(then_part, then_rest, context);
+    else
+        W(then_part) = PARSE_INLINE_STATEMENT(then_flag, context);
+    CTX_RETURNED(context) = saved;
+    W(else_part) = 0;
+    if (CURRENT_TOKEN == TOK_ELSE) {
+        ADVANCE_TOKEN();
+        IN_ERROR_RECOVERY = 0;
+        if (CURRENT_TOKEN == TOK_IF)
+            parse_inline_if(else_part, else_rest, context);
+        else
+            W(else_part) = PARSE_INLINE_STATEMENT(else_flag, context);
+        CTX_RETURNED(context) = saved;
+    }
+    if (B(else_flag) && !B(then_flag)) {
+        u16 swap = W(then_part);
+        W(then_part) = W(else_part);
+        W(else_part) = swap;
+        swap = W(then_rest);
+        W(then_rest) = W(else_rest);
+        W(else_rest) = swap;
+        condition = MAKE_UNARY_NODE(TOK_NOT, condition);
+        B(then_flag) = 1;
+        B(else_flag) = 0;
+    }
+    W(then_part) = JOIN_COMMA_EXPR(W(then_part), COPY_EXPR_TREE(W(else_rest)));
+    W(rest) = W(else_rest);
+    if (B(then_flag)) {
+        if (B(else_flag))
+            CTX_RETURNED(context) = 1;
+        else {
+            W(rest) = PARSE_INLINE_STATEMENTS(else_flag, context);
+            W(else_part) = JOIN_COMMA_EXPR(W(else_part), W(rest));
+        }
+    }
+    if (saved) {
+        W(result) = 0;
+        FREE_EXPR_TREE(condition);
+        scratch_release(mark);
+        return;
+    }
+    if (!W(then_part))
+        W(then_part) = MAKE_INT_CONSTANT(INT_TYPE, 0);
+    if (!W(else_part))
+        W(else_part) = MAKE_INT_CONSTANT(INT_TYPE, 0);
+    W(result) = MAKE_CONDITIONAL_NODE(TOK_OP_SELECT, condition, W(then_part), W(else_part));
+    scratch_release(mark);
 }

@@ -34,7 +34,10 @@
    PARSE_LITERAL, POP_OPERATOR, REDUCE_OPERATOR (the same but for names and constants);
    PARSE_IDENTIFIER (the source the same).
 
-   1.01: message numbers one lower, by name; TOK_NONE 81h; the token record 20 bytes. */
+   1.01: message numbers one lower, by name; TOK_NONE 81h; the token record 20 bytes.
+
+   Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   IS_CAST_AHEAD, PARSE_SIZEOF_TYPE (1.01: no TOKEN_CONVERT of the size). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -762,4 +765,43 @@ void REDUCE_OPERATOR(void)
     }
     if (node)
         OPERAND_LIST_HEAD = MAKE_LIST_NODE(node, OPERAND_LIST_HEAD);
+}
+
+/* ---- stage 10c part 5 ---- */
+
+/* at '(' where an operand is expected: nonzero if a cast follows.  In C a type keyword or
+   type name after '(' is enough; in C++ the whole parenthesised part must be a type name.
+   '~' is excluded (a destructor call).  1.01's IS_PAREN_TYPE_NAME takes no argument
+   (2.0: 3) */
+u8 IS_CAST_AHEAD(void)
+{
+    PEEK_TOKEN();
+    if (!TOKEN_IS_TYPE_START_BODY(TOKEN_TYPE_P) || TOKEN_TYPE == TOK_TILDE)
+        return 0;
+    if (CPP_MODE)
+        return IS_PAREN_TYPE_NAME();
+    return 1;
+}
+
+/* after sizeof: for "sizeof(type)" the size as a size_t constant (a reference counts as
+   the referred type; size 0 is an error).  Otherwise 0, and sizeof is a prefix operator on
+   the expression that follows.  1.01 passes the size as it is (2.0 through TOKEN_CONVERT to
+   size_t's kind) */
+u16 PARSE_SIZEOF_TYPE(void)
+{
+    u16 node;
+    ADVANCE_TOKEN();
+    PEEK_TOKEN();
+    if (CURRENT_TOKEN == TOK_LPAREN && TOKEN_IS_TYPE_START_BODY(TOKEN_TYPE_P)) {
+        ADVANCE_TOKEN();
+        u16 type = PARSE_TYPE_NAME(3);
+        if ((EXPR_FLAGS_AT(TYPE_W(type, TYPE_KIND)) & KF_PTR_OR_SEG) && (TYPE_B(type, TYPE_ATTRS) & 0x20))
+            type = TYPE_W(type, TYPE_TARGET);
+        if (!TYPE_SIZE(type))
+            REPORT_CURRENT_TOKEN(MSG_SIZE_TYPE_UNKNOWN_ZERO);
+        node = MAKE_INT_CONSTANT(SIZE_T_TYPE, TYPE_SIZE(type));
+        REQUIRE_TOKEN_BODY(TOK_RPAREN, MSG_EXPECTED_233);
+    } else
+        node = 0;
+    return node;
 }

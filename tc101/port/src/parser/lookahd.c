@@ -11,7 +11,12 @@
    Carried from bc20/port/src/parser/lookahd.c, TCC.EXE's code being close to BCC.EXE's
    (carry.tsv: similar; tools/carrylist.py): SKIP_BALANCED_TOKENS (the source the same);
    SCAN_TYPE_SPECIFIERS (the same but for names and constants); the file's other functions
-   are not translated yet. */
+   are not translated yet.
+
+   Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   BCC_PARSE_QUERY (1.01 tests the closing ')' without consuming it), IS_PAREN_TYPE_NAME
+   (1.01: no argument, stream 3), SCAN_DECLARATOR (1.01 skips "name :" before the
+   modifiers). */
 #include "port.h"
 #include "data.h"
 #include "token.h"
@@ -80,4 +85,113 @@ u8 SKIP_BALANCED_TOKENS(u16 mask, u16 opening, u16 closing)
     } while (depth > 0 && ((FLAGS(CURRENT_TOKEN) & mask) || CURRENT_TOKEN == opening || CURRENT_TOKEN == closing ||
                            CURRENT_TOKEN == TOK_COMMA));
     return depth == 0;
+}
+
+/* ---- stage 10c part 5 ---- */
+
+/* with '(' current: 1 if the parentheses hold just a type name ("(T *)x", "sizeof(T)").
+   The tokens are recorded in replay mode and rewound, so the position is unchanged; 0 if
+   that stream is being replayed already.  1.01 takes no argument and uses stream 3 (2.0 a
+   mode argument) */
+u8 IS_PAREN_TYPE_NAME(void)
+{
+    u8 result = 0;
+    if (BCC_PARSE_BEGIN(3)) {
+        BCC_PARSE_PUSH(3);
+        ADVANCE_TOKEN();
+        result = SCAN_TYPE_SPECIFIERS();
+        if (result)
+            result = SCAN_DECLARATOR(3);
+        if (CURRENT_TOKEN != TOK_RPAREN)
+            result = 0;
+        BCC_PARSE_POP(3);
+    }
+    return result;
+}
+
+/* the tokens from the current '(' a parameter list: declarations with optional default
+   values ("= expression") separated by commas, perhaps ending in "...", then ')'.  1 if it
+   fits.  1.01 tests the closing ')' without consuming it (2.0 consumed it) */
+u8 BCC_PARSE_QUERY(void)
+{
+    ADVANCE_TOKEN();
+    while (type_start() && peek_kind() != TOK_SCOPE) {
+        if (!SCAN_TYPE_SPECIFIERS() || !SCAN_DECLARATOR(1))
+            return 0;
+        if (CURRENT_TOKEN == TOK_ASSIGN) {
+            ADVANCE_TOKEN();
+            while ((FLAGS(CURRENT_TOKEN) & 0x800) && CURRENT_TOKEN != TOK_RPAREN && CURRENT_TOKEN != TOK_COMMA) {
+                if (CURRENT_TOKEN == TOK_LPAREN) {
+                    if (!SKIP_BALANCED_TOKENS(0x800, TOK_LPAREN, TOK_RPAREN))
+                        return 0;
+                } else
+                    ADVANCE_TOKEN();
+            }
+        }
+        if (CURRENT_TOKEN == TOK_COMMA) {
+            ADVANCE_TOKEN();
+            continue;
+        }
+        if (CURRENT_TOKEN != TOK_RPAREN && CURRENT_TOKEN != TOK_ELLIPSIS)
+            return 0;
+    }
+    if (CURRENT_TOKEN == TOK_ELLIPSIS)
+        ADVANCE_TOKEN();
+    return CURRENT_TOKEN == TOK_RPAREN;
+}
+
+/* one declarator skipped: a qualifier "name::", modifiers, '*' and '&' with const and
+   volatile, a name or a parenthesised inner declarator, array and function suffixes.
+   mode: 0 a declarator in a statement (a name or parentheses needed; a function suffix
+   skipped as a group), 1 a parameter declarator (the name optional; a function suffix must
+   be a parameter list), 3 an abstract declarator (no name).  1 if the tokens fit.  1.01
+   skips "name ::" before the modifiers (2.0 after them) */
+u8 SCAN_DECLARATOR(u16 mode)
+{
+    if (CURRENT_TOKEN == TOK_IDENT && peek_kind() == TOK_COLON) {
+        ADVANCE_TOKEN();
+        ADVANCE_TOKEN();
+    }
+    while (FLAGS(CURRENT_TOKEN) & 0x2000)
+        ADVANCE_TOKEN();
+    while (CURRENT_TOKEN == TOK_STAR || CURRENT_TOKEN == TOK_AMPERSAND) {
+        ADVANCE_TOKEN();
+        while (FLAGS(CURRENT_TOKEN) & 0x2000)
+            ADVANCE_TOKEN();
+        while (CURRENT_TOKEN == TOK_CONST || CURRENT_TOKEN == TOK_VOLATILE)
+            ADVANCE_TOKEN();
+    }
+    u8 named = CURRENT_TOKEN == TOK_IDENT, parenthesized = 0;
+    if (named)
+        ADVANCE_TOKEN();
+    else if (CURRENT_TOKEN == TOK_LPAREN && (FLAGS(peek_kind()) & 0x10)) {
+        ADVANCE_TOKEN();
+        if (CURRENT_TOKEN == TOK_IDENT && peek_kind() == TOK_SCOPE) {
+            ADVANCE_TOKEN();
+            ADVANCE_TOKEN();
+        }
+        if (CURRENT_TOKEN == TOK_IDENT)
+            return 0;
+        parenthesized = 1;
+        if (!SCAN_DECLARATOR(mode) || CURRENT_TOKEN != TOK_RPAREN)
+            return 0;
+        ADVANCE_TOKEN();
+    }
+    while (CURRENT_TOKEN == TOK_LBRACKET || CURRENT_TOKEN == TOK_LPAREN) {
+        if (!named && !parenthesized && mode != 3)
+            return 0;
+        if (CURRENT_TOKEN == TOK_LBRACKET) {
+            if (!SKIP_BALANCED_TOKENS(0x800, TOK_LBRACKET, TOK_RBRACKET))
+                return 0;
+        } else if (mode == 0) {
+            if (!SKIP_BALANCED_TOKENS(0x1000, TOK_LPAREN, TOK_RPAREN))
+                return 0;
+        } else if (!BCC_PARSE_QUERY())
+            return 0;
+    }
+    if (mode == 0)
+        return named || parenthesized;
+    if (mode == 3)
+        return !named;
+    return 1;
 }

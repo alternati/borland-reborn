@@ -22,7 +22,12 @@
    MAKE_DEREF_NODE, USUAL_ARITHMETIC_CONVERSIONS (the same but for names and constants).
 
    1.01: the token record 20 bytes; the based pointer's base text is in STRING_POOL_SEG
-   (2.0: POOL_HASH). */
+   (2.0: POOL_HASH).
+
+   Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   C7CHAIN, C7CONST, C7RANGE, CONVERT_EXPR_TO_TYPE, CONVERT_TO_RVALUE, DECAY_TO_POINTER,
+   ENUM_UNDERLYING_TYPE, NODE_ENUM_TO_INT (1.01 keeps an enum's base type in its type
+   record). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -315,4 +320,224 @@ u16 USUAL_ARITHMETIC_CONVERSIONS(u16 requested, u16 expression)
     LEFT(expression) = converted;
     EXPR_W(expression, EXPR_TYPE) = selected_type;
     return expression;
+}
+
+/* ---- stage 10c part 5: the rest of the file ---- */
+
+/* ../tcc/src/include/SYMKIND.H */
+#define TA_CONST 1
+#define TA_CONST_VOLATILE 3
+#define TA_FAR_ARRAY 0x40
+#define SYF_FAR 0x80
+#define SC_AUTO 5
+#define MBF_KIND 3
+#define MBK_FIELD 0
+#define ENF_ANALYZED 1
+#define RANGE_MIN(kind) SD(fp_add(TYPE_RANGE_TABLE_P, (kind) * 8))
+#define RANGE_MAX(kind) SD(fp_add(TYPE_RANGE_TABLE_P, (kind) * 8 + 4))
+
+/* the analysed &expression with pointed-to type type.  For a comma chain the & goes onto
+   the last operand and every comma takes the pointer type.  The pointer kind and
+   TYPE_PTR_MODE follow the object: *p keeps p's kind and mode (1.01: a _seg pointer's
+   kind too, 2.0 makes it far), a far variable gives far, an automatic gets PTM_SS when DS
+   may differ from SS (1.01: DS_NOT_SS or a far data model; 2.0 also tests -ss), a far
+   array gives huge; otherwise PTM_CS for a function, PTM_DS for data */
+u16 C7CHAIN(u16 expression, u16 type)
+{
+    u16 node = expression, first = 0, last = 0;
+    if (EXPR_W(node, EXPR_OP) == EOP_COMMA) {
+        first = node;
+        while (EXPR_W(node, EXPR_OP) == EOP_COMMA) {
+            last = node;
+            node = RIGHT(node);
+        }
+    }
+    u16 result = MAKE_UNARY_NODE(TOK_AMPERSAND, node);
+    copy_position(result, node);
+    while (EXPR_W(node, EXPR_OP) == EOP_DOT)
+        node = LEFT(node);
+    u16 kind = 0;
+    i16 attribute = TYPE_W(type, TYPE_KIND) == TK_FUNCTION ? PTM_CS : PTM_DS;
+    if (EXPR_W(node, EXPR_OP) == EOP_DEREF) {
+        u16 pointer = TYPE_OF(LEFT(node));
+        attribute = (i8)TYPE_B(pointer, TYPE_PTR_MODE);
+        kind = TYPE_W(pointer, TYPE_KIND);
+    } else if (EXPR_W(node, EXPR_OP) == EOP_SYMBOL) {
+        if (SYM_B(LEFT(node), SYM_FLAGS) & SYF_FAR) {
+            kind = TK_FAR_PTR;
+            attribute = 0;
+        } else if ((SYM_B(LEFT(node), SYM_STORAGE_CLASS) >> 3) == SC_AUTO && (OPTION_DS_NOT_SS || MODEL_FAR_DATA))
+            attribute = PTM_SS;
+    }
+    if (KIND_OF(node) == TK_ARRAY && (TYPE_B(TYPE_OF(node), TYPE_ATTRS) & TA_FAR_ARRAY)) {
+        kind = TK_HUGE_PTR;
+        attribute = 0;
+    }
+    u16 pointer = MAKE_POINTER_TYPE(type, kind, 0);
+    EXPR_W(result, EXPR_TYPE) = pointer;
+    TYPE_B(TYPE_OF(result), TYPE_PTR_MODE) = (u8)attribute;
+    EXPR_B(result, EXPR_NODE_FLAGS) |= ENF_ANALYZED;
+    if (!last)
+        return result;
+    RIGHT(last) = result;
+    for (node = first; EXPR_W(node, EXPR_OP) == EOP_COMMA; node = RIGHT(node))
+        EXPR_W(node, EXPR_TYPE) = TYPE_OF(result);
+    return first;
+}
+
+/* the "nonportable pointer conversion" warning between an integer and a pointer, a
+   separate message when their sizes are equal */
+static void warn_nonportable(u16 destination, u16 source_type)
+{
+    if (TYPE_SIZE(destination) == TYPE_SIZE(source_type))
+        REPORT_CURRENT_TOKEN(MSG_NONPORTABLE_POINTER_375);
+    else
+        REPORT_CURRENT_TOKEN(MSG_NONPORTABLE_POINTER);
+}
+
+static int char_kind(u16 type)
+{
+    return TYPE_W(type, TYPE_KIND) == TK_CHAR || TYPE_W(type, TYPE_KIND) == TK_UCHAR;
+}
+
+/* the implicit conversion of expression to destination (mode goes to ANALYZE_EXPRESSION
+   as the context).  Types compatible but for qualifiers: the node is just retyped.  Else
+   warnings at the current token: integer to pointer or back (a null pointer constant is
+   fine), incompatible pointers ("suspicious pointer conversion", or "mixing pointers to
+   signed and unsigned char"), long to a shorter integer.  In C++ a class value goes
+   through its conversion function first.  Then a cast node, analysed.  1.01 reads an
+   enum's base in its type record (2.0 through the tag body) */
+u16 CONVERT_EXPR_TO_TYPE(u16 destination, u16 expression, u16 mode)
+{
+    /* the original reads the type before it tests expression for 0 */
+    u16 source_type = TYPE_OF(expression);
+    if (!expression)
+        return 0;
+    if (TYPE_W(source_type, TYPE_KIND) == TK_ENUM)
+        source_type = TYPE_W(source_type, TAG_ENUM_BASE);
+    if (TYPES_COMPATIBLE(destination, source_type, 2)) {
+        EXPR_W(expression, EXPR_TYPE) = destination;
+        return expression;
+    }
+    if (FLAGS(destination) & KF_PTR_OR_SEG) {
+        u16 mark = scratch_mark();
+        farptr derived = scratch_alloc(2);
+        expression = CHECK_NULL_CONSTANT(expression, derived);
+        u8 null_constant = B(derived);
+        scratch_release(mark);
+        if (!null_constant && (FLAGS(source_type) & KF_INTEGRAL))
+            warn_nonportable(destination, source_type);
+        else if ((FLAGS(source_type) & KF_PTR_OR_SEG) && !C7_TYPE_COMPAT(destination, source_type, 0)) {
+            if (TYPE_W(destination, TYPE_KIND) == TYPE_W(source_type, TYPE_KIND) &&
+                TYPE_B(destination, TYPE_PTR_MODE) == TYPE_B(source_type, TYPE_PTR_MODE) &&
+                TYPE_W(destination, TYPE_PTR_BASE) == TYPE_W(source_type, TYPE_PTR_BASE) &&
+                char_kind(TYPE_W(source_type, TYPE_TARGET)) && char_kind(TYPE_W(destination, TYPE_TARGET)))
+                REPORT_CURRENT_TOKEN(MSG_MIXING_POINTERS_SIGNED);
+            else
+                REPORT_CURRENT_TOKEN(MSG_SUSPICIOUS_POINTER);
+        }
+    } else if ((FLAGS(destination) & KF_INTEGRAL) && (FLAGS(source_type) & KF_PTR_OR_SEG))
+        warn_nonportable(destination, source_type);
+    if ((TYPE_W(source_type, TYPE_KIND) == TK_ULONG || TYPE_W(source_type, TYPE_KIND) == TK_LONG) &&
+        (i16)TYPE_W(destination, TYPE_KIND) <= TK_UINT && (i16)TYPE_W(destination, TYPE_KIND) >= TK_SHORT)
+        REPORT_CURRENT_TOKEN(MSG_CONVERSION_MAY_LOSE);
+    if (CPP_MODE && (FLAGS(source_type) & KF_STRUCT)) {
+        if (FLAGS(destination) & KF_ARITHMETIC)
+            expression = APPLY_CONVERSION_FUNCTION(expression, 3, destination);
+        else if (FLAGS(destination) & KF_PTR_OR_SEG)
+            expression = APPLY_CONVERSION_FUNCTION(expression, 0x14, destination);
+    }
+    return ANALYZE_EXPRESSION(MAKE_CAST_NODE(destination, expression), 0, mode);
+}
+
+/* the value of an array is a pointer to its first element, the value of a function a
+   pointer to it.  A member (EOP_FIELD_REF) cannot be used here; object.function only in
+   C++ for a qualified member function.  A function's symbol is marked "address taken"
+   (1.01: SYM_FUNC_FLAGS a byte, 2.0 a word); the & is TOK_OP_ADDRESS for an ordinary
+   function, TOK_AMPERSAND for a member function */
+u16 DECAY_TO_POINTER(u16 node)
+{
+    if (!node)
+        return node;
+    if (EXPR_W(node, EXPR_OP) == EOP_FIELD_REF)
+        return REPORT_EXPR_ERROR(MSG_FIELD_CANNOT_USED, NAME_TEXT_COPY(MEMBER_W(LEFT(node), MEMB_NAME)), 0, node);
+    EXPR_B(node, EXPR_NODE_FLAGS) |= ENF_ANALYZED;
+    if (KIND_OF(node) == TK_ARRAY)
+        return C7CHAIN(node, TYPE_W(TYPE_OF(node), TYPE_TARGET));
+    if (KIND_OF(node) == TK_FUNCTION) {
+        if (EXPR_W(node, EXPR_OP) == EOP_DOT) {
+            if (CPP_MODE && EXPR_W(RIGHT(node), EXPR_OP) == EOP_SYMBOL && EXPR_W(RIGHT(node), EXPR_SCOPE_CLASS)) {
+                u16 saved = node;
+                node = RIGHT(node);
+                RIGHT(saved) = 0;
+                FREE_EXPR_TREE(saved);
+            } else
+                node = REPORT_EXPR_ERROR_PLAIN(MSG_USE_TAKE_ADDRESS, node);
+        }
+        if (KIND_OF(node) == TK_FUNCTION) {
+            if (EXPR_W(node, EXPR_OP) == EOP_SYMBOL)
+                SYM_B(LEFT(node), SYM_FUNC_FLAGS) |= SYMF_ADDRESS_TAKEN;
+            node = MAKE_UNARY_NODE(TYPE_W(TYPE_OF(node), TYPE_MEMBER_CLASS) == 0 ? TOK_OP_ADDRESS : TOK_AMPERSAND, node);
+            node = ANALYZE_EXPRESSION(node, 0, 0);
+        }
+    }
+    return node;
+}
+
+/* a reference read (C++) and arrays and functions decayed: the usual step before a value
+   is used */
+u16 CONVERT_TO_RVALUE(u16 node)
+{
+    return DECAY_TO_POINTER(CPP_MODE ? DEREF_REFERENCE_EXPR(node) : node);
+}
+
+/* an enum type's integer type, read in its own record (1.01); a const or volatile struct
+   or union gives its tag's own record (1.01 only); other types unchanged */
+u16 ENUM_UNDERLYING_TYPE(u16 type)
+{
+    if ((FLAGS(type) & KF_STRUCT) && (TYPE_B(type, TYPE_ATTRS) & TA_CONST_VOLATILE))
+        return TYPE_W(type, TYPE_TAG_BODY);
+    if (TYPE_W(type, TYPE_KIND) == TK_ENUM)
+        return TYPE_W(type, TAG_ENUM_BASE);
+    return type;
+}
+
+/* an enum-typed node given its integer type in place */
+u16 NODE_ENUM_TO_INT(u16 node)
+{
+    if (!node)
+        return node;
+    if (KIND_OF(node) == TK_ENUM)
+        EXPR_W(node, EXPR_TYPE) = TYPE_W(TYPE_OF(node), TAG_ENUM_BASE);
+    return node;
+}
+
+/* 1 when an object of type cannot be modified: the type is const, or a struct or union
+   with a const data member or, in C++, a const base class.  1.01 reads the member and
+   base lists in the type record itself (2.0 through the tag body) */
+u8 C7CONST(u16 type)
+{
+    if (!(FLAGS(type) & KF_STRUCT) || (TYPE_B(type, TYPE_ATTRS) & TA_CONST))
+        return TYPE_B(type, TYPE_ATTRS) & TA_CONST;
+    for (u16 member = TYPE_W(type, TAG_MEMBERS); member; member = MEMBER_W(member, MEMB_NEXT))
+        if ((MEMBER_B(member, MEMB_FLAGS) & MBF_KIND) == MBK_FIELD && C7CONST(MEMBER_W(member, MEMB_TYPE)))
+            return 1;
+    if (!CPP_MODE)
+        return 0;
+    for (u16 base = TYPE_W(type, TAG_BASES); base; base = BASE_W(base, BASE_NEXT))
+        if (C7CONST(BASE_W(base, BASE_TYPE)))
+            return 1;
+    return 0;
+}
+
+/* a constant node that fits in char or unsigned char (the kind of type) takes that type,
+   so that arithmetic with a char operand can stay in bytes */
+void C7RANGE(u16 node, u16 type)
+{
+    u16 kind = TYPE_W(type, TYPE_KIND);
+    if (kind == TK_CHAR || kind == TK_UCHAR) {
+        i32 value = EXPR_L(node, EXPR_VALUE);
+        if (RANGE_MIN(kind) <= value && RANGE_MAX(kind) >= value)
+            EXPR_W(node, EXPR_TYPE) = type;
+    }
 }

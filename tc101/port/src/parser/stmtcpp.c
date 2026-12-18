@@ -42,7 +42,13 @@
    PARSE_IF_STATEMENT, PARSE_LABELS, PARSE_STATEMENT_CPP (the same but for names and
    constants).
 
-   1.01: message numbers one lower, by name; TOK_NONE 81h. */
+   1.01: message numbers one lower, by name; TOK_NONE 81h.
+
+   Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   PARSE_FUNCTION_BODY (1.01 exempts every C++ main), PARSE_INITIALIZER (1.01: not the
+   member-list form during inline expansion), PARSE_RETURN (1.01: APPEND_RETURN_JUMP_BLOCK
+   analyses and simplifies the value), PARSE_SWITCH (1.01: an enum's base type in its type
+   record). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -979,4 +985,207 @@ void PARSE_STATEMENT_CPP(u8 flag)
         SKIP_TO_SYNC_TOKEN(TOK_SEMICOLON);
         break;
     }
+}
+
+/* ---- stage 10c part 5 ---- */
+
+#define BCC_TREE_SPECIAL W(BCC_TREE_SPECIAL_P)
+#define PRAGMA_NORETVAL_PENDING B(PRAGMA_NORETVAL_PENDING_P)
+
+/* a function body.  In C++ CTOR_THIS_SYMBOL is set to the symbol of "this" (if any).
+   Creates and places CPP_BODY_END_LABEL, parses the statements, then warns if a non-void
+   function (other than main in C++) has no return, or mixes "return;" with "return
+   value;", and reports undefined labels.  1.01 exempts any C++ main (2.0 only one outside
+   a class) */
+void PARSE_FUNCTION_BODY(void)
+{
+    if (CPP_MODE)
+        CTOR_THIS_SYMBOL = LOOKUP_NAME(THIS_NAME);
+    REQUIRE_TOKEN_BODY(TOK_LBRACE, MSG_EXPECTED_216);
+    BLOCK_NEST_LEVEL++;
+    CPP_BODY_END_LABEL = NEW_LABEL_IF_ENABLED();
+    APPEND_BLOCK_IF_NONZERO(CPP_BODY_END_LABEL);
+    PARSE_STATEMENT_LIST();
+    if (!(CPP_MODE && SYM_W(BCC_TREE_SPECIAL, SYM_NAME) == MAIN_SYMBOL) &&
+        TYPE_W(CURRENT_FUNCTION_TYPE, TYPE_TARGET) != VOID_TYPE && !SAW_RETURN_WITH_VALUE && !SAW_RETURN_WITHOUT_VALUE &&
+        !PRAGMA_NORETVAL_PENDING)
+        REPORT_CURRENT_TOKEN(CPP_MODE ? MSG_FUNCTION_SHOULD_RETURN : MSG_FUNCTION_SHOULD_RETURN_367);
+    if (SAW_RETURN_WITH_VALUE && SAW_RETURN_WITHOUT_VALUE)
+        REPORT_DIAGNOSTIC(MSG_BOTH_RETURN_RETURN, (i32)FORMAT_SYMBOL(BCC_TREE_SPECIAL), 0);
+    PRAGMA_NORETVAL_PENDING = 0;
+    CHECK_UNDEFINED_LABELS();
+}
+
+#define SWITCH_SIZE 17
+
+/* switch (selector) statement.  An enum selector uses its base type; small types are
+   widened to int.  The body is parsed with a fresh CURRENT_SWITCH; afterwards a default
+   label is added if there was none, and the cases and default are attached to the switch
+   block.  1.01's enum type record holds its base type itself */
+void PARSE_SWITCH(void)
+{
+    u8 saved[SWITCH_SIZE];
+    u16 scope = 0;
+    IN_ERROR_RECOVERY = 0;
+    ++STATEMENT_NEST_DEPTH;
+    struct Where location = here();
+    ADVANCE_TOKEN();
+    expect_token(TOK_LPAREN, MSG_STATEMENT_MISSING, STR_SWITCH_P);
+    if (CPP_MODE)
+        scope = SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS);
+    u16 expr = ANALYZE_AND_DECAY(PARSE_COMMA_EXPRESSION(TOK_RPAREN), INT_TYPE);
+    if (CPP_MODE)
+        expr = APPEND_TEMP_DESTRUCTORS(expr, scope);
+    if (expr && EXPR_W(expr, EXPR_OP)) {
+        if (TYPE_I(EXPR_W(expr, EXPR_TYPE), TYPE_KIND) == TK_ENUM)
+            EXPR_W(expr, EXPR_TYPE) = TYPE_W(EXPR_W(expr, EXPR_TYPE), TAG_ENUM_BASE);
+        if (TYPE_I(EXPR_W(expr, EXPR_TYPE), TYPE_KIND) < TK_SHORT)
+            expr = ANALYZE_AND_DECAY(MAKE_CAST_NODE(INT_TYPE, expr), INT_TYPE);
+    }
+    save_bytes(saved, CURRENT_SWITCH_P, SWITCH_SIZE);
+    SWITCH_ACTIVE = 1;
+    SWITCH_CASES = 0;
+    SWITCH_DEFAULT = 0;
+    SWITCH_OUTER = DECL_INIT_SERIAL;
+    SWITCH_HAS_DEFAULT = 0;
+    SWITCH_NO_FALL = 0;
+    SWITCH_DEPTH = STATEMENT_NEST_DEPTH;
+    if (CPP_MODE)
+        SWITCH_SCOPE = SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS);
+    SWITCH_BREAK = NEW_LABEL_IF_ENABLED();
+    expr = CHECK_SWITCH_SELECTOR(expr);
+    SWITCH_KIND = TYPE_I(EXPR_W(expr, EXPR_TYPE), TYPE_KIND);
+    if (SWITCH_KIND == TK_ENUM)
+        SWITCH_KIND = TYPE_I(TYPE_W(EXPR_W(expr, EXPR_TYPE), TAG_ENUM_BASE), TYPE_KIND);
+    u8 saved_no_goto = STMT_NO_GOTO_OR_LABEL_FLAG;
+    STMT_NO_GOTO_OR_LABEL_FLAG = LOOP_NEST_FACTOR == 1;
+    u16 body = APPEND_SWITCH_BLOCK(expr, location.third, location.second, location.first);
+    expect_token(TOK_RPAREN, MSG_STATEMENT_MISSING_63, STR_SWITCH_P);
+    u16 saved_enclosing_kind = ENCLOSING_STATEMENT_KIND;
+    ENCLOSING_STATEMENT_KIND = 1;
+    CODE_UNREACHABLE = 1;
+    PARSE_STATEMENT_CPP(0);
+    if (SWITCH_NO_FALL)
+        CODE_UNREACHABLE = 0;
+    if (SWITCH_DEFAULT == 0) {
+        CODE_UNREACHABLE = 0;
+        SWITCH_DEFAULT = NEW_LABEL_IF_ENABLED();
+        APPEND_BLOCK_IF_NONZERO(SWITCH_DEFAULT);
+    }
+    SET_SWITCH_INFO_IF_ENABLED(body, SWITCH_DEFAULT, SWITCH_CASES);
+    APPEND_BLOCK_IF_NONZERO(SWITCH_BREAK);
+    restore_bytes(CURRENT_SWITCH_P, saved, SWITCH_SIZE);
+    ENCLOSING_STATEMENT_KIND = saved_enclosing_kind;
+    STMT_NO_GOTO_OR_LABEL_FLAG = saved_no_goto;
+    --STATEMENT_NEST_DEPTH;
+}
+
+static u16 assign_to(u16 first, u16 value)
+{
+    u16 left = MAKE_SYMBOL_NODE(first);
+    return MAKE_BINARY_NODE(TOK_OP_INIT, left, value);
+}
+
+/* the initializer of local variable first of type, as the initialising expression:
+   "(value)" or "= value", a braced scalar, or a brace list for an aggregate.  An aggregate
+   list is laid out by INIT_DECLARATOR into a temporary static copy that is then assigned,
+   or, for a class with constructors, as the list of member assignments INIT_DECLARATOR
+   queued in LOCAL_INIT_EXPR_LIST.  1.01 does not take that second form during inline
+   expansion (2.0 also when INLINE_EXPANSION_DEPTH > 0) */
+u16 PARSE_INITIALIZER(u16 first, u16 type)
+{
+    u16 result;
+    if (CURRENT_TOKEN == TOK_LPAREN)
+        result = PARSE_ASSIGNMENT_EXPR(TOK_RPAREN);
+    else {
+        ADVANCE_TOKEN();
+        if (CURRENT_TOKEN == TOK_LBRACE ||
+            (TYPE_W(type, TYPE_KIND) == TK_ARRAY && (CURRENT_TOKEN == TOK_STRING || (TYPE_B(type, TYPE_ATTRS) & 4)))) {
+            if ((EXPR_FLAGS_AT(TYPE_W(type, TYPE_KIND)) & 7) && TYPE_W(type, TYPE_KIND) != TK_UNDEFINED) {
+                ADVANCE_TOKEN();
+                result = PARSE_ASSIGNMENT_EXPR(TOK_SEMICOLON);
+                if (CURRENT_TOKEN == TOK_RBRACE)
+                    ADVANCE_TOKEN();
+                else
+                    REPORT_CURRENT_TOKEN(CURRENT_TOKEN == TOK_COMMA ? MSG_TOO_MANY_INITIALIZERS : MSG_EXPECTED_230);
+            } else if (TYPE_B(type, TYPE_ATTRS) & 4) {
+                LOCAL_INIT_EXPR_LIST = 0;
+                INIT_DECLARATOR(first, type);
+                return REVERSE_LIST_TO_COMMA(LOCAL_INIT_EXPR_LIST);
+            } else {
+                u16 symbol = CREATE_TEMP_SYMBOL(type, 1);
+                LOCAL_INIT_EXPR_LIST = 0;
+                INIT_DECLARATOR(symbol, type);
+                u16 left = MAKE_SYMBOL_NODE(first);
+                u16 right = MAKE_SYMBOL_NODE(symbol);
+                result = MAKE_BINARY_NODE(TOK_OP_INIT, left, right);
+                return JOIN_COMMA_EXPR(REVERSE_LIST_TO_COMMA(LOCAL_INIT_EXPR_LIST), result);
+            }
+        } else
+            result = PARSE_ASSIGNMENT_EXPR(TOK_COMMA);
+    }
+    return assign_to(first, result);
+}
+
+/* return [value];  the value is stored through the function's return slot
+   (MAKE_RETURN_SLOT; TOK_RETURN builds the store).  When destructors must run after the
+   value is computed, a non-class value is saved in a temporary first.  In a constructor or
+   destructor (CTOR_DTOR_MODE 1 or 2) a plain return jumps to CPP_BODY_END_LABEL.
+   SAW_RETURN_WITH_VALUE and SAW_RETURN_WITHOUT_VALUE feed the end-of-function warnings;
+   #pragma noretval silences "function should return a value" once.  1.01 does not analyse
+   and simplify the expression here: its APPEND_RETURN_JUMP_BLOCK does */
+void PARSE_RETURN(void)
+{
+    u16 node, list;
+    IN_ERROR_RECOVERY = 0;
+    struct Where where = here();
+    ADVANCE_TOKEN();
+    u16 type = TYPE_W(CURRENT_FUNCTION_TYPE, TYPE_TARGET);
+    if (TYPE_FLAGS_AT(CURRENT_TOKEN) & EXPR_START_FLAG_MASK) {
+        if (type == VOID_TYPE)
+            REPORT_DIAGNOSTIC(CPP_MODE ? MSG_CANNOT_RETURN_VALUE : MSG_VOID_FUNCTIONS_MAY_NOT, (i32)FORMAT_SYMBOL(BCC_TREE_SPECIAL), 0);
+        else if (CTOR_DTOR_MODE == 1)
+            REPORT_DIAGNOSTIC(MSG_CANNOT_RETURN_VALUE, (i32)FORMAT_SYMBOL(BCC_TREE_SPECIAL), 0);
+        else
+            SAW_RETURN_WITH_VALUE = 1;
+        node = PARSE_COMMA_EXPRESSION(TOK_SEMICOLON);
+        if (CPP_MODE && !CODE_UNREACHABLE)
+            list = BUILD_TEMP_DESTRUCTORS(SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS), SCOPE_W(GLOBAL_SCOPE, SCOPE_TEMPS));
+        else
+            list = 0;
+        u16 special = MAKE_RETURN_SLOT(BCC_TREE_SPECIAL);
+        if (list) {
+            if (EXPR_FLAGS_AT(TYPE_W(type, TYPE_KIND)) & 0x40) {
+                node = MAKE_BINARY_NODE(TOK_RETURN, special, node);
+                EXPR_W(node, EXPR_TYPE) = type;
+                node = JOIN_COMMA_EXPR(node, list);
+            } else {
+                u16 temp = MAKE_SYMBOL_NODE(CREATE_LOCAL_TEMP(type));
+                node = JOIN_COMMA_EXPR(MAKE_BINARY_NODE(TOK_OP_INIT, temp, node), list);
+                temp = MAKE_BINARY_NODE(TOK_RETURN, special, COPY_EXPR_TREE(temp));
+                EXPR_W(temp, EXPR_TYPE) = type;
+                node = JOIN_COMMA_EXPR(node, temp);
+            }
+        } else {
+            node = MAKE_BINARY_NODE(TOK_RETURN, special, node);
+            EXPR_W(node, EXPR_TYPE) = type;
+        }
+        APPEND_RETURN_JUMP_BLOCK(node, where.third, where.second, where.first);
+    } else {
+        SAW_RETURN_WITHOUT_VALUE = 1;
+        if (!(CTOR_DTOR_MODE == 1 || CTOR_DTOR_MODE == 2) && type != VOID_TYPE && !PRAGMA_NORETVAL_PENDING)
+            REPORT_CURRENT_TOKEN(CPP_MODE ? MSG_FUNCTION_SHOULD_RETURN : MSG_FUNCTION_SHOULD_RETURN_367);
+        node = 0;
+        if (CTOR_DTOR_MODE == 2 || CTOR_DTOR_MODE == 1) {
+            APPEND_ANALYZED_EXPRESSION(BUILD_TEMP_DESTRUCTORS(SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS), SCOPE_W(BCC_TREE_LINK, SCOPE_TEMPS)));
+            jump_block(CPP_BODY_END_LABEL, nowhere());
+        } else {
+            if (CPP_MODE)
+                APPEND_ANALYZED_EXPRESSION(BUILD_TEMP_DESTRUCTORS(SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS), SCOPE_W(GLOBAL_SCOPE, SCOPE_TEMPS)));
+            APPEND_RETURN_JUMP_BLOCK(node, where.third, where.second, where.first);
+        }
+    }
+    REQUIRE_TOKEN_BODY(TOK_SEMICOLON, MSG_STATEMENT_MISSING_234);
+    CODE_UNREACHABLE = 1;
+    PRAGMA_NORETVAL_PENDING = 0;
 }

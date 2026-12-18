@@ -24,7 +24,10 @@
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    SCAN_ASM_OPERANDS (the same but for names and constants).
 
-   1.01: a pseudo-register entry is 8 bytes (2.0: 7); the assembler's tokens one lower. */
+   1.01: a pseudo-register entry is 8 bytes (2.0: 7); the assembler's tokens one lower.
+
+   Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   BCC_NODE_ERROR, BCC_PARSE_DIAGNOSTIC (the source the same). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -160,4 +163,24 @@ i16 SCAN_ASM_OPERANDS(void)
             continue;
         }
     }
+}
+
+/* ---- stage 10c part 5 ---- */
+
+/* error, at the current token in C++ */
+void BCC_NODE_ERROR(u16 error)
+{
+    if (CPP_MODE != 0)
+        REPORT_CURRENT_TOKEN((i16)error);
+    else
+        REPORT_ERROR((i16)error);
+}
+
+/* error as an error in C++ and as a warning in C */
+void BCC_PARSE_DIAGNOSTIC(u16 error)
+{
+    if (CPP_MODE)
+        REPORT_CURRENT_TOKEN((i16)error);
+    else
+        REPORT_WARNING(error);
 }

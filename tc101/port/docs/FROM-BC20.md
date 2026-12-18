@@ -121,6 +121,7 @@ heap 11, inlasm 28, lexer 59, output 101, parser 105, preproc 45, rtl 31, types 
 | similar, in heap, inlasm, preproc, diag and lexer | differs (statements) | 46 | 40 (stage 10c part 3; 6 left, below) |
 | similar, set aside in part 3 | (as above) | 16 | 10 (stage 10c part 4, the blockers fixed; 5 heavy ones not started; ARRAY_DATA_LENGTH carried, counted in the next row) |
 | similar, in output, driver and types | differs (statements) or renamed | 116 | 90 (stage 10c part 4; types all 31, driver 21 of 31, output 38 of 54) |
+| similar, in expr and parser | differs (statements) or renamed | 138 | 108 (stage 10c part 5; expr all 74, parser 34 of 64), with 10 statics or rowless functions they reach |
 
 Stage 10c part 2 carries 254 of the similar ones (codegen 33, cpp 21, diag 6, driver 30,
 expr 38, heap 5, inlasm 7, lexer 17, output 25, parser 42, preproc 16, rtl 2, types 12),
@@ -367,7 +368,7 @@ Left in part 4, each with its reason (the functions stay stand-ins):
   for (173 of 174 calls matched).
 - Driver: READ_CONFIG_AND_ARGS, RUN_LINKER, APPLY_OPTION, BCC_SET_OPTION_LIBRARY,
   HANDLE_EXT_MEMORY_OPTION, C9CLASS, C9MEMBER, C9SCALAR, C9TYPES (larger 1.01 rewrites).
-- Expr: all 74 (not started).
+- Expr: all 74 (not started; carried in part 5).
 
 A translation's callers recorded before it was translated hold its calls as stand-in
 answers, not its own callees: their replays fail until they are recorded again
@@ -387,6 +388,64 @@ And what needed a change in the tools, not the C:
   SIMPLIFY_BLOCK_ZERO_CONSTS had no offset, so the recorder ran through it (0 of 200); an
   `INNER_BODIES` entry (above) gives it one: 200 of 200.
 
+Stage 10c part 5 carries the similar ones of expr (all 74) and 34 of parser's 64, each from
+bc20/port's C read beside 1.01's source: 108, with 10 functions they reach that have no
+TCC.EXE symbol or no carry.tsv row (exprdisp.c's four C78 helpers, inlinexp.c's
+COUNT_SYMBOL_USES and PARSE_INLINE_IF, unaryop.c's C6PRE and C6KIND, BUILD_LOGICAL_NOT,
+LOWER_EXPRESSION). What it found:
+
+- **Statics with no symbol run through.** A 1.01 static with no TCC.EXE symbol (carry.tsv's
+  `-` or absent) cannot be a recorded child: the recorder runs through it, so its caller's
+  records hold its callees, and the port must translate it as a helper. ANALYZE_EXPRESSION
+  and the inline expander failed (calls to C78_apply_value_type's and PARSE_INLINE_IF's
+  callees where the port's stand-in made none) until they were; then 200 of 200. They are
+  static and lowercase in the port (as part 4's `param_index`): `record.py --all` records
+  every non-static name protos.h declares and stops at one TCC.EXE has no offset for. As
+  statics they also left the set record.py's `boundary()` walks through, so a full
+  re-record stopped no longer at their callees (CAST_EXPRESSION run through, its
+  DEREF_REFERENCE_EXPR recorded instead: 40 functions, ANALYZE_EXPRESSION's callers, short
+  of 200 of 200). record.py's RUN_THROUGH now names them, and `boundary()` walks through
+  RUN_THROUGH as through the port's own definitions (a recorder fix: the records again
+  stop where the port's helpers call stand-ins).
+- **Two latent errors in earlier carries.** lowerexp.c's REAL_ONE_P was BCC.EXE's address
+  (DS:09B7); TCC.EXE's 1.0 is at DS:0960. No record shows it: MAKE_STEP_CONSTANT's 200 calls
+  match both ways (a control in CHECKING.md). exprchk.c's report_kind used 2.0's message
+  numbers (1.01's are one lower).
+- **A 3-byte structure copied whole under -a**: DECLARE_TYPEDEF and NEW_DECLARATOR_NODE copy
+  their `struct DeclarationAttributes` and `struct C16Spec` arguments, 4 bytes in 1.01,
+  into the record, the caller's pad byte included (DECLARE_TYPEDEF: 191 of 194 until then,
+  `byte 3DFD5 is F4, TCC.EXE left 00`). genadapters.py's STRUCT_ARGUMENTS now pass both
+  high words whole (u16), as part 4 did for PARSE_POINTER_DECLARATOR, and classdef.c passes
+  MEMBER_DECL_ATTRIBUTES' high word. Not a looser comparison: the byte is now compared.
+- **Expr, 1.01 differences** (each in its file's header comment): no context or mode
+  argument to the unary builders and checkers; C type kind at TYPE_C_KIND (0), STBIN5's
+  target at TYPE_C_TARGET (4; 2.0 3); TYPECHECK_OPERATOR's flags at op-8 and compound
+  widening by kind; a comma simplified by SIMPLIFY_BINARY (2.0 SIMPLIFY_COMMA); SIMPLIFY_MEMBER
+  always a size_t offset; an enum's base in its type record; BUILD_ADDRESS_OF with no -ss
+  test, a byte SYM_FUNC_FLAGS and message 181 (2.0 0xB6); the inline context 6 bytes and
+  its map B0h; STUNARY leaving no type after the sizeof-bitfield error (TCC.EXE then reads
+  an unset stack word, which the port starts at 0).
+- **Parser, 1.01 differences**: IS_PAREN_TYPE_NAME takes no argument; BCC_PARSE_QUERY does
+  not consume the ')'; SCAN_DECLARATOR skips "name :" first; the token record's name at 10;
+  a 14-byte DCLR node; no saved flag around the for step; PARSE_RETURN leaves analysis to
+  APPEND_RETURN_JUMP_BLOCK; MERGE_FUNCTION_DECLARATION has no default-argument check;
+  BEGIN_FUNCTION_BODY clears 52h bytes; BEGIN_BACKEND_OUTPUT's code segment is always kind
+  1; no "file must contain a declaration" or "array variable is near" checks.
+
+Left in part 5, each with its reason (the functions stay stand-ins):
+
+- Parser, larger 1.01 rewrites (diffs of 125 to 950 lines against 2.0's source):
+  PARSE_RECORD_SPECIFIER, ACCEPT_TYPE_WORD, LOOKUP_OR_DECLARE_TAG, DECLARE_TAG_SYMBOL,
+  NEW_RECORD_TYPE, PARSE_DECLARATOR, ATTACH_DECLARATOR_BASE, PARSE_FUNCTION_DECLARATOR,
+  PARSE_ARRAY_DECLARATOR, PARSE_POINTER_DECLARATOR, PARSE_DECLARATION, BCC_STMT_PARSE_NEXT,
+  DECLARE_VARIABLE, INIT_COMPILER_TABLES; PARSE_ASM_STATEMENT (1.01 restarts the compile
+  through the assembler).
+- Parser, not reached for time (diffs of 40 to 100 lines): C0DECL, BCC_LEX_TOKEN,
+  BCC_STMT_MEMBER_NEAR, PARSE_KR_PARAMETERS, SCAN_FILE_SYMBOLS_C, PARSE_PARAMETER_LIST,
+  COMPILE_FUNCTION_DEFINITION, DECLARE_PARAMETERS, PARSE_DECLARATOR_TREE, BCC_STMT_ALLOC,
+  PARSE_PARAM_LIST, BCC_STMT_BUILD, SCAN_ASM_TOKEN, STINIT, INIT_SCALAR.
+- Driver: the 10 of part 4, not started.
+
 ## What does not fit yet
 
 - `INNER_BODIES` and the functions with no offset in TCC.EXE (above; stage 10c part 2
@@ -400,7 +459,8 @@ And what needed a change in the tools, not the C:
 - 1.01's own code: where TCC.EXE differs from BCC.EXE (carry.tsv's similar and changed
   rows, the `1.01:` comments in `../tcc/src`), bc20/port's translation is a start, not the
   answer. Of bc20/port's 1653 translated names, 1534 are defined in `../tcc/src`
-  (carrylist.py counts 1536, TASM procedures included): 973 are carried, every one whose
-  code carry.tsv calls the same and the 585 similar ones above; left are 462 similar (cpp
-  156, codegen 137, expr 74, parser 64, output 16, driver 10, inlasm 3, diag 1, lexer 1; the
-  5 heavy ones of part 3 among them), 42 absent and 60 with no carry.tsv row.
+  (carrylist.py counts 1536, TASM procedures included): 1091 are carried, every one whose
+  code carry.tsv calls the same, the 693 similar ones above and the statics and rowless
+  functions they reach; left are 354 similar (cpp 156, codegen 137, parser 30, output 16,
+  driver 10, inlasm 3, diag 1, lexer 1; the 5 heavy ones of part 3 among them), and the
+  absent ones and those with no carry.tsv row not reached.

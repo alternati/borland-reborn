@@ -47,7 +47,11 @@
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    BCC_STMT_BITFIELD_NEAR, BCC_STMT_FUNCTION_NEAR (the same but for names and constants).
 
-   1.01: BCC_STMT_FUNCTION_NEAR clears 0Ah bytes at BCC_TREE_SPECIAL (2.0: 9). */
+   1.01: BCC_STMT_FUNCTION_NEAR clears 0Ah bytes at BCC_TREE_SPECIAL (2.0: 9).
+
+   Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   BCC_STMT_END_NEAR (1.01: the C layout's TYPE_C_KIND), BCC_STATEMENT_MAIN (1.01: no "file
+   must contain at least one declaration" check). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -525,5 +529,102 @@ void BCC_STMT_FUNCTION_NEAR(void)
         CURRENT_SCOPE = C_FUNCTION_SCOPE;
         RTL_MEMSET(MK_FP(SCOPE_POOL_SEG, C_FUNCTION_SCOPE), 0, 8);
         C_OLD_STYLE_PARAM_LIST = 0;
+    }
+}
+
+/* ---- stage 10c part 5 ---- */
+
+#define LANGUAGE_MODE B(LANGUAGE_MODE_P)
+#define LANG_ANSI 1
+#define FF_ELLIPSIS 4
+#define TOKEN_POSITION D(TOKEN_POSITION_P)
+#define SC_GLOBAL 1
+#define SC_AUTO 5
+#define SC_REGISTER 13
+
+/* checks old-style parameter types left (after the default promotions: float to double,
+   small integers by INTEGRAL_PROMOTION_KIND) against the prototype parameter list right of
+   function record, then the counts: when the prototype ends in "..." only leftover
+   prototype parameters are an error, otherwise any difference is */
+void BCC_STMT_END_NEAR(u16 record, u16 right, u16 left)
+{
+    while (left && right) {
+        u16 type = CPARM_W(left, CPARM_TYPE), size;
+        if (TYPE_B(type, TYPE_C_KIND) == TK_FLOAT)
+            size = 10;
+        else
+            size = INTEGRAL_PROMOTION_KIND_AT(TYPE_B(type, TYPE_C_KIND));
+        if (size) {
+            u16 expected = mode_type(size);
+            if (!TYPE_RECORDS_COMPATIBLE(expected, CPARM_W(right, CPARM_TYPE), 0)) {
+                if (LANGUAGE_MODE == LANG_ANSI || TYPE_B(type, TYPE_C_KIND) == TK_FLOAT) {
+                    DIAG_NAME_BUFFER = 0;
+                    REPORT_ERROR(MSG_TYPE_MISMATCH_80, NAME_TEXT_COPY(CPARM_W(left, CPARM_NAME)));
+                }
+            }
+        } else if (!TYPE_RECORDS_COMPATIBLE(type, CPARM_W(right, CPARM_TYPE), 0)) {
+            DIAG_NAME_BUFFER = 0;
+            REPORT_ERROR(MSG_TYPE_MISMATCH_80, NAME_TEXT_COPY(CPARM_W(left, CPARM_NAME)));
+        }
+        left = CPARM_W(left, CPARM_NEXT);
+        right = CPARM_W(right, CPARM_NEXT);
+    }
+    if (TYPE_B(CSYM_W(record, CSYM_TYPE), TYPE_C_FUNC_FLAGS) & FF_ELLIPSIS) {
+        if (right) {
+            DIAG_NAME_BUFFER = 0;
+            REPORT_ERROR(MSG_TYPE_MISMATCH, NAME_TEXT_COPY(CSYM_W(record, CSYM_NAME)));
+        }
+    } else if (left || right) {
+        DIAG_NAME_BUFFER = 0;
+        REPORT_ERROR(MSG_TYPE_MISMATCH, NAME_TEXT_COPY(CSYM_W(record, CSYM_NAME)));
+    }
+}
+
+static farptr storage_class_name(u16 kind) { return DSPTR(STORAGE_CLASS_NAMES_AT(kind)); }
+
+/* a whole C file: external declarations, file-level asm statements, stray '}' errors.  A
+   declaration without storage class is a global definition; auto and register are not
+   allowed here.  The expression pool is reset after each declaration.  The back end is
+   started first, as functions are compiled as soon as they are parsed.  1.01 has no "file
+   must contain at least one declaration" check (2.0's, under -A) */
+void BCC_STATEMENT_MAIN(void)
+{
+    u16 statement;
+    C_CURRENT_FUNCTION_SYMBOL = 0;
+    next_token();
+    CALL_FAR0(BEGIN_BACKEND_OUTPUT_HOOK);
+    for (;;) {
+        NESTING_CHECK();
+        if (TOKEN_TYPE == TOK_EOF)
+            break;
+        LOGICAL_LINE = CURRENT_LINE;
+        C_DECL_START_POSITION = TOKEN_POSITION;
+        if (TOKEN_TYPE == TOK_ASM)
+            PARSE_ASM_STATEMENT();
+        else if (TOKEN_TYPE == TOK_RBRACE)
+            REPORT_ERROR(MSG_UNEXPECTED);
+        else {
+            if (TOKEN_STARTS_TYPE(TOKEN_TYPE)) {
+                statement = BCC_STMT_BUILD();
+                if (statement == 0)
+                    goto next;
+                if (C_DECL_STORAGE_CLASS == 0)
+                    C_DECL_STORAGE_CLASS = SC_GLOBAL;
+                else if (C_DECL_STORAGE_CLASS == SC_AUTO || C_DECL_STORAGE_CLASS == SC_REGISTER) {
+                    REPORT_ERROR(MSG_STORAGE_CLASS_NOT_258, storage_class_name(C_DECL_STORAGE_CLASS));
+                    C_DECL_STORAGE_CLASS = SC_GLOBAL;
+                }
+            } else {
+                C_DECL_STORAGE_CLASS = SC_GLOBAL;
+                statement = 0;
+            }
+            if (TOKEN_TYPE != TOK_SEMICOLON) {
+                C_OLD_STYLE_PARAM_LIST = 0;
+                BCC_STMT_PARSE_NEXT(C_DECL_STORAGE_CLASS, statement, 1);
+            }
+        }
+        CALL_FAR0(RESET_EXPR_POOL_HOOK);
+next:
+        next_token();
     }
 }

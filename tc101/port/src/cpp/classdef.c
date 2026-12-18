@@ -7,7 +7,10 @@
    TYPE_SCOPE (the same but for names and constants).
 
    Stage 10c part 4 carries TYPE_APPLY (the source the same; set aside in part 3, the
-   recorder having lost its DECLARE_TYPEDEF calls: tools/record.py's stub lookup). */
+   recorder having lost its DECLARE_TYPEDEF calls: tools/record.py's stub lookup).
+
+   Stage 10c part 5: DECLARE_TYPEDEF takes its attribute structure's high word whole (the
+   qualifier and the pad byte 1.01 copies into the symbol). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -52,5 +55,5 @@ void TYPE_APPLY(void)
         REPORT_CURRENT_TOKEN(MSG_NEED_IDENTIFIER);
         return;
     }
-    DECLARE_TYPEDEF(TYPE_EXPR, SPEC_THIRD(MEMBER_DECL_ATTRIBUTES_P), SPEC_LOW(MEMBER_DECL_ATTRIBUTES_P), CURRENT_DECLARATOR_NAME);
+    DECLARE_TYPEDEF(TYPE_EXPR, W(fp_add(MEMBER_DECL_ATTRIBUTES_P, 2)), SPEC_LOW(MEMBER_DECL_ATTRIBUTES_P), CURRENT_DECLARATOR_NAME);
 }
