@@ -18,7 +18,14 @@
 
    Carried from bc20/port/src/parser/cdeclr.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): BCC_STMT_DECL_NEW, PARSE_ABSTRACT_DECLARATOR, PARSE_PARAM_DECLARATOR
-   (the source the same); the file's other functions are not translated yet. */
+   (the source the same); the file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   REPORT_TYPE_NOT_ALLOWED (the source the same); BCC_STMT_BIND_TYPE (the same but for names
+   and constants).
+
+   1.01: BCC_STMT_BIND_TYPE reads the C layout's kind byte TYPE_C_KIND (0) and
+   TYPE_C_ARRAY_HUGE, where bc20/port's TYPE_KIND is the C++ record's word at 2 in 1.01. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -56,4 +63,84 @@ u16 PARSE_PARAM_DECLARATOR(void)
 u16 PARSE_ABSTRACT_DECLARATOR(void)
 {
     return PARSE_DECLARATOR_TREE(0, -1);
+}
+
+
+/* applies the DCLR tree input to the base type and returns the result, freeing the nodes.
+   Modifiers written before a function's name ("int far f()") move from the inner node to
+   the function.  The name node's modifiers are left in C_DECL_CALL_CONVENTION and
+   C_DECL_DISTANCE for the declared object.  C_DECL_SYMBOL_FLAGS carries cv-qualifiers from
+   one pointer level to the type built at the next */
+u16 BCC_STMT_BIND_TYPE(u16 input, u16 type)
+{
+    u16 node = input;
+    C_DECL_CALL_CONVENTION = 0;
+    C_DECL_DISTANCE = 0;
+    while (node) {
+        u16 child = DCLR_W(node, DCLR_CHILD);
+        if (DCLR_SC(node, DCLR_KIND) == 17) {
+            if (TYPE_B(type, TYPE_C_KIND) == TK_FUNCTION || TYPE_B(type, TYPE_C_KIND) == TK_VOID)
+                REPORT_TYPE_NOT_ALLOWED();
+            if (TYPE_B(type, TYPE_C_KIND) == TK_ARRAY && TYPE_B(type, TYPE_C_ARRAY_HUGE) != 0)
+                DCLR_SC(node, DCLR_FLAGS) = 1;
+            type = NEW_ARRAY_TYPE(DCLR_L(node, DCLR_ARRAY_SIZE), type, (u16)(i16)DCLR_SC(node, DCLR_FLAGS));
+        } else if (DCLR_SC(node, DCLR_KIND) == 18) {
+            i16 second = DCLR_SC(node, DCLR_DISTANCE);
+            i16 first = DCLR_SC(node, DCLR_CALL_CONV);
+            if (child) {
+                if (second == 0)
+                    second = DCLR_SC(child, DCLR_DISTANCE);
+                if (DCLR_SC(node, DCLR_EXTRA_MODS) == 0) {
+                    DCLR_SC(node, DCLR_EXTRA_MODS) = DCLR_SC(child, DCLR_EXTRA_MODS);
+                    DCLR_SC(child, DCLR_EXTRA_MODS) = 0;
+                }
+                if (DCLR_SC(child, DCLR_KIND) == 13) {
+                    if (DCLR_SC(child, DCLR_DISTANCE) == 0)
+                        DCLR_SC(child, DCLR_DISTANCE) = (i8)second;
+                } else {
+                    if (DCLR_SC(child, DCLR_DISTANCE) != second)
+                        REPORT_ERROR(MSG_CONFLICTING_TYPE);
+                    DCLR_SC(child, DCLR_DISTANCE) = 0;
+                }
+                if (first == 0)
+                    first = DCLR_SC(child, DCLR_CALL_CONV);
+                DCLR_SC(child, DCLR_CALL_CONV) = 0;
+            }
+            i16 flags = (i8)(DCLR_SC(node, DCLR_FLAGS) | DCLR_SC(node, DCLR_EXTRA_MODS));
+            switch (second) {
+            case 8: flags |= 0x40; break;
+            case 9: flags |= 1; break;
+            case 10: flags |= 3; break;
+            }
+            type = BUILD_FUNCTION_TYPE(type, DCLR_W(node, DCLR_PARAMS), (u8)first, (i8)flags);
+            C_DECL_SYMBOL_FLAGS = 0;
+        } else if (DCLR_SC(node, DCLR_KIND) == 13) {
+            if (child && DCLR_SC(child, DCLR_KIND) == 0 && DCLR_SC(child, DCLR_CALL_CONV) == 0) {
+                DCLR_SC(child, DCLR_CALL_CONV) = DCLR_SC(node, DCLR_CALL_CONV);
+                DCLR_SC(node, DCLR_CALL_CONV) = 0;
+            }
+            if (DCLR_SC(node, DCLR_CALL_CONV) != 0 || DCLR_SC(node, DCLR_EXTRA_MODS) != 0)
+                REPORT_ERROR(MSG_CONFLICTING_TYPE);
+            i16 second = DCLR_SC(node, DCLR_FLAGS);
+            i16 saved = C_DECL_SYMBOL_FLAGS;
+            type = PTR_TYPE_FOR_MODIFIER(type, (i8)saved, DCLR_W(node, DCLR_PTR_BASE), DCLR_SC(node, DCLR_DISTANCE));
+            C_DECL_SYMBOL_FLAGS = second;
+        } else {
+            C_DECL_CALL_CONVENTION = (i16)DCLR_SC(node, DCLR_CALL_CONV);
+            if (DCLR_SC(node, DCLR_DISTANCE) == 9 || DCLR_SC(node, DCLR_DISTANCE) == 10)
+                C_DECL_DISTANCE = 9;
+            else if (DCLR_SC(node, DCLR_DISTANCE) == 8)
+                C_DECL_DISTANCE = 8;
+        }
+        POOL_FREE_ITEM(DECLARATOR_NODE_POOL_SEG_P, node);
+        node = child;
+    }
+    return type;
+}
+
+
+/* "not an allowed type" (an array of functions, a function returning an array ...) */
+void REPORT_TYPE_NOT_ALLOWED(void)
+{
+    REPORT_ERROR(MSG_NOT_ALLOWED_TYPE);
 }

@@ -4,7 +4,10 @@
 
    Carried from bc20/port/src/cpp/clsmemb.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): TYPE_REVERSE (1.01's source naming fields and constants that 2.0's
-   wrote as offsets and numbers); the file's other functions are not translated yet. */
+   wrote as offsets and numbers); the file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   TYPE_SKIP2 (the source the same). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -26,4 +29,15 @@ u16 TYPE_REVERSE(u16 member)
         member = next;
     }
     return previous;
+}
+
+
+/* reports and skips extra ';' between member declarations */
+void TYPE_SKIP2(void)
+{
+    if (CURRENT_TOKEN == TOK_SEMICOLON) {
+        REPORT_CURRENT_TOKEN(MSG_DECLARATION_TERMINATED);
+        while (CURRENT_TOKEN == TOK_SEMICOLON)
+            ADVANCE_TOKEN();
+    }
 }

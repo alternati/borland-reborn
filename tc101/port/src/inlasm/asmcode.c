@@ -23,7 +23,15 @@
    ADD_NEAR_CALL_FIXUP, ADD_OFFSET_FIXUP, EMIT_SWITCH_JUMP, EMIT_SWITCH_TABLE_LOAD,
    OPERAND_SEGMENT_OVERRIDE (the source the same but for names and constants); EMIT_CODE_BYTE
    (1.01's source naming fields and constants that 2.0's wrote as offsets and numbers); the
-   file's other functions are not translated yet. */
+   file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   OPEN_OUTPUT_FILE, REGISTER_ENCODING (the source the same); EMIT_IMMEDIATE_OPERAND,
+   EMIT_LOAD_DATA_SEGMENT, EMIT_PUSH_RETURN_ADDRESS (the same but for names and constants).
+
+   1.01: the operand records are 10 bytes, the value word at +6 and the symbol at +8 (2.0:
+   +5 and +7), so OPD_OFFSET and OPD_SYMBOL read there (EMIT_IMMEDIATE_OPERAND);
+   EMIT_PUSH_RETURN_ADDRESS emits OPC_PUSH_W, 93h in 1.01's numbering (2.0: 94h). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -149,4 +157,98 @@ void EMIT_CODE_BYTE(u8 value)
         ++OUTPUT_BUFFER_POS;
     }
     ++SELECTED_SEGMENT_SIZE;
+}
+
+#define OPTION_MEMORY_MODEL B(OPTION_MEMORY_MODEL_P)
+#define OPTION_TARGET_CPU B(OPTION_TARGET_CPU_P)
+#define STRING_POOL_SEG W(STRING_POOL_SEG_P)
+#define OPD_OFFSET(o) W(DSPTR((o) + 6))     /* 1.01: value at +6 (2.0: +5) */
+#define OPD_SYMBOL(o) W(DSPTR((o) + 8))     /* 1.01: symbol at +8 (2.0: +7) */
+#define RIGHT FP_OFF(SECOND_ASM_OPERAND_P)
+
+/* installs the object-file hook table (OBJ_OUTPUT_DEFAULT_HOOKS, 96 bytes, over the live
+   table at EMIT_DEPENDENCY_HOOK), creates <name>.obj (".obj" added unless CODE_OUTPUT_FLAGS
+   bit 0 is set), stores the final name back in ASM_OUTPUT_PATH and writes the module header
+   (THEADR, translator name) for the source file filename.  Failing to create it is fatal.
+   The 80-byte path sits at bp-50h in BCC's frame */
+void OPEN_OUTPUT_FILE(farptr filename)
+{
+    u16 mark = scratch_mark();
+    farptr path = scratch_alloc(0x50);
+    STRING_COPY(path, MK_FP(STRING_POOL_SEG, ASM_OUTPUT_PATH));
+    memmove(at(EMIT_DEPENDENCY_HOOK_P), at(OBJ_OUTPUT_DEFAULT_HOOKS_P), 96);
+    if (!(CODE_OUTPUT_FLAGS & 1))
+        STRING_APPEND(path, STR_OBJ_3_P);
+    if (CREATE_OUTPUT_FILE(path) == -1)
+        REPORT_FATAL(MSG_UNABLE_CREATE_OUTPUT, path);
+    STRING_COPY(MK_FP(STRING_POOL_SEG, ASM_OUTPUT_PATH), path);
+    OBJ_WRITE_MODULE_HEADER(filename);
+    scratch_release(mark);
+}
+
+/* loads the data segment's value into BP (kind 10) or AX: in the tiny model from the word
+   DGROUP@ in the code segment (mov reg,cs:DGROUP@), else as an immediate fixed up to the
+   data group (mov reg,seg DGROUP, fixup kind 10) */
+void EMIT_LOAD_DATA_SEGMENT(u8 kind)
+{
+    if (OPTION_MEMORY_MODEL == 0) {
+        EMIT_CODE_BYTE(0x2E);
+        EMIT_CODE_BYTE(0x8B);
+        EMIT_CODE_BYTE((u8)((kind == 10 ? 0x28 : 0) + 6));
+        ADD_OFFSET_FIXUP((u16)CALL_FAR(DECLARE_NAMED_GLOBAL_HOOK, A16(FP_OFF(STR_DGROUP_2_P)), A16(1)));
+    } else {
+        EMIT_CODE_BYTE(kind == 10 ? 0xBD : 0xB8);
+        ADD_FIXUP_KIND(10, 0);
+    }
+    EMIT_CODE_WORD(0);
+}
+
+/* pushes the address just past the following jump as a return address: on an 8086
+   "mov cx,offset $+6 / push cx", else "push offset $+5" (fixup kind 16 adds the location's
+   own offset) */
+void EMIT_PUSH_RETURN_ADDRESS(void)
+{
+    if (OPTION_TARGET_CPU == 0) {
+        EMIT_CODE_BYTE(0xB9);
+        ADD_FIXUP_KIND(16, 0);
+        EMIT_CODE_WORD(6);
+        EMIT_INSN_REG(0x93, 6);     /* 1.01: OPC_PUSH_W is 93h (2.0: 94h) */
+    } else {
+        EMIT_CODE_BYTE(0x68);
+        ADD_FIXUP_KIND(16, 0);
+        EMIT_CODE_WORD(5);
+    }
+}
+
+/* RIGHT as an immediate: a byte, or a word when mode is 1; a symbol's offset (fixup kind 1);
+   a memory operand's address; or a symbol's segment (fixup kind 3) */
+void EMIT_IMMEDIATE_OPERAND(i16 mode)
+{
+    switch (OPD_KIND(RIGHT)) {
+    case 4:
+        EMIT_CODE_BYTE((u8)OPD_OFFSET(RIGHT));
+        if (mode == 1)
+            EMIT_CODE_BYTE((u8)((i16)OPD_OFFSET(RIGHT) >> 8));
+        break;
+    case 2:
+        ADD_OFFSET_FIXUP(OPD_SYMBOL(RIGHT));
+        EMIT_CODE_WORD(OPD_OFFSET(RIGHT));
+        break;
+    case 5:
+        if (OPD_SYMBOL(RIGHT))
+            ADD_OFFSET_FIXUP(OPD_SYMBOL(RIGHT));
+        EMIT_CODE_WORD(OPD_OFFSET(RIGHT));
+        break;
+    default:
+        ADD_FIXUP_KIND_3(OPD_SYMBOL(RIGHT));
+        EMIT_CODE_WORD(0);
+        break;
+    }
+}
+
+
+/* the machine encoding (0..7) of register number reg */
+i16 REGISTER_ENCODING(i8 reg)
+{
+    return REGISTER_ENCODING_TABLE_AT(reg);
 }

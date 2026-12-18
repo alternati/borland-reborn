@@ -11,7 +11,11 @@
 
    Carried from bc20/port/src/expr/convert.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): MAKE_ADDRESS_OF (the source the same); IS_BIT_FIELD_NODE (the source
-   the same but for names and constants); the file's other functions are not translated yet. */
+   the same but for names and constants); the file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   MAKE_DEREFERENCE (the source the same); IS_MODIFIABLE_NODE (the same but for names and
+   constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -35,4 +39,29 @@ u8 IS_BIT_FIELD_NODE(u16 node)
     if (EXPR_W(node, EXPR_OP) != EOP_DOT)
         return 0;
     return (EXPR_B(RIGHT(node), EXPR_NODE_FLAGS) & 4) != 0;
+}
+
+#define LEFT(node) EXPR_W((node), EXPR_LEFT)
+
+/* *node, but *&x folds back to x when the types agree */
+u16 MAKE_DEREFERENCE(u16 node)
+{
+    if (EXPR_W(node, EXPR_OP) == EOP_ADDR &&
+        TYPES_COMPATIBLE(TYPE_W(TYPE_OF(node), TYPE_TARGET), TYPE_OF(LEFT(node)), 0)) {
+        u16 result = LEFT(node);
+        FREE_EXPR_NODE(node);
+        return result;
+    }
+    return MAKE_DEREF_NODE(node);
+}
+
+/* 1 when the lvalue node may be assigned (an error node counts as modifiable, so that no
+   second message appears) */
+u8 IS_MODIFIABLE_NODE(u16 node)
+{
+    if (EXPR_W(node, EXPR_OP) == 0)
+        return 1;
+    if (C7CONST(TYPE_OF(node)))
+        return 0;
+    return (TYPE_B(TYPE_OF(node), TYPE_ATTRS) & 1) == 0;
 }

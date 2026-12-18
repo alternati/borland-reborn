@@ -17,7 +17,16 @@
 
    Carried from bc20/port/src/driver/inittype.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): C9PARAMETER (the source the same); the file's other functions are not
-   translated yet. */
+   translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   C9BANKS (the same but for names and constants).
+
+   1.01: C9BANKS clears 52h bytes from BCC_TREE_SPECIAL (2.0: 50h) and takes base-list
+   record 0 of BASE_RECSIZE, 0Ah, the record padded under -a (2.0: 9). bc20/port's
+   FUNCTION_BODY_DEPTH and LOOP_CONTEXT named BCC's DS:5EC0 and 5EFD; they are globals.h's
+   (TCC's 6076, 5CFC). INITTYPE, a static near function in 1.01 whose row the target table
+   names C9INIT, has an INNER_BODIES entry so that the recorder stops at it. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -32,4 +41,80 @@ u16 C9PARAMETER(u16 next, u16 type)
     FORMAL_W(result, FORMAL_NEXT) = next;
     FORMAL_W(result, FORMAL_TYPE) = type;
     return result;
+}
+
+#define FUNCTION_NAME_TEXT W(FUNCTION_NAME_TEXT_P)
+#define FUNCTION_BODY_DEPTH W(FUNCTION_BODY_DEPTH_P)     /* 1.01: TCC's DS:6076 (bc20/port named BCC's 5EC0) */
+#define LOOP_CONTEXT W(LOOP_CONTEXT_P)       /* 1.01: TCC's DS:5CFC (bc20/port named BCC's 5EFD) */
+
+/* a pool descriptor set up with growth step amount and its first segment */
+static void init_bank(farptr bank, u16 amount)
+{
+    W(fp_add(bank, 2)) = amount;
+    W(fp_add(bank, 4)) = amount;
+    W(fp_add(bank, 6)) = 0;
+    POOL_INIT(bank, amount);
+}
+
+/* creates the pools, the global scope with its name list and tag list, the C++-only pools
+   (temporaries, base paths, destructor entries, cache, initializer records, base-class list
+   with its record 0 = a public non-virtual base), and resets parser state counters */
+void C9BANKS(void)
+{
+    INITTYPE();
+    u16 scope = ALLOC_SCOPE();
+    GLOBAL_SCOPE = scope;
+    CURRENT_SCOPE = GLOBAL_SCOPE;
+    SCOPE_W(CURRENT_SCOPE, SCOPE_NEST_LEVEL) = 0;
+    u16 list = ALLOC_SYMBOL_ENTRY(0, 0);
+    SCOPE_W(CURRENT_SCOPE, SCOPE_NAMES) = list;
+    GLOBAL_SCOPE_NAMES = SCOPE_W(CURRENT_SCOPE, SCOPE_NAMES);
+    list = ALLOC_SYMBOL_ENTRY(0, 0);
+    SCOPE_W(CURRENT_SCOPE, SCOPE_TAGS) = list;
+    GLOBAL_SCOPE_TAGS = SCOPE_W(CURRENT_SCOPE, SCOPE_TAGS);
+    SCOPE_B(CURRENT_SCOPE, SCOPE_IS_FUNCTION) = 0;
+    if (CPP_MODE) {
+        init_bank(PACKED_EXPR_POOL_SEG_P, 2);
+        init_bank(BASE_PATH_POOL_SEG_P, 2);
+        init_bank(TEMP_ENTRY_POOL_SEG_P, 0);
+        u16 temps = ALLOC_TEMP_ENTRY();
+        SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS) = temps;
+        TDTOR_W(SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS), TDTOR_NEXT) = 0;
+        TDTOR_W(SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS), TDTOR_SERIAL) = 0;
+        TDTOR_W(SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS), TDTOR_EXPR) = 0;
+        DESTRUCTOR_ENTRY_SERIAL = 1;
+        init_bank(CACHE_POOL_P, 2);
+        CACHE_HEAD = 0;
+    }
+    TEMP_NAME_COUNTER = 0;
+    DIAG_FUNC_NAME_HIGH = 0;
+    FUNCTION_NAME_TEXT = 0;
+    CURRENT_LINKAGE = 0;
+    init_bank(LINKAGE_STACK_POOL_SEG_P, 2);
+    LINKAGE_STACK = 0;
+    CURRENT_CLASS_TYPE = 0;
+    BCC_TREE_FLAG = 0;
+    PARAM_LIST_DEPTH = 0;
+    INLINE_BODY_QUEUE = 0;
+    FUNCTION_BODY_DEPTH = 0;
+    RTL_MEMSET(BCC_TREE_SPECIAL_P, 0, 0x52);   /* 1.01: 52h bytes (2.0: 50h) */
+    LOOP_NEST_FACTOR = 1;
+    CTOR_DTOR_MODE = 0;
+    if (CPP_MODE) {
+        SWITCH_STATE_SCOPE = SCOPE_W(GLOBAL_SCOPE, SCOPE_TEMPS);
+        LOOP_CONTEXT = SCOPE_W(GLOBAL_SCOPE, SCOPE_TEMPS);
+        LOOP_BREAK_SCOPE = SCOPE_W(GLOBAL_SCOPE, SCOPE_TEMPS);
+    }
+    STMT_NO_GOTO_OR_LABEL_FLAG = 1;
+    LOOP_NEST_FACTOR = 1;
+    if (CPP_MODE) {
+        init_bank(INIT_RECORD_POOL_SEG_P, 2);
+        init_bank(BASE_LIST_SEG_P, 0);
+        POOL_ALLOC_REUSE(BASE_LIST_SEG_P, BASE_RECSIZE);   /* 1.01: 0Ah, the record padded under -a (2.0: 9) */
+        BASE_W(0, BASE_NEXT) = 0;
+        BASE_W(0, BASE_TYPE) = 0;
+        BASE_W(0, BASE_OFFSET) = 0;
+        BASE_B(0, BASE_PUBLIC) = 1;
+        BASE_B(0, BASE_VIRTUAL) = 0;
+    }
 }

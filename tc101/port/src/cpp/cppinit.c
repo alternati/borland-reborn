@@ -5,7 +5,10 @@
 
    Carried from bc20/port/src/cpp/cppinit.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): QUEUE_INIT_EXPR (1.01's source naming fields and constants that 2.0's
-   wrote as offsets and numbers); the file's other functions are not translated yet. */
+   wrote as offsets and numbers); the file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   PAD_TO_POSITION (the source the same). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -30,5 +33,15 @@ void QUEUE_INIT_EXPR(u16 expression)
     } else {
         W(MK_FP(PACKED_EXPR_POOL_SEG, record + 10)) = LOCAL_INIT_EXPR_LIST;
         LOCAL_INIT_EXPR_LIST = record;
+    }
+}
+
+
+/* zero bytes until the data position *cursor reaches end */
+void PAD_TO_POSITION(i32 end, farptr cursor)
+{
+    if (SD(cursor) < end) {
+        EMIT_ZERO_BYTES((u16)(end - SD(cursor)));
+        SD(cursor) = end;
     }
 }

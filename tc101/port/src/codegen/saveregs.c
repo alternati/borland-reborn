@@ -20,7 +20,14 @@
    Carried from bc20/port/src/codegen/saveregs.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): COMPARE_TEN_BYTES, PUSH_EVAL_STACK, RELEASE_POOLED_NODE,
    REMAP_JUMP_KIND, RESET_TEMP_POOL (the source the same); SWAP_OPERAND_OPCODE (the source the
-   same but for names and constants); the file's other functions are not translated yet. */
+   same but for names and constants); the file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   EMIT_FPU_OP_ON_OPERAND, EMIT_SAVED_REG_POPS, GEN_FLOAT_POSTINC_DEC (the same but for
+   names and constants).
+
+   1.01: the floating code ops are one less than 2.0's: OPC_FSTP_ST0 8Fh, OPC_FLD_ST 8Bh,
+   OPC_FLD1 8Ah (2.0: 90h, 8Ch, 8Bh). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -83,4 +90,63 @@ void PUSH_EVAL_STACK(u16 value)
 i16 REMAP_JUMP_KIND(u16 index)
 {
     return JUMP_KIND_REMAP_TABLE_AT(index);
+}
+
+
+/* x++ or x-- on a floating x: loads x (the result), adds or subtracts 1 to a copy (FLD
+   ST(0), FLD1 and the op of the compound assignment EXPAND_COMPOUND_ASSIGN_HOOK builds) and
+   stores it back.  The second parameter is not used */
+u16 GEN_FLOAT_POSTINC_DEC(u16 node, u16 unused)
+{
+    (void)unused;
+    EXPR_W(node, EXPR_KIND) = TK_LDOUBLE;
+    u16 kind = CODE_OP_FOR_NODE(node);
+    node = (u16)CALL_FAR(EXPAND_COMPOUND_ASSIGN_HOOK, A16(node));
+    u16 result = (u16)GENERATE_EXPRESSION(EXPR_W(EXPR_W(node, EXPR_RIGHT), EXPR_LEFT), 1);
+    result = NEW_CODE_NODE(OPERAND_KIND_OPCODE_DELTA(result) + 0x67, 0, 0, result);
+    u16 first = NEW_CONSTANT_NODE(0x8B, 0, 0);     /* 1.01: OPC_FLD_ST 8Bh, OPC_FLD1 8Ah (2.0: 8Ch, 8Bh) */
+    u16 second = NEW_CONSTANT_NODE(0x8A, 0, 0);
+    first = NEW_CODE_NODE(kind, 0, first, second);
+    u16 value = (u16)GENERATE_EXPRESSION(EXPR_W(node, EXPR_LEFT), 1);
+    NEW_CODE_NODE(OPERAND_KIND_OPCODE_DELTA(value) + 0x6C, 2, value, first);
+    return result;
+}
+
+/* emits 8087 op kind working in place on memory operand value.  A register variable
+   (VAR_FLAGS 2) is the op's second operand.  Otherwise the reversed op is applied with the
+   memory operand and the result stored back with FSTP (for a leaf op 14h the operand is
+   loaded with FLD first and the reversed op has no operand) */
+void EMIT_FPU_OP_ON_OPERAND(u16 kind, u16 value)
+{
+    u16 offset = value * 4;
+    u16 item = OPND_W(offset, OPND_LEFT);
+    if (VAR_B(item, VAR_FLAGS) & 2)
+        EMIT_INSN_NODE_REG(kind, value, 0);
+    else if (COP_B(offset, COP_OPCODE) == 0x14) {
+        EMIT_INSN_NODE(0x67, value);
+        EMIT_INSN_NO_OPERANDS((u16)SWAP_OPERAND_OPCODE((i16)kind));
+        EMIT_INSN_NODE(0x6C, value);
+    } else {
+        EMIT_INSN_NODE((u16)SWAP_OPERAND_OPCODE((i16)kind), value);
+        EMIT_INSN_NODE(OPERAND_KIND_OPCODE_DELTA(value) + 0x6C, value);
+    }
+}
+
+/* removes those slots at function exit: one discard (90h) per slot, except that when mode
+   says the function returns a floating value the first is 6Ch with the slot count
+   (probably FSTP ST(count)), which moves the result into the deepest slot so it stays on
+   top when the rest are dropped */
+void EMIT_SAVED_REG_POPS(u16 mode)
+{
+    i16 count = 0;
+    for (u16 bits = SAVED_REG_MASK; bits != 0; bits >>= 1)
+        count += bits & 1;
+    if (mode != 0 && count > 0) {
+        EMIT_INSN_REG(0x6C, (u8)count);
+        count--;
+    }
+    while (count != 0) {
+        EMIT_INSN_NO_OPERANDS(0x8F);     /* 1.01: OPC_FSTP_ST0 is 8Fh (2.0: 90h) */
+        count--;
+    }
 }

@@ -20,12 +20,19 @@
 
    PARSE_INLINE_STATEMENT returns an unset register for a stray "else" or a token that cannot
    start a statement; the port returns 0 there (README, decisions for the native build).
-   SUBSTITUTE_PARAMETERS' "out of memory" stack check is STACK_CHECK (native/stack.c).
+   SUBSTITUTE_PARAMETERS' "out of memory" stack check is STACK_CHECK (stack.h).
 
    Carried from bc20/port/src/expr/inlinexp.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): MAKE_RVALUE (the source the same); FIND_LVALUE_SYMBOL,
    FINISH_CONSTRUCTOR_BODY, SAVE_THIS_ARG_IN_TEMP (the source the same but for names and
-   constants); the file's other functions are not translated yet. */
+   constants); the file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   ASSIGNS_TO_THIS, EXPAND_FUNCTION_BODY, EXPAND_SPECIAL_MEMBER_BODY,
+   PARSE_INLINE_STATEMENTS, SUBSTITUTE_PARAMETERS (the same but for names and constants).
+
+   1.01: EXPAND_FUNCTION_BODY's "{ expected" is MSG_EXPECTED_216 (215 in 1.01; bc20/port
+   wrote 2.0's D8h). SUBSTITUTE_PARAMETERS' stack check is TCC's (892Ch, stack.h). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -35,6 +42,7 @@
 #include "msg.h"
 #include "protos.h"
 #include "variadic.h"
+#include "stack.h"
 
 #define OP(n) EXPR_W((n), EXPR_OP)
 #define LEFT(n) EXPR_W((n), EXPR_LEFT)
@@ -106,4 +114,120 @@ u16 MAKE_RVALUE(u16 list)
     if (IS_LVALUE(list))
         list = JOIN_COMMA_EXPR(MAKE_INT_CONSTANT(INT_TYPE, 0), list);
     return list;
+}
+
+#define LOOKAHEAD_KIND W(TOKEN_TYPE_P)
+
+static u16 peek_kind(void)
+{
+    PEEK_TOKEN();
+    return LOOKAHEAD_KIND;
+}
+
+/* statements and declarations up to the end of the block (while the token can start
+   one, TYPE_FLAGS 108h) joined with commas; *flag set when one of them returns */
+u16 PARSE_INLINE_STATEMENTS(farptr flag, farptr context)
+{
+    u16 list = 0;
+    B(flag) = 0;
+    while (TYPE_FLAGS_AT(CURRENT_TOKEN) & 0x108) {
+        u16 item;
+        if (TOKEN_IS_TYPE_START_BODY(CURRENT_TOKEN_RECORD_P) && peek_kind() != 0x67 && peek_kind() != 1) {
+            IN_ERROR_RECOVERY = 0;
+            item = PARSE_DECLARATION(1);
+        } else {
+            u16 mark = scratch_mark();
+            farptr sub = scratch_alloc(2);
+            item = PARSE_INLINE_STATEMENT(sub, context);
+            if (B(sub))
+                B(flag) = 1;
+            scratch_release(mark);
+        }
+        list = JOIN_COMMA_EXPR(list, item);
+    }
+    return list;
+}
+
+/* every parameter use in the body substituted; the targets of assignments, ++, -- and &
+   through SUBSTITUTE_LVALUE_PARAM */
+u16 SUBSTITUTE_PARAMETERS(u16 node, farptr map)
+{
+    STACK_CHECK(SUBSTITUTE_PARAMETERS);     /* if(_SP<0x892C) REPORT_FATAL(MSG_OUT_MEMORY): stack.h */
+    if (!node || OP(node) == 0)
+        return node;
+    if (OP(node) == 1)
+        return SUBSTITUTE_PARAMETER(node, map);
+    if (EXPR_OP_FLAGS_AT(OP(node)) & 4)
+        return node;
+    u16 operand;
+    if (OP(node) == EOP_INC || OP(node) == EOP_DEC ||
+        (EXPR_I(node, EXPR_OP) >= EOP_ASSIGN && EXPR_I(node, EXPR_OP) <= EOP_XOR_ASSIGN))
+        operand = SUBSTITUTE_LVALUE_PARAM(LEFT(node), map, 1);
+    else if (OP(node) == EOP_ADDR && OP(LEFT(node)) == 1)
+        operand = SUBSTITUTE_LVALUE_PARAM(LEFT(node), map, 0);
+    else
+        operand = SUBSTITUTE_PARAMETERS(LEFT(node), map);
+    LEFT(node) = operand;
+    operand = SUBSTITUTE_PARAMETERS(RIGHT(node), map);
+    RIGHT(node) = operand;
+    return node;
+}
+
+/* the statements of a body in braces, with a flag slot of their own */
+static u16 body_statements(farptr context)
+{
+    u16 mark = scratch_mark();
+    farptr sub = scratch_alloc(2);
+    u16 body = PARSE_INLINE_STATEMENTS(sub, context);
+    scratch_release(mark);
+    return body;
+}
+
+/* an ordinary inline function's body ({ expected), with the call's arguments bound */
+u16 EXPAND_FUNCTION_BODY(u16 call, farptr context)
+{
+    IN_ERROR_RECOVERY = 0;
+    TREE_INVOKE(5, MSG_EXPECTED_216, 0, 0);
+    BLOCK_NEST_LEVEL++;
+    u16 body = body_statements(context);
+    if (!body)
+        body = MAKE_INT_CONSTANT(INT_TYPE, 0);
+    return BIND_INLINE_PARAMETERS(call, body);
+}
+
+/* 1 when the tree assigns to the "this" symbol (CTOR_THIS_SYMBOL), the old C++ way for a
+   constructor to choose its own storage */
+u8 ASSIGNS_TO_THIS(u16 node)
+{
+    if (!node || OP(node) == 0 || (EXPR_OP_FLAGS_AT(OP(node)) & 4))
+        return 0;
+    if ((OP(node) == EOP_ASSIGN || OP(node) == 5) && LEFT(node) && OP(LEFT(node)) == 1 &&
+        (EXPR_B(LEFT(node), EXPR_NODE_FLAGS) & 1))
+        return LEFT(LEFT(node)) == CTOR_THIS_SYMBOL;
+    return ASSIGNS_TO_THIS(LEFT(node)) || ASSIGNS_TO_THIS(RIGHT(node));
+}
+
+/* FINISH_CONSTRUCTOR_BODY with the body and call in slots of their own */
+static void finish_constructor(u8 flag, u16 *body, u16 *call)
+{
+    u16 mark = scratch_mark();
+    farptr slots = scratch_alloc(4);
+    W(slots) = *body;
+    W(fp_add(slots, 2)) = *call;
+    FINISH_CONSTRUCTOR_BODY(flag, slots, fp_add(slots, 2));
+    *body = W(slots);
+    *call = W(fp_add(slots, 2));
+    scratch_release(mark);
+}
+
+/* a compiler-made special member expanded (its body from BUILD_SPECIAL_MEMBER_BODY, not
+   from saved tokens) */
+u16 EXPAND_SPECIAL_MEMBER_BODY(u16 call)
+{
+    u16 body = BUILD_SPECIAL_MEMBER_BODY(LEFT(LEFT(call)));
+    if (SYM_W(LEFT(LEFT(call)), SYM_FUNC_KIND) == 3)
+        finish_constructor(0, &body, &call);
+    body = ANALYZE_AND_DECAY(BIND_INLINE_PARAMETERS(call, body), 0);
+    POP_SCOPE(1);
+    return body;
 }

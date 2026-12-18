@@ -29,7 +29,20 @@
    met LEX_NEWLINE where the translation calls LEX_NEXT_TOKEN: the recorder did not stop at
    LEX_NEXT_TOKEN, since the call graph (tools/ready.py) did not see the call inside the
    macro, and recorded the lexer's own calls instead.  ready.py now reads through
-   function-like macros. */
+   function-like macros.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   BCC_STMT_CHECK_NEAR (the source the same); BCC_STMT_ADD_FIELD, BCC_STMT_BIND_FIELD,
+   BCC_STMT_CONVERT_NEAR, BCC_STMT_COUNT_NEAR, BCC_STMT_FINISH_NEAR, BCC_STMT_FLUSH_NEAR,
+   BCC_STMT_LOOKUP, BCC_STMT_SPECIAL_CHECK, TOKEN_STARTS_TYPE (the same but for names and
+   constants).
+
+   1.01: the C type record's kind byte is TYPE_C_KIND (0), its array element TYPE_C_ELEMENT,
+   its size TYPE_C_SIZE and member list TYPE_C_MEMBERS, as 1.01's source names them;
+   bc20/port's TYPE_KIND, TYPE_TARGET, TYPE_MEMBER_CLASS and TYPE_TAG_BODY are other fields
+   in 1.01's fields.h (BCC_STMT_ADD_FIELD, BCC_STMT_BIND_FIELD, BCC_STMT_COUNT_NEAR,
+   BCC_STMT_FINISH_NEAR, BCC_STMT_LOOKUP). BCC_STMT_LOOKUP reports MSG_ENUM_SYNTAX_ERROR (39
+   in 1.01; bc20/port wrote 2.0's 40). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -126,4 +139,333 @@ void REPORT_AND_SKIP(u16 error, farptr text)
                 TOKEN_PUSHED_BACK = 1;
         }
     }
+}
+
+#define TOKEN_CONST_VALUE SD(TOKEN_CONST_VALUE_P)
+#define BCC_PACK_FLAG SB(BCC_PACK_FLAG_P)
+#define OPTION_SOURCE_DEBUG B(OPTION_SOURCE_DEBUG_P)
+#define OPTION_ENUMS_AS_INT SB(OPTION_ENUMS_AS_INT_P)
+#define BCC_ENUM_LIMIT_LO SD(BCC_ENUM_LIMIT_LO_P)
+#define DIAG_NAME_BUFFER W(DIAG_NAME_BUFFER_P)
+#define BCC_TREE_SPECIAL W(BCC_TREE_SPECIAL_P)
+#define LOOP_BLOCK_WEIGHT W(LOOP_BLOCK_WEIGHT_P)
+#define MODS(i) B(fp_add(C_DECL_MODIFIERS_P, (i)))
+
+/* the hooks */
+static u16 mode_type(u16 kind) { return (u16)CALL_FAR(MODE_HOOK, A16(kind)); }
+static u16 size_of(u16 type) { return (u16)CALL_FAR(SIZE_OF_TYPE_CHECKED_HOOK, A16(type)); }
+static u16 alignment_of(u16 type) { return (u16)CALL_FAR(TYPE_ALIGNMENT_HOOK, A16(type)); }
+static void align_output(u16 alignment) { CALL_FAR(ALIGN_OUTPUT_HOOK, A16(alignment)); }
+static void define_here(u16 symbol) { CALL_FAR(DEFINE_SYMBOL_HERE_HOOK, A16(symbol)); }
+static u16 symbol_node(u16 op, u16 type, u16 symbol, u16 fourth, u16 fifth)
+{
+    return (u16)CALL_FAR(NEW_SYMBOL_NODE_HOOK, A16(op), A16(type), A16(symbol), A16(fourth), A16(fifth));
+}
+static u16 expr_node(u16 op, u16 type, u16 left, u16 right)
+{
+    return (u16)CALL_FAR(NEW_EXPR_NODE_HOOK, A16(op), A16(type), A16(left), A16(right));
+}
+
+static void append(u16 block)
+{
+    APPEND_BLOCK_CHAIN(BCC_TREE_SPECIAL, block, LOOP_BLOCK_WEIGHT);
+}
+
+/* nonzero if token kind can start declaration specifiers: a keyword with flag 30h in
+   TOKEN_START_FLAGS, or an identifier naming a typedef */
+i16 TOKEN_STARTS_TYPE(u16 kind)
+{
+    if (TOKEN_START_FLAGS_AT(kind) & 0x30)
+        return 1;
+    if (kind == 0x31 && BCC_STMT_SPECIAL_CHECK((u16)TOKEN_CONST_VALUE))
+        return 1;
+    return 0;
+}
+
+/* if name is a typedef in scope, its type (a typedef declared with far data, flag 10h,
+   also sets the far modifier); else 0 */
+u16 BCC_STMT_SPECIAL_CHECK(u16 name)
+{
+    u16 record = LOOKUP_SYMBOL(name, C_DECL_SCOPE, 0);
+    if (record && CSYM_B(record, CSYM_CLASS) == 8) {
+        if (CSYM_W(record, CSYM_FLAGS) & 0x10) {
+            if (MODS(1))
+                REPORT_ERROR(MSG_CONFLICTING_TYPE);
+            MODS(1) = 9;
+        }
+        return CSYM_W(record, CSYM_TYPE);
+    }
+    return 0;
+}
+
+/* an enum specifier after its keyword; returns the type.  Each enumerator becomes a class
+   9 symbol holding its value; values count up from the previous one unless given.  An enum
+   whose values fit in a signed char is marked byte-sized (TYPE_C_SIZE 1) unless -b.
+   With debug information the enumerators are also kept as a field list (TYPE_C_MEMBERS) */
+u16 BCC_STMT_LOOKUP(void)
+{
+    u16 type, record, head = 0, field, name;
+    i16 minimum, maximum, value;
+    if (next_token() == 49) {
+        name = (u16)TOKEN_CONST_VALUE;
+        next_token();
+    } else
+        name = 0;
+    if (TOKEN_TYPE == 5) {
+        if (name) {
+            record = BCC_STMT_FIND2(name, C_DECL_SCOPE, 2);
+            if (!record) {
+                type = MAKE_ENUM_TYPE(0);
+                DECLARE_SYMBOL(name, C_DECL_SCOPE, 2, 11, type, 0, 0);
+            } else {
+                type = CSYM_W(record, CSYM_TYPE);
+                if (TYPE_W(type, TYPE_C_MEMBERS))
+                    BCC_STMT_CHECK_NEAR(name);
+            }
+        } else
+            type = MAKE_ENUM_TYPE(0);
+        value = -1;
+        minimum = 0;
+        maximum = 0;
+        while (next_token() != 6) {
+            if (TOKEN_TYPE != 49)
+                break;
+            name = (u16)TOKEN_CONST_VALUE;
+            next_token();
+            if (TOKEN_TYPE == 11) {
+                next_token();
+                PARSE_CONSTANT_EXPR(4);
+                value = (i16)TOKEN_CONST_VALUE;
+            } else {
+                if (value == BCC_ENUM_LIMIT_LO)
+                    REPORT_ERROR(MSG_NUMERIC_CONSTANT_TOO);
+                value++;
+            }
+            record = DECLARE_SYMBOL(name, C_DECL_SCOPE, 0, 9, type, 0, 0);
+            if (OPTION_SOURCE_DEBUG) {
+                field = ADD_STRUCT_MEMBER(name, head, PLAIN_INT_TYPE, (u16)value, 0, 0, 0);
+                if (!head)
+                    head = field;
+            }
+            if (value < minimum)
+                minimum = value;
+            if (value > maximum)
+                maximum = value;
+            CSYM_W(record, CSYM_OFFSET) = (u16)value;
+            if (TOKEN_TYPE != 8)
+                break;
+        }
+        if (TOKEN_TYPE != 6) {
+            REPORT_AND_SKIP(MSG_ENUM_SYNTAX_ERROR, 0);
+            return 0;
+        }
+        next_token();
+        if (OPTION_ENUMS_AS_INT == 0 && minimum >= -128 && maximum <= 127)
+            TYPE_W(type, TYPE_C_SIZE) = 1;
+        TYPE_W(type, TYPE_C_MEMBERS) = head;
+    } else {
+        if (name) {
+            record = LOOKUP_SYMBOL(name, C_DECL_SCOPE, 2);
+            if (!record) {
+                if (!OPTION_ENUMS_AS_INT)
+                    REPORT_ERROR(MSG_MUST_PREVIOUSLY_206);
+                type = MAKE_ENUM_TYPE(0);
+                DECLARE_SYMBOL(name, C_DECL_SCOPE, 2, 11, type, 0, 0);
+            } else
+                type = CSYM_W(record, CSYM_TYPE);
+        } else {
+            REPORT_AND_SKIP(MSG_ENUM_SYNTAX_ERROR, 0);
+            return 0;
+        }
+    }
+    TYPE_POOL_LENGTH_MARK = TYPE_POOL_LENGTH;
+    return type;
+}
+
+/* sets the type of parameter name in the old-style list field (arrays and functions become
+   pointers; flag 8, register, marks it FEh).  A name not in the list, or declared twice, is
+   an error */
+void BCC_STMT_BIND_FIELD(u16 field, u16 name, u16 flags, u16 type)
+{
+    u16 di = type, si = field;
+    while (si) {
+        if (CPARM_W(si, CPARM_NAME) == name) {
+            if (CPARM_W(si, CPARM_TYPE)) {
+                BCC_STMT_CHECK_NEAR(name);
+                return;
+            }
+            if (di) {
+                if (TYPE_B(di, TYPE_C_KIND) == 0x11)
+                    di = PTR_TYPE_FOR_MODIFIER(TYPE_W(di, TYPE_C_ELEMENT), 0, 0, 0);
+                else if (TYPE_B(di, TYPE_C_KIND) == 0x12)
+                    di = PTR_TYPE_FOR_MODIFIER(di, 0, 0, 0);
+            }
+            CPARM_W(si, CPARM_TYPE) = di;
+            if (flags & 8)
+                CPARM_B(si, CPARM_REG_MARK) = 0xFE;
+            return;
+        }
+        si = CPARM_W(si, CPARM_NEXT);
+    }
+    DIAG_NAME_BUFFER = 0;
+    REPORT_ERROR(MSG_NOT_PARAMETER, NAME_TEXT_COPY(name));
+}
+
+/* appends a parameter (name, type adjusted as for BCC_STMT_BIND_FIELD, register mark FEh
+   if flags has 8, else FFh) to the C_PARAM_POOL_SEG list head and returns the list.  A
+   repeated name is reported */
+u16 BCC_STMT_ADD_FIELD(u16 head, u16 name, u16 type, u16 flags)
+{
+    u16 si;
+    if (name) {
+        for (si = head; si; si = CPARM_W(si, CPARM_NEXT))
+            if (CPARM_W(si, CPARM_NAME) == name) {
+                BCC_STMT_CHECK_NEAR(name);
+                return si;
+            }
+    }
+    si = POOL_ALLOC_REUSE(C_PARAM_POOL_SEG_P, 8);
+    if (head) {
+        u16 di = head;
+        while (CPARM_W(di, CPARM_NEXT))
+            di = CPARM_W(di, CPARM_NEXT);
+        CPARM_W(di, CPARM_NEXT) = si;
+    } else
+        head = si;
+    CPARM_B(si, CPARM_REG_MARK) = (flags & 8) ? 0xFE : 0xFF;
+    CPARM_B(si, CPARM_BYTE1) = 0xFF;
+    CPARM_W(si, CPARM_NEXT) = 0;
+    CPARM_W(si, CPARM_NAME) = name;
+    if (type) {
+        if (TYPE_B(type, TYPE_C_KIND) == 0x11)
+            type = PTR_TYPE_FOR_MODIFIER(TYPE_W(type, TYPE_C_ELEMENT), 0, 0, 0);
+        else if (TYPE_B(type, TYPE_C_KIND) == 0x12)
+            type = PTR_TYPE_FOR_MODIFIER(type, 0, 0, 0);
+    }
+    CPARM_W(si, CPARM_TYPE) = type;
+    return head;
+}
+
+/* declares the parameters in list item as class 6 symbols of the current function (flag
+   64, plus 8 for register) with their variable entries, and returns their count.  A
+   function returning a struct not of size 1, 2 or 4 first gets the hidden parameter
+   STRUCT_RETURN_PARAM, a far pointer to the result.  A parameter without a name is an
+   error */
+u16 BCC_STMT_COUNT_NEAR(u16 item)
+{
+    i16 count;
+    if (TYPE_B(CURRENT_FUNCTION_TYPE, TYPE_C_KIND) == 19) {
+        count = (i16)TYPE_W(CURRENT_FUNCTION_TYPE, TYPE_C_SIZE);
+        if (count != 1 && count != 2 && count != 4) {
+            u16 type = NEW_POINTER_TYPE(CURRENT_FUNCTION_TYPE, 15, 0, 0, 0);
+            STRUCT_RETURN_PARAM = DECLARE_SYMBOL(0, C_DECL_SCOPE, 0, 6, type, 0, 64);
+            u16 entry = FIND_OR_ADD_VARIABLE(STRUCT_RETURN_PARAM, 15, 0);
+            CSYM_W(STRUCT_RETURN_PARAM, CSYM_VAR_ENTRY) = entry;
+        }
+    }
+    count = 1;
+    while (item) {
+        if (!CPARM_W(item, CPARM_NAME))
+            REPORT_ERROR(MSG_PARAMETER_D_MISSING, (long)count);
+        u16 record = DECLARE_SYMBOL(CPARM_W(item, CPARM_NAME), C_DECL_SCOPE, 0, 6, CPARM_W(item, CPARM_TYPE), 0,
+                                    CPARM_B(item, CPARM_REG_MARK) == 254 ? 72 : 64);
+        u16 entry = FIND_OR_ADD_VARIABLE(record, TYPE_B(CSYM_W(record, CSYM_TYPE), TYPE_C_KIND), CSYM_B(record, CSYM_FLAGS));
+        CSYM_W(record, CSYM_VAR_ENTRY) = entry;
+        item = CPARM_W(item, CPARM_NEXT);
+        count++;
+    }
+    return (u16)(count - 1);
+}
+
+/* at the end of a function: every label used by goto but never defined (labels are
+   name-space 1 in C_FUNCTION_SCOPE; flag 40h = defined) */
+void BCC_STMT_FLUSH_NEAR(void)
+{
+    for (u16 record = SCOPE_W(C_FUNCTION_SCOPE, SCOPE_C_SYMBOLS); record; record = CSYM_W(record, CSYM_NEXT))
+        if (CSYM_B(record, CSYM_NAMESPACE) == 1 && !(CSYM_W(record, CSYM_FLAGS) & 0x40)) {
+            DIAG_NAME_BUFFER = 0;
+            REPORT_ERROR(MSG_UNDEFINED_LABEL, NAME_TEXT_COPY(CSYM_W(record, CSYM_NAME)));
+        }
+}
+
+/* initialises the local (auto or register) variable record.  An array or struct with a
+   brace or string initializer is built as an unnamed static copy in the data segment and
+   copied in at run time ("record = copy", with a size for arrays); anything else becomes
+   the assignment "record = value".  Either way an expression block is appended */
+void BCC_STMT_FINISH_NEAR(u16 record)
+{
+    u16 node, result, di;
+    TYPE_POOL_LENGTH_MARK = TYPE_POOL_LENGTH;
+    u16 si = CSYM_W(record, CSYM_TYPE);
+    u16 oldlow = TOKEN_FILE_NODE, oldhigh = TOKEN_LINE;
+    if ((TOKEN_TYPE == 5 || TOKEN_TYPE == 0x34) && (TYPE_B(si, TYPE_C_KIND) == 0x11 || TYPE_B(si, TYPE_C_KIND) == 0x13)) {
+        stream(DATA_SEGMENT_ID);
+        if (BCC_PACK_FLAG)
+            align_output(alignment_of(si));
+        u16 temporary = DECLARE_SYMBOL(0, C_FUNCTION_SCOPE, 0, 4, si, 0, 0);
+        define_here(temporary);
+        si = STINIT(si, 1, 1);
+        if (si)
+            CSYM_W(record, CSYM_TYPE) = si;
+        else
+            si = CSYM_W(record, CSYM_TYPE);
+        CSYM_W(record, CSYM_FLAGS) |= 0x260;
+        di = symbol_node(1, si, temporary, 0, 0);
+        node = symbol_node(5, si, record, 0, 0);
+        di = expr_node(0x12, si, node, di);
+        if (TYPE_B(si, TYPE_C_KIND) == 0x11) {
+            u16 size = size_of(si);
+            node = (u16)CALL_FAR(NEW_CONST_NODE_HOOK, A16(PLAIN_INT_TYPE), A32((u32)size));
+            di = expr_node(0x34, si, di, node);
+        }
+        result = NEW_EXPRESSION_BLOCK(di, 0, 0, 0, 0);
+    } else {
+        if (TOKEN_TYPE == 5) {
+            next_token();
+            di = PARSE_EXPRESSION(0, 2);
+            if (TOKEN_TYPE != 6)
+                REPORT_AND_SKIP(MSG_EXPECTED_230, 0);
+            else
+                next_token();
+        } else
+            di = PARSE_EXPRESSION(0, 2);
+        if (TYPE_B(si, TYPE_C_KIND) == 0x15)
+            si = TYPE_W(si, TYPE_C_SIZE) == 1 ? mode_type(1) : PLAIN_INT_TYPE;
+        node = symbol_node(5, si, record, 0, CSYM_W(record, CSYM_FLAGS));
+        di = FOLD_EXPRESSION(di);
+        di = BCC_STMT_CONVERT_NEAR(node, di);
+        MARK_SYMBOLS_REFERENCED(di);
+        result = NEW_EXPRESSION_BLOCK(di, oldlow, oldhigh, TOKEN_FILE_NODE, TOKEN_LINE);
+    }
+    append(result);
+    TYPE_POOL_WORD6 = 0;
+    TYPE_POOL_LENGTH = TYPE_POOL_LENGTH_MARK;
+}
+
+/* the assignment node "left = right" for an initialisation, converting right to left's
+   type (STASSIGN); struct values must have compatible types.  Error nodes (kind
+   TK_UNDEFINED) pass through */
+u16 BCC_STMT_CONVERT_NEAR(u16 left, u16 right)
+{
+    if (EXPR_W(left, EXPR_KIND) == TK_UNDEFINED)
+        return left;
+    if (right && EXPR_W(right, EXPR_KIND) == TK_UNDEFINED)
+        return right;
+    if (EXPR_W(left, EXPR_KIND) == TK_STRUCT || EXPR_W(right, EXPR_KIND) == TK_STRUCT) {
+        if (!TYPE_RECORDS_COMPATIBLE(EXPR_W(left, EXPR_TYPE), EXPR_W(right, EXPR_TYPE), 2)) {
+            REPORT_ERROR(MSG_ILLEGAL_STRUCTURE);
+            return STCVT8();
+        }
+        return expr_node(0x12, EXPR_W(left, EXPR_TYPE), left, right);
+    }
+    right = STASSIGN(right, EXPR_W(left, EXPR_TYPE));
+    return expr_node(0x12, EXPR_W(left, EXPR_TYPE), left, right);
+}
+
+
+/* "multiple declaration" of name */
+void BCC_STMT_CHECK_NEAR(u16 name)
+{
+    DIAG_NAME_BUFFER = 0;
+    REPORT_ERROR(MSG_MULTIPLE_DECLARATION, NAME_TEXT_COPY(name));
 }

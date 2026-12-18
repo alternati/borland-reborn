@@ -21,7 +21,10 @@
    Carried from bc20/port/src/cpp/mangle.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): C14CHAR, C14CONVERSION, C14LENGTH, C14TEXT, MANGLE_PLAIN_NAME,
    MANGLE_SYMBOL_NAME (the source the same); the file's other functions are not translated yet.
-   C14LENGTH marks its buffer's text UNSET_BYTES for the stand-in C14SYMBOL (below). */
+   C14LENGTH marks its buffer's text UNSET_BYTES for the stand-in C14SYMBOL (below).
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   APPEND_DECIMAL, C14SYMBOL (the source the same). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -92,4 +95,33 @@ farptr MANGLE_SYMBOL_NAME(u16 symbol)
     C14SHORTEN(63, C14_NAME_BUFFER_P);
     TEXT(C14_NAME_BUFFER_P, LENGTH(C14_NAME_BUFFER_P)) = 0;
     return fp_add(C14_NAME_BUFFER_P, 2);
+}
+
+
+/* the text of name record name: a far pointer whose segment is the word a near pointer
+   points at (a bank segment word) */
+static farptr name_text(u16 name)
+{
+    u16 offset = NAME_W(name, 2), bank = NAME_W(name, 4);
+    return MK_FP(W(DSPTR(bank)), offset);
+}
+
+/* the name of symbol (nothing for 0 or an unnamed symbol) */
+void C14SYMBOL(u16 symbol, farptr out)
+{
+    if (symbol && SYM_W(symbol, SYM_NAME))
+        C14TEXT(name_text(SYM_W(symbol, SYM_NAME)), out);
+}
+
+/* value in decimal */
+void APPEND_DECIMAL(u32 value, farptr out)
+{
+    u16 digits[12];
+    i16 index = 12;
+    do {
+        digits[--index] = (u16)(value % 10) + '0';
+        value /= 10;
+    } while (value != 0);
+    while (index <= 11)
+        C14CHAR((i8)digits[index++], out);
 }

@@ -14,7 +14,10 @@
 
    Carried from bc20/port/src/expr/exprchk.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): ELIDE_COPY_ASSIGN (the source the same but for names and constants);
-   the file's other functions are not translated yet. */
+   the file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   CHECK_RETURN_VALUE (the same but for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -61,4 +64,61 @@ u8 ELIDE_COPY_ASSIGN(farptr output)
         return 1;
     }
     return 0;
+}
+
+#define TYPE_OF(n) EXPR_W((n), EXPR_TYPE)
+
+static u8 elide(u16 *node)
+{
+    u16 mark = scratch_mark();
+    farptr p = scratch_alloc(2);
+    W(p) = *node;
+    u8 done = ELIDE_COPY_ASSIGN(p);
+    *node = W(p);
+    scratch_release(mark);
+    return done;
+}
+
+/* a return value (operator 46h: EXPR_TYPE the function's return type, EXPR_RIGHT the
+   value, EXPR_LEFT an optional destination such as the hidden return slot), checked
+   against the return type and converted; with no destination the node is replaced by the
+   value, else it becomes an assignment to the destination */
+u16 CHECK_RETURN_VALUE(u16 node)
+{
+    u16 type = TYPE_OF(node);
+    u16 scope = SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS);
+    u16 operand;
+    if (LEFT(node)) {
+        operand = ANALYZE_EXPRESSION(LEFT(node), type, 0);
+        LEFT(node) = operand;
+    }
+    operand = ANALYZE_EXPRESSION(RIGHT(node), type, LEFT(node));
+    RIGHT(node) = operand;
+    if (OP(RIGHT(node)) == 0)
+        return REPORT_EXPR_ERROR_PLAIN(0, node);
+    operand = NULL_CONSTANT_TO_POINTER(type, RIGHT(node));
+    RIGHT(node) = operand;
+    u16 right_type = TYPE_OF(RIGHT(node));
+    if (TYPE_W(right_type, TYPE_KIND) == TK_VOID)
+        return REPORT_EXPR_ERROR_PLAIN(MSG_VALUE_TYPE_VOID_NOT, node);
+    if (CPP_MODE)
+        return CHECK_CPP_RETURN_VALUE(node, scope);
+    if (elide(&node))
+        return node;
+    operand = CONVERT_TO_RVALUE(RIGHT(node));
+    RIGHT(node) = operand;
+    right_type = TYPE_OF(RIGHT(node));
+    if (TYPE_W(type, TYPE_KIND) != TK_VOID) {
+        if (!C7_TYPE_COMPAT(type, right_type, NOT_ANSI_FLAG))
+            return REPORT_EXPR_ERROR_PLAIN(MSG_EXPRESSION_TYPE_DOES, node);
+        operand = CONVERT_EXPR_TO_TYPE(type, RIGHT(node), LEFT(node));
+        RIGHT(node) = operand;
+    }
+    if (!LEFT(node)) {
+        u16 old = node;
+        node = RIGHT(node);
+        FREE_EXPR_NODE(old);
+    } else
+        EXPR_W(node, EXPR_OP) = EOP_ASSIGN;
+    return node;
 }

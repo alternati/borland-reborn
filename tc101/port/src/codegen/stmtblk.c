@@ -12,7 +12,15 @@
    (tools/carrylist.py): APPEND_SCOPE_ENTER_BLOCK, APPEND_SCOPE_EXIT_BLOCK,
    APPEND_SWITCH_BLOCK, EMIT_BYTE_IF_ENABLED, FINISH_FUNCTION_STATE, NEW_LABEL_IF_ENABLED,
    SET_STREAM, SET_SWITCH_INFO_IF_ENABLED, SPLICE_STATEMENT_CHAIN (the source the same); the
-   file's other functions are not translated yet. */
+   file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   APPEND_ANALYZED_EXPRESSION, APPEND_JUMP_IF_FALSE_BLOCK, APPEND_JUMP_IF_TRUE_BLOCK,
+   EMIT_CONST_INIT_VALUE, MAKE_EXPRESSION_BLOCK, MAKE_JUMP_IF_TRUE_BLOCK,
+   MAKE_RETURN_JUMP_BLOCK, START_FUNCTION_STATE (the source the same).
+
+   1.01: EMIT_CONST_INIT_VALUE calls EMIT_INITIALIZER_VALUE_FAR, 1.01's name for 2.0's
+   EMIT_INITIALIZER_VALUE. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -100,6 +108,127 @@ void EMIT_BYTE_IF_ENABLED(u8 code)
 {
     if (NO_ERRORS_YET)
         CALL_FAR(BYTE_HOOK, A16(code));
+    else
+        RESET_EXPR_POOL_ALT();
+}
+
+
+#define CODE_SEGMENT_ID W(CODE_SEGMENT_ID_P)
+#define FUNCTION_DEF_POSITION D(FUNCTION_DEF_POSITION_P)
+#define BCC_TREE_SPECIAL W(BCC_TREE_SPECIAL_P)
+
+/* opens the back-end state for the function being defined: INIT_FUNCTION_STATE with its
+   storage record, return type, parameters, calling convention, function flags, code segment
+   and source position.  With VTABLE_MODE 3 and a code segment of its own, that segment
+   becomes CODE_SEGMENT_ID first */
+void START_FUNCTION_STATE(void)
+{
+    if (!NO_ERRORS_YET) {
+        BCC_PARSE_BUFFER = 0;
+        return;
+    }
+    u16 type = SYM_W(BCC_TREE_SPECIAL, SYM_TYPE);
+    u16 name = PREPARE_SYMBOL(BCC_TREE_SPECIAL);
+    if (VTABLE_MODE == 3) {
+        u16 stream = (u16)CALL_FAR(GET_SYMBOL_SEGMENT_HOOK, A16(name));
+        if (stream != 0xFFFF && stream != CODE_SEGMENT_ID) {
+            CODE_SEGMENT_ID = stream;
+            CURRENT_SOURCE_FILE = CLONE_NODE_KEEP_SERIAL(CURRENT_SOURCE_FILE);
+        }
+    }
+    u32 position = FUNCTION_DEF_POSITION;
+    BCC_PARSE_BUFFER = INIT_FUNCTION_STATE(name, TYPE_W(type, TYPE_TARGET), TYPE_W(type, TYPE_PARAMS), TYPE_B(type, TYPE_CALL_CONV),
+                                           TYPE_B(type, TYPE_FUNC_FLAGS), CODE_SEGMENT_ID, CURRENT_SOURCE_FILE, FUNCTION_DEF_LINE,
+                                           (u16)(position >> 16), (u16)position);
+    POOL_TRIM(CONTEXT_SEG_P, 100);
+}
+
+/* appends "if condition first is false, jump to label block second" */
+void APPEND_JUMP_IF_FALSE_BLOCK(u16 first, u16 second, u16 word, u16 line, u16 file)
+{
+    (void)word;
+    if (!NO_ERRORS_YET) {
+        RESET_EXPR_POOL_ALT();
+        return;
+    }
+    u16 result = NEW_BRANCH_BLOCK(0, LOWER_EXPRESSION(first), second, file, line, CURRENT_TOKEN_FILE, CURRENT_TOKEN_LINE);
+    append(result);
+}
+
+/* returns, without appending, the blocks for "if condition first is true, jump to label
+   block second"; line marks only when the record has a line */
+u16 MAKE_JUMP_IF_TRUE_BLOCK(u16 first, u16 second, u16 word, u16 line, u16 file)
+{
+    (void)word;
+    if (!NO_ERRORS_YET) {
+        RESET_EXPR_POOL_ALT();
+        return 0;
+    }
+    u16 converted = LOWER_EXPRESSION(first);
+    if (line)
+        return NEW_BRANCH_BLOCK(1, converted, second, file, line, CURRENT_TOKEN_FILE, CURRENT_TOKEN_LINE);
+    return NEW_BRANCH_BLOCK(1, converted, second, 0, 0, 0, 0);
+}
+
+/* the same, appended at once */
+void APPEND_JUMP_IF_TRUE_BLOCK(u16 first, u16 second, u16 word, u16 line, u16 file)
+{
+    (void)word;
+    if (!NO_ERRORS_YET) {
+        RESET_EXPR_POOL_ALT();
+        return;
+    }
+    u16 result = NEW_BRANCH_BLOCK(1, LOWER_EXPRESSION(first), second, file, line, CURRENT_TOKEN_FILE, CURRENT_TOKEN_LINE);
+    append(result);
+}
+
+/* returns, without appending, a block evaluating expression node for its side effects (0
+   when node is 0) */
+u16 MAKE_EXPRESSION_BLOCK(u16 node, u16 word, u16 line, u16 file)
+{
+    (void)word;
+    if (NO_ERRORS_YET && node) {
+        u16 converted = LOWER_EXPRESSION(node);
+        if (line)
+            return NEW_EXPRESSION_BLOCK(converted, file, line, CURRENT_TOKEN_FILE, CURRENT_TOKEN_LINE);
+        return NEW_EXPRESSION_BLOCK(converted, 0, 0, 0, 0);
+    }
+    RESET_EXPR_POOL_ALT();
+    return 0;
+}
+
+/* return node;: analyses and simplifies node (always, so errors are found even when no code
+   is made), then returns, without appending, a block loading the return value followed by a
+   jump to the function's return label */
+u16 MAKE_RETURN_JUMP_BLOCK(u16 node, u16 word, u16 line, u16 file)
+{
+    (void)word;
+    node = SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(node, VOID_TYPE), 0);
+    if (!NO_ERRORS_YET)
+        return 0;
+    u16 converted = LOWER_EXPRESSION(node);
+    if (line)
+        return NEW_RETURN_JUMP_BLOCK(converted, file, line, CURRENT_TOKEN_FILE, CURRENT_TOKEN_LINE);
+    return NEW_RETURN_JUMP_BLOCK(converted, 0, 0, 0, 0);
+}
+
+/* expression statement: analyses and simplifies node as a void expression (always), then
+   appends a block for it unless nothing is left */
+void APPEND_ANALYZED_EXPRESSION(u16 node)
+{
+    node = SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(node, VOID_TYPE), 1);
+    if (NO_ERRORS_YET && node && EXPR_W(node, EXPR_OP)) {
+        u16 result = NEW_EXPRESSION_BLOCK(LOWER_EXPRESSION(node), 0, 0, 0, 0);
+        append(result);
+    } else
+        RESET_EXPR_POOL_ALT();
+}
+
+/* emits constant initialiser node to the current output */
+void EMIT_CONST_INIT_VALUE(u16 node)
+{
+    if (NO_ERRORS_YET && node)
+        EMIT_INITIALIZER_VALUE_FAR(LOWER_EXPRESSION(node), 0);
     else
         RESET_EXPR_POOL_ALT();
 }

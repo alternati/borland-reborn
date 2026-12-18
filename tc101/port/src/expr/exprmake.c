@@ -17,7 +17,11 @@
    RESET_EXPR_POOL (the source the same); COPY_TREE_SKIP_ASSIGNS, COPY_TREE_SKIP_POSTINC,
    EXPAND_COMPOUND_ASSIGN, EXPAND_POST_INC_DEC, EXPR_CONTAINS_CALL, IS_ADDRESSABLE_NODE,
    NEW_EXPR_LEAF, NEW_EXPR_NODE, NEW_EXPR_NODE_MODE, SEG_PTR_FROM_FAR_ADJUST (the source the
-   same but for names and constants); the file's other functions are not translated yet. */
+   same but for names and constants); the file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   NARROWEST_EXPR_KIND, RETYPE_EXPR_TREE, TREE_HAS_SIDE_EFFECTS (the same but for names and
+   constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -236,4 +240,135 @@ void SEG_PTR_FROM_FAR_ADJUST(u16 node, u16 oldkind, u16 kind)
         }
         }
     }
+}
+
+
+#define KIND_INFO(i) SB(fp_add(KIND_INFO_TABLE_P, (i)))
+#define RANGE_MIN(kind) SD(fp_add(TYPE_RANGE_TABLE_P, (kind) * 8))
+#define RANGE_MAX(kind) SD(fp_add(TYPE_RANGE_TABLE_P, (kind) * 8 + 4))
+static i32 token_convert(i32 value, u16 kind)
+{
+    return (i32)CALL_FAR(TOKEN_CONVERT, A32((u32)value), A16(kind));
+}
+
+/* node given kind and type in place */
+static u16 retype(u16 node, u16 kind, u16 type)
+{
+    EXPR_W(node, EXPR_KIND) = kind;
+    EXPR_W(node, EXPR_TYPE) = type;
+    return node;
+}
+
+/* the tree given the integer kind kind (narrower than its own), pushed down into operands
+   as the shape table allows; operands that cannot be retyped get a real conversion */
+u16 RETYPE_EXPR_TREE(u16 node, u8 kind)
+{
+    if (!node || !EXPR_W(node, EXPR_OP))
+        return 0;
+    u16 type = mode_type(kind);
+    i8 shape = EXPR_RETYPE_SHAPE_AT(EXPR_W(node, EXPR_OP));
+    switch (shape) {
+    case 0:
+        return CONVERT_EXPRESSION_TYPE(node, type);
+    case 1:
+        SEG_PTR_FROM_FAR_ADJUST(node, EXPR_W(node, EXPR_KIND), kind);
+        break;
+    case 3:
+        EXPR_L(node, EXPR_VALUE) = token_convert(EXPR_L(node, EXPR_VALUE), kind);
+        break;
+    case 2: {
+        i16 oldkind = (i16)EXPR_W(EXPR_W(node, EXPR_LEFT), EXPR_KIND);
+        if (oldkind > 8 || KIND_INFO(kind * 4 + 1) > KIND_INFO(oldkind * 4 + 1))
+            return retype(node, kind, type);
+        return RETYPE_EXPR_TREE(EXPR_W(node, EXPR_LEFT), kind);
+    }
+    default:
+        if ((u8)(shape & 0x10)) {
+            u16 left = RETYPE_EXPR_TREE(EXPR_W(node, EXPR_LEFT), kind);
+            EXPR_W(node, EXPR_LEFT) = left;
+        }
+        if ((u8)(shape & 0x20)) {
+            u16 right = RETYPE_EXPR_TREE(EXPR_W(node, EXPR_RIGHT), kind);
+            EXPR_W(node, EXPR_RIGHT) = right;
+        }
+    }
+    return retype(node, kind, type);
+}
+
+/* the smallest integer kind (by kind number) that holds the value of the tree: a constant
+   by TYPE_RANGE_TABLE (the minimum and maximum per kind), a widening cast its operand's,
+   other operators the larger of their operands' */
+u8 NARROWEST_EXPR_KIND(u16 item)
+{
+    u16 node = item;
+    if (!node)
+        return 0;
+    i16 flags = EXPR_NARROW_SHAPE_AT(EXPR_I(node, EXPR_OP));
+    switch (flags) {
+    case 0:
+        return (u8)EXPR_I(node, EXPR_KIND);
+    case 3: {
+        i32 value = EXPR_L(node, EXPR_VALUE);
+        i16 candidate;
+        if (value >= RANGE_MIN(1) && value <= RANGE_MAX(1))
+            candidate = 1;
+        else if (value >= 0 && value <= RANGE_MAX(2))
+            candidate = 2;
+        else if (value >= RANGE_MIN(3) && value <= RANGE_MAX(3))
+            candidate = 3;
+        else if (value >= 0 && value <= RANGE_MAX(4))
+            candidate = 4;
+        else if (value >= RANGE_MIN(5) && value <= RANGE_MAX(5))
+            candidate = 5;
+        else if (value >= 0 && value <= RANGE_MAX(6))
+            candidate = 6;
+        else
+            return (u8)EXPR_I(node, EXPR_KIND);
+        if (EXPR_I(node, EXPR_KIND) > candidate)
+            return (u8)candidate;
+        return (u8)EXPR_I(node, EXPR_KIND);
+    }
+    case 2: {
+        i16 current = EXPR_I(node, EXPR_KIND);
+        i16 candidate = EXPR_I(EXPR_I(node, EXPR_LEFT), EXPR_KIND);
+        if (candidate > 8 || KIND_INFO(current * 4 + 1) <= KIND_INFO(candidate * 4 + 1))
+            return (u8)EXPR_I(node, EXPR_KIND);
+        return NARROWEST_EXPR_KIND(EXPR_I(node, EXPR_LEFT));
+    }
+    default: {
+        u8 left = (flags & 0x40) ? NARROWEST_EXPR_KIND(EXPR_I(node, EXPR_LEFT)) : 0;
+        u8 right = (flags & 0x80) ? NARROWEST_EXPR_KIND(EXPR_I(node, EXPR_RIGHT)) : 0;
+        if (!left)
+            return right;
+        if (!right || left > right)
+            return left;
+        return right;
+    }
+    }
+}
+
+/* 1 when the tree has an assignment, x++ or x--, or a call (operator 54); leaves have
+   none.  The left spine in a loop, right operands through TREE_HAS_SIDE_EFFECTS_HOOK */
+i16 TREE_HAS_SIDE_EFFECTS(u16 node)
+{
+    while (node) {
+        switch (EXPR_W(node, EXPR_OP)) {
+        case 1: case EOP_CONST: case 3: case 4: case 5: case 6: case 7:
+            return 0;
+        case EOP_ASSIGN: case EOP_ADD_ASSIGN: case EOP_SUB_ASSIGN: case EOP_MUL_ASSIGN:
+        case EOP_DIV_ASSIGN: case EOP_MOD_ASSIGN: case EOP_SHL_ASSIGN: case EOP_SHR_ASSIGN:
+        case EOP_AND_ASSIGN: case EOP_OR_ASSIGN: case EOP_XOR_ASSIGN:
+        case EOP_POSTINC: case EOP_POSTDEC: case 54:
+            return 1;
+        case 51:
+            node = EXPR_W(node, EXPR_LEFT);
+            break;
+        default:
+            if (EXPR_W(node, EXPR_RIGHT) && (i16)CALL_FAR(TREE_HAS_SIDE_EFFECTS_HOOK, A16(EXPR_W(node, EXPR_RIGHT))))
+                return 1;
+            node = EXPR_W(node, EXPR_LEFT);
+            break;
+        }
+    }
+    return 0;
 }

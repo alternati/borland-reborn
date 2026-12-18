@@ -21,7 +21,10 @@
    JOIN_BLOCK_CHAINS, NEW_BLOCK, NEW_SCOPE_ENTER_BLOCK (the source the same but for names and
    constants); APPEND_BLOCK_CHAIN, EMIT_COND_JUMP_FALSE, EMIT_COND_JUMP_TRUE, NEW_LABEL,
    NEW_SCOPE_EXIT_BLOCK, SET_SWITCH_BLOCK_INFO (1.01's source naming fields and constants that
-   2.0's wrote as offsets and numbers); the file's other functions are not translated yet. */
+   2.0's wrote as offsets and numbers); the file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   FINISH_FUNCTION_BLOCKS (the source the same). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -276,4 +279,29 @@ u16 EMIT_COND_JUMP_FALSE(u16 expr, u16 target)
     u16 op = INVERT_COMPARE_OP(EXPR_W(expr, EXPR_OP));
     EXPR_W(expr, EXPR_OP) = op;
     return EMIT_COND_JUMP_TRUE(expr, target);
+}
+
+#define ERROR_COUNT W(ERROR_COUNT_P)
+
+/* ends the function: appends FUNCTION_RETURN_LABEL, generates the code when there were no
+   errors (with segment:offset the closing source position), records the lowest free heap
+   seen in MIN_FREE_HEAP and empties the code-op, operand, code-node and case pools.  The
+   first parameter is not used */
+void FINISH_FUNCTION_BLOCKS(u16 unused, u16 position_high, u16 position_low)
+{
+    (void)unused;
+    APPEND_BLOCK_CHAIN(0, FUNCTION_RETURN_LABEL, 1);
+    if (ERROR_COUNT == 0)
+        GENERATE_FUNCTION_CODE(MK_FP(position_high, position_low));
+    i32 value = HEAP_SPACE_BELOW_LIMIT() - HEAP_RESERVE_BYTES;
+    if (value < MIN_FREE_HEAP)
+        MIN_FREE_HEAP = value;
+    CODE_OP_POOL_USED = 0;
+    CODE_OP_POOL_UNIT = 4;
+    CODE_OPERAND_POOL_USED = 0;
+    CODE_OPERAND_POOL_UNIT = 4;
+    CODE_NODE_POOL_USED = 0;
+    CODE_NODE_POOL_UNIT = 2;
+    CASE_ENTRY_POOL_USED = 0;
+    CASE_ENTRY_POOL_UNIT = 2;
 }

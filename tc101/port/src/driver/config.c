@@ -16,7 +16,10 @@
 
    Carried from bc20/port/src/driver/config.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): BCC_LINE_READ (the source the same); the file's other functions are
-   not translated yet. */
+   not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   FILE_FATAL (the source the same). */
 #include "port.h"
 #include "data.h"
 #include "protos.h"
@@ -61,4 +64,15 @@ i16 BCC_LINE_READ(farptr out)
         --BCC_LINE_OFFSET;
     B(out) = 0;
     return 1;
+}
+
+
+/* reports "Incorrect <where> option: <option>" (first = "command line" or "configuration
+   file", second = the option) and exits with status 1 */
+void FILE_FATAL(farptr first, farptr second)
+{
+    OPTION_ERROR_LIMIT = 0;
+    REPORT_ERROR(MSG_INCORRECT_OPTION, first, second);
+    SHUTDOWN_HEAP_BANKS();
+    EXIT(1);
 }

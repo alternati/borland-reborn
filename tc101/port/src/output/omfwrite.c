@@ -21,7 +21,13 @@
    (tools/carrylist.py): OBJ_BEGIN_RECORD, OBJ_END_RECORD, OBJ_NOP, OBJ_OUT_BYTE, OBJ_PUT_BYTE,
    OBJ_PUT_INDEX, OBJ_PUT_NAME, OBJ_PUT_WORD, OBJ_RECORD_LENGTH, OBJ_RESET_RECORD (the source
    the same); OBJ_WRITE_LINE_NUMBERS (the source the same but for names and constants); the
-   file's other functions are not translated yet. */
+   file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   OBJ_WRITE_MODULE_HEADER, OBJ_WRITE_FILE_STAMP, OBJ_WRITE_RECORD (the source the same);
+   OBJ_WRITE_MODULE (the same but for names and constants).
+
+   1.01: OBJ_WRITE_MODULE's segment name is SEGDEF_NAME, 12h (2.0: 11h). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -171,4 +177,172 @@ void OBJ_END_RECORD(void)
 {
     u16 checksum = (u16)(-OBJ_RECORD_CHECKSUM) & 0xFF;
     OBJ_OUT_BYTE((u8)checksum);
+}
+
+#define OPTION_OVERLAY_CODE B(OPTION_OVERLAY_CODE_P)
+#define OPTION_MEMORY_MODEL B(OPTION_MEMORY_MODEL_P)
+#define OPTION_UNDERSCORES B(OPTION_UNDERSCORES_P)
+#define OPTION_FLAGS B(OPTION_FLAGS_P)
+#define STRING_POOL_SEG W(STRING_POOL_SEG_P)
+#define DATA_BYTE_POOL_SEG W(DATA_BYTE_POOL_SEG_P)
+#define SEGMENT_LIST_HEAD W(SEGMENT_LIST_HEAD_P)
+/* a string-pool name whose offset is at offset o of segment record n (11h SEGDEF_NAME, 0Ah
+   SEGDEF_CLASS_NAME, 4 a group's name) */
+#define NAME(n, o) MK_FP(STRING_POOL_SEG, SEGDEF_W((n), (o)))
+
+/* starts the object file: THEADR with the module name text, a translator COMENT "TC86
+   Borland Turbo C++ 2.0", and for overlay code a COMENT class A1h with the bytes 01h, 'T',
+   'D' */
+void OBJ_WRITE_MODULE_HEADER(farptr text)
+{
+    CURSOR = BUFFER;
+    OBJ_PUT_NAME(text);
+    OBJ_WRITE_RECORD(0x80);
+    CURSOR = BUFFER;
+    put_raw_word(0);
+    OBJ_PUT_NAME(STR_TC86_BORLAND_TURBO_C_2_0_P);
+    OBJ_WRITE_RECORD(0x88);
+    if (OPTION_OVERLAY_CODE) {
+        CURSOR = BUFFER;
+        put_raw_word(0xA100);
+        put_raw_byte(1);
+        put_raw_word(0x4454);
+        OBJ_WRITE_RECORD(0x88);
+    }
+}
+
+/* writes everything after the code.  The literal pool (DATA_BYTE_POOL_SEG) is appended to
+   the data segment and the string-literal symbol placed at its start; saved, the data
+   segment size before that, is passed to the extern/public writer.  An empty E9h COMENT
+   ends the dependency list (unless OPTION_NO_AUTODEPEND).  LNAMES holds "", then name and
+   class of every real segment, then the group names, so segment k's names are indexes 2k
+   and 2k+1 and the groups follow.  SEGDEF attribute byte: alignment in bits 5-7 (paragraph
+   alignment 16 is stored as 3), 2 = exactly 64 KB, 8 = public combine.  A virtual segment
+   (SEGDEF_PARENT_ID set) is written as a B0h record naming its parent segment.  A group
+   over 64 KB is fatal ("Group overflowed maximum size"); its name is copied to the 64-byte
+   buffer at bp-4Ch in BCC's frame for the message */
+void OBJ_WRITE_MODULE(void)
+{
+    SELECT_SEGMENT(DATA_SEGMENT_ID);
+    SET_SYMBOL_AT_CURRENT_POS((u16)CALL_FAR0(STRING_LITERAL_SYMBOL_HOOK));
+    u16 saved = SEGDEF_W(SELECTED_SEGDEF_ENTRY, SEGDEF_SIZE);
+    for (u16 position = 0, count = 0; count < DATA_BYTE_POOL_LENGTH; ++position, ++count)
+        EMIT_DATA_BYTE(B(MK_FP(DATA_BYTE_POOL_SEG, position)));
+    if (!OPTION_NO_AUTODEPEND) {
+        CURSOR = BUFFER;
+        put_raw_word(0xE900);
+        OBJ_WRITE_RECORD(0x88);
+    }
+    CURSOR = BUFFER;
+    put_raw_word(0xEA00);
+    put_raw_byte(OPTION_FLAGS ? 5 : 1);
+    put_raw_byte((u8)(OPTION_MEMORY_MODEL | (OPTION_UNDERSCORES << 3)));
+    OBJ_WRITE_RECORD(0x88);
+    CURSOR = BUFFER;
+    put_raw_byte(0);
+    for (u16 node = SEGMENT_LIST_HEAD; node; node = SEGDEF_W(node, SEGDEF_NEXT))
+        if (!SEGDEF_W(node, SEGDEF_PARENT_ID)) {
+            OBJ_PUT_NAME(NAME(node, SEGDEF_NAME));     /* 1.01: 12h (2.0: 11h) */
+            OBJ_PUT_NAME(NAME(node, 10));
+        }
+    for (u16 group = GROUP_LIST_HEAD; group; group = SEGDEF_W(group, SEGDEF_NEXT))
+        OBJ_PUT_NAME(NAME(group, 4));
+    OBJ_WRITE_RECORD(0x96);
+    u16 index = 2;
+    for (u16 node = SEGMENT_LIST_HEAD; node; node = SEGDEF_W(node, SEGDEF_NEXT)) {
+        if (SEGDEF_W(node, SEGDEF_PARENT_ID))
+            continue;
+        CURSOR = BUFFER;
+        if (SEGDEF_B(node, SEGDEF_ALIGN) == 16)
+            SEGDEF_B(node, SEGDEF_ALIGN) = 3;
+        put_raw_byte((u8)((SEGDEF_B(node, SEGDEF_ALIGN) << 5) + (SEGDEF_L(node, SEGDEF_SIZE) == 0x10000L ? 2 : 0) + 8));
+        put_raw_word(SEGDEF_W(node, SEGDEF_SIZE));
+        OBJ_PUT_INDEX(index);
+        OBJ_PUT_INDEX(index + 1);
+        put_raw_byte(1);
+        OBJ_WRITE_RECORD(0x98);
+        index += 2;
+    }
+    for (u16 node = SEGMENT_LIST_HEAD; node; node = SEGDEF_W(node, SEGDEF_NEXT)) {
+        if (!SEGDEF_W(node, SEGDEF_PARENT_ID))
+            continue;
+        CURSOR = BUFFER;
+        OBJ_PUT_NAME(NAME(node, SEGDEF_NAME));     /* 1.01: 12h (2.0: 11h) */
+        put_raw_byte(0);
+        OBJ_PUT_INDEX(SEGDEF_W(node, SEGDEF_PARENT_ID) & 0x7FFF);
+        if (SEGDEF_L(node, SEGDEF_SIZE) <= 128L)
+            put_raw_byte((u8)SEGDEF_L(node, SEGDEF_SIZE));
+        else {
+            put_raw_byte(0x81);
+            put_raw_word(SEGDEF_W(node, SEGDEF_SIZE));
+        }
+        OBJ_WRITE_RECORD(0xB0);
+    }
+    for (u16 group = GROUP_LIST_HEAD; group; group = SEGDEF_W(group, SEGDEF_NEXT), ++index) {
+        CURSOR = BUFFER;
+        OBJ_PUT_INDEX(index);
+        i32 total = 0;
+        for (u16 node = SEGMENT_LIST_HEAD; node; node = SEGDEF_W(node, SEGDEF_NEXT))
+            if (SEGDEF_W(node, SEGDEF_GROUP) == group) {
+                total += SEGDEF_L(node, SEGDEF_SIZE);
+                put_raw_byte(0xFF);
+                OBJ_PUT_INDEX(SEGDEF_W(node, SEGDEF_INDEX));
+            }
+        if (total > 0x10000L) {
+            farptr path = scratch_alloc(0x4C);
+            STRING_COPY(path, NAME(group, 4));
+            REPORT_FATAL(MSG_GROUP_OVERFLOWED, path);
+        }
+        OBJ_WRITE_RECORD(0x9A);
+    }
+    CALL_FAR(OBJ_WRITE_MODULE_HOOK, A16(saved));
+    for (u16 node = SEGMENT_LIST_HEAD; node; node = SEGDEF_W(node, SEGDEF_NEXT))
+        OBJ_WRITE_SEGMENT_DATA(node);
+    OBJ_WRITE_LINE_NUMBERS();
+    CURSOR = BUFFER;
+    put_raw_byte(0);
+    OBJ_WRITE_RECORD(0x8A);
+}
+
+
+#define COMPILER_MODE B(COMPILER_MODE_P)
+#define OBJ_RECORD_HOOK D(OBJ_RECORD_HOOK_P)
+
+/* writes the collected body as a record of type type (nothing if the body is empty).  The
+   length field counts the body plus the checksum byte.  In assembly mode the body goes to
+   OBJ_RECORD_HOOK with its length instead.  Does not reset the buffer */
+void OBJ_WRITE_RECORD(u8 type)
+{
+    i16 length = (i16)(CURSOR - BUFFER);
+    if (length <= 0)
+        return;
+    if (COMPILER_MODE)
+        CALL_FAR(OBJ_RECORD_HOOK, A16(length));
+    else {
+        OBJ_BEGIN_RECORD(type, length + 1);
+        for (u16 p = BUFFER; CURSOR > p; ++p)
+            OBJ_OUT_BYTE(B(DSPTR(p)));
+        OBJ_END_RECORD();
+    }
+}
+
+/* writes a dependency COMENT (class E9h: file time, name length, name) for source file
+   text, unless auto-dependencies are off */
+void OBJ_WRITE_FILE_STAMP(farptr text)
+{
+    if (OPTION_NO_AUTODEPEND != 0)
+        return;
+    u16 length = STRING_LENGTH(text);
+    OBJ_BEGIN_RECORD(0x88, length + 8);
+    OBJ_OUT_BYTE(0);
+    OBJ_OUT_BYTE(0xE9);
+    u32 stamp = (u32)FILE_TIME(text);
+    OBJ_OUT_BYTE((u8)stamp);
+    OBJ_OUT_BYTE((u8)(stamp >> 8));
+    OBJ_OUT_BYTE((u8)(stamp >> 16));
+    OBJ_OUT_BYTE((u8)(stamp >> 24));
+    OBJ_OUT_BYTE((u8)length);
+    for (farptr p = text; SB(p); p = fp_add(p, 1))
+        OBJ_OUT_BYTE(B(p));
+    OBJ_END_RECORD();
 }

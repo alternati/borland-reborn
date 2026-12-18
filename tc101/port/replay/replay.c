@@ -200,6 +200,12 @@ static u16 frame_low(const Record *c) { return c->min_sp ? c->min_sp : c->in[R_S
    bytes after a pointer the translation passed in its place; else 0 */
 static u32 mapped(u32 a)
 {
+    /* only the replayed call's own frame (below its entry SP) is the translation's scratch:
+       above it lie its callers' frames, which the translation reads where they are (a
+       structure of the caller's passed on to a child, 1.01's EXPAND_INLINE_CALL context
+       lying within 256 bytes of a scratch local of PARSE_INLINE_STATEMENTS) */
+    if (a >= LIN(now.call->in[R_SS], now.call->in[R_SP]))
+        return 0;
     for (unsigned i = 0; i < now.n_map; i++)
         if (a >= now.map[i].orig && a < now.map[i].orig + 256)
             return now.map[i].port + (a - now.map[i].orig);
@@ -467,6 +473,11 @@ static int replay(const Function *fn, Record *c, Record *children, unsigned n_ch
     for (unsigned k = 0; k < n_children; k++)
         if (children[k].in[R_SS] == c->in[R_SS] && LIN(c->in[R_SS], frame_low(&children[k])) < frame_lo)
             frame_lo = LIN(c->in[R_SS], frame_low(&children[k]));
+    /* a call during which the emulator ran a DOS or BIOS call (BIOS n) may have taken a
+       timer interrupt, whose FLAGS, CS and IP pushed below the lowest SP the recorder saw
+       count as written (emu2-trace's rec_bios_done); TCC.EXE's dead stack, not the call's */
+    if (c->bios && frame_lo >= LIN(c->in[R_SS], 0) + 6)
+        frame_lo -= 6;
     memcpy(mem + frame_lo, expect + frame_lo, stack_top - frame_lo);
     /* a far pointer to one of the original's locals, left behind in memory (a dangling
        pointer to a dead frame, as after an error path): the translation's local is in the

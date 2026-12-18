@@ -10,7 +10,7 @@ changed, and what of bc20/port does not fit TCC.EXE yet.
 |---|---|
 | `include/calls.h`, `hostjmp.h`, `ldouble.h`, `longops.h`, `overflow.h`, `setjump.h`, `variadic.h` | none |
 | `include/port.h` | `DGROUP_PARA` 09D9h (TCC.EXE's DGROUP paragraph; BCC.EXE's is 0DEFh); the opening comment |
-| `replay/replay.c`, `replay.h` | messages say TCC.EXE |
+| `replay/replay.c`, `replay.h` | messages say TCC.EXE; `mapped()` maps only the replayed call's own frame (below its entry SP) onto the scratch area, not its callers' frames above it (stage 10c part 2: 1.01's EXPAND_INLINE_CALL passes a 6-byte context in its frame that lies within 256 bytes of a scratch local of PARSE_INLINE_STATEMENTS, and was read from scratch); a call during which the emulator ran a DOS or BIOS call (`BIOS n`) leaves the 6 bytes below its lowest SP out of the final comparison (a timer interrupt's FLAGS, CS and IP, which emu2-trace counts as written: LEAVE_LOOP_WEIGHT, 8 instructions, failed 1 of 200 so) |
 | `replay/functions.c` | no hand-written adapters yet: bc20/port's four are for the variadic diagnostics and `RTL_DPRINTF`, whose translations are not carried; instead `stand_in_variadic`, which answers a carried function's call of one of them from the recording (bc20/port had them all translated and needed none) |
 | `src/port/runtime.c` | none |
 | `tools/check.sh` | none |
@@ -43,7 +43,11 @@ piece of a code segment (and the gaps no source covers) with its file offset. So
   holds TCC.EXE's as carried functions call them: COPY_TO_END (FNSPLIT+1A5h, as in BCC) and
   MAKE_VOID_ZERO_NODE (SIMPLIFY_BINARY+2B2h; BCC +23Fh) and SIMPLIFY_BLOCK_ZERO_CONSTS
   (SIMPLIFY_ZERO_CONST_INSNS+2Fh, a static function with no row of its own in TCC's target
-  table: carry.tsv has it absent), each checked by its frame's bytes. bc20/port's other 12
+  table: carry.tsv has it absent), each checked by its frame's bytes; stage 10c part 2 adds
+  three more 1.01 statics with no row: PARAMS_UNCHANGED_BY_PROMOTE (SIZE_OF_TYPE_CHECKED+CDh,
+  ovr133:02B8), ARRAY_DATA_LENGTH (BCC_INTEGER_COERCE+FDh, ovr133:06FD, after that row's
+  switch table; TYPEREC.C's comment says 06F0) and INITTYPE (C9INIT+0, the row the target
+  table names C9INIT). bc20/port's other 12
   are still to be found at TCC's offsets (at stage 10b, 21 C functions of `../tcc/src` had no
   offset, among them these). Without its entry a function is not a boundary of the
   recording: the recorder runs through it and records its callees as the caller's
@@ -75,7 +79,12 @@ piece of a code segment (and the gaps no source covers) with its file offset. So
   (`../tcc/symbols.tsv`); and two names 1.01's DATA.H gives as `#define`s over other items,
   which genglobals.py does not read: BCC_TREE_LINK is STMT_SCOPE_BLOCK's word (DS:5CE0) and
   CODE_UNREACHABLE the low byte of STRUCT_RETURN_PARAM (DS:5CE2), where 2.0 has items of
-  their own (DS:5EE2, 5EE4).
+  their own (DS:5EE2, 5EE4). Stage 10c part 2 adds the operand records' fields over
+  FIRST_ASM_OPERAND and SECOND_ASM_OPERAND as 1.01's DATA.H names them
+  (FIRST_OPERAND_SEG_REG and the others at +2, +3, +4 and +6), where bc20/port's data.h
+  has 2.0's 9-byte record.
+- `include/stack.h` (stage 10c part 2): STACK_CHECK with TCC's limit, 892Ch (BCC's 8F0Ch),
+  for the carried functions that test the stack (SUBSTITUTE_PARAMETERS).
 
 ## Generated from `../tcc`
 
@@ -91,8 +100,8 @@ piece of a code segment (and the gaps no source covers) with its file offset. So
 
 ## Translations
 
-387 functions in 14 subsystems (codegen 87, cpp 38, diag 8, driver 18, expr 71, float 19,
-heap 4, inlasm 13, lexer 22, output 30, parser 28, preproc 15, rtl 26, types 8), chosen by
+642 functions in 14 subsystems (codegen 120, cpp 59, diag 14, driver 48, expr 109, float 19,
+heap 9, inlasm 20, lexer 39, output 55, parser 70, preproc 31, rtl 29, types 20), chosen by
 `tools/carrylist.py`, which compares, for each of bc20/port's translated functions that
 `../tcc/src` defines (1536), its code status in `../tcc/map/carry.tsv` and its source in
 `../tcc/src` and `../bcc/src` as code tokens (comments and layout left out):
@@ -103,6 +112,20 @@ heap 4, inlasm 13, lexer 22, output 30, parser 28, preproc 15, rtl 26, types 8),
 | same | the same but for names and constants | 87 | all: 86 in stage 10b, REPORT_AND_SKIP in 10c |
 | same | differs (statements) | 61 | all (stage 10c) |
 | none (no row) | identical | 2 TASM | RTL_INT64_TO_LDOUBLE, RTL_LDOUBLE_TO_INT64, which carried long double routines call |
+| similar, code ratio 0.95 or more | identical | 32 | all (stage 10c part 2) |
+| similar, code ratio 0.95 or more | the same but for names and constants | 106 | all (stage 10c part 2) |
+| similar, code ratio 0.8 to 0.95 | identical | 116 | all (stage 10c part 2) |
+| none (static, no row) | bc20/port's | 1 | COPY_TO_END (stage 10c part 2; below) |
+
+Stage 10c part 2 carries 254 of the similar ones (codegen 33, cpp 21, diag 6, driver 30,
+expr 38, heap 5, inlasm 7, lexer 17, output 25, parser 42, preproc 16, rtl 2, types 12),
+with the code ratio carry.tsv gives (TCC's function size beside BCC's matched code), read
+the same way: each in `../tcc/src` beside `../bcc/src` and bc20/port's C, then the
+constants and field names bc20/port's C uses checked against 1.01's headers (a define whose
+value differs, a 2.0 number that 1.01's source names, a field name 1.01's source does not
+use). The code being "similar" rather than "same", most differences are 1.01's record
+layouts and numbering, which leave the source text the same; they are listed below and in
+each file's header comment.
 
 The 61 whose statements differ (stage 10c: codegen 43, output 5, cpp 4, types 2, lexer 2,
 and one each in parser, heap, driver, inlasm, expr) were each read in `../tcc/src` beside
@@ -150,6 +173,42 @@ What needed a change for 1.01 (each said in its file's header comment too):
   similar) is not translated; its recording lists the text bytes it fills among those it
   read, holding TCC.EXE's stack garbage, so C14LENGTH marks them UNSET_BYTES.
 
+Stage 10c part 2 (the similar functions), each a 1.01 fact the C now follows:
+
+- **Records padded under -a** (TCC.EXE is compiled with word alignment): the scope record
+  is 16h bytes (cppscope.c: ALLOC_SCOPE; 2.0 15h), the base-list record 0Ah (inittype.c:
+  C9BANKS; 9), the C member record 0Ch (csymtab.c: ADD_STRUCT_MEMBER; 11), the token
+  record 20 (tokadv.c: ADVANCE_TOKEN; 19), the code-op information entry 20
+  (regalloc.c: OP_FLAGS; 19), a pseudo-register entry 8 (segnames.c: REGISTER_NAME,
+  BCC_TOKEN_FLAG; 7), an inline-assembly operand record 10, its value at +6 and symbol at
+  +8 (emitinsn.c, asmcode.c; 9, +5, +7). Areas cleared whole are larger: BCC_TREE_SPECIAL's
+  52h (C9BANKS; 50h), NODE_SERIAL_COUNTER's 44h (backinit.c: CLEAR_BACKEND_STATE; 43h).
+  Each failed its replay before (REGISTER_NAME 165 of 200, BCC_TOKEN_FLAG 28,
+  CLEAR_BACKEND_STATE 0 of 52, ADVANCE_TOKEN and its callers on the token's 20th byte).
+- **The C type record's fields**: 1.01's fields.h names the C layout's kind byte, element,
+  size and member list TYPE_C_KIND (0), TYPE_C_ELEMENT, TYPE_C_SIZE and TYPE_C_MEMBERS, as
+  1.01's sources do; the names bc20/port's C uses (TYPE_KIND, TYPE_TARGET,
+  TYPE_MEMBER_CLASS, TYPE_TAG_BODY, TYPE_C_PARAMS, TYPE_C_BYTE9, MEMB_FLAGS) are other
+  fields in 1.01 (TYPE_KIND is the C++ record's word at 2, TYPE_TARGET 8), so they compile
+  and read the wrong bytes (cdecl.c, cdeclr.c, stmtc.c, objsyms.c, cpragfn.c, exprpars.c).
+  symscan.c's T() reads the kind word at TYPE_KIND as 1.01's source does.
+- **Numbering**: message numbers one lower than 2.0's from some point on (POP_SCOPE,
+  BUILD_VBASE_INITS, EXPAND_FUNCTION_BODY, BCC_STMT_LOOKUP, stmtcpp.c's expected-token
+  messages), now by their MSG_* names; code ops 2.0 numbers 8Bh and up one lower (CODEOP.H; saveregs.c,
+  cgcall.c, intrins.c, asmcode.c); TOK_NONE 81h (82h: tokadv.c, declspec.c, cppexpr.c);
+  SEGDEF_NAME 12h (omfwrite.c). POOL_ALLOC reports "Out of memory": 1.01 has no "Compiler
+  table limit exceeded".
+- **BCC's DGROUP addresses** bc20/port wrote in the C: FUNCTION_BODY_DEPTH and LOOP_CONTEXT
+  (inittype.c), ARGUMENT_LIST_TAIL, DEFINE_LIST_TAIL and _HEAD, INCLUDE_DIR_LIST (options.c),
+  the 10-byte real constants (simplify.c: DS:0956), now TCC's.
+- **1.01's names** for two callees: SCAN_FINISH, near in the overlay (preproc.c; 2.0's far
+  entry BCC_SCAN_FINISH_FAR), and EMIT_INITIALIZER_VALUE_FAR (stmtblk.c).
+- **Stand-ins whose recordings list bytes they write among those they read** (as C14LENGTH
+  above): POWER_OF_TWO_SHIFT (simplify.c: power_of_two marks its flag byte UNSET_BYTES)
+  and COPY_TO_END, a static of FNSPLIT whose recording lists the destination's bytes,
+  stack garbage, as read: it is translated (rfnsplit.c, bc20/port's loop), so
+  EXPAND_WILDCARDS no longer reads them through a stand-in.
+
 And what needed a change in the tools, not the C:
 
 - **A call inside a macro** (cdecl.c: REPORT_AND_SKIP): stage 10b left it out, its replay
@@ -165,7 +224,8 @@ And what needed a change in the tools, not the C:
 
 ## What does not fit yet
 
-- `INNER_BODIES` and the 21 functions with no offset in TCC.EXE (above).
+- `INNER_BODIES` and the functions with no offset in TCC.EXE (above; stage 10c part 2
+  found three more as carried functions called them).
 - The variadic functions' translations (diag/fatal.c, errrept.c, warnrept.c,
   rtl/dprintf.c): until then their calls are stand-ins (`stand_in_variadic`).
 - `tools/genstack.py`, `nativetest.py`, `golden.py`,
@@ -175,7 +235,7 @@ And what needed a change in the tools, not the C:
 - 1.01's own code: where TCC.EXE differs from BCC.EXE (carry.tsv's similar and changed
   rows, the `1.01:` comments in `../tcc/src`), bc20/port's translation is a start, not the
   answer. Of bc20/port's 1653 translated names, 1534 are defined in `../tcc/src`
-  (carrylist.py counts 1536, TASM procedures included): 387 are carried, every one whose
-  code carry.tsv calls the same; left are 1047 similar (cpp 226, codegen 193, expr 164,
-  parser 141, output 87, driver 68, types 50, lexer 37, preproc 31, diag 23, inlasm 18,
-  heap 7, rtl 2), 42 absent and 60 with no carry.tsv row.
+  (carrylist.py counts 1536, TASM procedures included): 642 are carried, every one whose
+  code carry.tsv calls the same and the 254 similar ones above; left are 793 similar (cpp
+  205, codegen 160, expr 126, parser 99, driver 38, output 62, types 38, lexer 20, preproc
+  15, diag 17, inlasm 11, heap 2), 42 absent and 60 with no carry.tsv row.

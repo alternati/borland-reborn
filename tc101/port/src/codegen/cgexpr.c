@@ -21,7 +21,10 @@
    Carried from bc20/port/src/codegen/cgexpr.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): NARROW_STRUCT_TO_SCALAR (the source the same but for names and
    constants); IS_IMMEDIATE_OPERAND, SET_BLOCK_JUMP (1.01's source naming fields and constants
-   that 2.0's wrote as offsets and numbers); the file's other functions are not translated yet. */
+   that 2.0's wrote as offsets and numbers); the file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   GENERATE_INDIRECT_LOAD, RESULT_SETS_FLAGS (the same but for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -93,4 +96,73 @@ i16 IS_IMMEDIATE_OPERAND(u16 value)
     if (OP(LEFT(value)) == 1)
         return 3;
     return 0;
+}
+
+#define PAIR(low, high) ((u32)(u16)(low) | (u32)(u16)(high) << 16)
+
+static u16 constant(u8 kind, u16 value) { return NEW_CONSTANT_NODE(kind, 0, value); }
+
+/* non-zero when the instruction that computes signed or plain node node already leaves
+   the zero flag matching its result, so no compare with 0 is needed: add or subtract (by
+   1 as INC/DEC, 4), or, xor, the in-place forms (3 for += 1 and -= 1).  0 for unsigned
+   kinds (EXPR_FLAGS 20h) */
+u16 RESULT_SETS_FLAGS(u16 node)
+{
+    if (EXPR_FLAGS_AT(KIND(node)) & 0x20)
+        return 0;
+    u16 right;
+    switch (OP(node)) {
+    case 8:
+    case 9:
+        right = RIGHT(node);
+        if (OP(right) == EOP_CONST && RIGHT(right) == 0 && LEFT(right) == 1)
+            return 4;
+        /* fall through */
+    case 0x10:
+    case 0x11:
+        return 2;
+    case 0x13:
+    case 0x14:
+        right = RIGHT(node);
+        if (OP(right) == EOP_CONST && RIGHT(right) == 0 && LEFT(right) == 1)
+            return 3;
+        /* fall through */
+    case 0x1A:
+    case 0x1B:
+    case 0x1C:
+        return 1;
+    }
+    return 0;
+}
+
+/* reads the object node points to, given the address as offset op low and segment op high
+   (0 for the default): one indirect op of the node's kind, or two (16h low word, 1Bh high
+   word) for 32-bit values; a struct or union result is the address itself (with the
+   segment its near pointer type implies, or offset 0 for a _seg pointer) */
+u32 GENERATE_INDIRECT_LOAD(u16 node, u16 high, u16 low)
+{
+    switch (KIND(node)) {
+    default:
+        if (!high)
+            high = DEFAULT_SEGMENT_NODE(node);
+        return PAIR(NEW_CODE_NODE(CODE_OP_FOR_NODE(node), 0, low, high), 0);
+    case 7: case 8: case 15: case 16: {
+        if (!high)
+            high = DEFAULT_SEGMENT_NODE(node);
+        u16 result_high = NEW_CODE_NODE(0x1B, 0, low, high);
+        u16 result_low = NEW_CODE_NODE(0x16, 0, low, high);
+        return PAIR(result_low, result_high);
+    }
+    case 19: case 20: {
+        u16 pointer = LEFT(node);
+        if (KIND(pointer) == 13) {
+            u16 flags = (u16)CALL_FAR(GET_TYPE_FLAGS_ALT_HOOK, A16(EXPR_W(pointer, EXPR_TYPE)));
+            u16 reg = (u16)(i16)SEGMENT_REGISTER_CODE(flags);
+            return PAIR(low, NEW_CODE_NODE(8, 0, reg, 0));
+        }
+        if (KIND(pointer) == 14)
+            return PAIR(constant(10, 0), low);
+        return PAIR(low, high);
+    }
+    }
 }

@@ -19,7 +19,10 @@
    (tools/carrylist.py): ALL_REGISTERS_MASK, BYTE_REGISTERS_MASK, FREE_REGISTER_MASK,
    RESTORE_RESERVED_REGISTERS (the source the same); IS_LONG_MEM_PAIR, IS_MARKED_MEM_OPERAND,
    SIMPLIFY_ZERO_CONST_INSNS (1.01's source naming fields and constants that 2.0's wrote as
-   offsets and numbers); the file's other functions are not translated yet. */
+   offsets and numbers); the file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   REGISTER_HINT_CODE (the source the same). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -99,4 +102,14 @@ static u16 long_mem_pair(u16 node, int check_first_dead)
 u16 IS_LONG_MEM_PAIR(u16 node)
 {
     return long_mem_pair(node, 0);
+}
+
+
+/* the register class meaning exactly register value: value+1 for a 1-byte operand (mode
+   1), value+9 otherwise */
+i16 REGISTER_HINT_CODE(i8 value, u16 mode)
+{
+    if (mode == 1)
+        return value + 1;
+    return value + 9;
 }

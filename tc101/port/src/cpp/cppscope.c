@@ -24,7 +24,15 @@
    FIND_SYMBOL_IN_SCOPES, LIST_CELL_FREE, LOOKUP_NAME, PUSH_SCOPE (the source the same);
    ALLOC_FORMAL_RECORD, ALLOC_JUMP_RECORD, LIST_CONS, LIST_CONS_ALT (the source the same but
    for names and constants); DECLARE_MEMBER_ALIAS (1.01's source naming fields and constants
-   that 2.0's wrote as offsets and numbers); the file's other functions are not translated yet. */
+   that 2.0's wrote as offsets and numbers); the file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   C0FIND, GET_PREPARED_FLAGS, GET_PREPARED_SYMBOL (the source the same); ALLOC_SCOPE,
+   POP_SCOPE (the same but for names and constants).
+
+   1.01: ALLOC_SCOPE takes SCOPE_RECSIZE, 16h, the record padded under -a (2.0: 15h);
+   POP_SCOPE's warnings are 1.01's message numbers (MSG_PARAMETER_NEVER_USED,
+   MSG_DECLARED_BUT_NEVER, MSG_ASSIGNED_VALUE_THAT), where bc20/port wrote 2.0's numbers. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -170,4 +178,126 @@ void DECLARE_MEMBER_ALIAS(u16 member, u16 record)
     SYM_W(symbol, SYM_TYPE) = MEMBER_W(member, MEMB_TYPE);
     SYM_W(symbol, SYM_ALIAS_MEMBER) = member;
     SYM_W(symbol, SYM_ALIAS_OBJECT) = record;
+}
+
+
+/* a new scope record, saving the marks that POP_SCOPE restores and the nesting level */
+u16 ALLOC_SCOPE(void)
+{
+    u16 scope = POOL_ALLOC(SCOPE_POOL_SEG_P, SCOPE_RECSIZE);    /* 1.01: 16h, padded under -a (2.0: 15h) */
+    SCOPE_W(scope, SCOPE_PARENT) = 0;
+    SCOPE_W(scope, SCOPE_NAMES) = 0;
+    SCOPE_W(scope, SCOPE_TAGS) = 0;
+    SCOPE_W(scope, SCOPE_SAVED_LINK10_MARK) = SCOPE_LINK10_MARK;
+    SCOPE_W(scope, SCOPE_SAVED_TYPE_LENGTH) = TYPE_POOL_LENGTH;
+    SCOPE_W(scope, SCOPE_NEST_LEVEL) = BLOCK_NEST_LEVEL;
+    SCOPE_W(scope, SCOPE_ENTER_BLOCK) = 0;
+    SCOPE_W(scope, SCOPE_STMT_LEVEL) = 0;
+    SCOPE_W(scope, SCOPE_SAVED_INIT_SERIAL) = (u16)DECL_INIT_SERIAL;
+    SCOPE_W(scope, SCOPE_TEMPS) = 0;
+    SCOPE_B(scope, SCOPE_IS_FUNCTION) = 0;
+    return scope;
+}
+
+/* closes the current scope.  Unless leaving is set (the scope is being abandoned and its
+   temporaries handed to the parent) it warns about unused names (a parameter never used,
+   an auto variable never used or set but never read, a reference counting as never used),
+   moves extern declarations made inside the block to their global chains, and at a
+   function's outermost scope frees the temporaries recorded on labels and resets the type
+   pool and link marks saved when the scope was opened.  Label records whose goto serial
+   range overlaps declarations made in this scope get their upper serial reset */
+void POP_SCOPE(u8 leaving)
+{
+    u16 scope = CURRENT_SCOPE, symbol;
+    u8 outer = scope == BCC_TREE_LINK || (CPP_MODE && SCOPE_B(scope, SCOPE_IS_FUNCTION));
+    if (!leaving) {
+        for (symbol = SCOPE_W(scope, SCOPE_NAMES); symbol; symbol = SYM_W(symbol, SYM_NEXT)) {
+            if (SYM_W(symbol, SYM_NAME) == 0)
+                continue;
+            u16 message = 0;
+            switch (SYM_B(symbol, SYM_STORAGE_CLASS) >> 3) {
+            case 6:
+                if (!(SYM_B(symbol, SYM_FLAGS) & 4))
+                    message = MSG_PARAMETER_NEVER_USED;
+                break;
+            case 4:
+            case 5:
+                if (!(SYM_B(symbol, SYM_FLAGS) & 7))
+                    message = MSG_DECLARED_BUT_NEVER;
+                else if (!(SYM_B(symbol, SYM_FLAGS) & 4))
+                    message = (EXPR_FLAGS_AT(TYPE_W(SYM_W(symbol, SYM_TYPE), TYPE_KIND)) & 0x14)
+                                      && (TYPE_B(SYM_W(symbol, SYM_TYPE), TYPE_ATTRS) & 0x20)
+                                  ? MSG_DECLARED_BUT_NEVER
+                                  : MSG_ASSIGNED_VALUE_THAT;
+                break;
+            }
+            if (message)
+                REPORT_DIAGNOSTIC((i16)message, (i32)NAME_TEXT_COPY(SYM_W(symbol, SYM_NAME)), 0);
+        }
+    }
+    for (u16 block = LABEL_LIST_HEAD; block; block = LABEL_W(block, LABEL_NEXT)) {
+        if (outer && !leaving) {
+            if (CPP_MODE) {
+                while (LABEL_W(block, LABEL_TEMPS)) {
+                    u16 item = LABEL_W(block, LABEL_TEMPS);
+                    LABEL_W(block, LABEL_TEMPS) = TDTOR_W(item, TDTOR_NEXT);
+                    FREE_TEMP_ENTRY(item);
+                }
+            }
+        } else if ((LABEL_I(block, LABEL_SERIAL_HIGH) > SCOPE_I(scope, SCOPE_SAVED_INIT_SERIAL) && LABEL_I(block, LABEL_SERIAL_HIGH) <= DECL_INIT_SERIAL)
+                   || (LABEL_I(block, LABEL_SERIAL_LOW) > SCOPE_I(scope, SCOPE_SAVED_INIT_SERIAL) && LABEL_I(block, LABEL_SERIAL_LOW) <= DECL_INIT_SERIAL))
+            LABEL_W(block, LABEL_SERIAL_HIGH) = SCOPE_W(scope, SCOPE_SAVED_INIT_SERIAL);
+    }
+    DECL_INIT_SERIAL = SCOPE_I(scope, SCOPE_SAVED_INIT_SERIAL);
+    CURRENT_SCOPE = SCOPE_W(scope, SCOPE_PARENT);
+    if (leaving)
+        SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS) = SCOPE_W(scope, SCOPE_TEMPS);
+    else {
+        symbol = SCOPE_W(scope, SCOPE_NAMES);
+        while (symbol) {
+            u16 next = SYM_W(symbol, SYM_NEXT);
+            if ((SYM_B(symbol, SYM_STORAGE_CLASS) >> 3) == 2) {
+                SYM_B(symbol, SYM_STORAGE_CLASS) &= 0xF8;
+                SYM_W(symbol, SYM_NEXT) = NAME_W(SYM_W(symbol, SYM_NAME), NAME_SYMBOLS);
+                NAME_W(SYM_W(symbol, SYM_NAME), NAME_SYMBOLS) = symbol;
+            }
+            symbol = next;
+        }
+    }
+    if (outer && !leaving) {
+        SCOPE_LINK10_MARK_HIGH = 0;
+        SCOPE_LINK10_MARK = SCOPE_W(scope, SCOPE_SAVED_LINK10_MARK);
+        TYPE_POOL_WORD6 = 0;
+        TYPE_POOL_LENGTH = SCOPE_W(scope, SCOPE_SAVED_TYPE_LENGTH);
+    }
+}
+
+
+/* the first symbol in name's global chain with name space kind, looking at most at the
+   first two links; otherwise the third link, unchecked */
+u16 C0FIND(u16 name, u16 kind)
+{
+    u16 symbol = NAME_W(name, NAME_SYMBOLS);
+    if ((SYM_B(symbol, SYM_STORAGE_CLASS) & 7) == kind)
+        return symbol;
+    symbol = SYM_W(symbol, SYM_NEXT);
+    if ((SYM_B(symbol, SYM_STORAGE_CLASS) & 7) == kind)
+        return symbol;
+    return SYM_W(symbol, SYM_NEXT);
+}
+
+/* read or change the flag word or the symbol of a prepared storage record in either pool
+   (bit 0 of record selects STORAGE_POOL_SEG) */
+u16 GET_PREPARED_FLAGS(u16 record)
+{
+    if (record & 1)
+        return PSTOR_W(record & ~1, PSTOR_FLAGS);
+    return CSYM_W(record, CSYM_PREP_FLAGS);
+}
+
+u16 GET_PREPARED_SYMBOL(u16 record)
+{
+    if (record & 1)
+        return PSTOR_W(record & ~1, PSTOR_SYMBOL);
+    return CSYM_W(record, CSYM_PREP_SYMBOL);
 }

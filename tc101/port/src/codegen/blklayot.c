@@ -21,7 +21,10 @@
    CLOSE_CODE_FRAGMENT, DEFINE_LABEL, INSERT_OFFSET_MARK_FRAGMENT, NEW_CODE_FRAGMENT,
    PUT_CODE_CHAR, PUT_CODE_STRING, PUT_FAR_STRING, START_NEXT_FRAGMENT (1.01's source naming
    fields and constants that 2.0's wrote as offsets and numbers); the file's other functions
-   are not translated yet. */
+   are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   BEGIN_CODE_STREAM (the source the same). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -183,4 +186,20 @@ void PUT_FAR_STRING(u16 position, u16 segment)
     }
     for (; SB(MK_FP(W(DSPTR(segment)), position)) != 0; position++)
         OUTPUT_CHAR(SB(MK_FP(W(DSPTR(segment)), position)));
+}
+
+
+/* starts collecting a function's code: empties the fragment and byte pools, switches
+   output to the function's code segment (STREAM_HOOK), opens the first fragment (offset 2
+   in the pool) and sets CODE_OUTPUT_FLAGS bit 4 (bytes go into fragments) */
+void BEGIN_CODE_STREAM(void)
+{
+    LAST_LINE_MARK_ID = 0;
+    CODE_FRAGMENT_POOL_FREE_LIST = 0;
+    CODE_FRAGMENT_POOL_USED = 2;
+    OUTPUT_BUFFER_POS = 0;
+    CODE_BYTE_POOL_FREE_LIST = 0;
+    CALL_FAR(STREAM_HOOK, A16(FUNCTION_CODE_SEGMENT));
+    NEW_CODE_FRAGMENT();
+    CODE_OUTPUT_FLAGS |= 4;
 }

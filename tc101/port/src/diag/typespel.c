@@ -22,7 +22,10 @@
 
    Carried from bc20/port/src/diag/typespel.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): APPEND_CHAR, APPEND_TEXT (the source the same); the file's other
-   functions are not translated yet. */
+   functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   FORMAT_TYPE, LINKAGE_NAME (the source the same). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -49,4 +52,30 @@ void APPEND_TEXT(farptr text, farptr out)
             break;
         APPEND_CHAR(value, out);
     }
+}
+
+#define BUFFER DIAG_NAME_BUFFER_P
+#define BUFFER_START() fp_add(BCC_DEBUG_NAME_P, W(DIAG_NAME_BUFFER_P))
+
+/* spells type alone, for example "unsigned int far *" */
+i32 FORMAT_TYPE(u16 type)
+{
+    farptr start = BUFFER_START();
+    APPEND_TYPE_SPELLING(type, BUFFER);
+    APPEND_CHAR(0, BUFFER);
+    return (i32)start;
+}
+
+/* the name of a linkage (SYM_LINKAGE): 1 "C++", 2 "C", 3 "Pascal"; others "C++" */
+i32 LINKAGE_NAME(u16 language)
+{
+    switch (language) {
+    case 1:
+        return (i32)STR_C_3_P;
+    case 2:
+        return (i32)STR_C_4_P;
+    case 3:
+        return (i32)STR_PASCAL_2_P;
+    }
+    return (i32)STR_C_3_P;
 }

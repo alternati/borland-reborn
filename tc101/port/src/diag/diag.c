@@ -23,7 +23,11 @@
    location words are at 4, 6 and 8 where 2.0's are at 3, 5 and 7 (CURRENT_TOKEN_RECORD at
    DS:5F4A, CURRENT_TOKEN_FILE at 5F4E).  The source and the code are the same, the
    displacements in DGROUP being explained as data addresses (carry.tsv), but bc20/port's
-   TOKEN_LINE_OF and TOKEN_COLUMN_OF take 2.0's offsets: here they take 1.01's. */
+   TOKEN_LINE_OF and TOKEN_COLUMN_OF take 2.0's offsets: here they take 1.01's.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   NAME_TEXT_COPY, SKIP_TO_SYNC_TOKEN (the source the same); SKIP_BRACE_GROUP (the same but
+   for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -79,4 +83,49 @@ void REPORT_NAME_DIAGNOSTIC(i16 code, u16 name)
 void REPORT_CURRENT_TOKEN(i16 code)
 {
     REPORT_TOKEN_DIAGNOSTIC(CURRENT_TOKEN_RECORD_P, code);
+}
+
+
+/* skips a function body or similar after an error: first tokens with TYPE_FLAGS bit 1000h,
+   then, if a '{' follows, everything up to its matching '}' (or the end of input, token
+   0).  Sets IN_ERROR_RECOVERY, which stops REPORT_DIAGNOSTIC_AT from printing non-fatal
+   messages from then on; it is cleared elsewhere (INIT_PARSER, inlinexp.c) */
+void SKIP_BRACE_GROUP(void)
+{
+    i16 nesting = 0;
+    IN_ERROR_RECOVERY = 1;
+    while (TYPE_FLAGS_AT(CURRENT_TOKEN) & 0x1000)
+        ADVANCE_TOKEN();
+    if (CURRENT_TOKEN == TOK_LBRACE)
+        do {
+            if (CURRENT_TOKEN == TOK_LBRACE)
+                ++nesting;
+            if (CURRENT_TOKEN == TOK_RBRACE)
+                --nesting;
+            ADVANCE_TOKEN();
+        } while (nesting && CURRENT_TOKEN != 0);
+}
+
+#define DIAG_NAME_COUNT W(DIAG_NAME_BUFFER_P)
+
+/* panic-mode recovery: skips tokens until token or any synchronizing token (TYPE_FLAGS bit
+   200h, probably ';', '}' and the like, and the end of input) */
+void SKIP_TO_SYNC_TOKEN(u16 token)
+{
+    while (!(TYPE_FLAGS_AT(CURRENT_TOKEN) & 0x200) && CURRENT_TOKEN != token)
+        ADVANCE_TOKEN();
+}
+
+/* copies the text of NAME_POOL record name into DIAG_NAME_BUFFER and returns a far pointer
+   to the copy (valid until the next diagnostic); name 0 gives "".  A name record holds the
+   text's offset and a near pointer to the word that holds its segment */
+farptr NAME_TEXT_COPY(u16 name)
+{
+    if (!name)
+        return C25_EMPTY_NAME_P;
+    farptr result = fp_add(BCC_DEBUG_NAME_P, DIAG_NAME_COUNT);
+    farptr text = MK_FP(W(DSPTR(NAME_W(name, NAME_TEXT_BANK))), NAME_W(name, NAME_TEXT_OFFSET));
+    APPEND_NAME_TEXT(text, DIAG_NAME_BUFFER_P);
+    APPEND_NAME_BYTE(0, DIAG_NAME_BUFFER_P);
+    return result;
 }

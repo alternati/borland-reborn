@@ -20,7 +20,11 @@
    (tools/carrylist.py): BCC_PARSE_PUSH, STREAM_COPY_STATE, STREAM_CREATE, STREAM_GET_BYTE,
    STREAM_GET_REAL, STREAM_GET_TOKEN, STREAM_PUT_BYTE, STREAM_PUT_TOKEN, STREAM_SEEK (the
    source the same); STREAM_PUT_INT (1.01's source storing the int in a union where 2.0's took
-   its address); the file's other functions are not translated yet. */
+   its address); the file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   BCC_PARSE_BEGIN, READ_STREAM_CHAR, STREAM_PATCH_LITERAL (the source the same);
+   BCC_PARSE_POP (the same but for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -159,4 +163,62 @@ void STREAM_PUT_INT(i16 value, u16 stream)
         STREAM_PUT_BYTE((u8)value, stream);
         STREAM_PUT_BYTE((u8)((u16)value >> 8), stream);
     }
+}
+
+/* token record fields, through a far pointer */
+#define T_KIND(t) W(t)
+
+/* end the recording (finishing a string literal still being read) and rewind: the stream
+   goes on the playback stack and the current and lookahead tokens are read again from its
+   start */
+void BCC_PARSE_POP(u16 kind)
+{
+    if (STRING_TOKEN_PENDING)
+        STREAM_PATCH_LITERAL();
+    if (T_KIND(TOKEN_TYPE_P) == 0x34) {
+        ADVANCE_TOKEN();
+        STREAM_PATCH_LITERAL();
+    }
+    STREAM_PUT_END(TOKEN_RECORD_STREAM);
+    ++SCOPE_STACK_DEPTH;
+    C26_SCOPE_STACK_AT(SCOPE_STACK_DEPTH - 1) = MODE_STREAM(kind);
+    STREAM_SEEK(MODE_STREAM(kind), 0);
+    STREAM_GET_TOKEN(MODE_STREAM(kind), CURRENT_TOKEN_RECORD_P);
+    CURRENT_TOKEN = T_KIND(CURRENT_TOKEN_RECORD_P);
+    STREAM_GET_TOKEN(MODE_STREAM(kind), TOKEN_TYPE_P);
+}
+
+/* 1 if replay stream kind is not being played back now, else 0 */
+u8 BCC_PARSE_BEGIN(u16 kind)
+{
+    for (u16 index = 0; index < SCOPE_STACK_DEPTH; ++index)
+        if (C26_SCOPE_STACK_AT(index) == MODE_STREAM(kind))
+            return 0;
+    return 1;
+}
+
+#define CURRENT_TOKEN_VALUE W(CURRENT_TOKEN_VALUE_P)
+
+/* the current token is a string literal being recorded: append all its characters to the
+   recording and write -count-1 over the placeholder, keeping position and line */
+void STREAM_PATCH_LITERAL(void)
+{
+    i16 value, index;
+    for (index = 0; (value = NEXT_LITERAL_CHAR((u16)index)) != -1; ++index)
+        STREAM_PUT_BYTE((u8)value, TOKEN_RECORD_STREAM);
+    i16 position = STREAM_TELL(TOKEN_RECORD_STREAM);
+    u16 line = S_LINE(TOKEN_RECORD_STREAM);
+    STREAM_SEEK(TOKEN_RECORD_STREAM, C28_LITERAL_PATCH);
+    STREAM_PUT_INT((i16)(-index - 1), TOKEN_RECORD_STREAM);
+    STREAM_SEEK(TOKEN_RECORD_STREAM, position);
+    S_LINE(TOKEN_RECORD_STREAM) = line;
+}
+
+/* the next character of a replayed string literal, or -1 when the count in the current
+   token's value word runs out (it is decremented either way) */
+i16 READ_STREAM_CHAR(void)
+{
+    if (CURRENT_TOKEN_VALUE-- == 0)
+        return -1;
+    return STREAM_GET_BYTE(C26_SCOPE_STACK_AT(SCOPE_STACK_DEPTH - 1));
 }

@@ -12,7 +12,12 @@
 
    Carried from bc20/port/src/driver/backinit.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): INIT_BACKEND, SHUT_DOWN_BACKEND (the source the same); the file's
-   other functions are not translated yet. */
+   other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   CLEAR_BACKEND_STATE (the source the same).
+
+   1.01: CLEAR_BACKEND_STATE clears 44h bytes of NODE_SERIAL_COUNTER (2.0: 43h). */
 #include "port.h"
 #include "data.h"
 #include "protos.h"
@@ -69,4 +74,12 @@ void SHUT_DOWN_BACKEND(u16 value)
     FREE_OWNER_TAG((u8)BACKEND_OWNER_TAG);
     FREE_TAG_NODES((u8)CURRENT_OWNER_TAG);
     FREE_OWNER_TAG((u8)CURRENT_OWNER_TAG);
+}
+
+
+/* zeroes the back-end globals laid out from NODE_SERIAL_COUNTER on (43h bytes), so node
+   serial numbers and related counters start from 0 for each source file */
+void CLEAR_BACKEND_STATE(void)
+{
+    RTL_MEMSET(NODE_SERIAL_COUNTER_P, 0, 0x44);   /* 1.01: 44h bytes (2.0: 43h) */
 }

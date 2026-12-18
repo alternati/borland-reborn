@@ -21,7 +21,15 @@
 
    Carried from bc20/port/src/output/objsyms.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): BCC_DEBUG_VALUE_MARK, WRITE_DEBUG_NAME (the source the same); the
-   file's other functions are not translated yet. */
+   file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   EMIT_ENUM_DEBUG_INFO, EMIT_SCOPE_DEBUG_INFO, EMIT_STRUCT_DEBUG_INFO (the same but for
+   names and constants).
+
+   1.01: EMIT_ENUM_DEBUG_INFO and EMIT_STRUCT_DEBUG_INFO walk the C layout's member list,
+   TYPE_C_MEMBERS (6), and its offset word MEMB_C_OFFSET, where bc20/port's names
+   (TYPE_TAG_BODY, MEMB_FLAGS) are another field in 1.01's fields.h. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -46,4 +54,180 @@ void WRITE_DEBUG_NAME(u16 node)
 {
     STRING_COPY(BCC_DEBUG_NAME_P, MK_FP(W(DSPTR(NAME_W(node, NAME_TEXT_BANK))), NAME_W(node, NAME_TEXT_OFFSET)));
     OBJ_PUT_NAME(BCC_DEBUG_NAME_P);
+}
+
+#define COMPILER_MODE B(COMPILER_MODE_P)
+#define BCC_PACK_FLAG SB(BCC_PACK_FLAG_P)
+
+static u16 size_of_type(u16 type) { return (u16)CALL_FAR(SIZE_OF_TYPE_CHECKED_HOOK, A16(type)); }
+
+/* a symbol list COMENT E6h starts */
+static void begin_symbol_list(void)
+{
+    OBJ_RESET_RECORD();
+    OBJ_PUT_WORD(0xE600);
+}
+
+/* a full list (63 entries) is written out and another started */
+static void list_room(i16 *count)
+{
+    if (!(*count & 63)) {
+        OBJ_WRITE_RECORD(0x88);
+        begin_symbol_list();
+        *count = 1;
+    }
+}
+
+/* the group (or 0) and segment index of segment id segment */
+static void put_group_and_segment(u16 segment)
+{
+    u16 item = FIND_SEGMENT(segment);
+    OBJ_PUT_INDEX(SEGDEF_W(item, SEGDEF_GROUP) ? SEGDEF_W(SEGDEF_W(item, SEGDEF_GROUP), SEGDEF_GROUP) : 0);
+    OBJ_PUT_INDEX(SEGDEF_W(item, SEGDEF_INDEX));
+}
+
+/* COMENT E4h list of enum members: a flag byte (80h on the last), name, value (the
+   member's MEMB_FLAGS word holds the value in the C layout).  Records are cut at about 210
+   bytes */
+void EMIT_ENUM_DEBUG_INFO(u16 node)
+{
+    OBJ_RESET_RECORD();
+    OBJ_PUT_WORD(0xE400);
+    for (u16 item = TYPE_W(node, TYPE_C_MEMBERS); item; item = MEMBER_W(item, MEMB_NEXT)) {
+        if (OBJ_RECORD_LENGTH() > 210) {
+            OBJ_WRITE_RECORD(0x88);
+            OBJ_RESET_RECORD();
+            OBJ_PUT_WORD(0xE400);
+        }
+        OBJ_PUT_BYTE(MEMBER_W(item, MEMB_NEXT) ? 0 : 0x80);
+        WRITE_DEBUG_NAME(MEMBER_W(item, MEMB_NAME));
+        OBJ_PUT_WORD(MEMBER_W(item, MEMB_C_OFFSET));
+    }
+    OBJ_WRITE_RECORD(0x88);
+}
+
+/* COMENT E2h list of struct or union members: types first, then per member a byte (bit
+   width for a bit field, 80h added on the last member), name and type index.  For a struct
+   (kind 30), gaps before a member's offset are written as a padding entry (gap in bits and
+   two zero bytes).  Bit fields advance the position by bytes, or by words when
+   BCC_PACK_FLAG is set.  Records are cut at about 214 bytes */
+void EMIT_STRUCT_DEBUG_INFO(u16 node, u16 kind)
+{
+    u16 position = 0;
+    i16 bits = 0;
+    for (u16 item = TYPE_W(node, TYPE_C_MEMBERS); item; item = MEMBER_W(item, MEMB_NEXT))
+        EMIT_TYPE_DEBUG_INFO(MEMBER_W(item, MEMB_C_TYPE));
+    OBJ_RESET_RECORD();
+    OBJ_PUT_WORD(0xE200);
+    for (u16 item = TYPE_W(node, TYPE_C_MEMBERS); item; item = MEMBER_W(item, MEMB_NEXT)) {
+        if (kind == 30 && MEMBER_W(item, MEMB_C_OFFSET) != position) {
+            i16 delta = (i16)(MEMBER_W(item, MEMB_C_OFFSET) - position);
+            OBJ_PUT_BYTE((u8)((u8)delta * 8 - (u8)bits));
+            OBJ_PUT_BYTE(0);
+            OBJ_PUT_BYTE(0);
+            position = MEMBER_W(item, MEMB_C_OFFSET);
+            bits = 0;
+        }
+        if (OBJ_RECORD_LENGTH() > 214) {
+            OBJ_WRITE_RECORD(0x88);
+            OBJ_RESET_RECORD();
+            OBJ_PUT_WORD(0xE200);
+        }
+        if (MEMBER_B(item, MEMB_C_BIT_WIDTH) == 0) {
+            OBJ_PUT_BYTE(MEMBER_W(item, MEMB_NEXT) ? 0 : 0x80);
+            position += size_of_type(MEMBER_W(item, MEMB_C_TYPE));
+            bits = 0;
+        } else {
+            i16 delta = (i8)MEMBER_B(item, MEMB_C_BIT_WIDTH);
+            OBJ_PUT_BYTE((u8)((u8)delta + (MEMBER_W(item, MEMB_NEXT) ? 0 : 0x80)));
+            bits += delta;
+            if (BCC_PACK_FLAG) {
+                if (bits >= 16) {
+                    position += 2;
+                    bits = 0;
+                }
+            } else
+                while (bits >= 8) {
+                    position++;
+                    bits -= 8;
+                }
+        }
+        WRITE_DEBUG_NAME(MEMBER_W(item, MEMB_NAME));
+        OBJ_PUT_INDEX(TYPE_W(MEMBER_W(item, MEMB_C_TYPE), TYPE_C_DEBUG_INDEX));
+    }
+    OBJ_WRITE_RECORD(0x88);
+}
+
+/* a symbol a scope's debug list leaves out: an auto neither in a register nor used */
+static int unused_auto(u16 record)
+{
+    return CSYM_B(record, CSYM_CLASS) == 5 && !(CSYM_W(record, CSYM_FLAGS) & 0x1000) &&
+           !(CSYM_W(record, CSYM_FLAGS) & 0xC0);
+}
+
+static int global_class(u16 record)
+{
+    return CSYM_B(record, CSYM_CLASS) == 2 || CSYM_B(record, CSYM_CLASS) == 3 || CSYM_B(record, CSYM_CLASS) == 9;
+}
+
+/* writes the debug symbols of C scope list as E6h records (types first) and closes the
+   scope with an E7h record holding the current code offset (not in assembly mode).  list
+   -2 only writes the E7h end.  Skipped: externals, statics, enum constants, and autos that
+   are neither in a register nor used */
+void EMIT_SCOPE_DEBUG_INFO(i16 list)
+{
+    if (list == -2) {
+        if (!COMPILER_MODE)
+            EMIT_DEBUG_SYMBOLS_END();
+        return;
+    }
+    for (u16 record = SCOPE_W(list, SCOPE_C_SYMBOLS); record; record = CSYM_W(record, CSYM_NEXT)) {
+        if (unused_auto(record))
+            continue;
+        if (!global_class(record) && CSYM_W(record, CSYM_NAME) && CSYM_W(record, CSYM_TYPE))
+            EMIT_TYPE_DEBUG_INFO(CSYM_W(record, CSYM_TYPE));
+    }
+    begin_symbol_list();
+    i16 count = 1;
+    for (u16 record = SCOPE_W(list, SCOPE_C_SYMBOLS); record; record = CSYM_W(record, CSYM_NEXT)) {
+        if (unused_auto(record))
+            continue;
+        if (!CSYM_W(record, CSYM_TYPE) || !CSYM_W(record, CSYM_NAME))
+            continue;
+        if (global_class(record))
+            continue;
+        list_room(&count);
+        ++count;
+        WRITE_DEBUG_NAME(CSYM_W(record, CSYM_NAME));
+        OBJ_PUT_INDEX(TYPE_W(CSYM_W(record, CSYM_TYPE), TYPE_C_DEBUG_INDEX));
+        switch (CSYM_B(record, CSYM_CLASS)) {
+        case 4:
+            OBJ_PUT_BYTE(0);
+            put_group_and_segment(CSYM_W(record, CSYM_SEGMENT));
+            OBJ_PUT_WORD(CSYM_W(record, CSYM_OFFSET));
+            break;
+        case 5:
+        case 6: {
+            int parameter = CSYM_B(record, CSYM_CLASS) == 6;
+            if (CSYM_W(record, CSYM_FLAGS) & 0x1000) {
+                OBJ_PUT_BYTE(parameter ? 12 : 4);
+                OBJ_PUT_BYTE((u8)BCC_TOKEN_FLAG((i8)CSYM_B(record, CSYM_SEGMENT)));
+            } else {
+                OBJ_PUT_BYTE(parameter ? 10 : 2);
+                OBJ_PUT_WORD(CSYM_W(record, CSYM_OFFSET));
+            }
+            break;
+        }
+        case 8:
+            OBJ_PUT_BYTE(6);
+            break;
+        case 11:
+            OBJ_PUT_BYTE(7);
+            break;
+        }
+    }
+    if (count > 1)
+        OBJ_WRITE_RECORD(0x88);
+    if (!COMPILER_MODE)
+        EMIT_DEBUG_SYMBOLS_END();
 }

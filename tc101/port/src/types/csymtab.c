@@ -13,7 +13,13 @@
    Carried from bc20/port/src/types/csymtab.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): CREATE_SCOPE, GET_STRING_LITERAL_SYMBOL (the source the same);
    DECLARE_UNNAMED_SYMBOL, FIND_MEMBER_IN_SCOPE, SET_SYMBOL_SEGMENT_FLAGGED (the source the
-   same but for names and constants); the file's other functions are not translated yet. */
+   same but for names and constants); the file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   LOOKUP_MEMBER, REPORT_MULTIPLE_DECLARATION (the source the same); ADD_STRUCT_MEMBER,
+   BCC_STMT_FIND2, BUILD_SYMBOL_OPERAND (the same but for names and constants).
+
+   1.01: ADD_STRUCT_MEMBER takes MEMB_C_RECSIZE, 0Ch, word-aligned (2.0: 11). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -67,4 +73,129 @@ void SET_SYMBOL_SEGMENT_FLAGGED(u16 node, u16 value)
 {
     CSYM_W(node, CSYM_SEGMENT) = value;
     CSYM_W(node, CSYM_FLAGS) |= 0x1000;
+}
+
+
+/* the symbol name in name space kind, from scope input up to (not including) the global
+   scope, then among the visible globals (flag 200h); a local extern cell gives its global */
+static u16 find_in_scope(u16 scope, u16 name, u8 kind)
+{
+    for (u16 node = SCOPE_W(scope, SCOPE_C_SYMBOLS); node; node = CSYM_W(node, CSYM_NEXT))
+        if (CSYM_W(node, CSYM_NAME) == name && CSYM_B(node, CSYM_NAMESPACE) == kind)
+            return CSYM_B(node, CSYM_CLASS) == 2 ? CSYM_W(node, CSYM_TYPE) : node;
+    return 0;
+}
+
+static u16 find_global(u16 name, u8 kind)
+{
+    u16 node = NAME_W(name, NAME_SYMBOLS);
+    while (node && CSYM_B(node, CSYM_NAMESPACE) != kind)
+        node = CSYM_W(node, CSYM_NEXT);
+    return node && (CSYM_W(node, CSYM_FLAGS) & 0x200) ? node : 0;
+}
+
+/* as LOOKUP_SYMBOL in the one scope given (a redeclaration in the same block) */
+u16 BCC_STMT_FIND2(u16 name, u16 scope, u8 kind)
+{
+    if (scope != C_GLOBAL_SCOPE)
+        return find_in_scope(scope, name, kind);
+    return find_global(name, kind);
+}
+
+/* the struct or union member name: in the given type's members, or with type 0 (the left
+   operand of . or -> is not a struct, as old C allowed) in every tag visible from input,
+   then all global tags, stopping at a conflicting second match */
+u16 LOOKUP_MEMBER(u16 name, u16 input, u16 type)
+{
+    if (type) {
+        u16 node = TYPE_W(type, TYPE_C_MEMBERS);
+        while (node && MEMBER_W(node, MEMB_NAME) != name)
+            node = MEMBER_W(node, MEMB_NEXT);
+        return node;
+    }
+    u16 mark = scratch_mark();
+    farptr found = scratch_alloc(2);
+    W(found) = 0;
+    u16 scope;
+    for (scope = input; scope; scope = SCOPE_W(scope, SCOPE_C_PARENT))
+        if (!FIND_MEMBER_IN_SCOPE(scope, name, found))
+            break;
+    if (!scope)
+        FIND_MEMBER_IN_SCOPE(C_GLOBAL_SCOPE, name, found);
+    u16 result = W(found);
+    scratch_release(mark);
+    return result;
+}
+
+/* add a member to a member list (head, 0 when empty): name, offset or enumerator value,
+   bit offset, bit width, type, flags byte.  A duplicate is reported and returned;
+   otherwise the (possibly new) head is returned. */
+u16 ADD_STRUCT_MEMBER(u16 name, u16 head, u16 type, u16 flags, u8 first, u8 second, u8 third)
+{
+    u16 node = head;
+    if (node)
+        for (;;) {
+            if (MEMBER_W(node, MEMB_NAME) == name) {
+                REPORT_MULTIPLE_DECLARATION(name);
+                return node;
+            }
+            if (MEMBER_W(node, MEMB_NEXT) == 0)
+                break;
+            node = MEMBER_W(node, MEMB_NEXT);
+        }
+    u16 created = POOL_ALLOC_REUSE(MEMBER_SEGMENT_P, MEMB_C_RECSIZE);  /* 1.01: 0Ch, word-aligned (2.0: 11) */
+    if (node)
+        MEMBER_W(node, MEMB_NEXT) = created;
+    else
+        head = created;
+    MEMBER_W(created, MEMB_NEXT) = 0;
+    MEMBER_W(created, MEMB_NAME) = name;
+    MEMBER_W(created, MEMB_C_OFFSET) = flags;
+    MEMBER_B(created, MEMB_C_BIT_OFFSET) = first;
+    MEMBER_B(created, MEMB_C_BIT_WIDTH) = second;
+    MEMBER_W(created, MEMB_C_TYPE) = type;
+    MEMBER_B(created, MEMB_C_FLAGS) = third;
+    return head;
+}
+
+/* the expression leaf for identifier name, through the back end's node hooks: class 7 a
+   node with the symbol's offset; 10 (an intrinsic: fatal without a type) and 1-4 an
+   ordinary symbol node; 5 and 6 (locals, parameters) another node mode; 9 (an enumerator)
+   an int constant; anything else (a typedef name) an error and an empty node.  0 when the
+   name is not declared. */
+u16 BUILD_SYMBOL_OPERAND(u16 name, u16 scope, u8 kind)
+{
+    u16 node = LOOKUP_SYMBOL(name, scope, kind);
+    if (node == 0)
+        return 0;
+    u16 type = CSYM_W(node, CSYM_TYPE);
+    switch (CSYM_B(node, CSYM_CLASS)) {
+    case 7:
+        return (u16)CALL_FAR(NEW_SYMBOL_NODE_HOOK, A16(4), A16(type), A16(node), A16(CSYM_W(node, CSYM_OFFSET)),
+                             A16(CSYM_W(node, CSYM_FLAGS)));
+    case 10:
+        if (CSYM_W(node, CSYM_TYPE) == 0)
+            REPORT_FATAL(MSG_BAD_CALL_INTRINSIC);
+        /* fall through */
+    case 1: case 2: case 3: case 4:
+        return (u16)CALL_FAR(NEW_SYMBOL_NODE_HOOK, A16(1), A16(type), A16(node), A16(0), A16(CSYM_W(node, CSYM_FLAGS)));
+    case 5: case 6:
+        return (u16)CALL_FAR(NEW_SYMBOL_NODE_HOOK, A16(5), A16(type), A16(node), A16(0), A16(CSYM_W(node, CSYM_FLAGS)));
+    case 9: {
+        u16 mode = (u16)CALL_FAR(MODE_HOOK, A16(5));
+        return (u16)CALL_FAR(NEW_CONST_NODE_HOOK, A16(mode), A32((i32)(i16)CSYM_W(node, CSYM_OFFSET)));
+    }
+    default:
+        REPORT_ERROR(MSG_IMPROPER_USE_TYPEDEF);
+        return (u16)CALL_FAR(NEW_EXPR_NODE_HOOK, A16(0), A16(0), A16(0), A16(0));
+    }
+}
+
+
+#define DIAG_NAME_BUFFER W(DIAG_NAME_BUFFER_P)
+
+void REPORT_MULTIPLE_DECLARATION(u16 name)
+{
+    DIAG_NAME_BUFFER = 0;
+    REPORT_ERROR(MSG_MULTIPLE_DECLARATION, NAME_TEXT_COPY(name));
 }

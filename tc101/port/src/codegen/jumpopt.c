@@ -15,7 +15,10 @@
    (tools/carrylist.py): UNLINK_NODE (the source the same); FIND_REAL_TARGET,
    IS_JUMP_ONLY_BLOCK, IS_SKIPPABLE_JUMP_TARGET, NEXT_CODE_NODE, OPTIMIZE_JUMPS,
    PREV_CODE_NODE, RETARGET_JUMP (1.01's source naming fields and constants that 2.0's wrote as
-   offsets and numbers); the file's other functions are not translated yet. */
+   offsets and numbers); the file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   RESOLVE_JUMP_TARGETS (the same but for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -205,4 +208,61 @@ u16 PREV_CODE_NODE(u16 node)
         node = CNODE_W(node, CNODE_PREV);
     while (node && (CNODE_W(node, CNODE_KIND) == 1 || CNODE_W(node, CNODE_KIND) == 2));
     return node;
+}
+
+
+/* first pass: each jump target and switch case target replaced by FIND_REAL_TARGET;
+   inline-assembler blocks get 7FFFh references so they are never removed, scope blocks 1.
+   Second pass: the label blocks (kind 3) unlinked and freed; a label at the very end becomes
+   an empty code block instead.  With JUMP_OPT_KEEP_EMPTY_BLOCKS set the removal stops at the
+   first label */
+void RESOLVE_JUMP_TARGETS(void)
+{
+    for (u16 node = CODE_BLOCK_LIST_HEAD; node != 0;) {
+        u16 next = CNODE_W(node, CNODE_NEXT);
+        switch (CNODE_W(node, CNODE_KIND)) {
+        case 5:
+            CNODE_W(node, CNODE_JUMP_REFS) = 0x7FFF;
+            /* fall through */
+        case 0:
+            if (CNODE_W(node, CNODE_JUMP_KIND) != 0) {
+                u16 target = FIND_REAL_TARGET(CNODE_W(node, CNODE_TARGET));
+                CNODE_W(node, CNODE_TARGET) = target;
+            }
+            break;
+        case 4: {
+            u16 target = FIND_REAL_TARGET(CNODE_W(node, CNODE_TARGET));
+            CNODE_W(node, CNODE_TARGET) = target;
+            for (u16 member = CNODE_W(node, CNODE_CASE_LIST); member != 0; member = SWCASE_W(member, SWCASE_NEXT)) {
+                target = FIND_REAL_TARGET(SWCASE_W(member, SWCASE_TARGET));
+                SWCASE_W(member, SWCASE_TARGET) = target;
+            }
+            break;
+        }
+        case 1:
+        case 2:
+            CNODE_W(node, CNODE_JUMP_REFS) = 1;
+        }
+        node = next;
+    }
+    for (u16 node = CODE_BLOCK_LIST_HEAD; node != 0;) {
+        u16 next = CNODE_W(node, CNODE_NEXT);
+        if (CNODE_W(node, CNODE_KIND) == 3) {
+            if (JUMP_OPT_KEEP_EMPTY_BLOCKS != 0)
+                break;
+            if (CNODE_W(node, CNODE_NEXT) != 0)
+                CNODE_W(CNODE_W(node, CNODE_NEXT), CNODE_PREV) = CNODE_W(node, CNODE_PREV);
+            else {
+                CNODE_W(node, CNODE_KIND) = 0;
+                CNODE_W(node, CNODE_JUMP_REFS)++;
+                break;
+            }
+            if (CNODE_W(node, CNODE_PREV) != 0)
+                CNODE_W(CNODE_W(node, CNODE_PREV), CNODE_NEXT) = CNODE_W(node, CNODE_NEXT);
+            else
+                CODE_BLOCK_LIST_HEAD = CNODE_W(node, CNODE_NEXT);
+            POOL_FREE_ITEM(FLOW_BLOCK_POOL_SEG_P, node);
+        }
+        node = next;
+    }
 }

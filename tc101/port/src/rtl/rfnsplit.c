@@ -9,7 +9,11 @@
 
    Carried from bc20/port/src/rtl/rfnsplit.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): FNMERGE, FNSPLIT, SLICE_TEXT (the source the same); the file's other
-   functions are not translated yet. */
+   functions are not translated yet.  Stage 10c part 2 adds COPY_TO_END (static, with no
+   carry.tsv row; tools/record.py's INNER_BODIES gives its offset): TCC.EXE's code is the
+   stpcpy loop bc20/port translates.  As a stand-in its recording lists the destination's
+   bytes among those it read, so a caller's scratch buffer (EXPAND_WILDCARDS) failed on
+   stack garbage TCC.EXE had there. */
 #include "port.h"
 #include "protos.h"
 
@@ -114,6 +118,20 @@ i16 FNSPLIT(farptr path, farptr drive, farptr dir, farptr name, farptr ext)
     i16 flags = split_path(fp_add(frame, 4), path, drive, dir, name, ext);
     scratch_release(mark);
     return flags;
+}
+
+/* source copied to destination with its terminator; the address of that terminator, so
+   the next copy appends (like stpcpy) */
+farptr COPY_TO_END(farptr destination, farptr source)
+{
+    for (;;) {
+        u8 c = B(source);
+        source = fp_add(source, 1);
+        B(destination) = c;
+        if (c == 0)
+            return destination;
+        destination = fp_add(destination, 1);
+    }
 }
 
 /* builds path from the parts: only the first character of drive is used, followed by ':';

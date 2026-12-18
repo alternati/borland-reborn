@@ -15,7 +15,11 @@
 
    Carried from bc20/port/src/parser/initlist.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): BITFIELD_UNIT_SIZE (the source the same but for names and constants);
-   the file's other functions are not translated yet. */
+   the file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   END_BRACE_INIT, PAD_INIT_DATA (the source the same); IS_CONSTANT_INITIALIZER (the same
+   but for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -40,4 +44,65 @@ u16 BITFIELD_UNIT_SIZE(u16 type, u16 member)
     if (space > INT_TYPE_SIZE)
         return INT_TYPE_SIZE;
     return space;
+}
+
+
+static int is_local(u16 symbol)
+{
+    return (SYM_B(symbol, SYM_STORAGE_CLASS) >> 3) == 5;
+}
+
+/* nonzero if the expression can be emitted as data: a constant (operators EOP_CONST, 3 and
+   48h), or the address of a static object or function, optionally plus or minus a
+   constant.  Operator 35h nodes (casts) are looked through.  A local's address is not
+   constant.  A function whose address is taken is queued with QUEUE_DEFERRED_SYMBOL */
+u8 IS_CONSTANT_INITIALIZER(u16 expression)
+{
+    while (EXPR_W(expression, EXPR_OP) == 0x35)
+        expression = EXPR_W(expression, EXPR_LEFT);
+    if (EXPR_W(expression, EXPR_OP) == EOP_CONST || EXPR_W(expression, EXPR_OP) == 3 || EXPR_W(expression, EXPR_OP) == 0x48)
+        return 1;
+    if (EXPR_W(expression, EXPR_OP) == EOP_ADD) {
+        if (EXPR_W(EXPR_W(expression, EXPR_LEFT), EXPR_OP) == EOP_CONST)
+            expression = EXPR_W(expression, EXPR_RIGHT);
+        else
+            expression = EXPR_W(expression, EXPR_LEFT);
+    } else if (EXPR_W(expression, EXPR_OP) == EOP_SUB && EXPR_W(EXPR_W(expression, EXPR_RIGHT), EXPR_OP) == EOP_CONST)
+        expression = EXPR_W(expression, EXPR_LEFT);
+    if (EXPR_W(expression, EXPR_OP) != EOP_ADDR)
+        return 0;
+    expression = EXPR_W(expression, EXPR_LEFT);
+    if (EXPR_W(expression, EXPR_OP) == 1) {
+        if (is_local(EXPR_W(expression, EXPR_LEFT)))
+            return 0;
+        if (TYPE_W(EXPR_W(expression, EXPR_TYPE), TYPE_KIND) == TK_FUNCTION)
+            QUEUE_DEFERRED_SYMBOL(EXPR_W(expression, EXPR_LEFT));
+        return 1;
+    }
+    return 0;
+}
+
+#define POS SD                                  /* a position: a long reached by address */
+
+/* the '}' closing a brace initializer.  Anything else is reported (as "too many
+   initializers" if it could start another value) and skipped up to a synchronising token */
+void END_BRACE_INIT(void)
+{
+    if (CURRENT_TOKEN != TOK_RBRACE) {
+        REPORT_CURRENT_TOKEN((TYPE_FLAGS_AT(CURRENT_TOKEN) & EXPR_START_FLAG_MASK) ? MSG_TOO_MANY_INITIALIZERS : MSG_EXPECTED_230);
+        IN_ERROR_RECOVERY = 1;
+        while (!(TYPE_FLAGS_AT(CURRENT_TOKEN) & 0x200))
+            ADVANCE_TOKEN();
+    }
+    if (CURRENT_TOKEN == TOK_RBRACE)
+        ADVANCE_TOKEN();
+}
+
+/* zero bytes from *position up to target; *position advances to it */
+void PAD_INIT_DATA(i32 target, farptr position)
+{
+    if (POS(position) < target) {
+        EMIT_ZERO_BYTES((u16)(target - POS(position)));
+        POS(position) = target;
+    }
 }

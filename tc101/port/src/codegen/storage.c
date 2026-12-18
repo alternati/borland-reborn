@@ -18,7 +18,11 @@
 
    1.01: 1.01's fields.h names a function type's bytes 0Ch and 0Dh TYPE_CALL_CONV and
    TYPE_FUNC_FLAGS, where 2.0's names 0Bh and 0Ch so: the byte TYPE_ATTR_BYTE_0C reads, 0Ch,
-   is TYPE_CALL_CONV here (TCC.EXE's code reads the same byte as BCC.EXE's). */
+   is TYPE_CALL_CONV here (TCC.EXE's code reads the same byte as BCC.EXE's).
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   IS_BASED_NEAR_PTR, NEAR_PTR_SUBKIND (the source the same); MAKE_ADDRESS_OF_TYPED (the
+   same but for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -102,4 +106,42 @@ u16 STORAGE_FIRST_WORD(u16 storage)
 void SET_STORAGE_FLAG_20(u16 storage)
 {
     W(storage_word(storage, 8)) |= 0x20;
+}
+
+
+/* &expression (token 1Bh) whose type is a pointer to type: pointer mode 10h with force,
+   0Fh when the expression is a symbol whose storage flags have 10h, else 0.  The address
+   of an auto, parameter or register variable (ops 4, 5, 7) when DS is not SS gives pointer
+   mode 3, an SS-relative pointer */
+u16 MAKE_ADDRESS_OF_TYPED(u16 type, u16 expression, u16 force)
+{
+    u16 mode = 0;
+    u16 node = MAKE_UNARY_NODE(0x1B, expression);
+    EXPR_B(node, EXPR_NODE_FLAGS) = 0;
+    EXPR_B(node, EXPR_NODE_FLAGS2) = 0;
+    if (EXPR_W(expression, EXPR_OP) == 1 && (GET_PREPARED_FLAGS(EXPR_W(expression, EXPR_LEFT)) & 0x10))
+        mode = 0x0F;
+    u16 pointer = MAKE_POINTER_TYPE(type, force ? 0x10 : mode, 0);
+    EXPR_W(node, EXPR_TYPE) = pointer;
+    if ((EXPR_W(expression, EXPR_OP) == 5 || EXPR_W(expression, EXPR_OP) == 4 || EXPR_W(expression, EXPR_OP) == 7)
+        && MODEL_FAR_DATA == 0 && OPTION_DS_NOT_SS)
+        TYPE_B(EXPR_W(node, EXPR_TYPE), TYPE_PTR_MODE) = 3;
+    u16 kind = (u16)CALL_FAR(GET_TYPE_KIND_HOOK, A16(EXPR_W(node, EXPR_TYPE)));
+    EXPR_W(node, EXPR_KIND) = kind;
+    return node;
+}
+
+
+/* true for a near pointer with a base */
+i16 IS_BASED_NEAR_PTR(u16 type)
+{
+    return TYPE_W(type, TYPE_KIND) == TK_NEAR_PTR && TYPE_W(type, TYPE_PTR_BASE) != 0;
+}
+
+/* the pointer mode byte of a near pointer, else 0 */
+i16 NEAR_PTR_SUBKIND(u16 type)
+{
+    if (TYPE_W(type, TYPE_KIND) == TK_NEAR_PTR)
+        return TYPE_SC(type, TYPE_PTR_MODE);
+    return 0;
 }

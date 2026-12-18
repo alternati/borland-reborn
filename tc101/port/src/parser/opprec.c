@@ -23,7 +23,11 @@
    Carried from bc20/port/src/parser/opprec.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): END_EXPR_PARSER, INIT_EXPR_PARSER, PARSE_COMMA_EXPRESSION (the source
    the same); IS_CONSTRUCTOR_CALL_AHEAD, RESET_EXPR_PARSER (the source the same but for names
-   and constants); the file's other functions are not translated yet. */
+   and constants); the file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   PARSE_MEMBER_OPERATOR, POP_OPERAND (the source the same); PUSH_OPERATOR (the same but for
+   names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -87,4 +91,52 @@ void RESET_EXPR_PARSER(void)
     OPERATOR_STACK_OFFSET = 0;
     OPERAND_LIST_HEAD = 0;
     OPERAND_LIST_BASE = 0;
+}
+
+#define STK(i) W(MK_FP(OPERATOR_STACK_POOL, OPERATOR_STACK_OFFSET + (i) * 2))
+
+/* pops an operand; on an empty stack reports "operand expected" and gives an error node */
+u16 POP_OPERAND(void)
+{
+    u16 node = OPERAND_LIST_HEAD, result;
+    if (node == OPERAND_LIST_BASE) {
+        result = REPORT_EXPR_ERROR_PLAIN(MSG_OPERAND_EXPECTED, 0);
+        IN_ERROR_RECOVERY = 1;
+    } else {
+        result = EXPR_W(node, EXPR_RIGHT);
+        OPERAND_LIST_HEAD = EXPR_W(node, EXPR_LEFT);
+        FREE_EXPR_NODE(node);
+    }
+    return result;
+}
+
+/* pushes an operator code; more than 80h is "expression too complex" */
+void PUSH_OPERATOR(u16 op)
+{
+    if (OPERATOR_STACK_DEPTH >= 0x80) {
+        REPORT_CURRENT_TOKEN(MSG_EXPRESSION_TOO);
+        IN_ERROR_RECOVERY = 1;
+    } else {
+        STK(OPERATOR_STACK_DEPTH) = op;
+        OPERATOR_STACK_DEPTH++;
+    }
+}
+
+/* '.' or '->' (the current token) after the operand on top of the stack: in C++ the
+   member is parsed by PARSE_MEMBER_SELECTOR; in C it must be an identifier, kept as a
+   member-name node */
+u16 PARSE_MEMBER_OPERATOR(void)
+{
+    u16 node = POP_OPERAND(), type;
+    node = MAKE_BINARY_NODE(CURRENT_TOKEN, node, 0);
+    ADVANCE_TOKEN();
+    if (CPP_MODE)
+        return PARSE_MEMBER_SELECTOR(node);
+    if (CURRENT_TOKEN == TOK_IDENT)
+        type = MAKE_MEMBER_NAME_NODE((u16)CURRENT_TOKEN_VALUE, 0);
+    else
+        type = REPORT_EXPR_ERROR_PLAIN(MSG_FIELD_IDENTIFIER, 0);
+    ADVANCE_TOKEN();
+    EXPR_W(node, EXPR_RIGHT) = type;
+    return node;
 }

@@ -10,9 +10,16 @@
 
    Carried from bc20/port/src/lexer/tokadv.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): NEXT_LITERAL_CHAR (the source the same); the file's other functions
-   are not translated yet. */
+   are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   ADVANCE_TOKEN (the same but for names and constants).
+
+   1.01: a token record is 20 bytes, its words aligned (2.0: 19), so ADVANCE_TOKEN copies
+   20; the empty lookahead is TOK_NONE, 81h in 1.01 (2.0: 82h). */
 #include "port.h"
 #include "data.h"
+#include "token.h"
 #include "protos.h"
 
 /* the next character of the current string literal, or -1 at its end (which clears
@@ -27,4 +34,31 @@ i16 NEXT_LITERAL_CHAR(u16 mode)
     if (character == -1)
         STRING_TOKEN_PENDING = 0;
     return character;
+}
+
+
+#define TOKEN_SIZE 20     /* 1.01: a token record is 20 bytes, its words aligned (2.0: 19) */
+#define KIND(t) W(t)
+
+/* move to the next token: drain the unread characters of a string literal (when
+   recording, STREAM_PATCH_LITERAL completes the recorded literal instead), note end of
+   input after a 0 token, then make the lookahead current and empty the lookahead */
+void ADVANCE_TOKEN(void)
+{
+    if (STRING_TOKEN_PENDING) {
+        u16 mode = 0;
+        if (RECORDING_TOKENS)
+            STREAM_PATCH_LITERAL();
+        else
+            while (NEXT_LITERAL_CHAR(mode++) != -1)
+                ;
+    }
+    if (!CURRENT_TOKEN && !END_OF_INPUT_SEEN)
+        END_OF_INPUT_SEEN = 1;
+    PEEK_TOKEN();
+    for (int i = 0; i < TOKEN_SIZE; i++)
+        B(fp_add(CURRENT_TOKEN_RECORD_P, i)) = B(fp_add(TOKEN_TYPE_P, i));
+    KIND(TOKEN_TYPE_P) = TOK_NONE;      /* 1.01: 81h (2.0: 82h) */
+    CURRENT_TOKEN = KIND(CURRENT_TOKEN_RECORD_P);
+    STRING_TOKEN_PENDING = CURRENT_TOKEN == 0x34;
 }

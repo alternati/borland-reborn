@@ -16,7 +16,10 @@
    Carried from bc20/port/src/parser/asmstmt.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): BCC_LEX_SKIP, BCC_NAME_COMPARE (the source the same); BCC_LEX_ADVANCE
    (the source the same but for names and constants); the file's other functions are not
-   translated yet. */
+   translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   BCC_LEX_SPECIAL (the source the same). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -72,4 +75,18 @@ void BCC_LEX_SKIP(void)
                 --INPUT_INDEX;
         }
     }
+}
+
+#define ASM_STATEMENT_CURSOR D(ASM_STATEMENT_CURSOR_P)         /* char far * */
+
+/* one character onto ASM_STATEMENT_BUFFER (at most 1E0h characters).  Overflow is
+   reported when the closing 0 is appended */
+void BCC_LEX_SPECIAL(i8 value)
+{
+    if (FP_OFF(ASM_STATEMENT_CURSOR) < (u16)(FP_OFF(ASM_STATEMENT_BUFFER_P) + 0x1E0)) {
+        farptr cursor = ASM_STATEMENT_CURSOR;
+        SB(cursor) = value;
+        ASM_STATEMENT_CURSOR = fp_add(cursor, 1);
+    } else if (value == 0)
+        BCC_NODE_ERROR(MSG_ASSEMBLER_STATEMENT);
 }

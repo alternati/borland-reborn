@@ -11,7 +11,13 @@
 
    Carried from bc20/port/src/heap/pools.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): POOL_ALLOC_REUSE, POOL_FREE_ITEM, POOL_TRIM (the source the same); the
-   file's other functions are not translated yet. */
+   file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   POOL_ALLOC (the same but for names and constants).
+
+   1.01: POOL_ALLOC reports "Out of memory" (MSG_OUT_MEMORY) when a pool would reach 64K;
+   1.01 has no "Compiler table limit exceeded" message (2.0's MSG_COMPILER_TABLE_LIMIT). */
 #include "port.h"
 #include "protos.h"
 #include "variadic.h"
@@ -44,4 +50,33 @@ void POOL_TRIM(farptr pool, u16 size)
         POOL(pool, 1) = capacity;
         RESIZE_POOL_BLOCK(pool, capacity);
     }
+}
+
+
+/* size bytes at the end of the pool, growing its block when the capacity is too small;
+   returns their offset */
+u16 POOL_ALLOC(farptr pool, u16 size)
+{
+    u16 result = POOL(pool, 2);
+    if ((u32)POOL(pool, 2) + size >= 0xFFFF)
+        REPORT_FATAL(MSG_OUT_MEMORY);       /* 1.01: no "Compiler table limit exceeded" message */
+    size += POOL(pool, 2);
+    if (POOL(pool, 1) < size) {
+        u16 capacity = POOL(pool, 1);
+        if (capacity < 0x100)
+            capacity = 0x100;
+        while (capacity < size) {
+            if (capacity <= 0x2000)
+                capacity <<= 1;
+            else if ((u32)capacity + 0x2000 > 0xFFFF) {   /* the add carries: clamp, stop */
+                capacity = 0xFFFF;
+                break;
+            } else
+                capacity += 0x2000;
+        }
+        RESIZE_POOL_BLOCK(pool, capacity);
+        POOL(pool, 1) = capacity;
+    }
+    POOL(pool, 2) = size;
+    return result;
 }

@@ -23,7 +23,15 @@
 
    Carried from bc20/port/src/parser/stmtc.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): BRANCH_IF_FALSE, BRANCH_IF_TRUE, EMIT_JUMP, ENTER_LOOP_WEIGHT,
-   LEAVE_LOOP_WEIGHT (the source the same); the file's other functions are not translated yet. */
+   LEAVE_LOOP_WEIGHT (the source the same); the file's other functions are not translated yet.
+
+   Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   WARN_IF_UNREACHABLE (the source the same); CHECK_EXPRESSION_EFFECT,
+   MARK_SYMBOLS_REFERENCED (the same but for names and constants).
+
+   1.01: MARK_SYMBOLS_REFERENCED decays an array through the C layout's fields,
+   TYPE_C_ELEMENT and TYPE_C_KIND; bc20/port's TYPE_TARGET and TYPE_KIND are the C++
+   record's in 1.01's fields.h (8, 2). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -96,4 +104,123 @@ void EMIT_JUMP(u16 first, u16 second, u16 third, u16 fourth, u16 fifth)
     u16 chain = BCC_TREE_SPECIAL;                   /* pascal: read before the call */
     u16 block = NEW_JUMP_BLOCK(first, second, third, fourth, fifth);
     APPEND_BLOCK_CHAIN(chain, block, (u16)LOOP_BLOCK_WEIGHT);
+}
+
+
+/* an expression used as a statement.  Warns "code has no effect" for an operator without
+   side effects (EXPR_OP_HAS_EFFECT) whose value is not void, looking into comma and ?:
+   operands.  As the value is discarded, x++ and x-- become x += and x -= (the step amount
+   is in the node already).  Then marks the symbols used */
+void CHECK_EXPRESSION_EFFECT(u16 node)
+{
+    u16 child;
+    if (node == 0)
+        return;
+    if (EXPR_W(node, EXPR_KIND) == TK_UNDEFINED)
+        return;
+    if (EXPR_W(node, EXPR_OP) == EOP_COMMA) {
+        CHECK_EXPRESSION_EFFECT(EXPR_W(node, EXPR_LEFT));
+        CHECK_EXPRESSION_EFFECT(EXPR_W(node, EXPR_RIGHT));
+    } else if (EXPR_W(node, EXPR_OP) == EOP_QUESTION) {
+        if (EXPR_W(node, EXPR_RIGHT) == 0)
+            return;
+        child = EXPR_W(EXPR_W(node, EXPR_RIGHT), EXPR_LEFT);
+        if (EXPR_W(child, EXPR_OP) == 0x35 && EXPR_W(child, EXPR_KIND) != TK_VOID)
+            child = EXPR_W(child, EXPR_LEFT);
+        CHECK_EXPRESSION_EFFECT(child);
+        child = EXPR_W(EXPR_W(node, EXPR_RIGHT), EXPR_RIGHT);
+        if (EXPR_W(child, EXPR_OP) == 0x35 && EXPR_W(child, EXPR_KIND) != TK_VOID)
+            child = EXPR_W(child, EXPR_LEFT);
+        CHECK_EXPRESSION_EFFECT(child);
+        MARK_SYMBOLS_REFERENCED(EXPR_W(node, EXPR_LEFT));
+    } else {
+        if (EXPR_W(node, EXPR_OP) == EOP_POSTINC)
+            EXPR_W(node, EXPR_OP) = EOP_ADD_ASSIGN;
+        else if (EXPR_W(node, EXPR_OP) == EOP_POSTDEC)
+            EXPR_W(node, EXPR_OP) = EOP_SUB_ASSIGN;
+        else {
+            if (EXPR_W(node, EXPR_OP) == 5 && CSYM_W(EXPR_W(node, EXPR_LEFT), CSYM_NAME) == 0)
+                return;
+            if (EXPR_W(node, EXPR_KIND) != TK_VOID && !EXPR_OP_HAS_EFFECT_AT(EXPR_W(node, EXPR_OP)))
+                REPORT_WARNING(MSG_CODE_HAS_NO_EFFECT);
+        }
+        MARK_SYMBOLS_REFERENCED(node);
+    }
+}
+
+/* walks an expression and sets the C symbol flags of the variables in it: 80h used, 40h
+   assigned, 100h address taken.  A local read before anything was assigned to it gets the
+   "possibly used before definition" warning.  Operators 5 and 6 are local and register
+   variable nodes, 1 other symbols, 33h a field selection that is looked through.  Taking
+   the address of an array also changes that node's type to the element type */
+void MARK_SYMBOLS_REFERENCED(u16 input)
+{
+    u16 child, node = input;
+    for (;;) {
+        if (!node)
+            return;
+        if (EXPR_I(node, EXPR_KIND) == TK_UNDEFINED)
+            return;
+        switch (EXPR_I(node, EXPR_OP)) {
+        case 5:
+        case 6:
+            if (!(CSYM_W(EXPR_I(node, EXPR_LEFT), CSYM_FLAGS) & 0x40))
+                WARN_USE_BEFORE_ASSIGN(EXPR_I(node, EXPR_LEFT));
+            /* fall through */
+        case 1:
+            CSYM_W(EXPR_I(node, EXPR_LEFT), CSYM_FLAGS) |= 0x80;
+            return;
+        case EOP_ASSIGN:
+            if (EXPR_I(node, EXPR_RIGHT))
+                MARK_SYMBOLS_REFERENCED(EXPR_I(node, EXPR_RIGHT));
+            child = EXPR_I(node, EXPR_LEFT);
+            if (EXPR_I(child, EXPR_OP) == 0x33)
+                child = EXPR_I(child, EXPR_LEFT);
+            if (EXPR_I(child, EXPR_OP) == 1) {
+                CSYM_W(EXPR_I(child, EXPR_LEFT), CSYM_FLAGS) |= 0xC0;
+                return;
+            }
+            if (EXPR_I(child, EXPR_OP) == 6 || EXPR_I(child, EXPR_OP) == 5) {
+                CSYM_W(EXPR_I(child, EXPR_LEFT), CSYM_FLAGS) |= 0x40;
+                return;
+            }
+            node = child;
+            continue;
+        case EOP_COMMA:
+            CHECK_EXPRESSION_EFFECT(EXPR_I(node, EXPR_LEFT));
+            node = EXPR_I(node, EXPR_RIGHT);
+            continue;
+        case 0x33:
+            node = EXPR_I(node, EXPR_LEFT);
+            continue;
+        case EOP_ADDR:
+            child = EXPR_I(node, EXPR_LEFT);
+            if (EXPR_I(child, EXPR_OP) == 1 || EXPR_I(child, EXPR_OP) == 6 || EXPR_I(child, EXPR_OP) == 5)
+                CSYM_W(EXPR_I(child, EXPR_LEFT), CSYM_FLAGS) |= 0x1C0;
+            if (EXPR_I(child, EXPR_KIND) == TK_ARRAY) {
+                /* 1.01: the C layout's element word and kind byte (TYPE_C_ELEMENT, TYPE_C_KIND) */
+                EXPR_I(child, EXPR_TYPE) = TYPE_W(EXPR_I(child, EXPR_TYPE), TYPE_C_ELEMENT);
+                EXPR_I(child, EXPR_KIND) = TYPE_B(EXPR_I(child, EXPR_TYPE), TYPE_C_KIND);
+            }
+            /* fall through */
+        default:
+            if (EXPR_I(node, EXPR_LEFT))
+                MARK_SYMBOLS_REFERENCED(EXPR_I(node, EXPR_LEFT));
+            node = EXPR_I(node, EXPR_RIGHT);
+            continue;
+        case EOP_CONST:
+        case 3:
+        case 4:
+        case 7:
+            return;
+        }
+    }
+}
+
+
+/* "unreachable code" when the reachability flag is 0 */
+void WARN_IF_UNREACHABLE(farptr value)
+{
+    if (W(value) == 0)
+        REPORT_WARNING(MSG_UNREACHABLE_CODE);
 }
