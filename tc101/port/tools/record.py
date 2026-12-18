@@ -124,7 +124,7 @@ INNER_BODIES = {
     "SIMPLIFY_BLOCK_ZERO_CONSTS": ("SIMPLIFY_ZERO_CONST_INSNS", 0x2F),  # CODEPASS.C, after its caller (no row)
     "PARAMS_UNCHANGED_BY_PROMOTE": ("SIZE_OF_TYPE_CHECKED", 0xCD),  # TYPEREC.C, ovr133:02B8, static near in 1.01 (no row)
     "INITTYPE": ("C9INIT", 0x0),                                  # INITTYPE.C, ovr062:0000: the row the target table names C9INIT
-    "ARRAY_DATA_LENGTH": ("BCC_INTEGER_COERCE", 0xFD),            # TYPEREC.C, ovr133:06FD after the switch table (its comment says 06F0), static far (no row)
+    "ARRAY_DATA_LENGTH": ("BCC_INTEGER_COERCE", 0xFD),            # TYPEREC.C, ovr133:06FD after the switch table (its comment said 06F0, since corrected), static far (no row)
 }
 
 

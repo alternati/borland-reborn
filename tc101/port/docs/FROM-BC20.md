@@ -46,7 +46,7 @@ piece of a code segment (and the gaps no source covers) with its file offset. So
   table: carry.tsv has it absent), each checked by its frame's bytes; stage 10c part 2 adds
   three more 1.01 statics with no row: PARAMS_UNCHANGED_BY_PROMOTE (SIZE_OF_TYPE_CHECKED+CDh,
   ovr133:02B8), ARRAY_DATA_LENGTH (BCC_INTEGER_COERCE+FDh, ovr133:06FD, after that row's
-  switch table; TYPEREC.C's comment says 06F0) and INITTYPE (C9INIT+0, the row the target
+  switch table; TYPEREC.C's comment said 06F0, since corrected) and INITTYPE (C9INIT+0, the row the target
   table names C9INIT). bc20/port's other 12
   are still to be found at TCC's offsets (at stage 10b, 21 C functions of `../tcc/src` had no
   offset, among them these). Without its entry a function is not a boundary of the

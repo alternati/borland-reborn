@@ -345,7 +345,7 @@ long far pascal BCC_INTEGER_COERCE(long value, unsigned char mode)   /* truncate
 extern unsigned int (far pascal *SIZE_OF_TYPE_CHECKED_HOOK)(unsigned int);
 extern int far pascal LOG2_POWER_OF_TWO(unsigned long);
 
-/* ---- ARRAY_DATA_LENGTH (ovr133:06F0) ---- */
+/* ---- ARRAY_DATA_LENGTH (ovr133:06FD) ---- */
 static long far pascal ARRAY_DATA_LENGTH(unsigned int node,unsigned int far *adjustment)   /* array bytes, with huge-array padding */
 {
     unsigned int alignment;
