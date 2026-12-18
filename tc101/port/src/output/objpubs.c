@@ -22,7 +22,13 @@
 
    Carried from bc20/port/src/output/objpubs.c, TCC.EXE's code being close to BCC.EXE's
    (carry.tsv: similar; tools/carrylist.py): OBJ_PUT_SYMBOL_NAME (the same but for names and
-   constants); the file's other functions are not translated yet. */
+   constants); the file's other functions are not translated yet.
+
+   Stage 10c part 4 carries ADD_EXTDEF_ENTRY, EMIT_EXTDEF_PUBDEF_RECORDS,
+   EMIT_FUNCTION_DEBUG_RECORD and EMIT_PUBDEF_RECORD. 1.01: no Windows mode and no export
+   COMENT; the address-taken test reads the SYM_FUNC_FLAGS byte; type ids are read from
+   TYPE_DEBUG_ID (2.0 called GET_TYPE_DEBUG_ID); EMIT_PUBDEF_RECORD has no 4000h value test;
+   the loops count STORAGE_RECORD_COUNT records from CSYM_PREP_RECSIZE. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -30,6 +36,30 @@
 #include "calls.h"
 #include "kind.h"
 #define OPTION_UNDERSCORES B(OPTION_UNDERSCORES_P)
+#define OPTION_SOURCE_DEBUG B(OPTION_SOURCE_DEBUG_P)
+#define OPTION_OVERLAY_CODE SB(OPTION_OVERLAY_CODE_P)
+#define STORAGE_CLASS(symbol) (SYM_B((symbol), SYM_STORAGE_CLASS) >> 3)
+
+static u16 symbol_segment(u16 node) { return (u16)CALL_FAR(GET_SYMBOL_SEGMENT_HOOK, A16(node)); }
+static u16 symbol_index(u16 node) { return (u16)CALL_FAR(SYMBOL_INDEX_HOOK, A16(node)); }
+static void set_segment(u16 node, u16 segment) { CALL_FAR(SET_SYMBOL_SEGMENT_HOOK, A16(node), A16(segment)); }
+static void set_offset(u16 node, u16 offset) { CALL_FAR(SET_SYMBOL_OFFSET_HOOK, A16(node), A16(offset)); }
+
+/* an unused symbol defined here: SYM_FLAGS 20h without 4 (SYF_COMPILER_MADE, SYF_USED) */
+static int unused(u16 symbol)
+{
+    return (SYM_B(symbol, SYM_FLAGS) & 0x20) && !(SYM_B(symbol, SYM_FLAGS) & 4);
+}
+
+/* the debug type records of symbol (the method type of a member function, and the class
+   of a member) */
+static void debug_types(u16 symbol, u16 tp)
+{
+    if (CPP_MODE && TYPE_W(tp, TYPE_KIND) == TK_FUNCTION && (SYM_B(symbol, SYM_FLAGS) & 0x10))
+        EMIT_DEBUG_METHOD_TYPE(symbol, GLOBAL_SCOPE_TAGS);
+    else
+        EMIT_DEBUG_TYPE(tp, GLOBAL_SCOPE_TAGS);
+}
 
 /* adds the object-file spelling of C++ symbol symbol to the record as a length-prefixed
    name: the mangled name for members and C++-linkage functions, the upper-case name for
@@ -59,4 +89,205 @@ void OBJ_PUT_SYMBOL_NAME(u16 symbol, i16 flag)
         for (; SB(p); p = fp_add(p, 1))
             OBJ_PUT_BYTE(B(p));
     }
+}
+
+/* adds external node to the pending EXTDEF record, or to a COMDEF record for a communal
+   variable, and gives it the next external index.  COMDEF entry: name, type index 0, then
+   61h (far: element count and element size) or 62h (near, in BSS: total size); a length is
+   one byte up to 80h, else 81h + word or 88h + dword.  With -v the record is written at
+   once and followed by the type records and a COMENT class E0h.  Returns the record type
+   used (8Ch or B0h) */
+i16 ADD_EXTDEF_ENTRY(u16 node)
+{
+    u16 symbol = GET_PREPARED_SYMBOL(node);
+    i16 mode = (CSYM_W(node, CSYM_PREP_FLAGS) & 0x80) ? 0xB0 : 0x8C;
+    set_offset(node, OBJ_EXTERN_INDEX++);
+    if (PENDING_EXTERN_RECORD_TYPE && PENDING_EXTERN_RECORD_TYPE != (u16)mode) {
+        OBJ_WRITE_RECORD((u8)PENDING_EXTERN_RECORD_TYPE);
+        OBJ_RESET_RECORD();
+    }
+    PENDING_EXTERN_RECORD_TYPE = (u16)mode;
+    OBJ_PUT_SYMBOL_NAME(symbol, 0);
+    OBJ_PUT_BYTE(0);
+    if (CSYM_W(node, CSYM_PREP_FLAGS) & 0x80) {
+        u16 tp = SYM_W(symbol, SYM_TYPE);
+        u32 size;
+        if (symbol_segment(node) != BSS_SEGMENT_ID) {
+            OBJ_PUT_BYTE(0x61);
+            size = 1;
+            while (TYPE_W(tp, TYPE_KIND) == TK_ARRAY) {
+                size *= TYPE_UL(tp, TYPE_ARRAY_COUNT);
+                tp = TYPE_W(tp, TYPE_TARGET);
+            }
+            if (size <= 0x80)
+                OBJ_PUT_BYTE((u8)size);
+            else if (size <= 0x7FFF) {
+                OBJ_PUT_BYTE(0x81);
+                OBJ_PUT_WORD((u16)size);
+            } else {
+                OBJ_PUT_BYTE(0x88);
+                OBJ_PUT_WORD((u16)size);
+                OBJ_PUT_WORD((u16)(size >> 16));
+            }
+        } else
+            OBJ_PUT_BYTE(0x62);
+        size = (u32)TYPE_SIZE(tp);
+        if (size <= 0x80)
+            OBJ_PUT_BYTE((u8)size);
+        else {
+            OBJ_PUT_BYTE(0x81);
+            OBJ_PUT_WORD((u16)size);
+        }
+    }
+    if (OPTION_SOURCE_DEBUG) {
+        u16 tp = SYM_W(symbol, SYM_TYPE);
+        OBJ_WRITE_RECORD((u8)mode);
+        debug_types(symbol, tp);
+        if (CPP_MODE && (SYM_B(symbol, SYM_FLAGS) & 0x10))
+            EMIT_DEBUG_TYPE(SYM_W(SYM_W(symbol, SYM_OWNER_CLASS), SYM_TYPE), GLOBAL_SCOPE_TAGS);
+        OBJ_RESET_RECORD();
+        OBJ_PUT_WORD(0xE000);
+        OBJ_PUT_INDEX(TYPE_W(tp, TYPE_DEBUG_ID));  /* 1.01: the type's word itself */
+        OBJ_WRITE_RECORD(0x88);
+        OBJ_RESET_RECORD();
+    } else if (!(OBJ_EXTERN_INDEX & 0x7F)) {
+        OBJ_WRITE_RECORD((u8)mode);
+        OBJ_RESET_RECORD();
+    }
+    return mode;
+}
+
+/* writes all external, communal and public records of the module.  base is added to the
+   offset of class-3 symbols that have no segment yet (placed in the data segment).  First
+   pass: EXTDEF/COMDEF entries for used externals, debug records for functions with
+   prepared flag 100h.  If floating point was used (CODE_OUTPUT_FLAGS bit 1) an extra
+   EXTDEF for "__turboFloat" is written, which probably makes the linker pull in the
+   floating-point start-up code.  Second pass: PUBDEF for publics; for overlay or Windows
+   code also LPUBDEF for far static functions whose address is taken (SYM_FUNC_FLAGS 8),
+   probably so the linker can make entry thunks for them.  Then the -v symbol records */
+void EMIT_EXTDEF_PUBDEF_RECORDS(u16 base)
+{
+    i16 mode = 0;
+    OBJ_RESET_RECORD();
+    PENDING_EXTERN_RECORD_TYPE = 0;
+    u16 node = CSYM_PREP_RECSIZE;       /* 1.01: counts STORAGE_RECORD_COUNT records (2.0: up to NODE_COUNT) */
+    for (u16 i = 1; i <= STORAGE_RECORD_COUNT; i++, node += CSYM_PREP_RECSIZE) {
+        u16 symbol = GET_PREPARED_SYMBOL(node);
+        if (STORAGE_CLASS(symbol) == 2) {
+            if (CSYM_W(node, CSYM_PREP_FLAGS) & 0x100)
+                EMIT_FUNCTION_DEBUG_RECORD(node);
+            else if ((SYM_B(symbol, SYM_FLAGS) & 6) || (CSYM_W(node, CSYM_PREP_FLAGS) & 0x80))
+                mode = ADD_EXTDEF_ENTRY(node);
+        } else if (STORAGE_CLASS(symbol) == 3 && (CSYM_W(node, CSYM_PREP_FLAGS) & 0x100))
+            EMIT_FUNCTION_DEBUG_RECORD(node);
+    }
+    if (CODE_OUTPUT_FLAGS & 2) {
+        if (PENDING_EXTERN_RECORD_TYPE == 0xB0) {
+            OBJ_WRITE_RECORD((u8)mode);
+            OBJ_RESET_RECORD();
+        }
+        OBJ_PUT_NAME(STR_TURBOFLOAT_P);
+        OBJ_PUT_BYTE(0);
+        OBJ_WRITE_RECORD(0x8C);
+    } else if (PENDING_EXTERN_RECORD_TYPE)
+        OBJ_WRITE_RECORD((u8)PENDING_EXTERN_RECORD_TYPE);
+    node = CSYM_PREP_RECSIZE;
+    for (u16 i = 1; i <= STORAGE_RECORD_COUNT; i++, node += CSYM_PREP_RECSIZE) {
+        u16 symbol = GET_PREPARED_SYMBOL(node);
+        switch (STORAGE_CLASS(symbol)) {
+        case 1:
+            EMIT_PUBDEF_RECORD(node, 0);
+            break;
+        case 3:
+            if (unused(symbol))
+                break;
+            if (!symbol_segment(node)) {
+                set_segment(node, DATA_SEGMENT_ID);
+                set_offset(node, symbol_index(node) + base);
+            }
+            if (OPTION_OVERLAY_CODE) {          /* 1.01: no Windows mode */
+                u16 tp = SYM_W(symbol, SYM_TYPE);
+                if (TYPE_W(tp, TYPE_KIND) == TK_FUNCTION && (TYPE_B(tp, TYPE_FUNC_FLAGS) & 1) &&
+                    (SYM_B(symbol, SYM_FUNC_FLAGS) & SYMF_ADDRESS_TAKEN))      /* 1.01: a byte */
+                    EMIT_PUBDEF_RECORD(node, 1);
+            }
+            break;
+        }
+    }
+    if (OPTION_SOURCE_DEBUG)
+        BCC_SYMBOL_SWEEP();
+}
+
+/* writes a COMENT class ECh record for function node: name, debug type index and a flag
+   byte (18h, or 98h for calling convention 4, when prepared flag 20h is set).  With -v the
+   function's type records come first.  Skipped for an unused symbol defined here.  Any
+   pending EXTDEF/COMDEF is written out first */
+void EMIT_FUNCTION_DEBUG_RECORD(u16 node)
+{
+    u16 symbol = GET_PREPARED_SYMBOL(node);
+    u16 tp = SYM_W(symbol, SYM_TYPE);
+    if (STORAGE_CLASS(symbol) == 3 && unused(symbol))
+        return;
+    if (PENDING_EXTERN_RECORD_TYPE) {
+        OBJ_WRITE_RECORD((u8)PENDING_EXTERN_RECORD_TYPE);
+        OBJ_RESET_RECORD();
+    }
+    if (OPTION_SOURCE_DEBUG) {
+        if (CPP_MODE && TYPE_W(tp, TYPE_KIND) == 0x12 && (SYM_B(symbol, SYM_FLAGS) & 0x10))
+            EMIT_DEBUG_METHOD_TYPE(symbol, GLOBAL_SCOPE_TAGS);
+        else
+            EMIT_DEBUG_TYPE(tp, GLOBAL_SCOPE_TAGS);
+        OBJ_RESET_RECORD();
+    }
+    OBJ_PUT_WORD(0xEC00);
+    OBJ_PUT_SYMBOL_NAME(symbol, 0);
+    OBJ_PUT_INDEX(TYPE_W(tp, TYPE_DEBUG_ID));      /* 1.01: the type's word itself (2.0 calls GET_TYPE_DEBUG_ID) */
+    OBJ_PUT_BYTE((GET_PREPARED_FLAGS(node) & 0x20) ? (TYPE_B(tp, TYPE_CALL_CONV) == 4 ? 0x98 : 0x18) : 0);
+    OBJ_WRITE_RECORD(0x88);
+    OBJ_RESET_RECORD();
+    PENDING_EXTERN_RECORD_TYPE = 0;
+}
+
+/* writes one PUBDEF (flag 0) or LPUBDEF (flag 1) record for node: group index (the
+   segment's group, or 0), segment index, name, offset, type 0.  A symbol without a segment
+   is placed in the data segment, after the segment's current size.  A symbol in a virtual
+   segment (id 4000h and up) gets no PUBDEF here.  With -v and flag 0 a COMENT class E1h
+   with the type follows; an exported symbol (prepared flag 200h) also gets an export
+   COMENT (class A0h, subtype 2) */
+void EMIT_PUBDEF_RECORD(u16 node, i16 flag)
+{
+    u16 symbol = GET_PREPARED_SYMBOL(node);
+    i16 value = (i16)symbol_segment(node);
+    if (!value)
+        value = (i16)DATA_SEGMENT_ID;
+    u16 handle = FIND_SEGMENT((u16)value);
+    i16 count = SEGDEF_W(handle, SEGDEF_GROUP) ? (i16)SEGDEF_W(SEGDEF_W(handle, SEGDEF_GROUP), SEGDEF_GROUP) : 0;
+    /* 1.01: no virtual segments (2.0 writes no PUBDEF from id 4000h) */
+    OBJ_RESET_RECORD();
+    OBJ_PUT_BYTE((u8)count);
+    OBJ_PUT_BYTE((u8)value);
+    if (!symbol_segment(node)) {
+        set_segment(node, DATA_SEGMENT_ID);
+        set_offset(node, symbol_index(node) + SEGDEF_W(handle, SEGDEF_SIZE));
+    }
+    OBJ_PUT_SYMBOL_NAME(symbol, 0);
+    OBJ_PUT_WORD(symbol_index(node));
+    OBJ_PUT_BYTE(0);
+    OBJ_WRITE_RECORD(flag ? 0xB6 : 0x90);
+    if (!flag && OPTION_SOURCE_DEBUG) {
+        u16 tp = SYM_W(symbol, SYM_TYPE);
+        debug_types(symbol, tp);
+        if (CPP_MODE && (SYM_B(symbol, SYM_FLAGS) & 0x10))
+            EMIT_DEBUG_TYPE(SYM_W(SYM_W(symbol, SYM_OWNER_CLASS), SYM_TYPE), GLOBAL_SCOPE_TAGS);
+        OBJ_RESET_RECORD();
+        OBJ_PUT_WORD(0xE100);
+        OBJ_PUT_INDEX(TYPE_W(tp, TYPE_DEBUG_ID));  /* 1.01: the type's word itself */
+        if (TYPE_W(tp, TYPE_KIND) == TK_FUNCTION && (CSYM_W(node, CSYM_PREP_FLAGS) & 0x20))
+            count = TYPE_B(tp, TYPE_CALL_CONV) == 4 ? 0x98 : 0x18;
+        else
+            count = 0;
+        OBJ_PUT_BYTE((u8)count);
+        OBJ_WRITE_RECORD(0x88);
+    }
+    /* 1.01: no export COMENT (2.0's class A0h for prepared flag 200h: _export) */
 }

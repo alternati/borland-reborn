@@ -22,7 +22,12 @@
 
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    EMIT_LOCAL_LABEL, EMIT_ASM_LINE_MARK, EMIT_PROC_ENDP, EMIT_SEGMENT_END (the source the
-   same). */
+   same).
+
+   Stage 10c part 4 carries ALIGN_ASM_DATA_EVEN, EMIT_DB_DATA, EMIT_DD_ADDRESS,
+   EMIT_DW_ADDRESS, EMIT_PROC_BEGIN, EMIT_PROC_OR_LABEL and RESERVE_DATA_BYTES. 1.01:
+   EMIT_DB_DATA writes the byte before it tests the line length; the address forms have no
+   64K test; the label-kind table holds near pointers from kind 1. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -63,6 +68,7 @@ void EMIT_LOCAL_LABEL(u16 value)
 
 
 #define DEBUG_STATE SW(DEBUG_STATE_P)
+#define CODE_SEGMENT_ID W(CODE_SEGMENT_ID_P)
 #define OPTION_SOURCE_DEBUG B(OPTION_SOURCE_DEBUG_P)
 
 static void put_pool_string(u16 offset) { PUT_FAR_STRING(offset, FP_OFF(STRING_POOL_SEG_P)); }
@@ -111,4 +117,151 @@ void EMIT_SEGMENT_END(void)
     }
     SELECTED_SEGDEF_ENTRY = 0;
     DEBUG_STATE = 0;
+}
+
+/* for an alignment of 2 or more, adds one byte when the segment size is odd */
+void ALIGN_ASM_DATA_EVEN(i16 value)
+{
+    if (value >= 2 && (SEGDEF_L(SELECTED_SEGDEF_ENTRY, SEGDEF_SIZE) & 1))
+        RESERVE_DATA_BYTES(1);
+}
+
+/* writes "\tdb\t<value>" for one data byte and marks the segment as holding data.  1.01:
+   the line is written first, then the 64 KB test and the size (2.0: the test and the size
+   first) */
+void EMIT_DB_DATA(u8 value)
+{
+    u16 node = SELECTED_SEGDEF_ENTRY;
+    SEGDEF_W(node, SEGDEF_FIRST_BLOCK) = 1;
+    PUT_CODE_STRING(STR_DB_2_P);
+    EMIT_SIGNED_DECIMAL(value);
+    PUT_CODE_STRING(STR_CRLF_3_P);
+    if (SEGDEF_L(node, SEGDEF_SIZE) >= 0x10000L)
+        REPORT_FATAL(MSG_TOO_MUCH_GLOBAL_DATA, SEGDEF_W(node, SEGDEF_NAME));
+    SEGDEF_L(node, SEGDEF_SIZE) += 1;
+}
+
+/* writes "<directive>[group:]name[+value]" for an address of size bytes and grows the
+   segment by that.  1.01: no 64 KB test (2.0 reports too much global data) */
+static void emit_address(u16 name, u16 value, u16 size, farptr directive)
+{
+    SEGDEF_L(SELECTED_SEGDEF_ENTRY, SEGDEF_SIZE) += size;
+    SEGDEF_W(SELECTED_SEGDEF_ENTRY, SEGDEF_FIRST_BLOCK) = 1;
+    PUT_CODE_STRING(directive);
+    EMIT_GROUP_PREFIX(name);
+    name_of(name);
+    if (value) {
+        PUT_CODE_CHAR('+');
+        EMIT_DECIMAL(value);
+    }
+    PUT_CODE_STRING(STR_CRLF_3_P);
+}
+
+/* "\tdd\t[group:]name[+value]", a far address */
+void EMIT_DD_ADDRESS(u16 name, u16 value)
+{
+    emit_address(name, value, 4, STR_DD_P);
+}
+
+/* "\tdw\t[group:]name[+value]", a near address */
+void EMIT_DW_ADDRESS(u16 name, u16 value)
+{
+    emit_address(name, value, 2, STR_DW_2_P);
+}
+
+/* makes segment id value the one the text is written into, writing the segment header
+   first (and the file header on first use, ASM_OUTPUT_FLAGS bit 0).  value 0 only closes
+   the open segment.  DEBUG_STATE is -1 during the switch and then holds the new segment's
+   index.  Returns the id selected (by SELECT_SEGMENT), or the previous id when value is 0 */
+u16 EMIT_PROC_BEGIN(u16 value)
+{
+    if (!(ASM_OUTPUT_FLAGS & 1))
+        EMIT_ASM_HEADER();
+    if (SELECTED_SEGMENT_ID == value)
+        return value;
+    DEBUG_STATE = -1;
+    EMIT_SEGMENT_END();
+    u16 old = SELECTED_SEGMENT_ID;
+    if (value == 0) {
+        SELECTED_SEGMENT_ID = 0;
+        return old;
+    }
+    value = SELECT_SEGMENT(value);
+    u16 entry = SELECTED_SEGDEF_ENTRY;
+    u16 outer = SEGDEF_W(entry, SEGDEF_PARENT_ID) & 0x7FFF;
+    if (outer)
+        entry = FIND_SEGMENT(outer);
+    put_pool_string(SEGDEF_W(entry, SEGDEF_NAME));
+    PUT_CODE_STRING(STR_SEGMENT_P);
+    if (SEGDEF_B(entry, SEGDEF_ALIGN) == 16)
+        PUT_CODE_STRING(STR_PARA_P);
+    else if (SEGDEF_SC(entry, SEGDEF_ALIGN) > 1)
+        PUT_CODE_STRING(STR_WORD_P);
+    else
+        PUT_CODE_STRING(STR_BYTE_P);       /* 1.01: STR_BYTE itself (2.0: STR_BYTE+1) */
+    PUT_CODE_STRING(STR_PUBLIC_P);
+    if (B(MK_FP(STRING_POOL_SEG, SEGDEF_W(entry, SEGDEF_CLASS_NAME)))) {
+        PUT_CODE_CHAR('\'');
+        put_pool_string(SEGDEF_W(entry, SEGDEF_CLASS_NAME));
+        PUT_CODE_CHAR('\'');
+    }
+    PUT_CODE_STRING(STR_CRLF_3_P);
+    DEBUG_STATE = (i16)SEGDEF_W(entry, SEGDEF_INDEX);
+    if (outer) {
+        put_pool_string(SEGDEF_W(SELECTED_SEGDEF_ENTRY, SEGDEF_NAME));
+        PUT_CODE_STRING(STR_SEGMENT_VIRTUAL_P);
+    }
+    return value;
+}
+
+/* places symbol value at the current position and, for kinds 1 and 3 (public or defined
+   here), writes its label: a function (element kind 18) gets "\tassume\tcs:<group or code
+   segment>" and "name\tproc\tfar" or "near" (FLAG_HOOK bit 0 = far); data gets
+   "name\tlabel\t<type>" */
+void EMIT_PROC_OR_LABEL(u16 value)
+{
+    SET_SYMBOL_AT_CURRENT_POS(value);
+    u16 kind = (u16)CALL_FAR(GET_SYMBOL_KIND_HOOK, A16(value));
+    if (kind != 1 && (u16)CALL_FAR(GET_SYMBOL_KIND_HOOK, A16(value)) != 3)
+        return;
+    if ((u8)CALL_FAR(SYMBOL_ELEMENT_KIND_HOOK, A16(value)) == 18) {
+        PUT_CODE_STRING(STR_ASSUME_CS_P);
+        u16 segment = FIND_SEGMENT(CODE_SEGMENT_ID);
+        if ((i16)SEGDEF_W(segment, SEGDEF_PARENT_ID) > 0)
+            segment = FIND_SEGMENT(SEGDEF_W(segment, SEGDEF_PARENT_ID));
+        u16 name;
+        if (SEGDEF_W(segment, SEGDEF_GROUP))
+            name = SEGDEF_W(SEGDEF_W(segment, SEGDEF_GROUP), SEGGRP_NAME);
+        else
+            name = SEGDEF_W(segment, SEGDEF_NAME);
+        put_pool_string(name);
+        PUT_CODE_STRING(STR_CRLF_3_P);
+        name_of(value);
+        PUT_CODE_STRING(STR_PROC_P);
+        u16 type = (u16)CALL_FAR(TYPE_HOOK, A16(value));
+        if ((u16)CALL_FAR(FLAG_HOOK, A16(type)) & 1)
+            PUT_CODE_STRING(STR_FAR_2_P);
+        else
+            PUT_CODE_STRING(STR_NEAR_2_P);
+    } else {
+        name_of(value);
+        PUT_CODE_STRING(STR_LABEL_P);
+        /* 1.01: a table of near pointers from kind 1 (2.0: far pointers from kind 0) */
+        PUT_CODE_STRING(DSPTR(ASM_TYPE_NAME_TABLE_AT((u8)CALL_FAR(SYMBOL_ELEMENT_KIND_HOOK, A16(value)) - 1)));
+    }
+    PUT_CODE_STRING(STR_CRLF_3_P);
+}
+
+/* writes "\tdb\t<amount> dup (0)" (or "dup (?)" if the segment has no initialized data
+   yet) and grows the segment.  More than 64 KB in a segment is fatal */
+void RESERVE_DATA_BYTES(u16 amount)
+{
+    u16 record = SELECTED_SEGDEF_ENTRY;
+    i32 total = SEGDEF_L(record, SEGDEF_SIZE) + amount;
+    if (total > 0x10000L)
+        REPORT_FATAL(MSG_TOO_MUCH_GLOBAL_DATA, SEGDEF_W(record, SEGDEF_NAME));
+    SEGDEF_L(record, SEGDEF_SIZE) = total;
+    PUT_CODE_STRING(STR_DB_2_P);
+    EMIT_DECIMAL(amount);
+    PUT_CODE_STRING(SEGDEF_W(record, SEGDEF_FIRST_BLOCK) != 0 ? STR_DUP_0_P : STR_DUP_P);
 }

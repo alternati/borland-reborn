@@ -32,7 +32,10 @@
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    OBJ_WRITE_SEGMENT_DATA (the same but for names and constants).
 
-   1.01: OBJ_WRITE_SEGMENT_DATA also sums the bytes written, a total nothing reads. */
+   1.01: OBJ_WRITE_SEGMENT_DATA also sums the bytes written, a total nothing reads.
+
+   Stage 10c part 4 carries OBJ_PATCH_FIXUP_WORD, OBJ_WRITE_FILE_ENTRY and OBJ_WRITE_FIXUP
+   (1.01: no Windows test). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -44,6 +47,26 @@
 
 #define CURSOR OBJ_RECORD_CURSOR
 #define BUFFER FP_OFF(TOKEN_TEXT_BUFFER_P)
+
+#define OPTION_WINDOWS_MODE B(OPTION_WINDOWS_MODE_P)
+static void put_raw_byte(u8 value);
+static u16 symbol_kind(u16 symbol) { return (u16)CALL_FAR(GET_SYMBOL_KIND_HOOK, A16(symbol)); }
+static u16 symbol_index(u16 symbol) { return (u16)CALL_FAR(SYMBOL_INDEX_HOOK, A16(symbol)); }
+static u16 symbol_segment(u16 symbol) { return (u16)CALL_FAR(GET_SYMBOL_SEGMENT_HOOK, A16(symbol)); }
+/* the frame and target of a fixup in segment record segment: its group and segment, or
+   just the segment */
+static void put_segment_target(u16 segment, int byte_index)
+{
+    if (SEGDEF_W(segment, SEGDEF_GROUP)) {
+        put_raw_byte(0x14);
+        OBJ_PUT_INDEX(SEGDEF_W(SEGDEF_W(segment, SEGDEF_GROUP), SEGDEF_GROUP));
+    } else
+        put_raw_byte(0x54);
+    if (byte_index)
+        put_raw_byte((u8)SEGDEF_W(segment, SEGDEF_INDEX));
+    else
+        OBJ_PUT_INDEX(SEGDEF_W(segment, SEGDEF_INDEX));
+}
 
 /* the next record byte, as an lvalue, then the cursor moves past it */
 static void put_raw_byte(u8 value) { B(DSPTR(CURSOR)) = value; CURSOR++; }
@@ -385,4 +408,117 @@ void OBJ_WRITE_SEGMENT_DATA(u16 node)
         OBJ_END_RECORD();
         OBJ_WRITE_RECORD(0x9C);
     }
+}
+
+/* adds amount to the data word at offset of data block block in segment node (the bytes
+   live in a heap buffer reached through SEGDEF_BUFFER_HANDLE, starting at segment offset
+   SEGDEF_BUFFER_BASE); used to put the known part of a fixup's value into the data */
+void OBJ_PATCH_FIXUP_WORD(u16 node, u16 block, u16 offset, u16 amount)
+{
+    u16 position = offset + SEGBLK_W(block, SEGBLK_START);
+    u16 relative = position - SEGDEF_W(node, SEGDEF_BUFFER_BASE);
+    W(MK_FP(BUFFER_SEGMENT(node), relative)) += amount;
+}
+
+/* writes a COMENT class E8h naming source file record node (the first record of the same
+   file is used).  The first time: byte 0, the name and the file's time stamp, and the file
+   gets the next free debug index (largest so far + 1); later times: just that index.  The
+   80-byte path copy sits at bp-56h in BCC's frame */
+void OBJ_WRITE_FILE_ENTRY(u16 node)
+{
+    u16 maximum = 0;
+    CURSOR = BUFFER;
+    put_raw_word(0xE800);
+    if (SRCFILE_W(node, SRCFILE_FIRST_NODE))
+        node = SRCFILE_W(node, SRCFILE_FIRST_NODE);
+    if (!SRCFILE_W(node, SRCFILE_DEBUG_INDEX)) {
+        put_raw_byte(0);
+        OBJ_PUT_NAME(MK_FP(STRING_POOL_SEG, SRCFILE_W(node, SRCFILE_NAME)));
+        u16 mark = scratch_mark();
+        farptr path = scratch_alloc(0x56);
+        STRING_COPY(path, MK_FP(STRING_POOL_SEG, SRCFILE_W(node, SRCFILE_NAME)));
+        u32 stamp = (u32)FILE_TIME(path);
+        scratch_release(mark);
+        put_raw_byte((u8)stamp);
+        put_raw_byte((u8)(stamp >> 8));
+        put_raw_byte((u8)(stamp >> 16));
+        put_raw_byte((u8)(stamp >> 24));
+        for (u16 item = 2; item < SEGMENT_POOL_USED; item += 14)
+            if (SRCFILE_W(item, SRCFILE_DEBUG_INDEX) > maximum)
+                maximum = SRCFILE_W(item, SRCFILE_DEBUG_INDEX);
+        SRCFILE_W(node, SRCFILE_DEBUG_INDEX) = maximum + 1;
+    } else
+        OBJ_PUT_INDEX(SRCFILE_W(node, SRCFILE_DEBUG_INDEX));
+    OBJ_WRITE_RECORD(0x88);
+}
+
+/* adds one FIXUPP entry for relocation link of data block block in segment record.  By
+   RELOC_KIND: 6 is self-relative (a near call or jump): a target in the same segment is
+   resolved here and needs no fixup; 1 and 7 add a non-external target's offset to the data;
+   16 adds the location's own offset; 5 adds a constant (then has no symbol).  The locat
+   byte comes from FIXUP_CODE_TABLE[kind], with the high bits of the offset; for overlay or
+   Windows code a far pointer to a far function uses D4h instead, probably so the linker can
+   route it through an overlay or entry thunk.  The fix data byte then picks frame and
+   target: 14h group + segment, 54h segment, 16h group + external, 56h external, 46h
+   external with the location as frame; kind 10 uses the data segment as target.
+   GET_SYMBOL_KIND_HOOK: 2 external, 1/3/4 defined in a segment */
+void OBJ_WRITE_FIXUP(u16 record, u16 block, u16 link)
+{
+    u16 symbol = RELOC_W(link, RELOC_SYMBOL);
+    u16 offset = RELOC_W(link, RELOC_OFFSET);
+    u16 kind = RELOC_W(link, RELOC_KIND);
+    if (kind == 6) {
+        if (symbol_kind(symbol) != 2) {
+            u16 value = symbol_index(symbol);
+            if (symbol_segment(symbol) == SEGDEF_W(record, SEGDEF_INDEX))
+                value -= SEGBLK_W(block, SEGBLK_START) + offset + 2;
+            OBJ_PATCH_FIXUP_WORD(record, block, offset, value);
+            if (symbol_segment(symbol) == SEGDEF_W(record, SEGDEF_INDEX))
+                return;
+        }
+    } else if (kind == 1 || kind == 7) {
+        if (symbol_kind(symbol) != 2)
+            OBJ_PATCH_FIXUP_WORD(record, block, offset, symbol_index(symbol));
+    } else if (kind == 16)
+        OBJ_PATCH_FIXUP_WORD(record, block, offset, SEGBLK_W(block, SEGBLK_START) + offset);
+    else if (kind == 5 && symbol) {
+        OBJ_PATCH_FIXUP_WORD(record, block, offset, symbol);
+        symbol = 0;
+    }
+    i16 code = FIXUP_CODE_TABLE_AT(kind);
+    if (OPTION_OVERLAY_CODE && kind == 1 &&         /* 1.01: no Windows mode */
+        (u8)CALL_FAR(SYMBOL_ELEMENT_KIND_HOOK, A16(symbol)) == 0x12) {
+        u16 type = (u16)CALL_FAR(TYPE_HOOK, A16(symbol));
+        if ((u16)CALL_FAR(FLAG_HOOK, A16(type)) & 1)
+            code = 0xD4;
+    }
+    put_raw_byte((u8)((u8)code | (offset >> 8)));
+    put_raw_byte((u8)(offset & 0xFF));
+    if (kind == 0) {
+        OBJ_PATCH_FIXUP_WORD(record, block, offset, CSYM_W(symbol, CSYM_NEXT));
+        put_segment_target(record, 1);
+    } else if (kind == 5 || kind == 16)
+        put_segment_target(record, 0);
+    else if (RELOC_W(link, RELOC_KIND) == 10)
+        put_segment_target(FIND_SEGMENT(DATA_SEGMENT_ID), 0);
+    else if (RELOC_W(link, RELOC_KIND) == 11) {
+        put_raw_byte(0x46);
+        OBJ_PUT_INDEX(symbol_index(symbol));
+    } else
+        switch (symbol_kind(symbol)) {
+        case 2: {
+            u16 other = FIND_SEGMENT(symbol_segment(symbol));
+            if (symbol_segment(symbol) == 0xFFFF || !SEGDEF_W(other, SEGDEF_GROUP))
+                put_raw_byte(0x56);
+            else {
+                put_raw_byte(0x16);
+                OBJ_PUT_INDEX(SEGDEF_W(SEGDEF_W(other, SEGDEF_GROUP), SEGDEF_GROUP));
+            }
+            OBJ_PUT_INDEX(symbol_index(symbol));
+            break;
+        }
+        case 1: case 3: case 4:
+            put_segment_target(FIND_SEGMENT(symbol_segment(symbol)), 0);
+            break;
+        }
 }

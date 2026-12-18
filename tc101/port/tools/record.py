@@ -65,8 +65,12 @@ def layout():
 def stub_entry_offset(original, para, off):
     """the file offset of the code an overlay stub entry (para:off, CD 3F and the offset in
     the overlay) leads to, or None if para:off is not a stub entry"""
-    index = original.para_index.get(para)
-    if index not in original.stub or off < 0x20 or (off - 0x20) % 5:
+    # by the stub's own paragraph, not link.py's para_index: that keeps the first
+    # segment-table entry at a paragraph, and an empty entry can share the stub's (entry 51h
+    # and ovr053's stub, entry 53h, are both at 078Ch), which left the seven ovr053
+    # functions symbols.tsv names by stub at the stub's CD 3F, where no call is recorded
+    index = next((i for i, s in original.stub.items() if s["para"] == para), None)
+    if index is None or off < 0x20 or (off - 0x20) % 5:
         return None
     entries = original.stub[index]["entries"]
     k = (off - 0x20) // 5
@@ -243,7 +247,15 @@ def boundary(functions):
                     todo.append(c)
             else:
                 out.add(c)
-    return out
+    return out - RUN_THROUGH
+
+
+# statics of ../tcc/src the port translates as static helpers of their callers' file under
+# another name, protos.h giving theirs to another function: never a boundary of a recording,
+# the recorder runs through them as replay runs the helper.  EXPR_REGISTER_NEED: INLINEXP.C's
+# far static (ovr090:04AB, the name's offset here; inlinexp.c's param_index), FLOWBLK.C's
+# near one (ovr143:0DDB) holding the name in protos.h and having no offset by it
+RUN_THROUGH = {"EXPR_REGISTER_NEED"}
 
 
 def main():

@@ -32,7 +32,10 @@
 
    1.01: the C layout by its names (TYPE_C_KIND, TYPE_C_ELEMENT, TYPE_C_ARRAY_HUGE) where
    bc20/port's C named 2.0's TYPE_KIND, TYPE_TARGET, TYPE_PARAMS; the token record 20 bytes;
-   the based pointer's base text is in STRING_POOL_SEG (2.0: POOL_HASH). */
+   the based pointer's base text is in STRING_POOL_SEG (2.0: POOL_HASH).
+
+   Stage 10c part 4 carries STCVT3 (set aside in part 3): its status word is a scratch word,
+   and replay.c maps TCC.EXE's stack address of it onto that word only below the arguments. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -302,6 +305,26 @@ u16 APPLY_BASED_POINTER_C(u16 node)
     for (int i = 0; i < TOKEN_RECORD_SIZE; i++)
         B(fp_add(TOKEN_TYPE_P, i)) = saved[i];
     return TYPECHECK_OPERATOR(8, base, node);
+}
+
+/* checks and converts the arguments left against the parameter list status of the
+   function named right (0 if called through a pointer); parameters left over give "too few
+   parameters in call".  flags is the function's ellipsis bit (4).  status lives in a
+   scratch word: TCC.EXE passes STCVT4 its own argument's address (&status), which replay
+   maps onto it (replay.c, mapped) */
+u16 STCVT3(u8 flags, u16 status, u16 left, u16 right)
+{
+    u16 mark = scratch_mark();
+    farptr list = scratch_alloc(2);
+    W(list) = status;
+    left = STCVT4(flags, list, left, right);
+    status = W(list);
+    scratch_release(mark);
+    if (status) {
+        DIAG_NAME_BUFFER = 0;
+        REPORT_ERROR(right ? MSG_TOO_FEW_PARAMETERS_46 : MSG_TOO_FEW_PARAMETERS, NAME_TEXT_COPY(right));
+    }
+    return left;
 }
 
 /* the call of expression (a function or a pointer to one) with the argument list value.

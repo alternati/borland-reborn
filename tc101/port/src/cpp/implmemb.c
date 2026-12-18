@@ -19,7 +19,11 @@
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    C12CHECK8 (the same but for names and constants).
 
-   1.01: MSG_NOT_ACCESSIBLE B5h (2.0: B6h). */
+   1.01: MSG_NOT_ACCESSIBLE B5h (2.0: B6h).
+
+   Stage 10c part 4 carries C12SPECIAL, C12COPY and C12CONSTRUCT (set aside in part 3, their
+   recordings now whole: record.py finds stub 078C's own entry). 1.01: SYM_FUNC_FLAGS is a
+   byte (set to 5, or-ed with 1); TYPE_OFFSET is TYPE_OFFSET_FAR's code. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -30,6 +34,69 @@
 #include "calls.h"
 #include "fields.h"
 #include "exprop.h"
+
+#define MODEL_FAR_CODE B(MODEL_FAR_CODE_P)
+
+/* an implicit special member: a function named TOKEN_NAMES[kind] (5 constructor, 6
+   destructor, 11 operator=) returning result with parameter list argument, public, inline
+   kind 2, of special kind mode (0 assignment, 1 copy constructor, 2 default constructor, 3
+   destructor), owned by ACTIVE_LIST (the class tag symbol), put in front of the member's
+   overload chain (the member is declared if needed).  Returns the symbol.  1.01: the
+   function flags SYM_FUNC_FLAGS are a byte (`mov byte`, `or byte`), a word in 2.0 */
+u16 C12SPECIAL(u16 kind, u16 mode, u16 result, u16 argument)
+{
+    u16 type = CREATE_TYPE(TK_FUNCTION);
+    TYPE_W(type, TYPE_TARGET) = result;
+    TYPE_W(type, TYPE_PARAMS) = argument;
+    TYPE_B(type, TYPE_FUNC_FLAGS) = MODEL_FAR_CODE ? 1 : 0x40;     /* FF_FAR, FF_NEAR */
+    TYPE_B(type, TYPE_CALL_CONV) = 1;                               /* CC_CDECL */
+    u16 symbol = ALLOC_SYMBOL_ENTRY(TOKEN_NAMES_AT(kind), 6);
+    SET_FUNCTION_SYMBOL_TYPE(symbol, 0, type, TOK_STATIC);
+    if (kind == TOK_DTOR)
+        SYM_W(symbol, SYM_FUNC_KIND) = 4;                           /* FK_DTOR */
+    else if (kind == TOK_CTOR)
+        SYM_W(symbol, SYM_FUNC_KIND) = 3;                           /* FK_CTOR */
+    else
+        SYM_W(symbol, SYM_FUNC_KIND) = 1;                           /* FK_OPERATOR */
+    SYM_W(symbol, SYM_NEXT_OVERLOAD) = 0;
+    SYM_B(symbol, SYM_INLINE_ACCESS) = SYM_B(symbol, SYM_INLINE_ACCESS) & 0xE3;
+    SYM_B(symbol, SYM_INLINE_ACCESS) = (SYM_B(symbol, SYM_INLINE_ACCESS) & 0xFC) | 2;
+    SYM_B(symbol, SYM_FLAGS) |= 0x33;
+    SYM_B(symbol, SYM_FUNC_FLAGS) = 5;                              /* 1.01: a byte */
+    SYM_W(symbol, SYM_OWNER_CLASS) = ACTIVE_LIST;
+    SYM_W(symbol, SYM_SPECIAL_KIND) = mode;
+    SYM_W(symbol, SYM_VIRTUAL_INDEX) = 0;
+    u16 member = FIND_MEMBER_BY_NAME(TOKEN_NAMES_AT(kind), STRUCT_BODY_TYPE);
+    if (!member)
+        member = DECLARE_MEMBER(TOKEN_NAMES_AT(kind), 3);
+    else
+        SYM_B(MEMBER_W(member, MEMB_VALUE), SYM_FUNC_FLAGS) |= 1;   /* 1.01: a byte */
+    SYM_W(symbol, SYM_NEXT_OVERLOAD) = MEMBER_W(member, MEMB_VALUE);
+    MEMBER_W(member, MEMB_VALUE) = symbol;
+    return symbol;
+}
+
+/* X& operator=(X&) (the parameter qualified by valid); TYPE_OFFSET (1.01's source:
+   TYPE_OFFSET_FAR, the same code) gives it a virtual slot when a base's is virtual */
+void C12COPY(u16 valid)
+{
+    u16 argument = CREATE_PARAM_RECORD(STRUCT_BODY_TYPE, valid, TOK_CLASS);
+    u16 symbol = C12SPECIAL(TOK_ASSIGN, 0, MAKE_POINTER_TYPE(STRUCT_BODY_TYPE, 0, 1), argument);
+    ADD_THIS_PARAMETER(STRUCT_BODY_TYPE, SYM_W(symbol, SYM_TYPE));
+    u16 index = TYPE_OFFSET(0, symbol);
+    SYM_W(symbol, SYM_VIRTUAL_INDEX) = index;
+}
+
+/* the copy constructor X(X&) (qualified by valid), with the hidden virtual-base flag when
+   the class has virtual bases */
+void C12CONSTRUCT(u8 inherited, u16 valid)
+{
+    u16 argument = CREATE_PARAM_RECORD(STRUCT_BODY_TYPE, valid, TOK_CLASS);
+    u16 symbol = C12SPECIAL(TOK_CTOR, 1, MAKE_POINTER_TYPE(STRUCT_BODY_TYPE, 0, 0), argument);  /* SMK_COPY_CTOR */
+    if (inherited)
+        ADD_HIDDEN_PARAMETER(SYM_W(symbol, SYM_TYPE), TOK_VIRTUAL);
+    ADD_THIS_PARAMETER(STRUCT_BODY_TYPE, SYM_W(symbol, SYM_TYPE));
+}
 
 /* the default constructor X(), with the hidden virtual-base flag when the class has
    virtual bases */
@@ -58,4 +125,3 @@ u8 C12CHECK8(u16 type)
     }
     return 1;
 }
-#define MODEL_FAR_CODE B(MODEL_FAR_CODE_P)

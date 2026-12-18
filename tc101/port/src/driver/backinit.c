@@ -17,13 +17,17 @@
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    CLEAR_BACKEND_STATE (the source the same).
 
-   1.01: CLEAR_BACKEND_STATE clears 44h bytes of NODE_SERIAL_COUNTER (2.0: 43h). */
+   1.01: CLEAR_BACKEND_STATE clears 44h bytes of NODE_SERIAL_COUNTER (2.0: 43h).
+
+   Stage 10c part 4 carries PRINT_USAGE_AND_EXIT (public in 1.01, the same code). */
 #include "port.h"
 #include "data.h"
 #include "protos.h"
 #include "calls.h"
 
 #define CURRENT_OWNER_TAG W(CURRENT_OWNER_TAG_P)
+
+
 
 /* a pool descriptor's growth step and unit set to amount, nothing used, and its first
    segment allocated */
@@ -82,4 +86,12 @@ void SHUT_DOWN_BACKEND(u16 value)
 void CLEAR_BACKEND_STATE(void)
 {
     RTL_MEMSET(NODE_SERIAL_COUNTER_P, 0, 0x44);   /* 1.01: 44h bytes (2.0: 43h) */
+}
+
+/* USAGE.C: called when BCC is started with no arguments: prints the long usage text that
+   begins "Syntax is: BCC [ options ] file[s]" and ends the program with exit status 0 */
+void PRINT_USAGE_AND_EXIT(void)
+{
+    WRITE_STDOUT_STRING(STR_SYNTAX_IS_BCC_OPTIONS_P);
+    C0_TERMINATE(0);
 }

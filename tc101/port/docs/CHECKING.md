@@ -31,21 +31,27 @@ python3 tools/inject.py NAME ... --variants 120   # those TCC.EXE never calls: m
 make check
 ```
 
-Measured on 12 cores with the 873 carried functions (stage 10c part 3): `record.py --all
---max 200` took about 33 min over all 1759 compile steps; `inject.py` for the functions the
-corpus does not reach, with 120 variants, about 28 min. `make check` replays 135301 calls
-of 868 functions, every one matching: 828 reached by the corpus, 40 only by injected
-calls. `make check` also runs
+Measured on 12 cores with the 973 carried functions (stage 10c part 4): `record.py --all
+--max 200` took about 33 min over all 1759 compile steps, and reached 925; 4 more
+(COMPILE_FILE_REPORT_ERRORS, COMPILE_ONE_FILE, LG0A1, PROCESS_FILE_ARGUMENT) gave calls
+when recorded on their own; `inject.py` for the 41 left, with 120 variants, about
+30 min. `make check` replays 151575 calls of 969 functions, every one matching: 929
+reached by the corpus, 40 only by injected calls. `make check` also runs
 `tools/aliascheck.py` and `tools/segorder.py`; both find nothing.
 
 Not checked: PARSE_ERROR_DIRECTIVE. TCC.EXE runs it (`#error`, in a gcc test), but no call
 is recorded, neither over the corpus, on its own, nor injected: it ends in REPORT_FATAL,
-which stops the compile, and the recorder writes no record of it (to look into). Nor
-C0RELINK (EXTDECL.C, a near function in overlay ovr053): the corpus never runs it, and
-inject.py finds no trigger, nothing in its overlay running over the corpus. Three
+which stops the compile, and the recorder writes no record of it (to look into).
+C0RELINK (EXTDECL.C, a near function in overlay ovr053), which the corpus never runs, now
+has 3 injected calls: with record.py finding stub 078C's own entry (stage 10c part 4),
+ovr053's functions run over the corpus and give inject.py a trigger. Three
 carried TASM routines no C header declares (RTL_INT64_TO_LDOUBLE, RTL_LDOUBLE_TO_INT64,
 RTL_LDOUBLE_SCALE_POW10) have no adapter, as in bc20/port, and are checked inside their
 translated callers' calls.
+
+Left out of the comparison as well: the BIOS clock (0040:006C, five bytes), which the
+emulator's timer advances whenever a tick falls in a call (it did in one injected call of
+RESERVE_ARRAY_REMAINDER); TCC.EXE never writes it.
 
 ### Functions TCC.EXE never calls
 
@@ -116,6 +122,16 @@ replayed against its records, then the error removed (`make check` passes again)
 | KIND_TIMES_10 (types, stage 10c part 3) | `kind * 10` (1.01: 12) | 0 of 200 |
 | SCAN_ASM_OPERANDS (parser, stage 10c part 3) | a pseudo-register entry of 2.0's 7 bytes (1.01: 8) | 175 of 200 |
 | PRAGMA_CODESEG (preproc, stage 10c part 3) | a class 2 segment, 2.0's Windows test left in | 5 of 15 |
+| C9TOKENS (driver, stage 10c part 4) | pseudo-register entries of 2.0's 7 bytes (1.01: 8) | 0 of 200 |
+| DEFINE_SEGMENT (output, stage 10c part 4) | a segment record of 2.0's 1Bh bytes (1.01: 1Ch) | 2 of 200 |
+| NEW_POINTER_TYPE (types, stage 10c part 4) | the target at 2.0's offset 3 (1.01: 4) | 0 of 200 |
+| BCC_STMT_BEGIN (parser, stage 10c part 4) | the first two specifier bytes swapped in AX | 80 of 200 |
+| SUBSTITUTE_PARAMETER (expr, stage 10c part 4) | param_index gives 0, not -1, for a name not in the map | 192 of 200 |
+
+Two more planted in stage 10c part 4 were not caught (200 of 200 each), so the records do
+not cover these cases: WARN_UNUSED_SYMBOLS reading an undefined tag's size at 2.0's
+offset 3, and BCC_STMT_BEGIN clearing DH. Which recorded calls would have to differ is not
+yet looked into.
 
 COMPARE_NAME's is not caught: no recorded call compares two bytes that differ by more than 127,
 where the two forms part. Nor STREAM_PUT_INT's first: no recorded call writes the value 254.

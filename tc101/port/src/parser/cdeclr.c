@@ -28,7 +28,12 @@
    TYPE_C_ARRAY_HUGE, where bc20/port's TYPE_KIND is the C++ record's word at 2 in 1.01.
 
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
-   PARSE_CV_QUALIFIERS (the same but for names and constants). */
+   PARSE_CV_QUALIFIERS (the same but for names and constants).
+
+   Stage 10c part 4 carries BCC_STMT_BEGIN (set aside in part 3). 1.01: it returns its
+   3-byte struct C16Spec in DX:AX (retf 4), the high byte of DX the caller's own (2.0
+   returned it through a hidden far pointer); genadapters.py's RETURN_OVERRIDES give it a
+   u32 return. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -155,6 +160,23 @@ void REPORT_TYPE_NOT_ALLOWED(void)
 
 struct Flags { i8 first, second, third; };
 
+/* ../tcc/src/include/SYMKIND.H: calling conventions, distances, function flags */
+#define CC_CDECL 1
+#define CC_PASCAL 2
+#define CC_REGISTER 3
+#define CC_INTERRUPT 4
+#define MOD_ES 1
+#define MOD_CS 2
+#define MOD_SS 3
+#define MOD_DS 4
+#define MOD_SEG 7
+#define MOD_NEAR 8
+#define MOD_FAR 9
+#define MOD_HUGE 10
+#define FF_LOADS_DS 2
+#define FF_SAVES_REGS 0x10
+#define FF_EXPORT 0x80
+
 /* the next token: the pushed-back one, or a new one from the lexer */
 static u16 next_token(void)
 {
@@ -164,6 +186,65 @@ static u16 next_token(void)
     }
     return (u16)LEX_NEXT_TOKEN();
 }
+
+/* any run of modifier keywords, added to the triple (high: third and a pad byte, low: first
+   and second), which is returned.  first is the calling convention (cdecl 1, pascal 2, 49h
+   3, interrupt 4), second the distance or segment (_es 1, _cs 2, _ss 3, _ds 4, _seg 7, near
+   8, far 9, huge 10), third a mask (_loadds 2, _saveregs 10h, _export 80h).  Repeats and
+   contradictions are "conflicting type modifiers" errors.  1.01: the triple comes back in
+   DX:AX, the argument's own words (`mov dx,[bp+8]; mov ax,[bp+6]`), so DH is the argument's
+   pad byte; BCC.EXE stores it through a hidden far pointer (bc20/port's result) */
+u32 BCC_STMT_BEGIN(u16 high, u16 low)
+{
+    struct Flags flags = { (i8)low, (i8)(low >> 8), (i8)high };
+    for (;;) {
+        i16 mask = 0, first = 0, second = 0;
+        switch (TOKEN_TYPE) {
+        case TOK_CDECL: first = CC_CDECL; break;
+        case TOK_PASCAL: first = CC_PASCAL; break;
+        case TOK_INTERRUPT: first = CC_INTERRUPT; break;
+        case 0x49: first = CC_REGISTER; break;
+        case TOK_LOADDS: mask = FF_LOADS_DS; break;
+        case TOK_EXPORT: mask = FF_EXPORT; break;
+        case TOK_SAVEREGS: mask = FF_SAVES_REGS; break;
+        case TOK_CS: second = MOD_CS; break;
+        case TOK_DS: second = MOD_DS; break;
+        case TOK_ES: second = MOD_ES; break;
+        case TOK_SS: second = MOD_SS; break;
+        case TOK_SEG: second = MOD_SEG; break;
+        case TOK_NEAR: second = MOD_NEAR; break;
+        case TOK_FAR: second = MOD_FAR; break;
+        case TOK_HUGE: second = MOD_HUGE; break;
+        default:
+            if (flags.first != 0 && flags.second <= MOD_SS && flags.second >= MOD_CS) {
+                flags.second = 0;
+                REPORT_ERROR(MSG_CONFLICTING_TYPE);
+            }
+            return (u32)((high & 0xFF00) | (u8)flags.third) << 16
+                 | (u16)((u8)flags.second << 8 | (u8)flags.first);
+        }
+        if (mask & flags.third)
+            REPORT_ERROR(MSG_CONFLICTING_TYPE);
+        flags.third |= mask;
+        if (first != 0) {
+            if (flags.first != 0)
+                REPORT_ERROR(MSG_CONFLICTING_TYPE);
+            flags.first = first;
+        }
+        if (second != 0) {
+            if (flags.second != 0)
+                REPORT_ERROR(MSG_CONFLICTING_TYPE);
+            flags.second = second;
+        }
+        if (flags.second == MOD_NEAR && flags.first == CC_INTERRUPT) {
+            REPORT_ERROR(MSG_CONFLICTING_TYPE);
+            flags.second = 0;
+        }
+        next_token();
+        LOGICAL_LINE = CURRENT_LINE;
+    }
+}
+
 /* const (1) and volatile (2) after a '*'; returns the flags */
 u16 PARSE_CV_QUALIFIERS(void)
 {

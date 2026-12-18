@@ -39,7 +39,15 @@
    RESET_WARNINGS_TO_DEFAULT, SAVE_WARNINGS_AS_DEFAULT (the same but for names and
    constants); RESTORE_OPTION_DEFAULT (the source the same).
 
-   1.01: 59 warning switches (2.0: 60). */
+   1.01: 59 warning switches (2.0: 60).
+
+   Stage 10c part 4 carries RECORD_SOURCE_NAME, SET_STRING_OPTION and COMPILE_ONE_FILE.
+   1.01: no ADD_PCH_DEPENDENCY; COMPILE_ONE_FILE takes the whole OPTION_FLAGS byte for C++,
+   folds no Windows mode in, keeps 6250 paragraphs free (2.0 100000 bytes) and passes the
+   region marks at TCC's stub paragraphs 091Dh, 0994h, 08DAh, 0991h; the option block is 86h
+   bytes (2.0 90h); COMMAND_OPTION_TABLE is TCC's DS:1704.  HANDLE_SUBTABLE_OPTION is left: a
+   recorded call reaches an option handler at 0000:0DC2 that names no known function, which
+   the replay cannot answer for. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -58,6 +66,29 @@
 #define ROW_VARIABLE(o) W(DSPTR((o) + 4))
 #define ROW_VALUE(o) W(DSPTR((o) + 6))
 #define VARIABLE_BYTE(o) SB(DSPTR(ROW_VARIABLE(o)))
+
+#define STRING_POOL_SEG W(STRING_POOL_SEG_P)
+#define COMMAND_OPTION_TABLE 0x1704     /* TCC (symbols.tsv; BCC 177E) */
+#define SEARCH_LIST D(SEARCH_LIST_P)
+#define STUB_SEG(para) ((u16)((para) + (DGROUP - DGROUP_PARA)))
+/* the placeholder overlays' stubs bounding the C++ and C regions: TCC's paragraphs.
+   COMPILE_ONE_FILE's code pushes segment-table entries times 8 (0438h, 0508h, 03D0h, 0500h:
+   entries 87h, A1h, 7Ah, A0h), which the overlay's fixups turn into those entries' stub
+   paragraphs (link.py's stub table; 08DAh is INIT_MEMORY_MANAGER's INIT_END_C_START_MARK
+   too; BCC's 0D2D, 0DA3, 0CEA, 0DA0) */
+#define CPP_REGION_START_MARK_SEG STUB_SEG(0x091D)
+#define CPP_REGION_END_MARK_SEG STUB_SEG(0x0994)
+#define INIT_END_C_START_MARK_SEG STUB_SEG(0x08DA)
+#define C_REGION_END_MARK_SEG STUB_SEG(0x0991)
+#define OPTION_FLAGS SB(OPTION_FLAGS_P)
+#define OPTION_COMPILE_VIA_ASM SB(OPTION_COMPILE_VIA_ASM_P)
+#define C31_MEMORY_OPTION SB(C31_MEMORY_OPTION_P)
+#define COMPILER_MODE B(COMPILER_MODE_P)
+#define INIT_OPTION W(INIT_OPTION_P)
+#define ERROR_COUNT W(ERROR_COUNT_P)
+
+/* 1.01's OptionBlock is 86h bytes (2.0: 90h) */
+static void copy_option_block(farptr to, farptr from) { memmove(at(to), at(from), 0x86); }
 
 /* abandons the current compile: long-jumps to COMPILE_ONE_FILE with code mode (3 to
    restart the compile through the assembler) */
@@ -425,4 +456,135 @@ i16 RESTORE_OPTION_DEFAULT(u16 option, farptr argument)
         return 0;
     keep_option_byte(option);
     return 1;
+}
+
+/* notes CURRENT_FILE_NAME as a source file of this compile (1.01: no ADD_PCH_DEPENDENCY
+   first, there being no precompiled headers).  Before the back end runs the name is appended to SOURCE_FILE_LIST, a list in the string
+   pool (link word, then the text); BEGIN_BACKEND_PHASE later hands the whole list to
+   EMIT_DEPENDENCY_HOOK.  Once the back end runs the name goes to EMIT_DEPENDENCY_HOOK at
+   once */
+void RECORD_SOURCE_NAME(void)
+{
+#define POOL_WORD(o) W(MK_FP(STRING_POOL_SEG, (o)))
+    if (SESSION_PHASE == 2) {
+        STRING_COPY(BCC_DEBUG_NAME_P, MK_FP(STRING_POOL_SEG, CURRENT_FILE_NAME));
+        CALL_FAR(D(EMIT_DEPENDENCY_HOOK_P), A32(BCC_DEBUG_NAME_P));
+        return;
+    }
+    u16 node = POOL_ALLOC(STRING_POOL_SEG_P, STRING_LENGTH(MK_FP(STRING_POOL_SEG, CURRENT_FILE_NAME)) + 3);
+    POOL_WORD(node) = 0;
+    STRING_COPY(MK_FP(STRING_POOL_SEG, node + STRPOOL_SRCLIST_NAME), MK_FP(STRING_POOL_SEG, CURRENT_FILE_NAME));
+    if (SOURCE_FILE_LIST == 0)
+        SOURCE_FILE_LIST = node;
+    else {
+        u16 link = SOURCE_FILE_LIST;
+        while (POOL_WORD(link) != 0)
+            link = POOL_WORD(link);
+        POOL_WORD(link) = node;
+    }
+#undef POOL_WORD
+}
+
+/* stores a MALLOC copy of the rest of the word into the row's far-pointer variable (file
+   and directory names such as -o, -n, -e) */
+i16 SET_STRING_OPTION(u16 option, farptr argument)
+{
+    farptr copy = MALLOC(STRING_LENGTH(argument) + 1);
+    STRING_COPY(copy, argument);
+    D(DSPTR(ROW_VARIABLE(option))) = copy;
+    return 1;
+}
+
+
+/* compiles one source file.  Returns 0 on success, 2 when there were errors or the compile
+   was abandoned by a long jump with code 2, 3 when abandoned with code 4.  is_cpp is 1 when
+   the file is compiled as C++ (-P given, OPTION_FLAGS bit 0, or the extension is .cpp), and
+   then the C++ front end runs (BEGIN_SESSION), else the C front end (COMPILE_C_SOURCE).
+   INIT_OPTION gets a new heap owner tag for everything the compile allocates; option_state
+   keeps the previous default tag so it can be restored at the end.  ASM_OUTPUT_PATH is the
+   output name without extension; when assembly was written PATH_PROCESS(path,1,0) runs TASM
+   on it and deletes the .asm file.  The 80-byte path sits at bp-52h in BCC's frame */
+i16 COMPILE_ONE_FILE(farptr name)
+{
+    u16 mark = scratch_mark();
+    farptr path = scratch_alloc(0x52);
+    FNSPLIT(name, 0, 0, 0, TOKEN_TEXT_BUFFER_P);
+    /* 1.01: the whole OPTION_FLAGS byte (2.0: bit 0) */
+    i16 is_cpp = OPTION_FLAGS || STRING_COMPARE(TOKEN_TEXT_BUFFER_P, STR_CPP_P) == 0;
+    SAVE_MALLOC_POOL_MARK_BODY();
+    u8 tag = ALLOCATE_OWNER_TAG();
+    INIT_OPTION = (u16)(i16)(i8)tag;
+    copy_option_block(SAVED_OPTION_BLOCK_P, OPTION_BLOCK_P);   /* 1.01: no Windows mode to fold in */
+    u8 option_state = GET_DEFAULT_OWNER_TAG();
+    i16 result = C45_SETJUMP(ERROR_JUMP_BUFFER_P);
+    if (result != 0) {
+        /* reached through a long jump: every open input file and macro context closed
+           first; codes 2 and 4 give up on this file; any other code (3) runs the compile
+           again, now writing assembly and assembling it */
+        if (CURRENT_FILE_CONTEXT != 0)
+            while (POP_INPUT_CONTEXT(1) != 0)
+                ;
+        if (result == 2 || result == 4) {
+            CALL_FAR(FINISH_COMPILATION_HOOK, A16(1));
+            RESTORE_MALLOC_POOL_MARK();
+            result = result == 2 ? 2 : 3;
+        } else {
+            CALL_FAR(FINISH_COMPILATION_HOOK, A16(1));
+            OPTION_COMPILE_VIA_ASM = 1;
+            COMPILER_MODE = 1;
+            if (is_cpp)
+                BEGIN_SESSION(name);
+            else
+                COMPILE_C_SOURCE(name);
+            if (ERROR_COUNT == 0) {
+                CALL_FAR0(BEGIN_BACKEND_OUTPUT_HOOK);
+                STRING_COPY(path, MK_FP(STRING_POOL_SEG, ASM_OUTPUT_PATH));
+            }
+            CALL_FAR(FINISH_COMPILATION_HOOK, A16(ERROR_COUNT));
+            if (ERROR_COUNT != 0)
+                result = 2;
+            else {
+                result = 0;
+                PATH_PROCESS(path, 1, 0);
+            }
+        }
+    } else {
+        /* the first entry: unless a memory limit was given, 100000 bytes of conventional
+           memory are kept free (too little is fatal).  The first compile also hands the
+           heap the program image between two one-byte placeholder overlays: those that
+           bound the C++ region for a C++ compile, those of the C region otherwise */
+        /* 1.01: in paragraphs, 6250 (100000/16), the shortfall shifted left by 4 to bytes */
+        if (C31_MEMORY_OPTION == 0 && C31_SET_MEMORY_LIMIT(6250L) < 6250L)
+            REPORT_FATAL(MSG_OUT_MEMORY);
+        HEAP_RESERVE_BYTES = (i32)((u32)(6250L - (i32)C31_MEMORY_LIMIT()) << 4);
+        if (COMPILE_FILE_COUNT++ == 0) {
+            if (is_cpp)
+                ADOPT_EXTERNAL_REGIONS(CPP_REGION_START_MARK_SEG, CPP_REGION_END_MARK_SEG);
+            else
+                ADOPT_EXTERNAL_REGIONS(INIT_END_C_START_MARK_SEG, C_REGION_END_MARK_SEG);
+        }
+        if (is_cpp)
+            BEGIN_SESSION(name);
+        else
+            COMPILE_C_SOURCE(name);
+        if (ERROR_COUNT == 0) {
+            CALL_FAR0(BEGIN_BACKEND_OUTPUT_HOOK);
+            STRING_COPY(path, MK_FP(STRING_POOL_SEG, ASM_OUTPUT_PATH));
+        }
+        CALL_FAR(FINISH_COMPILATION_HOOK, A16(ERROR_COUNT));
+        if (ERROR_COUNT != 0)
+            result = 2;
+        else {
+            result = 0;
+            if (OPTION_COMPILE_VIA_ASM != 0)
+                PATH_PROCESS(path, 1, 0);
+        }
+    }
+    SESSION_PHASE = 0;
+    copy_option_block(OPTION_BLOCK_P, SAVED_OPTION_BLOCK_P);
+    CURRENT_FILE_NAME = 0;
+    CURRENT_LINE = 0;
+    SET_DEFAULT_OWNER_TAG(option_state);
+    scratch_release(mark);
+    return result;
 }

@@ -40,7 +40,12 @@
 
    1.01: REPLAY_FUNCTION_BODY: TOK_NONE 81h, the token record 20 bytes; the parameter map's
    entries (struct C25Entry) are 10 bytes under -a and its count, list and result at AAh,
-   ACh, AEh (2.0: 9; 99h, 9Bh, 9Dh). */
+   ACh, AEh (2.0: 9; 99h, 9Bh, 9Dh).
+
+   Stage 10c part 4 carries SUBSTITUTE_PARAMETER and SUBSTITUTE_LVALUE_PARAM (set aside in
+   part 3), and param_index, 1.01's static EXPR_REGISTER_NEED (ovr090:04AB): the parameter's
+   index in the map, a call where bc20/port's C has the lookup inline; the recorder runs
+   through it (record.py RUN_THROUGH), its name being another function's in protos.h. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -348,3 +353,86 @@ u16 REPLAY_FUNCTION_BODY(u16 call, farptr context)
 
 #define MAP_RESULT(m) W(fp_add((m), 0xAE))   /* 1.01 (2.0: 9Dh) */
 #define FLAGS(t) EXPR_FLAGS_AT(TYPE_W((t), TYPE_KIND))
+
+/* the index of the parameter symbol name in the binding table, or -1.  1.01's static far
+   EXPR_REGISTER_NEED (ovr090:04AB), renamed in the port: protos.h gives that name to
+   FLOWBLK.C's near one (one argument), and the recorder runs through this one
+   (tools/record.py, RUN_THROUGH); bc20/port's binding_index, inline in 2.0 */
+static i16 param_index(u16 name, farptr map)
+{
+    i16 index;
+    for (index = 0; index < MAP_COUNT(map) && E_NAME(ENTRY(map, index)) != name; index++)
+        ;
+    if (MAP_COUNT(map) == index)
+        index = -1;
+    return index;
+}
+
+/* a parameter used as an lvalue (assigned, incremented, its address taken): a reference
+   parameter or a named object argument is put in directly; otherwise the argument is copied
+   once into a temporary that is used instead, since the function may change its copy.  For
+   "this" (index 0 in a member function) the temporary becomes the map's result and
+   CTOR_THIS_ASSIGNED records flag */
+u16 SUBSTITUTE_LVALUE_PARAM(u16 node, farptr map, u8 flag)
+{
+    if (OP(node) == EOP_DOT) {
+        u16 left = SUBSTITUTE_LVALUE_PARAM(LEFT(node), map, flag);
+        LEFT(node) = left;
+    } else if (OP(node) == EOP_SYMBOL) {
+        i16 index = param_index(LEFT(node), map);
+        if (index != -1) {
+            farptr entry = ENTRY(map, index);
+            if ((E_BY_REF(entry) || IS_NAMED_OBJECT_EXPR(E_VALUE(entry))) &&
+                (!(EXPR_B(node, EXPR_NODE_FLAGS) & 1) || index || !CURRENT_CLASS_TYPE)) {  /* ENF_ANALYZED */
+                if (E_TEMP(entry))
+                    LEFT(node) = E_TEMP(entry);
+                else {
+                    FREE_EXPR_NODE(node);
+                    node = COPY_EXPR_TREE(E_VALUE(entry));
+                    if (E_BY_REF(entry))
+                        EXPR_W(node, EXPR_TYPE) = E_TYPE(entry);
+                }
+            } else {
+                if (!E_TEMP(entry)) {
+                    u16 type = E_TYPE(entry);
+                    E_TEMP(entry) = CREATE_LOCAL_TEMP(type);
+                    u16 symbol = MAKE_SYMBOL_NODE(E_TEMP(entry));
+                    u16 copy = COPY_EXPR_TREE(E_VALUE(entry));
+                    u16 declaration = MAKE_BINARY_NODE(TOK_OP_INIT, symbol, copy);
+                    MAP_LIST(map) = JOIN_COMMA_EXPR(MAP_LIST(map), declaration);
+                }
+                if (index == 0 && CURRENT_CLASS_TYPE) {
+                    MAP_RESULT(map) = E_TEMP(entry);
+                    CTOR_THIS_ASSIGNED = flag;
+                }
+                LEFT(node) = E_TEMP(entry);
+            }
+        }
+    } else
+        node = SUBSTITUTE_PARAMETERS(node, map);
+    return node;
+}
+
+/* one use (a symbol leaf) of a parameter: its temporary, or a copy of the argument.  "this"
+   used as an object in a member function is made an address again */
+u16 SUBSTITUTE_PARAMETER(u16 node, farptr map)
+{
+    i16 index = param_index(LEFT(node), map);
+    if (index == -1)
+        return node;
+    SYM_B(LEFT(node), SYM_FLAGS) |= 4;                              /* SYF_USED */
+    u8 convert = (EXPR_B(node, EXPR_NODE_FLAGS) & 1) && index == 0 && CURRENT_CLASS_TYPE &&
+                 (!(FLAGS(TYPE_OF(node)) & KF_PTR_OR_SEG) || !(TYPE_B(TYPE_OF(node), TYPE_ATTRS) & 0x20));  /* TA_REFERENCE */
+    farptr entry = ENTRY(map, index);
+    if (E_TEMP(entry)) {
+        LEFT(node) = E_TEMP(entry);
+        return node;
+    }
+    FREE_EXPR_NODE(node);
+    node = COPY_EXPR_TREE(E_VALUE(entry));
+    if (E_BY_REF(entry) && !convert)
+        EXPR_W(node, EXPR_TYPE) = E_TYPE(entry);
+    if (convert)
+        node = MAKE_ADDRESS_OF(CONVERT_TO_RVALUE(node));
+    return node;
+}

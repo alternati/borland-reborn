@@ -27,7 +27,11 @@
    same).
 
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
-   COMPILE_FILE_REPORT_ERRORS (the source the same). */
+   COMPILE_FILE_REPORT_ERRORS (the source the same).
+
+   Stage 10c part 4 carries PATH_PROCESS, BCC_STRING_FILE_APPEND and PROCESS_FILE_ARGUMENT.
+   1.01: no Windows mode in TASM's /o test; the default extension .CPP or .C by OPTION_FLAGS
+   (no DEFAULT_SOURCE_EXT); BCC_STRING_FILE_APPEND's callback is TCC's code offset 050Ah. */
 #include "port.h"
 #include "data.h"
 #include "protos.h"
@@ -39,6 +43,17 @@
 #undef OPTION_OBJECT_NAME
 #undef LINK_OUTPUT_NAME
 #undef TASM_PROGRAM_NAME
+
+#define OPTION_OVERLAY_CODE B(OPTION_OVERLAY_CODE_P)
+#define OPTION_CALLING_CONVENTION B(OPTION_CALLING_CONVENTION_P)
+#define OPTION_SOURCE_DEBUG B(OPTION_SOURCE_DEBUG_P)
+#define OPTION_MEMORY_MODEL SB(OPTION_MEMORY_MODEL_P)
+#define OPTION_OBJECT_NAME D(OPTION_OBJECT_NAME_P)
+#define TASM_PROGRAM_NAME D(TASM_PROGRAM_NAME_P)
+#define ARGUMENT_LIST D(ARGUMENT_LIST_P)
+
+#define LG0A1_CODE 0x0000
+#define FILE_APPEND_CALLBACK_CODE 0x050A   /* TCC (BCC_STRING_FILE_APPEND pushes 050Ah; BCC 0524h) */
 
 /* writes text to the open output file (here the TLINK response file) */
 void PUT_STRING(farptr text)
@@ -391,5 +406,112 @@ void COMPILE_FILE_REPORT_ERRORS(farptr path)
     if (result || ERROR_COUNT) {
         RTL_DPRINTF(STR_ERRORS_IN_COMPILE_P, ERROR_COUNT);
         COMPILE_FAILED = 1;
+    }
+}
+
+/* assembles path with TASM.  The command tail is built in arguments+1 (RUN_PROGRAM puts
+   the length in arguments[0]):
+     path [/o] /D__model__ /D__conv__ /e|/r [/zi] /ml [ /arg ...] ,object  ;
+   where each /arg is one -T option's text.  /o is added for overlay or Windows code, /e
+   (emulator) or /r (real 8087) follows the float option, /zi only for a user .asm file
+   with -v.  mode 0 = the .asm BCC wrote under -B: the object goes to -o's name if given.
+   mode 1 = a user .asm file: the object goes to the output directory under the file's own
+   name.  remove_original nonzero deletes path after a good assembly.  TASM's exit code 11
+   stops BCC at once; any other nonzero code marks the compile failed.  The original builds
+   the command through near pointers into its stack, which is in DGROUP, so the port keeps
+   this frame (E6h bytes: original at bp-E6h, arguments at bp-94h, name at bp-10h) in the
+   near scratch area */
+void PATH_PROCESS(farptr path, u16 remove_original, u16 mode)
+{
+    u16 mark = near_scratch_mark();
+    farptr v = near_scratch_alloc(0xE6);
+    farptr original = v, arguments = fp_add(v, 0x52), name = fp_add(v, 0xD6);
+    farptr command = fp_add(arguments, 1);
+    /* no source position: messages printed from here carry no file and line */
+    LOGICAL_LINE = 0;
+    CURRENT_FILE_NAME = 0;
+    SLASH_FIX(path);
+    RTL_STRNCPY(original, path, 80);
+    FNSPLIT(path, 0, 0, name, 0);
+    STRIP_EXTENSION(path);
+    STRING_COPY(command, path);
+    if (OPTION_OVERLAY_CODE)                /* 1.01: no Windows mode */
+        STRING_APPEND(command, STR_O_P);
+    farptr model = 0;
+    switch (OPTION_MEMORY_MODEL) {
+    case 0: model = STR_D_TINY_P; break;
+    case 1: model = STR_D_SMALL_P; break;
+    case 2: model = STR_D_MEDIUM_P; break;
+    case 3: model = STR_D_COMPACT_P; break;
+    case 4: model = STR_D_LARGE_P; break;
+    case 5: model = STR_D_HUGE_P; break;
+    }
+    STRING_APPEND(command, model);
+    if (OPTION_CALLING_CONVENTION == 1)
+        STRING_APPEND(command, STR_D_PASCAL_P);
+    else if (OPTION_CALLING_CONVENTION == 2)
+        STRING_APPEND(command, STR_D_FASTCALL_P);
+    else
+        STRING_APPEND(command, STR_D_CDECL_P);
+    STRING_APPEND(command, OPTION_FLOAT_MODE == 1 ? STR_E_P : STR_R_P);
+    if (OPTION_SOURCE_DEBUG && mode)
+        STRING_APPEND(command, STR_ZI_P);
+    STRING_APPEND(command, STR_ML_P);
+    for (farptr argument = ARGUMENT_LIST; argument; argument = D(argument)) {
+        STRING_APPEND(command, STR_SPACE_SLASH_P);
+        STRING_APPEND(command, fp_add(argument, 4));
+    }
+    STRING_APPEND(command, STR_SPACE_COMMA_P);
+    if (!mode && OPTION_OBJECT_NAME) {
+        SLASH_FIX(OPTION_OBJECT_NAME);
+        STRING_APPEND(command, OPTION_OBJECT_NAME);
+    } else {
+        farptr end = fp_add(command, STRING_LENGTH(command));
+        SLASH_FIX(OPTION_OUTPUT_DIR);
+        STRING_APPEND(command, OPTION_OUTPUT_DIR);
+        ADD_TRAILING_BACKSLASH(end);
+        STRING_APPEND(command, name);
+    }
+    STRING_APPEND(command, STR_SPACE_SPACE_SEMI_P);
+    i16 status = RUN_PROGRAM(TASM_PROGRAM_NAME, arguments);
+    if (status == 11) {
+        SHUTDOWN_HEAP_BANKS();
+        EXIT(1);
+    }
+    if (status)
+        COMPILE_FAILED = 1;
+    else if (remove_original)
+        DELETE_FILE(original);
+    near_scratch_release(mark);
+}
+
+/* adds one file argument to the object list of the response file.  A .lib argument only
+   sets LINK_LIBRARY_ARG_SEEN; libraries are written later */
+void BCC_STRING_FILE_APPEND(farptr path)
+{
+    if (HAS_LIB_EXTENSION(path))
+        LINK_LIBRARY_ARG_SEEN = 1;
+    else {
+        path = ADD_DEFAULT_EXTENSION(path, (OPTION_FLAGS & 1) ? STR_CPP_EXT_P : STR_C_EXT_P)   /* 1.01: no DEFAULT_SOURCE_EXT */;
+        EXPAND_WILDCARDS(path, FILE_APPEND_CALLBACK_CODE);
+    }
+}
+
+/* handles one file argument from the command line.  .lib files are left for RUN_LINKER.
+   If no file matches, reports "Could not find file" with the -g/-j limits set to 0 for the
+   moment, so the message always appears, and sets COMPILE_FAILED */
+void PROCESS_FILE_ARGUMENT(farptr path)
+{
+    if (HAS_LIB_EXTENSION(path))
+        return;
+    path = ADD_DEFAULT_EXTENSION(path, (OPTION_FLAGS & 1) ? STR_CPP_EXT_P : STR_C_EXT_P)   /* 1.01: no DEFAULT_SOURCE_EXT */;
+    if (EXPAND_WILDCARDS(path, LG0A1_CODE) < 0) {
+        u8 first = OPTION_ERROR_LIMIT, second = OPTION_WARNING_LIMIT;
+        OPTION_ERROR_LIMIT = 0;
+        OPTION_WARNING_LIMIT = 0;
+        REPORT_ERROR(MSG_COULD_NOT_FIND_FILE, path);
+        COMPILE_FAILED = 1;
+        OPTION_ERROR_LIMIT = first;
+        OPTION_WARNING_LIMIT = second;
     }
 }

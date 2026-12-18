@@ -61,19 +61,23 @@ STRUCT_ARGUMENTS = {
     # third}): the structure's words last first
     "BUILD_IDENTIFIER_NODE": ("u16", ["u16", "farptr", "u16", "u16", "u16"], False, False),
     # parser/DECLSPEC.C: struct C16Spec {first, second, third} by value as its words, high
-    # (third and a pad byte) first; PARSE_TYPE_MODIFIERS returns it through a hidden far
-    # pointer pushed before it, and that pointer's offset in AX
+    # (third and a pad byte) first.  1.01: PARSE_TYPE_MODIFIERS returns the structure in
+    # DX:AX (AL first, AH second, DL third, DH the argument's pad byte, copied: `mov dx,
+    # [bp-2]` of the copy, retf 4), where BCC.EXE returns it through a hidden far pointer
+    # pushed before it (bc20/port: farptr, u8, u16).  Its high word is taken whole (u16),
+    # so the result's pad byte is the argument's, as TCC.EXE's is
     "PARSE_POINTER_DECLARATOR": ("u16", ["u16", "u8", "u16"], False, False),
     "PARSE_FUNCTION_DECLARATOR": ("u16", ["u16", "u8", "u16"], False, False),
     "PARSE_ARRAY_DECLARATOR": ("u16", ["u8", "u16", "u8", "u16"], True, False),
-    "PARSE_TYPE_MODIFIERS": ("u16", ["farptr", "u8", "u16"], False, False),
+    "PARSE_TYPE_MODIFIERS": ("u32", ["u16", "u16"], False, False),
     # BUILD_BASIC_TYPE(struct C16TypeWords {primary, sign, size, constant, changing}, named,
     # type): the record's four words, last first
     "BUILD_BASIC_TYPE": ("u16", ["u16", "u16", "u16", "u16", "u8", "u16"], True, False),
-    # parser/CDECLR.C BCC_STMT_BEGIN(struct Flags {first, second, third}): returns the
-    # structure through a hidden far pointer pushed before it (retf 8), and that pointer's
-    # offset in AX; the structure's high word is third and a pad byte, not compared
-    "BCC_STMT_BEGIN": ("u16", ["farptr", "u8", "u16"], False, False),
+    # parser/CDECLR.C BCC_STMT_BEGIN(struct C16Spec {first, second, third}): 1.01 returns
+    # the structure in DX:AX from its argument's words (`mov dx,[bp+8]; mov ax,[bp+6]`,
+    # retf 4), the pad byte in DH the argument's; BCC.EXE through a hidden far pointer
+    # (retf 8).  The high word whole, as for PARSE_TYPE_MODIFIERS
+    "BCC_STMT_BEGIN": ("u32", ["u16", "u16"], False, False),
     # parser/CDECLR.C NEW_DECLARATOR_NODE(kind, value, first, second, flags, struct Flags)
     "NEW_DECLARATOR_NODE": ("u16", ["u16", "i32", "u16", "u16", "u8", "u8", "u16"], True, False),
     # cpp/CPPCTOR.C ADD_UNIQUE_PARAM(list, struct ParameterItem {next, type, offset, scope,

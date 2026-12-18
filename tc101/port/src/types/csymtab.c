@@ -25,7 +25,15 @@
    FIND_MEMBER_IN_STRUCT, LOOKUP_SYMBOL (the same but for names and constants).
 
    1.01: FIND_MEMBER_IN_STRUCT reads the member list at TYPE_C_MEMBERS (6; bc20/port's C
-   named it TYPE_C_PARAMS, 5). */
+   named it TYPE_C_PARAMS, 5).
+
+   Stage 10c part 4 carries the accessors GET_SYMBOL_KIND, GET_SYMBOL_OFFSET,
+   GET_SYMBOL_SEGMENT, GET_SYMBOL_TYPE, GET_SYMBOL_WORD_10, SET_SYMBOL_FLAG_20,
+   SET_SYMBOL_OFFSET, SET_SYMBOL_SEGMENT, SET_SYMBOL_WORD_10, and DECLARE_SYMBOL,
+   WARN_UNUSED_SYMBOLS, DECLARE_GLOBAL_VARIABLE, DECLARE_NAMED_GLOBAL, MERGE_DECLARED_TYPES,
+   WARN_USE_BEFORE_ASSIGN. 1.01: an undefined tag's size word at 4 (-a; 2.0 3);
+   DECLARE_NAMED_GLOBAL always gives C_HELPER_FUNC_TYPE (2.0 asked MODE_HOOK for _stklen);
+   MERGE_DECLARED_TYPES takes second whenever first has no parameter list. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -35,6 +43,42 @@
 #include "calls.h"
 #include "variadic.h"
 #define HASH_HEAD(h) W(fp_add(NAME_HASH_TABLE_P, 2 * (h)))
+
+#define CODE_SEGMENT_ID W(CODE_SEGMENT_ID_P)
+#define DIAG_NAME_BUFFER W(DIAG_NAME_BUFFER_P)
+#define PRAGMA_ARGSUSED_PENDING SB(PRAGMA_ARGSUSED_PENDING_P)
+#define NEAR_HELPER_CALLS SB(NEAR_HELPER_CALLS_P)
+
+/* the class check of an extern redeclaration (kind 2): returns 1 when it is complete
+   (a class-10 symbol given its type) */
+static int extern_class(u16 node, u16 name, u16 type, u16 isconst)
+{
+    if (CSYM_B(node, CSYM_CLASS) == 10) {
+        if (CSYM_W(node, CSYM_TYPE) == 0) {
+            CSYM_W(node, CSYM_TYPE) = type;
+            return 1;
+        }
+    } else if (CSYM_B(node, CSYM_CLASS) != 2 && CSYM_B(node, CSYM_CLASS) != 3 && CSYM_B(node, CSYM_CLASS) != 1)
+        REPORT_MULTIPLE_DECLARATION(name);
+    else if (isconst && CSYM_B(node, CSYM_CLASS) == 2 && CSYM_W(node, CSYM_SEGMENT) != 0xFFFF)
+        REPORT_MULTIPLE_DECLARATION(name);
+    return 0;
+}
+/* check the types of a redeclaration and keep the more complete one */
+static void merge_type(u16 node, u16 name, u16 type)
+{
+    if (!TYPE_RECORDS_COMPATIBLE(CSYM_W(node, CSYM_TYPE), type, 0)) {
+        DIAG_NAME_BUFFER = 0;
+        REPORT_ERROR(MSG_TYPE_MISMATCH, NAME_TEXT_COPY(name));
+    } else
+        CSYM_W(node, CSYM_TYPE) = MERGE_DECLARED_TYPES(type, CSYM_W(node, CSYM_TYPE));
+}
+static u16 new_csym(void)
+{
+    u16 node = POOL_ALLOC_REUSE(CSYM_POOL_SEG_P, 0x10);
+    RTL_MEMSET(MK_FP(CSYM_POOL_SEG, node), 0, 0x10);
+    return node;
+}
 
 /* a new, empty scope cell as the first child of owner */
 u16 CREATE_SCOPE(u16 owner)
@@ -230,4 +274,262 @@ u16 LOOKUP_SYMBOL(u16 name, u16 input, u8 kind)
             if (CSYM_W(node, CSYM_NAME) == name && CSYM_B(node, CSYM_NAMESPACE) == kind)
                 return CSYM_B(node, CSYM_CLASS) == 2 ? CSYM_W(node, CSYM_TYPE) : node;
     return find_global(name, kind);
+}
+
+u16 GET_SYMBOL_KIND(u16 node) { return CSYM_B(node, CSYM_CLASS); }
+
+u16 GET_SYMBOL_OFFSET(u16 node) { return CSYM_W(node, CSYM_OFFSET); }
+
+u16 GET_SYMBOL_SEGMENT(u16 node) { return CSYM_W(node, CSYM_SEGMENT); }
+
+u16 GET_SYMBOL_TYPE(u16 node) { return CSYM_W(node, CSYM_TYPE); }
+
+u16 GET_SYMBOL_WORD_10(u16 node) { return CSYM_W(node, CSYM_VAR_ENTRY); }
+
+/* one-line accessors the back end reaches through the hook table */
+void SET_SYMBOL_FLAG_20(u16 node) { CSYM_W(node, CSYM_FLAGS) |= 0x20; }
+
+void SET_SYMBOL_OFFSET(u16 node, u16 value) { CSYM_W(node, CSYM_OFFSET) = value; }
+
+void SET_SYMBOL_SEGMENT(u16 node, u16 value) { CSYM_W(node, CSYM_SEGMENT) = value; }
+
+void SET_SYMBOL_WORD_10(u16 node, u16 value) { CSYM_W(node, CSYM_VAR_ENTRY) = value; }
+
+/* declare name (0 unnamed) in scope: name space storage, class kind, type, value (into
+   CSYM_SEGMENT) and flags.  At file level a redeclaration is merged into the old symbol
+   after checking classes and types; in a block an extern (kind 2) is a global plus a local
+   class-2 cell, and any other redeclaration in the block is an error.  New symbols get
+   default use flags by class. */
+u16 DECLARE_SYMBOL(u16 name, u16 scope, u8 storage, u16 kind, u16 type, u16 value, u16 flags)
+{
+    u16 isconst = flags & 0x10, node;
+    if (!name)
+        goto create;
+    if (scope == C_GLOBAL_SCOPE) {
+        for (node = NAME_W(name, NAME_SYMBOLS); node; node = CSYM_W(node, CSYM_NEXT))
+            if (CSYM_B(node, CSYM_NAMESPACE) == storage && (kind != 8 || (CSYM_W(node, CSYM_FLAGS) & 0x200)))
+                break;
+        if (!node)
+            goto create;
+        if ((CSYM_W(node, CSYM_FLAGS) & 0x20) && (flags & 0x20)) {
+            REPORT_MULTIPLE_DECLARATION(name);
+            return node;
+        }
+        switch (kind) {
+        case 2:
+            if (extern_class(node, name, type, isconst))
+                return node;
+            break;
+        case 1:
+        case 3:
+            if (CSYM_B(node, CSYM_CLASS) != 2 && CSYM_B(node, CSYM_CLASS) != 1 && CSYM_B(node, CSYM_CLASS) != 3)
+                REPORT_MULTIPLE_DECLARATION(name);
+            else if (CSYM_B(node, CSYM_CLASS) != 3) {
+                CSYM_B(node, CSYM_CLASS) = (u8)kind;
+                CSYM_W(node, CSYM_FLAGS) |= 0x40;
+                if (kind == 1)
+                    CSYM_W(node, CSYM_FLAGS) |= 0x80;
+            }
+            if (flags & 0x20)
+                CSYM_W(node, CSYM_SEGMENT) = value;
+            break;
+        default:
+            REPORT_MULTIPLE_DECLARATION(name);
+        }
+        CSYM_W(node, CSYM_FLAGS) |= 0x200 | flags;
+        merge_type(node, name, type);
+        return node;
+    }
+    for (node = SCOPE_W(scope, SCOPE_C_SYMBOLS); node; node = CSYM_W(node, CSYM_NEXT))
+        if (CSYM_W(node, CSYM_NAME) == name && CSYM_B(node, CSYM_NAMESPACE) == storage)
+            break;
+    if (kind == 2) {
+        if (node) {
+            if (CSYM_B(node, CSYM_CLASS) != 2)
+                REPORT_MULTIPLE_DECLARATION(name);
+            node = CSYM_W(node, CSYM_TYPE);
+            merge_type(node, name, type);
+        } else {
+            node = DECLARE_GLOBAL_VARIABLE(name, C_GLOBAL_SCOPE, storage, kind, type, value, flags);
+            u16 cell = new_csym();
+            CSYM_W(cell, CSYM_TYPE) = node;
+            CSYM_B(cell, CSYM_CLASS) = 2;
+            CSYM_W(cell, CSYM_NAME) = name;
+            CSYM_W(cell, CSYM_FLAGS) = CSYM_W(node, CSYM_FLAGS);
+            CSYM_W(cell, CSYM_NEXT) = SCOPE_W(scope, SCOPE_C_SYMBOLS);
+            SCOPE_W(scope, SCOPE_C_SYMBOLS) = cell;
+        }
+        return node;
+    }
+    if (node) {
+        REPORT_MULTIPLE_DECLARATION(name);
+        return node;
+    }
+create:
+    node = new_csym();
+    if (scope == C_GLOBAL_SCOPE) {
+        if (name) {
+            CSYM_W(node, CSYM_NEXT) = NAME_W(name, NAME_SYMBOLS);
+            NAME_W(name, NAME_SYMBOLS) = node;
+        } else {
+            CSYM_W(node, CSYM_NEXT) = C_UNNAMED_GLOBAL_LIST;
+            C_UNNAMED_GLOBAL_LIST = node;
+        }
+        CSYM_B(node, CSYM_CLASS) = (u8)kind;
+        CSYM_W(node, CSYM_TYPE) = type;
+        CSYM_W(node, CSYM_NAME) = name;
+        CSYM_B(node, CSYM_NAMESPACE) = storage;
+        CSYM_W(node, CSYM_SEGMENT) = value;
+        CSYM_W(node, CSYM_FLAGS) = 0x200 | flags;
+        if (!isconst && TYPE_B(CSYM_W(node, CSYM_TYPE), TYPE_C_KIND) == TK_FUNCTION)
+            CSYM_W(node, CSYM_SEGMENT) = CODE_SEGMENT_ID;
+        switch (kind) {
+        case 3:
+            CSYM_W(node, CSYM_FLAGS) |= 0x40;
+            break;
+        case 7: case 10: case 1: case 8: case 9:
+            CSYM_W(node, CSYM_FLAGS) |= 0xC0;
+            break;
+        case 2:
+            if (isconst)
+                CSYM_W(node, CSYM_SEGMENT) = 0xFFFF;
+            break;
+        }
+        return node;
+    }
+    CSYM_W(node, CSYM_NEXT) = SCOPE_W(scope, SCOPE_C_SYMBOLS);
+    SCOPE_W(scope, SCOPE_C_SYMBOLS) = node;
+    CSYM_B(node, CSYM_CLASS) = (u8)kind;
+    CSYM_W(node, CSYM_TYPE) = type;
+    CSYM_W(node, CSYM_NAME) = name;
+    CSYM_W(node, CSYM_SEGMENT) = value;
+    CSYM_W(node, CSYM_FLAGS) = flags;
+    CSYM_B(node, CSYM_NAMESPACE) = storage;
+    switch (kind) {
+    case 8:
+    case 9:
+        CSYM_W(node, CSYM_FLAGS) |= 0x80;
+        /* fall through */
+    case 4:
+        CSYM_W(node, CSYM_FLAGS) |= 0x40;
+    }
+    return node;
+}
+
+/* when the scope cell list closes: for each named symbol, a struct or union tag (class 11)
+   still of size 0 gets "undefined structure" (enum tags skipped); local extern cells are
+   skipped; assigned but never used gets "parameter never used" (class 6, unless #pragma
+   argsused is pending) or "assigned a value that is never used" (outside the label name
+   space); neither assigned nor used gets "declared but never used" */
+void WARN_UNUSED_SYMBOLS(u16 list)
+{
+    for (u16 record = SCOPE_W(list, SCOPE_C_SYMBOLS); record; record = CSYM_W(record, CSYM_NEXT)) {
+        u16 name = CSYM_W(record, CSYM_NAME);
+        if (!name)
+            continue;
+        if (CSYM_B(record, CSYM_CLASS) == 11) {
+            u16 type = CSYM_W(record, CSYM_TYPE);
+            /* 1.01: the size word is at 4 (-a; 2.0: 3) */
+            if (TYPE_B(type, TYPE_C_KIND) == TK_ENUM || TYPE_W(type, TYPE_C_SIZE))
+                continue;
+            DIAG_NAME_BUFFER = 0;
+            REPORT_WARNING(MSG_UNDEFINED_STRUCTURE_383, NAME_TEXT_COPY(name));
+            continue;
+        }
+        if (CSYM_B(record, CSYM_CLASS) == 2)
+            continue;
+        u16 flags = CSYM_W(record, CSYM_FLAGS);
+        if ((flags & 0xC0) == 0x40) {
+            if (CSYM_B(record, CSYM_CLASS) == 6) {
+                if (!PRAGMA_ARGSUSED_PENDING) {
+                    DIAG_NAME_BUFFER = 0;
+                    REPORT_WARNING(MSG_PARAMETER_NEVER_USED, NAME_TEXT_COPY(name));
+                }
+            } else if (CSYM_B(record, CSYM_NAMESPACE) != 1) {
+                DIAG_NAME_BUFFER = 0;
+                REPORT_WARNING(MSG_ASSIGNED_VALUE_THAT, NAME_TEXT_COPY(name));
+            }
+        } else if (!(flags & 0xC0)) {
+            DIAG_NAME_BUFFER = 0;
+            REPORT_WARNING(MSG_DECLARED_BUT_NEVER, NAME_TEXT_COPY(name));
+        }
+    }
+}
+
+/* the file-level half of a block-level extern: the global symbol of that name and name
+   space (class 8 skipped) is merged with, or a new class-2 global is appended */
+u16 DECLARE_GLOBAL_VARIABLE(u16 name, u16 scope, u8 storage, u16 kind, u16 type, u16 value, u16 flags)
+{
+    (void)scope;
+    (void)kind;
+    u16 isconst = flags & 0x10, prev = 0, node;
+    for (node = NAME_W(name, NAME_SYMBOLS); node; node = CSYM_W(node, CSYM_NEXT)) {
+        if (CSYM_B(node, CSYM_NAMESPACE) == storage && CSYM_B(node, CSYM_CLASS) != 8)
+            break;
+        prev = node;
+    }
+    if (node) {
+        if (extern_class(node, name, type, isconst))
+            return node;
+        CSYM_W(node, CSYM_FLAGS) |= flags;
+        merge_type(node, name, type);
+        return node;
+    }
+    node = new_csym();
+    if (prev == 0)
+        NAME_W(name, NAME_SYMBOLS) = node;
+    else
+        CSYM_W(prev, CSYM_NEXT) = node;
+    CSYM_B(node, CSYM_CLASS) = 2;
+    CSYM_W(node, CSYM_TYPE) = type;
+    CSYM_W(node, CSYM_NAME) = name;
+    CSYM_B(node, CSYM_NAMESPACE) = storage;
+    CSYM_W(node, CSYM_FLAGS) = flags;
+    if (isconst)
+        CSYM_W(node, CSYM_SEGMENT) = 0xFFFF;
+    else if (TYPE_B(CSYM_W(node, CSYM_TYPE), TYPE_C_KIND) == TK_FUNCTION)
+        CSYM_W(node, CSYM_SEGMENT) = CODE_SEGMENT_ID;
+    else
+        CSYM_W(node, CSYM_SEGMENT) = value;
+    return node;
+}
+
+/* declare (or mark used) an extern the compiler needs, given by its text (a run-time
+   helper): _stklen gets the type MODE_HOOK(6), everything else C_HELPER_FUNC_TYPE; flag
+   10h when helpers are called far, 400h when extra is set */
+u16 DECLARE_NAMED_GLOBAL(u16 text, i16 extra)
+{
+    u16 name = BCC_SYMBOL_CREATE(DSPTR(text), 0);
+    u16 node = LOOKUP_SYMBOL(name, C_GLOBAL_SCOPE, 0);
+    if (node) {
+        CSYM_W(node, CSYM_FLAGS) |= 0x80;
+        return node;
+    }
+    u16 flags = 0x80;
+    if (!NEAR_HELPER_CALLS)
+        flags |= 0x10;
+    if (extra)
+        flags |= 0x400;
+    /* 1.01: always C_HELPER_FUNC_TYPE (2.0 asked MODE_HOOK(6) for _stklen's type) */
+    return DECLARE_SYMBOL(name, C_GLOBAL_SCOPE, 0, 2, C_HELPER_FUNC_TYPE, 0, flags);
+}
+
+/* of two compatible declarations, the type to keep: for functions the one with parameters
+   (or a prototype), for arrays the one with a size; otherwise first */
+u16 MERGE_DECLARED_TYPES(u16 first, u16 second)
+{
+    /* 1.01: second whenever first has no parameter list (2.0 also wanted second to have one
+       or a prototype) */
+    if (TYPE_B(first, TYPE_C_KIND) == TK_FUNCTION)
+        return TYPE_W(first, TYPE_C_PARAMS) == 0 ? second : first;
+    if (TYPE_B(first, TYPE_C_KIND) == TK_ARRAY)
+        return TYPE_UL(first, TYPE_C_SIZE) == 0 ? second : first;
+    return first;
+}
+
+/* "possible use of name before definition" for the symbol */
+void WARN_USE_BEFORE_ASSIGN(u16 node)
+{
+    DIAG_NAME_BUFFER = 0;
+    REPORT_WARNING(MSG_POSSIBLE_USE_BEFORE, NAME_TEXT_COPY(CSYM_W(node, CSYM_NAME)));
 }

@@ -21,7 +21,12 @@
    2.0's wrote as offsets and numbers); the file's other functions are not translated yet.
 
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
-   SELECT_SEGMENT (the source the same). */
+   SELECT_SEGMENT (the source the same).
+
+   Stage 10c part 4 carries DEFINE_SEGMENT, EMIT_DATA_BYTE, RESERVE_BYTES,
+   SET_SYMBOL_AT_CURRENT_POS and ALLOCATE_DATA_BLOCK. 1.01: a segment record is 1Ch bytes
+   (2.0 1Bh), the group and block records SEGGRP_RECSIZE and SEGBLK_RECSIZE; a data buffer
+   grows by delta+400h with no clamp at FFFFh. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -30,6 +35,21 @@
 #include "msg.h"
 #include "variadic.h"
 #define CODE_SEGMENT_ID W(CODE_SEGMENT_ID_P)
+#define STRING_POOL_SEG W(STRING_POOL_SEG_P)
+#define SEGMENT_LIST_HEAD W(SEGMENT_LIST_HEAD_P)
+
+/* the far pointer to the heap handle of a segment's data buffer */
+#define BUFFER_HANDLE(r) D(MK_FP(SEGDEF_POOL_SEG, (r) + SEGDEF_BUFFER_HANDLE))
+
+static int same_name(u16 a, u16 b)
+{
+    return COMPARE_NAME(MK_FP(STRING_POOL_SEG, a), MK_FP(STRING_POOL_SEG, b)) == 0;
+}
+
+static void too_much_data(u16 record)
+{
+    REPORT_FATAL(MSG_TOO_MUCH_GLOBAL_DATA, SEGDEF_W(record, SEGDEF_NAME));
+}
 
 /* records that source line value of the file with serial name starts at the current
    offset of the selected segment.  A file record's line entries must be contiguous in
@@ -159,4 +179,121 @@ u16 SELECT_SEGMENT(u16 value)
     SELECTED_SEGDEF_COPY = record;
     SELECTED_SEGMENT_ID = value;
     return old;
+}
+
+/* the id of the segment named name in group key with class other (all string-pool
+   offsets; key 0 = no group), creating the group and the segment if they do not exist
+   yet.  flag is the alignment for a new segment: 1 byte, 2 word, 16 paragraph.  An
+   existing segment is matched by name, group and class only */
+u16 DEFINE_SEGMENT(u16 flag, u16 name, u16 key, u16 other)
+{
+    u16 group = 0;
+    if (key) {
+        for (group = GROUP_LIST_HEAD; group; group = SEGDEF_W(group, SEGGRP_NEXT))
+            if (same_name(SEGDEF_W(group, SEGGRP_NAME), key))
+                break;
+        if (!group) {
+            group = POOL_ALLOC(SEGDEF_POOL_SEG_P, SEGGRP_RECSIZE);
+            ++GROUP_COUNT;
+            SEGDEF_W(group, SEGGRP_INDEX) = GROUP_COUNT;
+            SEGDEF_W(group, SEGGRP_NAME) = key;
+            SEGDEF_W(group, SEGGRP_NEXT) = 0;
+            if (GROUP_LIST_HEAD == 0)
+                GROUP_LIST_HEAD = group;
+            else
+                SEGDEF_W(GROUP_LIST_TAIL, SEGGRP_NEXT) = group;
+            GROUP_LIST_TAIL = group;
+        }
+    }
+    for (u16 record = SEGMENT_LIST_HEAD; record; record = SEGDEF_W(record, SEGDEF_NEXT))
+        if (same_name(SEGDEF_W(record, SEGDEF_NAME), name) && SEGDEF_W(record, SEGDEF_GROUP) == group &&
+            same_name(SEGDEF_W(record, SEGDEF_CLASS_NAME), other))
+            return SEGDEF_W(record, SEGDEF_INDEX);
+    u16 record = POOL_ALLOC(SEGDEF_POOL_SEG_P, SEGDEF_RECSIZE);       /* 1.01: 1Ch (2.0: 1Bh) */
+    RTL_MEMSET(MK_FP(SEGDEF_POOL_SEG, record), 0, SEGDEF_RECSIZE);
+    SEGDEF_W(record, SEGDEF_NAME) = name;
+    SEGDEF_W(record, SEGDEF_CLASS_NAME) = other;
+    ++SEGMENT_COUNT;
+    SEGDEF_W(record, SEGDEF_INDEX) = SEGMENT_COUNT;
+    SEGDEF_W(record, SEGDEF_GROUP) = group;
+    SEGDEF_B(record, SEGDEF_ALIGN) = (u8)flag;
+    SEGDEF_W(record, SEGDEF_PARENT_ID) = 0;
+    if (SEGMENT_LIST_HEAD)
+        SEGDEF_W(SEGMENT_LIST_TAIL, SEGDEF_NEXT) = record;
+    else
+        SEGMENT_LIST_HEAD = record;
+    SEGMENT_LIST_TAIL = record;
+    return SEGMENT_COUNT;
+}
+
+/* appends one byte to the selected segment: to the code buffer while code is being
+   generated, else to the last data block (a new one every 400h bytes) and the segment's
+   heap buffer, which is created on first use and grown by 1 KB whenever the offset from
+   SEGDEF_BUFFER_BASE reaches a multiple of 400h (a full 64 KB request becomes FFFFh) */
+void EMIT_DATA_BYTE(u8 value)
+{
+    u16 node = SELECTED_SEGDEF_ENTRY;
+    if (CODE_OUTPUT_FLAGS & 4) {
+        EMIT_CODE_BYTE(value);
+        return;
+    }
+    u16 block = SEGDEF_W(node, SEGDEF_LAST_BLOCK);
+    if (!block || SEGBLK_W(block, SEGBLK_LENGTH) >= 0x400)
+        block = ALLOCATE_DATA_BLOCK(node);
+    if (BUFFER_HANDLE(node) == 0) {
+        farptr handle = HEAP_ALLOC_HANDLE(0x400);
+        BUFFER_HANDLE(node) = handle;
+        SEGDEF_W(node, SEGDEF_BUFFER_BASE) = SEGBLK_W(block, SEGBLK_START) + SEGBLK_W(block, SEGBLK_LENGTH);
+    }
+    u16 position = SEGBLK_W(block, SEGBLK_START) + SEGBLK_W(block, SEGBLK_LENGTH);
+    u16 delta = position - SEGDEF_W(node, SEGDEF_BUFFER_BASE);
+    if ((delta & 0x3FF) == 0)       /* 1.01: delta+400h as it is (2.0 makes a 0 FFFFh) */
+        RESIZE_POOL_BLOCK(BUFFER_HANDLE(node), delta + 0x400);
+    B(MK_FP(W(BUFFER_HANDLE(node)), delta)) = value;
+    ++SEGBLK_W(block, SEGBLK_LENGTH);
+    if (SEGDEF_L(node, SEGDEF_SIZE) >= 0x10000L)
+        too_much_data(node);
+    ++SEGDEF_L(node, SEGDEF_SIZE);
+}
+
+/* adds count bytes of zeros: only the size grows while the segment has no data blocks
+   (uninitialized data); otherwise real zero bytes are written */
+void RESERVE_BYTES(u16 count)
+{
+    u16 node = SELECTED_SEGDEF_ENTRY;
+    if (SEGDEF_W(node, SEGDEF_FIRST_BLOCK) == 0) {
+        i32 value = SEGDEF_L(node, SEGDEF_SIZE) + count;
+        if (value > 0x10000L)
+            too_much_data(node);
+        SEGDEF_L(node, SEGDEF_SIZE) = value;
+    } else
+        while (count) {
+            count--;
+            EMIT_DATA_BYTE(0);
+        }
+}
+
+/* places symbol value at the current position: the selected segment id, and its current
+   size as the offset */
+void SET_SYMBOL_AT_CURRENT_POS(u16 value)
+{
+    u16 item = SELECTED_SEGDEF_ENTRY;
+    CALL_FAR(SET_SYMBOL_SEGMENT_HOOK, A16(value), A16(SEGDEF_W(item, SEGDEF_INDEX)));
+    CALL_FAR(SET_SYMBOL_OFFSET_HOOK, A16(value), A16(SEGDEF_W(item, SEGDEF_SIZE)));
+}
+
+/* appends a new empty data block to segment record value, starting at the segment's
+   current size, and returns it */
+u16 ALLOCATE_DATA_BLOCK(u16 value)
+{
+    u16 block = POOL_ALLOC(SEG_DATA_BLOCK_POOL_SEG_P, SEGBLK_RECSIZE);
+    RTL_MEMSET(MK_FP(SEG_DATA_BLOCK_POOL_SEG, block), 0, SEGBLK_RECSIZE);
+    SEGBLK_W(block, SEGBLK_START) = SEGDEF_W(value, SEGDEF_SIZE);
+    SEGBLK_W(block, SEGBLK_NEXT) = 0;
+    if (SEGDEF_W(value, SEGDEF_FIRST_BLOCK))
+        SEGBLK_W(SEGDEF_W(value, SEGDEF_LAST_BLOCK), SEGBLK_NEXT) = block;
+    else
+        SEGDEF_W(value, SEGDEF_FIRST_BLOCK) = block;
+    SEGDEF_W(value, SEGDEF_LAST_BLOCK) = block;
+    return block;
 }

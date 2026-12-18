@@ -100,8 +100,8 @@ piece of a code segment (and the gaps no source covers) with its file offset. So
 
 ## Translations
 
-873 functions in 14 subsystems (codegen 143, cpp 104, diag 30, driver 53, expr 158, float 19,
-heap 10, inlasm 28, lexer 59, output 63, parser 103, preproc 45, rtl 31, types 27), chosen by
+973 functions in 14 subsystems (codegen 143, cpp 108, diag 30, driver 74, expr 161, float 19,
+heap 11, inlasm 28, lexer 59, output 101, parser 105, preproc 45, rtl 31, types 58), chosen by
 `tools/carrylist.py`, which compares, for each of bc20/port's translated functions that
 `../tcc/src` defines (1536), its code status in `../tcc/map/carry.tsv` and its source in
 `../tcc/src` and `../bcc/src` as code tokens (comments and layout left out):
@@ -119,6 +119,8 @@ heap 10, inlasm 28, lexer 59, output 63, parser 103, preproc 45, rtl 31, types 2
 | similar, code ratio below 0.95 | the same but for names and constants | 169 | 161 (stage 10c part 3; 7 set aside, below; ARRAY_DATA_LENGTH, a static far function with no target table row, left) |
 | similar, code ratio below 0.8 | identical | 32 | 30 (stage 10c part 3; STCVT3 and TYPE_APPLY set aside) |
 | similar, in heap, inlasm, preproc, diag and lexer | differs (statements) | 46 | 40 (stage 10c part 3; 6 left, below) |
+| similar, set aside in part 3 | (as above) | 16 | 10 (stage 10c part 4, the blockers fixed; 5 heavy ones not started; ARRAY_DATA_LENGTH carried, counted in the next row) |
+| similar, in output, driver and types | differs (statements) or renamed | 116 | 90 (stage 10c part 4; types all 31, driver 21 of 31, output 38 of 54) |
 
 Stage 10c part 2 carries 254 of the similar ones (codegen 33, cpp 21, diag 6, driver 30,
 expr 38, heap 5, inlasm 7, lexer 17, output 25, parser 42, preproc 16, rtl 2, types 12),
@@ -288,6 +290,85 @@ Set aside in part 3, each with its reason (the functions stay stand-ins):
 - Not started: ENCODE_ASM_INSTRUCTION, ENCODE_ASM_SYMBOL, ENCODE_ASM_SYMBOL_ALT (the
   assembler's encoder, rewritten in 1.01), APPEND_TYPE_SPELLING, COLLECT_MACRO_ARGUMENTS.
 
+Stage 10c part 4 fixes what kept 10 of those back, and carries 90 more similar ones (output
+38, driver 21, types 31): 100 in all. The blockers:
+
+- **Overlay recording** (C12SPECIAL, C12CONSTRUCT, C12COPY, TYPE_APPLY): record.py found a
+  stub's overlay through link.py's paragraph index, which maps stub 078C to segment-table
+  entry 51h, an empty one; the stub is entry 53h's. Seven ovr053 functions
+  (SET_FUNCTION_SYMBOL_TYPE, DECLARE_TYPEDEF, DECLARE_FUNCTION, DECLARE_VARIABLE,
+  MERGE_FUNCTION_DECLARATION, PARSE_DECL_INITIALIZER, PARSE_EXTERNAL_DECLARATIONS) were
+  being recorded at the stub's `int 3Fh`, which never runs. record.py now finds the stub by
+  its own paragraph.
+- **A 3-byte struct returned in registers** (BCC_STMT_BEGIN, PARSE_TYPE_MODIFIERS): TC++ 1.01
+  returns `struct C16Spec` in DX:AX (`retf 4`, DH the caller's), where BCC 2.0 used a hidden
+  far pointer. genadapters.py's RETURN_OVERRIDES now give both a u32 return, and the C
+  builds DX:AX, keeping the argument's high byte.
+- **A static the recorder must run through** (SUBSTITUTE_PARAMETER, SUBSTITUTE_LVALUE_PARAM):
+  1.01's INLINEXP.C calls its static EXPR_REGISTER_NEED (ovr090:04AB, the parameter's index
+  in the map), a name protos.h gives FLOWBLK's near function. The translation calls it
+  `param_index`, and record.py's RUN_THROUGH keeps the recorder going through it.
+- **A stack address passed down** (STCVT3): its STCVT4 stand-in gets a pointer to TCC.EXE's
+  own stack word. replay.c's `mapped()` now maps an address at or above the entry SP only
+  below the caller's arguments, and only through a mapping whose original address is also
+  above the entry SP.
+- **The region marks** (INIT_MEMORY_MANAGER): TCC.EXE pushes the stub paragraphs 08D3h and
+  08DAh (segment-table entries 78h and 7Ah), read in its code. 1.01 has no DOS-extender
+  branch.
+
+What the 90 found, beyond the kinds above (each in its file's header comment):
+
+- **More records padded under -a**: the segment record 1Ch (objsegs.c; 2.0 1Bh); a
+  pseudo-register entry 8 in C9TOKENS (inittype.c; 2.0 7); 1.01's OptionBlock 86h bytes
+  (options.c; 2.0 90h); a C tag's size word at 4 (csymtab.c; 2.0 3); the C type record's
+  fields TYPE_C_TARGET 4, TYPE_C_PTR_BASE 6, TYPE_C_ELEMENT 8 and the struct and huge bytes at
+  Ah (typerec.c, written from 1.01's source); TOKEN_TEXT_BUFFER's clear 1086h (initpool.c;
+  1083h).
+- **No tag body for enums**: an enum's base and member list are in its type record
+  (typesize.c, debugrec.c; TAG_ENUM_BASE, TAG_MEMBERS).
+- **The heap limit in paragraphs**: COMPILE_ONE_FILE keeps 6250 free, BEGIN_SESSION 8437, the
+  shortfall shifted left by 4 to bytes (2.0 100000 and 135000 bytes).
+- **TCC's addresses** where bc20/port's C named BCC's: the region-mark stubs 091Dh, 0994h,
+  08DAh, 0991h (options.c; COMPILE_ONE_FILE's code pushes segment-table entries times 8,
+  87h, A1h, 7Ah, A0h, which the overlay's fixups make stub paragraphs), the wildcard
+  callback 050Ah (drvlink.c), the saved vectors
+  DS:589A, 589E and the Ctrl-C and Ctrl-Break handlers (rmain13c.c), COMMAND_OPTION_TABLE
+  DS:1704 (options.c).
+- **What 1.01 does not have**: Windows mode (PATH_PROCESS, BEGIN_BACKEND_PHASE,
+  INIT_SEGMENT_NAMES, COMPILE_ONE_FILE, the OMF writers), precompiled headers
+  (RECORD_SOURCE_NAME, OPEN_SESSION_SOURCE), POOL_HASH (INIT_POOLS_AND_KEYWORDS,
+  TYPES_COMPATIBLE, TYPE_RECORDS_COMPATIBLE), a fourth replay stream (INIT_PARSER),
+  __BORLANDC__ and __BCPLUSPLUS__ (__TURBOC__ is 0x0296, __TCPLUSPLUS__ 0x0100),
+  FIND_EQUIVALENT_TYPE in C9POINTER, the search for an earlier declaration in C9NAMED and
+  C9INTRINSICS, MODE_HOOK for _stklen's type (DECLARE_NAMED_GLOBAL), a pool copy of the .asm
+  path (CREATE_ASM_OUTPUT), DEFAULT_SOURCE_EXT (the extension by OPTION_FLAGS).
+- **Other statements**: MERGE_DECLARED_TYPES takes the second type whenever the first has no
+  parameter list; SIZE_OF_TYPE_CHECKED has no enum case; C10PROMOTE replaces a struct by its
+  body record; TYPES_COMPATIBLE has no test of references to arrays of different counts;
+  WRITE_LINKER_NAME puts '$' after the name (2.0 '@' before); EMIT_DB_DATA writes before it
+  tests; the data buffer grows by delta+400h with no clamp.
+
+C10DEFAULTS and C10PROMOTE (TYPESIZE.C statics) have no recorded call over the corpus; they
+are not checked.
+
+Left in part 4, each with its reason (the functions stay stand-ins):
+
+- Not started (heavy): ENCODE_ASM_INSTRUCTION, ENCODE_ASM_SYMBOL, ENCODE_ASM_SYMBOL_ALT,
+  APPEND_TYPE_SPELLING, COLLECT_MACRO_ARGUMENTS; EMIT_ASM_INSTRUCTION and EMIT_ASM_OPERAND
+  (many opcode numbers renumbered).
+- Output, read but not carried: DUMP_ALL, DUMP_FINISH, DUMP_NODE, DUMP_ONE,
+  NEEDS_CPP_MANGLING, EMIT_ASM_SYMBOL_NAME, EMIT_ASM_FUNCTION_DEBUG (1.01 has no tag body
+  pool there, restructured class tests, other SC_LOCAL_STATIC handling), and DEBUGREC.C's
+  BCC_SYMBOL_SWEEP, BCC_TYPE_EMIT_SPECIAL, EMIT_DEBUG_CLASS, EMIT_DEBUG_GLOBALS,
+  EMIT_DEBUG_METHOD_TYPE, EMIT_DEBUG_SCOPE_SYMBOLS, EMIT_DEBUG_STRUCT_MEMBERS (bc20/port's C
+  reads 2.0's raw offsets throughout; to be written from 1.01's source).
+- HANDLE_SUBTABLE_OPTION (driver): carried and taken out again; a recorded call reaches an
+  option handler at 0000:0DC2 that names no known function, which the replay cannot answer
+  for (173 of 174 calls matched).
+- Driver: READ_CONFIG_AND_ARGS, RUN_LINKER, APPLY_OPTION, BCC_SET_OPTION_LIBRARY,
+  HANDLE_EXT_MEMORY_OPTION, C9CLASS, C9MEMBER, C9SCALAR, C9TYPES (larger 1.01 rewrites).
+- Expr: all 74 (not started).
+
 A translation's callers recorded before it was translated hold its calls as stand-in
 answers, not its own callees: their replays fail until they are recorded again
 (REPORT_DIAGNOSTIC_AT, after typespel.c's functions were carried). `record.py --all` after
@@ -319,8 +400,7 @@ And what needed a change in the tools, not the C:
 - 1.01's own code: where TCC.EXE differs from BCC.EXE (carry.tsv's similar and changed
   rows, the `1.01:` comments in `../tcc/src`), bc20/port's translation is a start, not the
   answer. Of bc20/port's 1653 translated names, 1534 are defined in `../tcc/src`
-  (carrylist.py counts 1536, TASM procedures included): 873 are carried, every one whose
-  code carry.tsv calls the same and the 485 similar ones above; left are 562 similar (cpp
-  160, codegen 137, expr 77, parser 66, output 54, driver 31, types 31, inlasm 3, diag 1,
-  heap 1, lexer 1; the 16 of part 3 set aside among them), 42 absent and 60 with no
-  carry.tsv row.
+  (carrylist.py counts 1536, TASM procedures included): 973 are carried, every one whose
+  code carry.tsv calls the same and the 585 similar ones above; left are 462 similar (cpp
+  156, codegen 137, expr 74, parser 64, output 16, driver 10, inlasm 3, diag 1, lexer 1; the
+  5 heavy ones of part 3 among them), 42 absent and 60 with no carry.tsv row.

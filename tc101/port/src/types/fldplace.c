@@ -3,7 +3,9 @@
 
    Carried from bc20/port/src/types/fldplace.c, TCC.EXE's code being close to BCC.EXE's
    (carry.tsv: similar; tools/carrylist.py): PLACE_BITFIELD_MEMBER, PLACE_STRUCT_MEMBER (the
-   source the same); the file's other functions are not translated yet. */
+   source the same); the file's other functions are not translated yet.
+
+   Stage 10c part 4 carries MAKE_RETURN_SLOT (the same but for names). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -11,6 +13,8 @@
 #include "protos.h"
 
 #define BCC_PACK_FLAG B(BCC_PACK_FLAG_P)
+
+
 
 /* an ordinary member of size bytes: close any open bitfield word (rounding *bits up to
    bytes), align to even with word alignment for members over a byte, store the offset in
@@ -55,4 +59,24 @@ void PLACE_BITFIELD_MEMBER(i16 requested_width, farptr total, farptr bits, farpt
     used += width;
     SD(total) = position;
     SW(bits) = used;
+}
+
+/* the return slot of the function being compiled, as "*hidden parameter", when it returns
+   a struct or union that does not come back in registers (not 1, 2 or 4 bytes, or with
+   special members, TYPE_ATTRS bit 4); 0 otherwise.  A member-function pointer is returned
+   as the struct MEMBER_PTR_CLASS_TYPE. */
+u16 MAKE_RETURN_SLOT(u16 symbol)
+{
+    u16 type = TYPE_W(SYM_W(symbol, SYM_TYPE), TYPE_TARGET);
+    if (TYPE_W(type, TYPE_KIND) == TK_NEAR_PTR && TYPE_B(type, TYPE_PTR_MODE) == 0xB &&
+        (EXPR_FLAGS_AT(TYPE_W(type, TYPE_KIND)) & 0x14) &&
+        TYPE_W(TYPE_W(type, TYPE_TARGET), TYPE_KIND) == TK_FUNCTION)
+        type = MEMBER_PTR_CLASS_TYPE;
+    u16 size = (u16)TYPE_SIZE(type);
+    if (!(EXPR_FLAGS_AT(TYPE_W(type, TYPE_KIND)) & 0x40) ||
+        (size <= 4 && size != 3 && !(TYPE_B(type, TYPE_ATTRS) & 4)))
+        return 0;
+    u16 expression = MAKE_SYMBOL_NODE(FIND_NAME_IN_LIST(HIDDEN_RETURN_PARAM_NAME,
+                                                        AT_W(SCOPE_POOL_SEG, BCC_TREE_LINK + 4)));
+    return MAKE_UNARY_NODE(0x18, expression);
 }

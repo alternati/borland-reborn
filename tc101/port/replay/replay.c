@@ -157,6 +157,7 @@ static struct {
     Record *call, *children;
     unsigned n_children, next;
     u32 window_lo, window_hi;     /* the stack around the two frames, left out of checks */
+    u32 args_hi;                  /* the end of the replayed call's arguments */
     /* far pointers into the original's stack that the translation passed as scratch
        pointers (port.h): original linear address -> the translation's */
     struct { u32 orig, port; } map[16];
@@ -203,11 +204,16 @@ static u32 mapped(u32 a)
     /* only the replayed call's own frame (below its entry SP) is the translation's scratch:
        above it lie its callers' frames, which the translation reads where they are (a
        structure of the caller's passed on to a child, 1.01's EXPAND_INLINE_CALL context
-       lying within 256 bytes of a scratch local of PARSE_INLINE_STATEMENTS) */
-    if (a >= LIN(now.call->in[R_SS], now.call->in[R_SP]))
+       lying within 256 bytes of a scratch local of PARSE_INLINE_STATEMENTS).  But a pointer
+       to one of the call's own arguments (1.01's STCVT3 passes &status to STCVT4; the
+       translation keeps status in a scratch word) maps that argument area, up to the end of
+       the arguments, and only through a pointer that pointed there itself */
+    u32 entry = LIN(now.call->in[R_SS], now.call->in[R_SP]);
+    int above = a >= entry;
+    if (above && a >= now.args_hi)
         return 0;
     for (unsigned i = 0; i < now.n_map; i++)
-        if (a >= now.map[i].orig && a < now.map[i].orig + 256)
+        if (a >= now.map[i].orig && a < now.map[i].orig + 256 && (now.map[i].orig >= entry) == above)
             return now.map[i].port + (a - now.map[i].orig);
     return 0;
 }
@@ -395,6 +401,7 @@ static int replay(const Function *fn, Record *c, Record *children, unsigned n_ch
 
     now.fn = fn;
     now.call = c;
+    now.args_hi = args_hi;
     now.children = children;
     now.n_children = n_children;
     now.next = 0;
@@ -502,6 +509,10 @@ static int replay(const Function *fn, Record *c, Record *children, unsigned n_ch
             if (want == c->in[R_SS] && got == SCRATCH_SEG)
                 memcpy(mem + a, expect + a, 2);
         }
+    /* the BIOS clock (0040:006C, its tick count and midnight flag): the emulator's timer
+       advances it whenever it falls in a call, as one an injected call ran through did
+       (RESERVE_ARRAY_REMAINDER); TCC.EXE never writes it */
+    memcpy(mem + 0x46C, expect + 0x46C, 5);
     /* memory the translation marked as holding an unset value (port.h) */
     for (u32 a = 0; a < MEM_SIZE; a++)
         if (mem[a] != expect[a] && result_unset(a))

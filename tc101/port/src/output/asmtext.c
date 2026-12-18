@@ -32,7 +32,14 @@
    INSN_OPERAND_FORMAT, OPERAND_SIZE (the same but for names and constants).
 
    1.01: an operand's value at +6, its symbol at +8 (2.0: +5, +7); the code-op entries are
-   OPINFO_RECSIZE, 20 bytes, flags at 4 and sizes at 8 (2.0: 19, 3, 7). */
+   OPINFO_RECSIZE, 20 bytes, flags at 4 and sizes at 8 (2.0: 19, 3, 7).
+
+   Stage 10c part 4 carries EMIT_CS_JMP_BX_DISP_ASM, EMIT_SWITCH_JUMP_ASM,
+   EMIT_GROUP_DEFINITION, EMIT_GROUP_PREFIX, EMIT_DEPENDENCY_RECORD,
+   EMIT_LOAD_DATA_SEGMENT_ASM, EMIT_ASM_TRAILER, INSTRUCTION_SIZE and CREATE_ASM_OUTPUT.
+   1.01: CREATE_ASM_OUTPUT allocates no pool copy of the path, and copies the path back to
+   ASM_OUTPUT_PATH after CREATE_OUTPUT_FILE; INSTRUCTION_SIZE reads the descriptor's length
+   class at byte 2 (the -a pad of struct Descriptor). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -54,6 +61,9 @@ void ADD_JUMP_ASM(u16 kind, u16 node, u16 flag)
 
 
 #define OPTION_TARGET_CPU B(OPTION_TARGET_CPU_P)
+#define SEGMENT_LIST_HEAD W(SEGMENT_LIST_HEAD_P)
+
+static int printable(i8 c) { return c >= 0x20 && c <= 0x7E && c != '\''; }
 
 /* "\tmov\tbx,offset @<serial>@C<value>": loads the address of a switch table */
 void EMIT_SWITCH_TABLE_LOAD_ASM(u16 value)
@@ -184,6 +194,9 @@ i16 INSN_OPERAND_FORMAT(i16 index)
 #define DESC(op) fp_add(OPCODE_DESCRIPTOR_TABLE_P, (op) * OPINFO_RECSIZE)   /* 1.01: 20 (2.0: 19) */
 
 #define DESC_FLAGS(op) D(fp_add(DESC(op), OPINFO_FLAGS))
+#define DESC_LENGTH(op) SB(fp_add(DESC(op), 2))    /* struct Descriptor's pad byte: the length class */
+#define FIRST FP_OFF(FIRST_ASM_OPERAND_P)
+#define SECOND FP_OFF(SECOND_ASM_OPERAND_P)
 
 #define DESC_TAIL(op, i) B(fp_add(DESC(op), OPINFO_SIZE + (i)))
 
@@ -222,4 +235,203 @@ i16 OPERAND_SIZE(u16 operand, u16 type)
     default:
         return 0;
     }
+}
+
+/* "\tjmp\tword ptr cs:[bx+<value>]", 5 bytes */
+void EMIT_CS_JMP_BX_DISP_ASM(u16 value)
+{
+    PUT_CODE_STRING(STR_JMP_WORD_PTR_CS_BX_P);
+    EMIT_DECIMAL(value);
+    PUT_CODE_STRING(fp_add(STR_BX_P, 3));
+    SEGDEF_L(SELECTED_SEGDEF_ENTRY, SEGDEF_SIZE) += 5;
+}
+
+/* switch dispatch through a jump table: "\tjmp\tword ptr cs:@<serial>@C<value>[bx]"; the
+   segment size grows by 5 (the instruction's length) */
+void EMIT_SWITCH_JUMP_ASM(u16 value)
+{
+    PUT_CODE_STRING(STR_JMP_WORD_PTR_CS_P);
+    EMIT_DECIMAL(FUNCTION_SERIAL);
+    PUT_CODE_STRING(STR_C_6_P);
+    EMIT_DECIMAL(value);
+    PUT_CODE_STRING(STR_BX_P);
+    SEGDEF_L(SELECTED_SEGDEF_ENTRY, SEGDEF_SIZE) += 5;
+}
+
+/* "NAME\tgroup\tseg1,seg2,..." for group record value, listing every segment whose
+   SEGDEF_GROUP is that group (a group record's name is at offset 4) */
+void EMIT_GROUP_DEFINITION(u16 value)
+{
+    u16 emitted = 0;
+    put_pool_string(SEGDEF_W(value, SEGGRP_NAME));
+    PUT_CODE_STRING(STR_GROUP_P);
+    for (u16 node = SEGMENT_LIST_HEAD; node != 0; node = SEGDEF_W(node, SEGDEF_NEXT))
+        if (SEGDEF_W(node, SEGDEF_GROUP) == value) {
+            if (emitted != 0)
+                PUT_CODE_CHAR(',');
+            put_pool_string(SEGDEF_W(node, SEGDEF_NAME));
+            emitted = 1;
+        }
+    PUT_CODE_STRING(STR_DB_LINE_CRLF_P);
+}
+
+/* "GROUP:" before a reference to symbol value when its segment belongs to a group */
+void EMIT_GROUP_PREFIX(u16 value)
+{
+    if (!value)
+        return;
+    u16 entry = FIND_SEGMENT((u16)CALL_FAR(GET_SYMBOL_SEGMENT_HOOK, A16(value)));
+    if (entry && SEGDEF_W(entry, SEGDEF_GROUP)) {
+        put_pool_string(SEGDEF_W(SEGDEF_W(entry, SEGDEF_GROUP), SEGGRP_NAME));
+        PUT_CODE_CHAR(':');
+    }
+}
+
+/* "\t?debug\tC E9" + the file time of source file text (4 bytes) + name length + the name,
+   in hex, continued every 21 bytes; the same bytes a COMENT class E9h dependency record
+   holds in an object file.  Not written with OPTION_NO_AUTODEPEND.  DEBUG_STATE is -1
+   while writing */
+void EMIT_DEPENDENCY_RECORD(farptr text)
+{
+    if (OPTION_NO_AUTODEPEND != 0)
+        return;
+    u16 length = STRING_LENGTH(text);
+    u16 saved = W(DEBUG_STATE_P);
+    W(DEBUG_STATE_P) = 0xFFFF;
+    PUT_CODE_STRING(STR_DEBUG_C_3_P);
+    EMIT_HEX_BYTE(0xE9);
+    u32 stamp = (u32)FILE_TIME(text);
+    EMIT_HEX_BYTE((u16)(i16)(i8)stamp);
+    EMIT_HEX_BYTE((u16)(i16)(i8)(stamp >> 8));
+    EMIT_HEX_BYTE((u16)(i16)(i8)(stamp >> 16));
+    EMIT_HEX_BYTE((u16)(i16)(i8)(stamp >> 24));
+    EMIT_HEX_BYTE(length);
+    for (farptr cursor = text;;) {
+        i16 count = 0;
+        do {
+            EMIT_HEX_BYTE((u16)(i16)SB(cursor));
+            cursor = fp_add(cursor, 1);
+            if (SB(cursor) == 0)
+                goto done;
+            count++;
+        } while (count <= 20);
+        PUT_CODE_STRING(STR_DEBUG_C_4_P);
+    }
+done:
+    PUT_CODE_STRING(STR_DB_LINE_CRLF_P);
+    W(DEBUG_STATE_P) = saved;
+}
+
+/* loads DS's value into register value: tiny model "mov reg,cs:DGROUP@" (and notes that
+   DGROUP@ must be declared extrn), else "mov reg,<data group or segment>" */
+void EMIT_LOAD_DATA_SEGMENT_ASM(u8 value)
+{
+    PUT_CODE_STRING(STR_MOV_P);
+    PUT_CODE_STRING(REGISTER_NAME((i8)value, 6));
+    if (B(OPTION_MEMORY_MODEL_P) == 0) {
+        PUT_CODE_STRING(STR_CS_DGROUP_P);
+        ASM_OUTPUT_FLAGS |= 2;
+        return;
+    }
+    PUT_CODE_STRING(fp_add(STR_RBRACKET_COMMA_P, 1));
+    put_pool_string(group_or_segment_name(FIND_SEGMENT(DATA_SEGMENT_ID)));
+    PUT_CODE_STRING(STR_DB_LINE_CRLF_P);
+}
+
+/* the end of the file: "?debug C E9" (end of dependency list), groups that belong to
+   another group, the literal block (DATA_BYTE_POOL_SEG, DATA_BYTE_POOL_LENGTH bytes) under
+   "s@ label byte", "extrn DGROUP@:word" if a DS load needed it (ASM_OUTPUT_FLAGS bit 1),
+   "extrn __turboFloat:word" if floating point was used, ASM_TRAILER_HOOK, and "\tend"
+   followed by ^Z.  A printable byte starts a quoted run; it ends at a non-printable byte, a
+   quote, the end, or after 60 more characters.  Other bytes are written as signed decimal
+   numbers */
+void EMIT_ASM_TRAILER(void)
+{
+    PUT_CODE_STRING(STR_DEBUG_C_E9_P);
+    for (u16 current = GROUP_LIST_HEAD; current; current = SEGDEF_W(current, SEGDEF_NEXT))
+        if (SEGDEF_W(current, SEGDEF_GROUP))
+            EMIT_GROUP_DEFINITION(current);
+    EMIT_PROC_BEGIN(DATA_SEGMENT_ID);
+    PUT_CODE_STRING(STR_S_LABEL_BYTE_P);
+    u16 pool = W(DATA_BYTE_POOL_SEG_P);
+#define C(n) SB(MK_FP(pool, offset + (n)))
+    for (u16 offset = 0, index = 0; index < DATA_BYTE_POOL_LENGTH; ++offset, ++index) {
+        PUT_CODE_STRING(STR_DB_P);
+        if (printable(C(0))) {
+            PUT_CODE_CHAR('\'');
+            PUT_CODE_CHAR(C(0));
+            for (i16 count = 0; count < 60; ++count) {
+                if (index + 1 == DATA_BYTE_POOL_LENGTH || !printable(C(1)))
+                    break;
+                ++offset;
+                ++index;
+                PUT_CODE_CHAR(C(0));
+            }
+            PUT_CODE_CHAR('\'');
+        } else
+            EMIT_SIGNED_DECIMAL(C(0));
+        PUT_CODE_STRING(STR_DB_LINE_CRLF_P);
+    }
+#undef C
+    EMIT_PROC_BEGIN(W(CODE_SEGMENT_ID_P));
+    if (ASM_OUTPUT_FLAGS & 2)
+        PUT_CODE_STRING(STR_EXTRN_DGROUP_WORD_P);
+    EMIT_PROC_BEGIN(0);
+    if (CODE_OUTPUT_FLAGS & 2)
+        PUT_CODE_STRING(STR_EXTRN_TURBOFLOAT_WORD_P);
+    CALL_FAR0(ASM_TRAILER_HOOK);
+    PUT_CODE_STRING(STR_END_CRLF_EOF_P);
+}
+
+/* the length in bytes of instruction kind with the current operands: the descriptor's
+   base length plus the operand bytes.  Length class -1: 1 extra byte for a register
+   operand, else 2 (ModRM form); -2: 2 or 3 bytes for the short accumulator-immediate form,
+   else operands + 2.  Opcode 57h under the float emulator (OPTION_FLOAT_MODE 1) gets one
+   byte more */
+i16 INSTRUCTION_SIZE(u16 kind)
+{
+    u16 count = OPERAND_SIZE(FIRST, kind) + OPERAND_SIZE(SECOND, kind);
+    if (kind == 0x57 && OPTION_FLOAT_MODE == 1)
+        count++;
+    i16 length = DESC_LENGTH(kind);
+    if (length == -1)
+        return OPD_KIND(FIRST) == 1 ? count + 1 : count + 2;
+    if (length == -2) {
+        if (OPD_KIND(SECOND) == 4 && OPD_KIND(FIRST) == 1 && OPD_REG(FIRST) == 0)
+            return DESC_TAIL(kind, 0) == 2 ? 3 : 2;
+        return count + 2;
+    }
+    return count + length;
+}
+
+/* installs the assembly hook table and opens the .asm file.  ASM_OUTPUT_PATH gets ".asm"
+   added unless CODE_OUTPUT_FLAGS bit 0 is set (probably when -o gave a full name).  A file
+   that cannot be created is fatal.  filename is the source name written into the header.
+   The 80-byte path sits at bp-50h in the frame.  1.01: the path, ".asm" added or not, is
+   copied back over the pool string at ASM_OUTPUT_PATH after the file is created (2.0
+   allocates a new pool string for it, before) */
+void CREATE_ASM_OUTPUT(farptr filename)
+{
+    u16 mark = scratch_mark();
+    farptr path = scratch_alloc(0x50);
+    STRING_COPY(path, MK_FP(STRING_POOL_SEG, ASM_OUTPUT_PATH));
+    memmove(at(EMIT_DEPENDENCY_HOOK_P), at(ASM_TEXT_DEFAULT_HOOKS_P), 96);
+    if (!(CODE_OUTPUT_FLAGS & 1))
+        STRING_APPEND(path, STR_ASM_2_P);
+    if (CREATE_OUTPUT_FILE(path) == -1)
+        REPORT_FATAL(MSG_UNABLE_CREATE_OUTPUT, path);
+    STRING_COPY(MK_FP(STRING_POOL_SEG, ASM_OUTPUT_PATH), path);
+    if (OPTION_TARGET_CPU == 1) {
+        PUT_CODE_STRING(STR_286_P);
+        if (OPTION_FLOAT_MODE == 2)
+            PUT_CODE_STRING(STR_287_P);
+    } else if (OPTION_TARGET_CPU == 2) {
+        PUT_CODE_STRING(STR_286P_P);
+        if (OPTION_FLOAT_MODE == 2)
+            PUT_CODE_STRING(STR_287_P);
+    }
+    PUT_CODE_STRING(STR_IFNDEF_VERSION_DEBUG_MACRO_E_P);
+    PUT_CODE_STRING(filename);
+    PUT_CODE_STRING(STR_QUOTE_CR_NL_P);
+    scratch_release(mark);
 }

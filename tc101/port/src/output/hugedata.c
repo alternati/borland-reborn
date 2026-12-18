@@ -17,7 +17,9 @@
    NEXT_DATA_BANK (the source the same); the file's other functions are not translated yet.
 
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
-   C17MEASURE, BEGIN_ARRAY_DATA (the same but for names and constants). */
+   C17MEASURE, BEGIN_ARRAY_DATA (the same but for names and constants).
+
+   Stage 10c part 4 carries EMIT_HUGE_DATA (the same but for names). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -135,4 +137,39 @@ u16 BEGIN_ARRAY_DATA(u16 symbol)
     if (LOG2_POWER_OF_TWO((u32)element_size) < 0)
         reserve((u16)(0x10000L % element_size));
     return previous;
+}
+
+/* writes an uninitialized huge object: padding, the symbol's label, then zero bytes,
+   moving to the next segment of its run after each 64 KB.  The padding word sits at bp-6
+   in BCC's frame (0Ch bytes) */
+void EMIT_HUGE_DATA(u16 symbol)
+{
+    if (!NO_ERRORS_YET)
+        return;
+    u16 mark = scratch_mark();
+    farptr v = scratch_alloc(0x0C);
+    farptr adjustment_p = fp_add(v, 6);
+    u16 prepared = PREPARE_SYMBOL(symbol);
+    stream(symbol_segment(prepared));
+    i32 remaining = C17MEASURE(SYM_W(symbol, SYM_TYPE), adjustment_p);
+    u16 adjustment = W(adjustment_p);
+    i32 chunk;
+    if (adjustment) {
+        reserve(adjustment);
+        chunk = 0x10000L - adjustment;
+        remaining -= adjustment;
+    } else
+        chunk = 0x10000L;
+    CALL_FAR(DEFINE_SYMBOL_HERE_HOOK, A16(prepared));
+    u16 segment = symbol_segment(prepared);
+    while (remaining) {
+        stream(segment);
+        if (chunk > remaining)
+            chunk = remaining;
+        reserve_chunk(chunk);
+        remaining -= chunk;
+        chunk = 0x10000L;
+        ++segment;
+    }
+    scratch_release(mark);
 }

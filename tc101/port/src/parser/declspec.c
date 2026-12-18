@@ -35,7 +35,10 @@
    same but for names and constants).
 
    1.01: TOK_NONE 81h; the token record 20 bytes; TYPE_KIND and TYPE_ATTRS at 1.01's
-   offsets. */
+   offsets.
+
+   Stage 10c part 4 carries PARSE_TYPE_MODIFIERS (set aside in part 3), returning its struct
+   C16Spec in DX:AX as BCC_STMT_BEGIN in cdeclr.c. */
 #include <string.h>
 #include "port.h"
 #include "data.h"
@@ -193,6 +196,56 @@ static void store_spec(farptr p, struct Spec s)
     SB(p) = s.first;
     SB(fp_add(p, 1)) = s.second;
     SB(fp_add(p, 2)) = s.third;
+}
+
+/* a run of modifier keywords, added to a copy of the triple (high: third and a pad byte,
+   low: first and second), which is returned.  Two calling conventions, two distances, a
+   repeated flag, or interrupt with near are conflicting modifiers.  1.01: the copy comes
+   back in DX:AX, its pad byte the argument's (`mov dx,[bp-2]; mov ax,[bp-4]`, the copy's
+   words), where BCC.EXE stores it through a hidden far pointer (bc20/port's `out`) */
+u32 PARSE_TYPE_MODIFIERS(u16 high, u16 low)
+{
+    struct Spec result = { (i8)low, (i8)(low >> 8), (i8)high };
+    for (;;) {
+        i16 flags = 0, storage = 0, model = 0;
+        switch (CURRENT_TOKEN) {
+        case TOK_CDECL: storage = 1; break;         /* CC_CDECL */
+        case TOK_PASCAL: storage = 2; break;        /* CC_PASCAL */
+        case TOK_INTERRUPT: storage = 4; break;     /* CC_INTERRUPT */
+        case TOK_LOADDS: flags = 2; break;          /* FF_LOADS_DS */
+        case TOK_EXPORT: flags = 0x80; break;       /* FF_EXPORT */
+        case TOK_SAVEREGS: flags = 0x10; break;     /* FF_SAVES_REGS */
+        case TOK_CS: model = 2; break;              /* MOD_CS */
+        case TOK_DS: model = 4; break;              /* MOD_DS */
+        case TOK_ES: model = 1; break;              /* MOD_ES */
+        case TOK_SS: model = 3; break;              /* MOD_SS */
+        case TOK_SEG: model = 7; break;             /* MOD_SEG */
+        case TOK_NEAR: model = 8; break;            /* MOD_NEAR */
+        case TOK_FAR: model = 9; break;             /* MOD_FAR */
+        case TOK_HUGE: model = 10; break;           /* MOD_HUGE */
+        default:
+            if (result.first && result.second <= 3 && result.second >= 2)
+                REPORT_CURRENT_TOKEN(MSG_CONFLICTING_TYPE);
+            return (u32)((high & 0xFF00) | (u8)result.third) << 16
+                 | (u16)((u8)result.second << 8 | (u8)result.first);
+        }
+        if ((i16)result.third & flags)
+            REPORT_CURRENT_TOKEN(MSG_CONFLICTING_TYPE);
+        result.third |= flags;
+        if (storage) {
+            if (result.first)
+                REPORT_CURRENT_TOKEN(MSG_CONFLICTING_TYPE);
+            if (storage == 4 && result.second == 8)
+                REPORT_CURRENT_TOKEN(MSG_CONFLICTING_TYPE);
+            result.first = storage;
+        }
+        if (model) {
+            if (result.second)
+                REPORT_CURRENT_TOKEN(MSG_CONFLICTING_TYPE);
+            result.second = model;
+        }
+        ADVANCE_TOKEN();
+    }
 }
 
 #define WP(o) W(fp_add(words, (o)))

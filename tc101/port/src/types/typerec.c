@@ -28,7 +28,14 @@
    1.01: the C layout by its names (TYPE_C_KIND 0, TYPE_C_ELEMENT 8, TYPE_C_ARRAY_HUGE 0Ah);
    KIND_TIMES_10 multiplies by 12 (2.0: 10); MAKE_ENUM_TYPE's and NEW_FUNCTION_TYPE's
    records (struct Cell10, Cell10_STOVR101) are 12 bytes under -a, their words at 4 and 6
-   and their bytes at 8 and 9 (2.0: 10 bytes; 3, 5, 7, 8). */
+   and their bytes at 8 and 9 (2.0: 10 bytes; 3, 5, 7, 8).
+
+   Stage 10c part 4 carries ARRAY_DATA_LENGTH, COUNT_PARAMETERS, GET_TYPE_FLAGS,
+   GET_TYPE_KIND, IS_BASED_POINTER, and NEW_ARRAY_TYPE, NEW_POINTER_TYPE, NEW_STRUCT_TYPE,
+   SIZE_OF_TYPE_CHECKED and TYPE_RECORDS_COMPATIBLE written with 1.01's C-layout names
+   (TYPE_C_TARGET 4, TYPE_C_PTR_BASE 6, TYPE_C_ELEMENT 8, TYPE_C_ARRAY_HUGE and
+   TYPE_C_STRUCT_KIND Ah, the 12-byte record). 1.01: SIZE_OF_TYPE_CHECKED has no enum case;
+   based-pointer names are in STRING_POOL_SEG. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -39,6 +46,14 @@
 #include "variadic.h"
 
 #define TP(n) MK_FP(TYPE_POOL, (n))
+
+
+/* the size of a type, through the front end's hook (SIZE_OF_TYPE_CHECKED here): its low
+   word, as the original declares the hook */
+static u16 size_hook(u16 type)
+{
+    return (u16)CALL_FAR(SIZE_OF_TYPE_CHECKED_HOOK, A16(type));
+}
 
 i16 GET_TYPE_FLAGS_ALT(u16 node) { return SB(TP(node + TYPE_C_FUNC_FLAGS)); }
 
@@ -235,4 +250,220 @@ u16 NEW_FUNCTION_TYPE(u16 first, u16 second, u8 third, i16 fourth)
     B(TP(node + 9)) = (u8)fourth;
     B(TP(node + 8)) = third;
     return node;
+}
+
+/* the bytes of an array type, all dimensions times the element size.  Over 64K it is a
+   huge array in 64K segments: when the element size is not a power of two an element would
+   straddle a boundary, so 10000h % size padding bytes go in front (*adjustment; 0
+   otherwise), and over 128K with padding is too large. */
+i32 ARRAY_DATA_LENGTH(u16 node, farptr adjustment)
+{
+    u16 current = node;
+    i32 length = 1;
+    while (TYPE_B(current, TYPE_C_KIND) == TK_ARRAY) {
+        length = (i32)((u32)length * (u32)TYPE_L(current, TYPE_C_SIZE));
+        current = TYPE_W(current, TYPE_C_ELEMENT);
+    }
+    u16 alignment = size_hook(current);
+    length = (i32)((u32)length * alignment);
+    W(adjustment) = 0;
+    if (length <= 0x10000)
+        return length;
+    i16 padding = LOG2_POWER_OF_TWO(alignment);
+    if (padding < 0) {
+        padding = (i16)(0x10000 % (i32)alignment);
+        if (length + padding > 0x20000)
+            REPORT_ERROR(MSG_ARRAY_SIZE_TOO_LARGE);
+        length += padding;
+        W(adjustment) = (u16)padding;
+    }
+    return length;
+}
+
+/* the number of parameters of a function type, 7FFFh without a prototype (any count);
+   one more for the hidden return-slot pointer when it returns a struct that is not 1, 2
+   or 4 bytes */
+i16 COUNT_PARAMETERS(u16 input)
+{
+    u16 node = input;
+    if (TYPE_B(node, TYPE_C_FUNC_FLAGS) & 8)
+        return 0x7FFF;
+    i16 count = 0;
+    for (u16 item = TYPE_W(node, TYPE_C_PARAMS); item; item = W(MK_FP(C_PARAM_POOL_SEG, item + CPARM_NEXT)))
+        count++;
+    node = TYPE_W(node, TYPE_C_TARGET);
+    if (TYPE_B(node, TYPE_C_KIND) == TK_STRUCT && (TYPE_W(node, TYPE_C_SIZE) > 4 || TYPE_W(node, TYPE_C_SIZE) == 3))
+        count++;
+    return count;
+}
+
+/* small accessors of the C layout */
+i16 GET_TYPE_FLAGS(u16 node) { return SB(TP(node + TYPE_C_FUNC_FLAGS)); }
+
+u8 GET_TYPE_KIND(u16 node) { return B(TP(node)); }
+
+i16 IS_BASED_POINTER(u16 node)
+{
+    return B(TP(node)) == 0x0D && W(TP(node + TYPE_C_PARAMS)) != 0;
+}
+
+/* a new array type of extent elements of type; flag (huge) allows up to FFFFFFh bytes,
+   otherwise FFFFh.  1.01: the 12-byte record, the element type at TYPE_C_ELEMENT (8) and
+   the huge flag at TYPE_C_ARRAY_HUGE (Ah) */
+u16 NEW_ARRAY_TYPE(i32 extent, u16 type, u16 flag)
+{
+    i32 size = size_hook(type);
+    if (flag) {
+        if ((i32)((u32)size * (u32)extent) > 0xFFFFFF)
+            REPORT_ERROR(MSG_ARRAY_SIZE_TOO_LARGE);
+    } else if ((i32)((u32)size * (u32)extent) > 0xFFFF)
+        REPORT_ERROR(MSG_ARRAY_SIZE_TOO_LARGE);
+    u16 node = new_record();
+    TYPE_B(node, TYPE_C_KIND) = TK_ARRAY;
+    TYPE_W(node, TYPE_C_ELEMENT) = type;
+    TYPE_L(node, TYPE_C_SIZE) = extent;
+    TYPE_B(node, TYPE_C_ARRAY_HUGE) = (u8)flag;
+    return node;
+}
+
+/* a new pointer type of kind to owner, with its qualifiers, base name and segment mode */
+u16 NEW_POINTER_TYPE(u16 owner, u8 kind, i16 qualifier, u16 value, i16 flags)
+{
+    u16 node = new_record();
+    TYPE_B(node, TYPE_C_KIND) = kind;
+    TYPE_B(node, TYPE_C_PTR_QUALS) = (u8)qualifier;
+    TYPE_W(node, TYPE_C_PTR_BASE) = value;
+    TYPE_B(node, TYPE_C_FUNC_FLAGS) = (u8)flags;
+    TYPE_W(node, TYPE_C_TARGET) = owner;
+    return node;
+}
+
+/* a new struct type (value 1 struct, 2 union, at TYPE_C_STRUCT_KIND) */
+u16 NEW_STRUCT_TYPE(i8 value)
+{
+    u16 node = new_record();
+    TYPE_B(node, TYPE_C_KIND) = TK_STRUCT;
+    TYPE_B(node, TYPE_C_STRUCT_KIND) = (u8)value;
+    return node;
+}
+
+/* the size of a type in bytes (1 for none); an undefined struct gets "undefined structure"
+   and size 1.  1.01: no enum case, an enum's size comes from KIND_INFO_TABLE like the other
+   kinds (2.0 read the enum record's size) */
+i32 SIZE_OF_TYPE_CHECKED(u16 node)
+{
+    if (!node)
+        return 1;
+    u16 current = node;
+    i32 length = 1;
+    while (TYPE_B(current, TYPE_C_KIND) == TK_ARRAY) {
+        length = (i32)((u32)length * (u32)TYPE_L(current, TYPE_C_SIZE));
+        current = TYPE_W(current, TYPE_C_ELEMENT);
+    }
+    u16 factor;
+    switch (TYPE_B(current, TYPE_C_KIND)) {
+    case TK_STRUCT:
+    case TK_UNION:
+        factor = TYPE_W(current, TYPE_C_SIZE);
+        if (!factor) {
+            W(DIAG_NAME_BUFFER_P) = 0;
+            REPORT_ERROR(MSG_UNDEFINED_STRUCTURE,
+                         NAME_TEXT_COPY(CSYM_W(TYPE_W(current, TYPE_C_TAG_SYMBOL), CSYM_NAME)));
+            TYPE_W(current, TYPE_C_SIZE) = 1;
+        }
+        break;
+    default:
+        factor = (u16)KIND_INFO(TYPE_B(current, TYPE_C_KIND) * 4 + 3);
+    }
+    return (i32)((u32)length * factor);
+}
+
+/* C type compatibility: mode 0 exact, 1 the right side may add qualifiers, 2 as 1 below
+   the top level, 3 pointer-to-void matches pointer-to-char.  1.01: based-pointer names are
+   in STRING_POOL_SEG (2.0: a pool of their own); the 1.01 record's target at TYPE_C_TARGET
+   (4), element at TYPE_C_ELEMENT (8), base name at TYPE_C_PTR_BASE (6) */
+i16 TYPE_RECORDS_COMPATIBLE(u16 left, u16 right, i8 mode)
+{
+#define K(n) TYPE_B((n), TYPE_C_KIND)
+    do {
+        if (left == right)
+            return 1;
+        if (K(left) != K(right))
+            return 0;
+        switch (K(left)) {
+        case TK_ARRAY:
+            if (TYPE_L(left, TYPE_C_SIZE) != TYPE_L(right, TYPE_C_SIZE) && TYPE_L(left, TYPE_C_SIZE) &&
+                TYPE_L(right, TYPE_C_SIZE))
+                return 0;
+            left = TYPE_W(left, TYPE_C_ELEMENT);
+            right = TYPE_W(right, TYPE_C_ELEMENT);
+            break;
+        case TK_STRUCT: case TK_UNION: case TK_ENUM:
+            return 0;
+        case TK_FUNCTION: {
+            if (TYPE_SC(left, TYPE_C_CALL_CONV) != TYPE_SC(right, TYPE_C_CALL_CONV))
+                return 0;
+            i8 a = TYPE_SC(left, TYPE_C_FUNC_FLAGS), b = TYPE_SC(right, TYPE_C_FUNC_FLAGS);
+            if (a & 8) {
+                if ((a & ~8) != (b & ~8))
+                    return 0;
+                if (!(b & 8) && !PARAMS_UNCHANGED_BY_PROMOTE(right))
+                    return 0;
+            } else if (b & 8) {
+                if ((b & ~8) != (a & ~8))
+                    return 0;
+                if (!(a & 8) && !PARAMS_UNCHANGED_BY_PROMOTE(left))
+                    return 0;
+            } else {
+                if (a != b)
+                    return 0;
+                i8 nested = mode == 3 ? 3 : 0;
+                u16 p, q;
+                for (p = TYPE_W(left, TYPE_C_PARAMS), q = TYPE_W(right, TYPE_C_PARAMS); p && q;
+                     p = CPARM_W(p, CPARM_NEXT), q = CPARM_W(q, CPARM_NEXT))
+                    if (!TYPE_RECORDS_COMPATIBLE(CPARM_W(p, CPARM_TYPE), CPARM_W(q, CPARM_TYPE), nested))
+                        return 0;
+                if (p != q)
+                    return 0;
+            }
+            goto children;
+        }
+        case TK_NEAR_PTR:   /* based pointers need the same base name */
+            if (!TYPE_W(left, TYPE_C_PTR_BASE)) {
+                if (TYPE_W(right, TYPE_C_PTR_BASE))
+                    return 0;
+            } else {
+                if (!TYPE_W(right, TYPE_C_PTR_BASE))
+                    return 0;
+                if (COMPARE_NAME(MK_FP(W(STRING_POOL_SEG_P), TYPE_W(left, TYPE_C_PTR_BASE)),
+                                 MK_FP(W(STRING_POOL_SEG_P), TYPE_W(right, TYPE_C_PTR_BASE))))
+                    return 0;
+            }
+            /* fall through */
+        case TK_SEG_PTR: case TK_FAR_PTR: case TK_HUGE_PTR: {
+            if (TYPE_SC(left, TYPE_C_FUNC_FLAGS) != TYPE_SC(right, TYPE_C_FUNC_FLAGS))
+                return 0;
+            i8 lq = TYPE_SC(left, TYPE_C_PTR_QUALS), rq = TYPE_SC(right, TYPE_C_PTR_QUALS);
+            if (mode == 0 && lq != rq)
+                return 0;
+            if (mode == 3) {
+                if (lq != rq)
+                    return 0;
+                u8 lk = K(TYPE_W(left, TYPE_C_TARGET)), rk = K(TYPE_W(right, TYPE_C_TARGET));
+                if ((lk == TK_VOID && rk <= TK_UCHAR) || (lk <= TK_UCHAR && rk == TK_VOID))
+                    return 1;
+            } else if (mode == 1) {
+                if ((lq & 1) > (rq & 1) || (lq & 2) > (rq & 2))
+                    return 0;
+            }
+        }
+        children:
+            left = TYPE_W(left, TYPE_C_TARGET);
+            right = TYPE_W(right, TYPE_C_TARGET);
+        }
+        if (mode == 2)
+            mode = 1;
+    } while (left && right);
+    return left == right;
+#undef K
 }

@@ -25,7 +25,12 @@
    Carried from bc20/port/src/output/debugrec.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): TYPE_MEMCHECK (the source the same); BCC_TYPE_PARAM0 (1.01's source
    naming fields and constants that 2.0's wrote as offsets and numbers); the file's other
-   functions are not translated yet. */
+   functions are not translated yet.
+
+   Stage 10c part 4 carries EMIT_DEBUG_ENUM_MEMBERS, EMIT_DEBUG_PARAM_LIST and
+   EMIT_DEBUG_END_SCOPE, written from 1.01's source: the member list in the enum's type
+   record (TAG_MEMBERS; 2.0 through the tag body), enumerators chained by
+   SYM_NEXT_ENUMERATOR, type ids read from TYPE_DEBUG_ID. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -52,4 +57,68 @@ u16 BCC_TYPE_PARAM0(u16 value)
     if (!member)
         return 0;
     return MEMBER_W(member, MEMB_VALUE);
+}
+
+/* the name text of name record name (its bank's segment and its offset) */
+static farptr name_text(u16 name)
+{
+    return MK_FP(W(DSPTR(NAME_W(name, NAME_TEXT_BANK))), NAME_W(name, NAME_TEXT_OFFSET));
+}
+
+/* the E4h record of enum type's members, last one flagged 80h: a class's member enum
+   (TA_MEMBER_ENUM) walks MEMBER records to the one flagged 20h, a plain enum its
+   enumerator symbols.  1.01: the member list is in the type record itself (TAG_MEMBERS;
+   2.0 went through the tag body), and enumerators chain through SYM_NEXT_ENUMERATOR */
+void EMIT_DEBUG_ENUM_MEMBERS(u16 type)
+{
+    OBJ_RESET_RECORD();
+    OBJ_PUT_WORD(0xE400);
+    u16 first = TYPE_W(type, TAG_MEMBERS);
+    if (TYPE_B(type, TYPE_ATTRS) & 0x40)   /* TA_MEMBER_ENUM */
+        for (u16 m = first; m; m = (MEMBER_B(m, MEMB_FLAGS) & 0x20) ? 0 : MEMBER_W(m, MEMB_NEXT)) {
+            TYPE_MEMCHECK(0xE400);
+            OBJ_PUT_BYTE((MEMBER_B(m, MEMB_FLAGS) & 0x20) ? 0x80 : 0);
+            OBJ_PUT_NAME(MANGLE_MEMBER_NAME(m));
+            OBJ_PUT_WORD(MEMBER_W(m, MEMB_VALUE));
+        }
+    else
+        for (u16 m = first; m; m = SYM_W(m, SYM_NEXT_ENUMERATOR)) {
+            TYPE_MEMCHECK(0xE400);
+            OBJ_PUT_BYTE(SYM_W(m, SYM_NEXT_ENUMERATOR) == 0 ? 0x80 : 0);
+            OBJ_PUT_NAME(STRING_COPY(BCC_DEBUG_NAME_P, name_text(SYM_W(m, SYM_NAME))));
+            OBJ_PUT_WORD(SYM_W(m, SYM_STORAGE));
+        }
+    OBJ_WRITE_RECORD(0x88);
+}
+
+/* the parameters of a function's E6h list, last first (recursion): name, type id (15 for
+   an unprototyped float), 2 for this or 10, and the symbol index; returns count plus the
+   number written.  1.01: the type id read straight from TYPE_DEBUG_ID (2.0 called
+   GET_TYPE_DEBUG_ID) */
+i16 EMIT_DEBUG_PARAM_LIST(u16 node, i16 count)
+{
+    if (!node)
+        return count;
+    count = EMIT_DEBUG_PARAM_LIST(FORMAL_W(node, FORMAL_NEXT), count);
+    OBJ_PUT_NAME(FORMAL_W(node, FORMAL_NAME) ? STRING_COPY(BCC_DEBUG_NAME_P, name_text(FORMAL_W(node, FORMAL_NAME)))
+                                             : BCC_DEBUG_EMPTY_P);
+    if (TYPE_W(FORMAL_W(node, FORMAL_TYPE), TYPE_KIND) == TK_FLOAT &&
+        (TYPE_B(FORMAL_W(node, FORMAL_TYPE), TYPE_FUNC_FLAGS) & 8))
+        OBJ_PUT_BYTE(15);
+    else
+        OBJ_PUT_INDEX(TYPE_W(FORMAL_W(node, FORMAL_TYPE), TYPE_DEBUG_ID));
+    OBJ_PUT_BYTE(CPP_MODE && FORMAL_W(node, FORMAL_NAME) == W(THIS_NAME_P) ? 2 : 10);
+    u16 handle = FIND_NAME_IN_LIST(FORMAL_W(node, FORMAL_NAME), SCOPE_W(W(BCC_TREE_LINK_P), SCOPE_NAMES));
+    OBJ_PUT_WORD((u16)CALL_FAR(SYMBOL_INDEX_HOOK, A16(PREPARE_SYMBOL(handle))));
+    return count + 1;
+}
+
+/* the E7h record that closes a debug scope, with the selected segment's size */
+void EMIT_DEBUG_END_SCOPE(void)
+{
+    u16 value = SEGDEF_W(W(SELECTED_SEGDEF_ENTRY_P), SEGDEF_SIZE);
+    OBJ_RESET_RECORD();
+    OBJ_PUT_WORD(0xE700);
+    OBJ_PUT_WORD(value);
+    OBJ_WRITE_RECORD(0x88);
 }

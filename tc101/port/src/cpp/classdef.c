@@ -4,7 +4,10 @@
    yet.
 
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
-   TYPE_SCOPE (the same but for names and constants). */
+   TYPE_SCOPE (the same but for names and constants).
+
+   Stage 10c part 4 carries TYPE_APPLY (the source the same; set aside in part 3, the
+   recorder having lost its DECLARE_TYPEDEF calls: tools/record.py's stub lookup). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -39,4 +42,15 @@ void TYPE_SCOPE(void)
     else
         ADVANCE_TOKEN();
     ADVANCE_TOKEN();
+}
+
+/* a typedef in a class body: the declarator's name gets the type; not for a special
+   member's declarator */
+void TYPE_APPLY(void)
+{
+    if (SPECIAL_MEMBER_KIND != 0) {
+        REPORT_CURRENT_TOKEN(MSG_NEED_IDENTIFIER);
+        return;
+    }
+    DECLARE_TYPEDEF(TYPE_EXPR, SPEC_THIRD(MEMBER_DECL_ATTRIBUTES_P), SPEC_LOW(MEMBER_DECL_ATTRIBUTES_P), CURRENT_DECLARATOR_NAME);
 }

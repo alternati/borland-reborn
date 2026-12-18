@@ -11,7 +11,11 @@
    ADD_EXIT_ENTRY, ADD_STARTUP_ENTRY, BCC_TOKEN_FLAG, REGISTER_NAME (the source the same).
 
    1.01: a pseudo-register entry (struct C9Token) is 8 bytes, its 7 padded under -a (2.0:
-   7), so REGISTER_NAME and BCC_TOKEN_FLAG step by PREG_RECSIZE. */
+   7), so REGISTER_NAME and BCC_TOKEN_FLAG step by PREG_RECSIZE.
+
+   Stage 10c part 4 carries DEFINE_FAR_SEGMENT, EMIT_STARTUP_EXIT_RECORD, PTR_SCALE_TYPE and
+   INIT_SEGMENT_NAMES. 1.01: the huge model's data keeps class DATA; no Windows check or
+   macros; __TURBOC__ 0x0296 and __TCPLUSPLUS__ 0x0100, no __BORLANDC__ or __BCPLUSPLUS__. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -21,6 +25,66 @@
 #include "variadic.h"
 
 #define POOL_TEXT(offset) MK_FP(STRING_POOL_SEG, (offset))
+
+#define OPTION_MEMORY_MODEL SB(OPTION_MEMORY_MODEL_P)
+#define OPTION_OVERLAY_CODE B(OPTION_OVERLAY_CODE_P)
+#define OPTION_FLAGS B(OPTION_FLAGS_P)
+#define OPTION_CALLING_CONVENTION B(OPTION_CALLING_CONVENTION_P)
+#define COMPILER_MODE B(COMPILER_MODE_P)
+#define OPTION_COMPILE_VIA_ASM B(OPTION_COMPILE_VIA_ASM_P)
+#define MODEL_FAR_CODE B(MODEL_FAR_CODE_P)
+#define STRING_POOL_SEG W(STRING_POOL_SEG_P)
+#undef OPTION_OUTPUT_DIR
+#define OPTION_OUTPUT_DIR D(OPTION_OUTPUT_DIR_P)
+#undef OPTION_OBJECT_NAME
+#define OPTION_OBJECT_NAME D(OPTION_OBJECT_NAME_P)
+#undef C52_CODE_NAME_OPTION
+#define C52_CODE_NAME_OPTION D(C52_CODE_NAME_OPTION_P)
+#undef C52_CODE_GROUP_OPTION
+#define C52_CODE_GROUP_OPTION D(C52_CODE_GROUP_OPTION_P)
+#undef C52_CODE_CLASS_OPTION
+#define C52_CODE_CLASS_OPTION D(C52_CODE_CLASS_OPTION_P)
+#undef C52_DATA_NAME_OPTION
+#define C52_DATA_NAME_OPTION D(C52_DATA_NAME_OPTION_P)
+#undef C52_DATA_GROUP_OPTION
+#define C52_DATA_GROUP_OPTION D(C52_DATA_GROUP_OPTION_P)
+#undef C52_DATA_CLASS_OPTION
+#define C52_DATA_CLASS_OPTION D(C52_DATA_CLASS_OPTION_P)
+#undef C52_BSS_NAME_OPTION
+#define C52_BSS_NAME_OPTION D(C52_BSS_NAME_OPTION_P)
+#undef C52_BSS_GROUP_OPTION
+#define C52_BSS_GROUP_OPTION D(C52_BSS_GROUP_OPTION_P)
+#undef C52_BSS_CLASS_OPTION
+#define C52_BSS_CLASS_OPTION D(C52_BSS_CLASS_OPTION_P)
+#undef C52_FAR_NAME_OPTION
+#define C52_FAR_NAME_OPTION D(C52_FAR_NAME_OPTION_P)
+#undef C52_FAR_GROUP_OPTION
+#define C52_FAR_GROUP_OPTION D(C52_FAR_GROUP_OPTION_P)
+#undef C52_FAR_CLASS_OPTION
+#define C52_FAR_CLASS_OPTION D(C52_FAR_CLASS_OPTION_P)
+
+#define OPTION_WINDOWS_MODE B(OPTION_WINDOWS_MODE_P)
+/* a pool string "<module><suffix>" with room for 6 more bytes than the module name */
+static u16 module_name_with(farptr suffix)
+{
+    u16 offset = POOL_ALLOC(STRING_POOL_SEG_P, STRING_LENGTH(C52_MODULE_NAME_P) + 6);
+    STRING_COPY(POOL_TEXT(offset), C52_MODULE_NAME_P);
+    STRING_APPEND(POOL_TEXT(offset), suffix);
+    return offset;
+}
+/* the name a -z option gives, when it gives one ("*" means not given); for a group, an
+   empty text means no group */
+static void z_option(farptr text, farptr name, int group)
+{
+    if (SB(text) == '*')
+        return;
+    if (group && SB(text) == 0)
+        W(name) = 0;
+    else {
+        u16 offset = BCC_INTERN_STRING(text);
+        W(name) = offset;
+    }
+}
 
 /* copies text into the string pool and returns its offset there */
 u16 BCC_INTERN_STRING(farptr text)
@@ -84,4 +148,177 @@ i16 BCC_TOKEN_FLAG(i8 kind)
         if (PREG_FLAGS(entry) == (u16)(i16)kind)
             return PREG_CODE(entry);
     return 0;
+}
+
+/* defines a new paragraph-aligned far data segment (alignment 16) and returns its id.
+   Name: the -zF text if given, else "<module><n>_FAR" with n = C52_FAR_SERIAL counting up;
+   class FAR_DATA unless overridden; group only if one was given.  The number's text is
+   built at bp-0Ah in BCC's frame */
+u16 DEFINE_FAR_SEGMENT(void)
+{
+    u16 segment_class = BCC_INTERN_STRING(STR_FAR_DATA_P);
+    if (SB(C52_FAR_CLASS_OPTION) != '*') {
+        segment_class = BCC_INTERN_STRING(C52_FAR_CLASS_OPTION);
+        RTL_STRUPR(POOL_TEXT(segment_class));
+    }
+    u16 segment;
+    if (SB(C52_FAR_NAME_OPTION) == '*') {
+        u16 mark = scratch_mark();
+        farptr number = scratch_alloc(0x0A);
+        RTL_ITOA10((i16)C52_FAR_SERIAL, number);
+        ++C52_FAR_SERIAL;
+        segment = POOL_ALLOC(STRING_POOL_SEG_P, STRING_LENGTH(C52_MODULE_NAME_P) + STRING_LENGTH(number) + 5);
+        STRING_COPY(POOL_TEXT(segment), C52_MODULE_NAME_P);
+        STRING_APPEND(POOL_TEXT(segment), number);
+        STRING_APPEND(POOL_TEXT(segment), STR__FAR_P);
+        scratch_release(mark);
+    } else
+        segment = BCC_INTERN_STRING(C52_FAR_NAME_OPTION);
+    RTL_STRUPR(POOL_TEXT(segment));
+    u16 group = 0;
+    if (SB(C52_FAR_GROUP_OPTION) != '*') {
+        group = BCC_INTERN_STRING(C52_FAR_GROUP_OPTION);
+        RTL_STRUPR(POOL_TEXT(group));
+    }
+    return DEFINE_SEGMENT(16, segment, group, segment_class);
+}
+
+/* writes one #pragma startup/exit table entry: switches the data stream to the word-aligned
+   segment named name with class segment_class (_INIT_/INITDATA or _EXIT_/EXITDATA), writes
+   a byte 1 if the function node is far else 0, the priority byte, then the function's
+   address (tiny model: a near offset padded with two zero bytes; else a far pointer), and
+   switches the stream back */
+void EMIT_STARTUP_EXIT_RECORD(u16 node, u8 priority, u16 name, u16 segment_class)
+{
+    u16 segment = DEFINE_SEGMENT(2, name, 0, segment_class);
+    u16 stream = (u16)CALL_FAR(STREAM_HOOK, A16(segment));
+    u16 type = (u16)CALL_FAR(TYPE_HOOK, A16(node));
+    CALL_FAR(BYTE_HOOK, A16(((u16)CALL_FAR(FLAG_HOOK, A16(type)) & 1) ? 1 : 0));
+    CALL_FAR(BYTE_HOOK, A16(priority));
+    if (OPTION_MEMORY_MODEL == 0) {
+        CALL_FAR(WORD_HOOK, A16(node), A16(0));
+        CALL_FAR(BYTE_HOOK, A16(0));
+        CALL_FAR(BYTE_HOOK, A16(0));
+    } else
+        CALL_FAR(ALT_HOOK, A16(node), A16(0));
+    CALL_FAR(STREAM_HOOK, A16(stream));
+}
+
+/* the integer type used for a size or scale constant built for expression node: long when
+   the node's value kind is TK_HUGE_PTR, int otherwise */
+u16 PTR_SCALE_TYPE(u16 node)
+{
+    return (u16)CALL_FAR(MODE_HOOK, A16(EXPR_W(node, EXPR_KIND) == 16 ? 7 : 5));
+}
+
+/* filename: the module's source name; its base name becomes C52_MODULE_NAME.  Also resets
+   the far-segment counter and the startup/exit segment names.  See the overview.
+   OPTION_MEMORY_MODEL: 0 tiny, 1 small, 2 medium, 3 compact, 4 large, 5 huge */
+void INIT_SEGMENT_NAMES(farptr filename)
+{
+    FNSPLIT(filename, 0, 0, C52_MODULE_NAME_P, 0);
+    C52_FAR_SERIAL = 5;
+    SYMBOL_B1 = 0;
+    SYMBOL_A1 = 0;
+    CODE_SEGMENT_NAME = BCC_INTERN_STRING(STR__TEXT_P);
+    CODE_CLASS_NAME = BCC_INTERN_STRING(STR_CODE_P);
+    CODE_GROUP_NAME = 0;
+    DATA_SEGMENT_NAME = BCC_INTERN_STRING(STR___P);
+    DATA_GROUP_NAME = BCC_INTERN_STRING(STR_DGROUP_P);
+    DATA_CLASS_NAME = BCC_INTERN_STRING(STR_DATA_P);
+    BSS_GROUP_NAME = BCC_INTERN_STRING(STR_DGROUP_P);
+    BSS_SEGMENT_NAME = BCC_INTERN_STRING(STR_X5F_2_P);
+    BSS_CLASS_NAME = BCC_INTERN_STRING(STR_BSS_P);
+    BSS_SEGMENT_SEPARATE = 1;
+    switch (OPTION_MEMORY_MODEL) {
+    case 5:
+        DATA_SEGMENT_NAME = module_name_with(STR___P);
+        BSS_SEGMENT_SEPARATE = 0;
+        BSS_GROUP_NAME = 0;
+        BSS_CLASS_NAME = BCC_INTERN_STRING(STR_EMPTY_3_P);
+        DATA_GROUP_NAME = 0;   /* 1.01: the data keeps class DATA (2.0: FAR_DATA) */
+        /* fall through */
+    case 2:
+    case 4:
+        CODE_SEGMENT_NAME = module_name_with(STR_TEXT_2_P);
+        break;
+    case 0:
+    case 1:
+    case 3:
+        if (OPTION_OVERLAY_CODE != 0) {
+            u16 saved_line = LOGICAL_LINE;
+            LOGICAL_LINE = 0;
+            REPORT_ERROR(MSG_OVERLAYS_ONLY);
+            LOGICAL_LINE = saved_line;
+        }
+    }
+    /* 1.01: no Windows mode, so no tiny/huge check for it */
+    /* the model macro, and the model's default pointer sizes: MODEL_FAR_DATA set means data
+       pointers are far by default, MODEL_FAR_CODE that functions are far */
+    farptr model = fp_add(C52_MODEL_INFO_P, OPTION_MEMORY_MODEL * 6);
+    MACRO_DEFINE(D(model), STR_1_P, -1, 0);
+    MODEL_FAR_DATA = B(fp_add(model, 4));
+    MODEL_FAR_CODE = B(fp_add(model, 5));
+    if (C52_OS2_OPTION != 0) {
+        if (C52_MULTITHREAD_OPTION != 0)
+            MACRO_DEFINE(STR___MULTI_THREAD___P, STR_XFB_P, -1, 0);
+        else
+            MACRO_DEFINE(STR___SINGLE_THREAD___P, STR_XFB_P, -1, 0);
+        if (C52_DLL_OPTION != 0)
+            MACRO_DEFINE(STR___DLL___P, STR_XFB_P, -1, 0);
+        MACRO_DEFINE(STR___OS2___P, STR_1_P, -1, 0);
+    } else
+        MACRO_DEFINE(STR___MSDOS___P, STR_1_P, -1, 0);
+    /* 1.01: no _Windows macros; __TURBOC__ is 0x0296 and __TCPLUSPLUS__ 0x0100, and there is
+       no __BORLANDC__ or __BCPLUSPLUS__ (2.0: 0x0297, and 0x0200 for the other three) */
+    MACRO_DEFINE(STR___TURBOC___P, STR_0X0296_P, -1, 0);
+    if (OPTION_FLAGS != 0)
+        MACRO_DEFINE(STR___TCPLUSPLUS___P, STR_0X0100_P, -1, 0);
+    if (OPTION_OVERLAY_CODE != 0)
+        MACRO_DEFINE(STR___OVERLAY___P, STR_1_P, -1, 0);
+    farptr calling_macro;
+    if (OPTION_CALLING_CONVENTION == 1)
+        calling_macro = STR___PASCAL___P;
+    else if (OPTION_CALLING_CONVENTION == 2)
+        calling_macro = STR___FASTCALL___P;
+    else
+        calling_macro = STR___CDECL___P;
+    MACRO_DEFINE(calling_macro, STR_1_P, -1, 0);
+    z_option(C52_CODE_NAME_OPTION, CODE_SEGMENT_NAME_P, 0);
+    z_option(C52_CODE_GROUP_OPTION, CODE_GROUP_NAME_P, 1);
+    z_option(C52_CODE_CLASS_OPTION, CODE_CLASS_NAME_P, 0);
+    z_option(C52_BSS_NAME_OPTION, BSS_SEGMENT_NAME_P, 0);
+    z_option(C52_BSS_GROUP_OPTION, BSS_GROUP_NAME_P, 1);
+    z_option(C52_BSS_CLASS_OPTION, BSS_CLASS_NAME_P, 0);
+    z_option(C52_DATA_NAME_OPTION, DATA_SEGMENT_NAME_P, 0);
+    z_option(C52_DATA_GROUP_OPTION, DATA_GROUP_NAME_P, 1);
+    z_option(C52_DATA_CLASS_OPTION, DATA_CLASS_NAME_P, 0);
+    /* a BSS class name means BSS data gets its own segment; DATA_BSS_GROUPS_DIFFER notes
+       that data and BSS are not in one group */
+    if (B(POOL_TEXT(BSS_CLASS_NAME)) != 0) {
+        BSS_SEGMENT_SEPARATE = 1;
+        DATA_BSS_GROUPS_DIFFER = DATA_GROUP_NAME == 0 || BSS_GROUP_NAME == 0 ||
+                                 STRING_COMPARE(POOL_TEXT(DATA_GROUP_NAME), POOL_TEXT(BSS_GROUP_NAME)) != 0;
+    } else
+        DATA_BSS_GROUPS_DIFFER = 0;
+    /* the output name (without extension): -o's name, unless BCC writes a temporary .asm
+       for -B; else output directory + module name */
+    if (OPTION_OBJECT_NAME != 0 && (COMPILER_MODE == 0 || OPTION_COMPILE_VIA_ASM == 0))
+        ASM_OUTPUT_PATH = BCC_INTERN_STRING(OPTION_OBJECT_NAME);
+    else {
+        u16 path = POOL_ALLOC(STRING_POOL_SEG_P, STRING_LENGTH(OPTION_OUTPUT_DIR) + STRING_LENGTH(C52_MODULE_NAME_P) + 6);
+        ASM_OUTPUT_PATH = path;
+        STRING_COPY(POOL_TEXT(ASM_OUTPUT_PATH), OPTION_OUTPUT_DIR);
+        ADD_TRAILING_BACKSLASH(POOL_TEXT(ASM_OUTPUT_PATH));
+        STRING_APPEND(POOL_TEXT(ASM_OUTPUT_PATH), C52_MODULE_NAME_P);
+    }
+    RTL_STRUPR(POOL_TEXT(CODE_SEGMENT_NAME));
+    RTL_STRUPR(POOL_TEXT(CODE_CLASS_NAME));
+    RTL_STRUPR(POOL_TEXT(CODE_GROUP_NAME));
+    RTL_STRUPR(POOL_TEXT(DATA_SEGMENT_NAME));
+    RTL_STRUPR(POOL_TEXT(DATA_CLASS_NAME));
+    RTL_STRUPR(POOL_TEXT(DATA_GROUP_NAME));
+    RTL_STRUPR(POOL_TEXT(BSS_SEGMENT_NAME));
+    RTL_STRUPR(POOL_TEXT(BSS_CLASS_NAME));
+    RTL_STRUPR(POOL_TEXT(BSS_GROUP_NAME));
 }
