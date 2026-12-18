@@ -22,10 +22,14 @@
 
    Carried from bc20/port/src/parser/cdecl.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): BCC_STMT_OUTPUT_NEAR, STBEGIN (the source the same);
-   BCC_STMT_DECL_PARSE (the source the same but for names and constants); the file's other
-   functions are not translated yet.  REPORT_AND_SKIP is not carried: where 2.0's source
-   reads the next token through NEXT, 1.01's calls C_NEXT_TOKEN, and replay showed TCC.EXE
-   calling another function there than bc20/port's LEX_NEXT_TOKEN (stage 10c). */
+   BCC_STMT_DECL_PARSE (the source the same but for names and constants); REPORT_AND_SKIP
+   (1.01's source reading tokens through FRONTEND.H's C_NEXT_TOKEN where 2.0's has a NEXT of
+   its own: the same macro, LEX_NEXT_TOKEN unless a token is pushed back); the file's other
+   functions are not translated yet.  Stage 10b left REPORT_AND_SKIP out, its replay having
+   met LEX_NEWLINE where the translation calls LEX_NEXT_TOKEN: the recorder did not stop at
+   LEX_NEXT_TOKEN, since the call graph (tools/ready.py) did not see the call inside the
+   macro, and recorded the lexer's own calls instead.  ready.py now reads through
+   function-like macros. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -68,4 +72,58 @@ void BCC_STMT_OUTPUT_NEAR(u8 value)
 {
     stream(DATA_SEGMENT_ID);
     byte_out(value);
+}
+
+/* the next token: the pushed-back one, or a new one from the lexer */
+static u16 next_token(void)
+{
+    if (TOKEN_PUSHED_BACK) {
+        TOKEN_PUSHED_BACK = 0;
+        return TOKEN_TYPE;
+    }
+    return (u16)LEX_NEXT_TOKEN();
+}
+
+/* reports error (with text) and recovers: skips tokens up to ';' or a '}' (left pushed
+   back), stepping over whole brace groups and draining the characters of string literals.
+   In MACRO_MODE (inside #if) it skips to the end of the line instead */
+void REPORT_AND_SKIP(u16 error, farptr text)
+{
+    i16 token, depth;
+    LOGICAL_LINE = CURRENT_LINE;
+    token = TOKEN_TYPE;
+    REPORT_ERROR((i16)error, text);
+    if (MACRO_MODE) {
+        while (token && token != 10)
+            token = next_token();
+    } else {
+        if (token == 6)
+            TOKEN_PUSHED_BACK = 1;
+        else {
+            while (token && token != 7 && token != 6) {
+                if (token == 5) {
+                    depth = 1;
+                    for (;;) {
+                        token = next_token();
+                        LOGICAL_LINE = CURRENT_LINE;
+                        if (!token)
+                            return;
+                        if (token == 6) {
+                            depth--;
+                            if (depth <= 0)
+                                break;
+                        } else if (token == 5)
+                            depth++;
+                        else if (token == 52)
+                            BCC_LEX_RESTORE(0);
+                    }
+                } else if (token == 52)
+                    BCC_LEX_RESTORE(0);
+                token = next_token();
+                LOGICAL_LINE = CURRENT_LINE;
+            }
+            if (token == 6)
+                TOKEN_PUSHED_BACK = 1;
+        }
+    }
 }

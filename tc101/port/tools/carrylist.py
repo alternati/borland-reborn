@@ -16,7 +16,8 @@ For every function bc20/port translates (a definition in ../../bc20/port/src) th
 
 Prints the counts and writes the rows (name, code status, source, tcc file, bc20/port file)
 to --tsv if given.  The carried sets so far: code `same` and source `identical` (stage
-10b), then `same` and `renamed`, each function read before it is carried.
+10b), then `same` and `renamed`, then (stage 10c) `same` and `differs`, each function read
+before it is carried.
 """
 import argparse
 import re

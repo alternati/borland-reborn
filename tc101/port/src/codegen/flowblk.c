@@ -19,7 +19,9 @@
    Carried from bc20/port/src/codegen/flowblk.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): INVERT_COMPARE_OP, MIRROR_COMPARE_OP (the source the same);
    JOIN_BLOCK_CHAINS, NEW_BLOCK, NEW_SCOPE_ENTER_BLOCK (the source the same but for names and
-   constants); the file's other functions are not translated yet. */
+   constants); APPEND_BLOCK_CHAIN, EMIT_COND_JUMP_FALSE, EMIT_COND_JUMP_TRUE, NEW_LABEL,
+   NEW_SCOPE_EXIT_BLOCK, SET_SWITCH_BLOCK_INFO (1.01's source naming fields and constants that
+   2.0's wrote as offsets and numbers); the file's other functions are not translated yet. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -98,4 +100,180 @@ u16 INVERT_COMPARE_OP(u16 index)
 u16 MIRROR_COMPARE_OP(u16 index)
 {
     return MIRROR_COMPARE_TABLE_AT(index);
+}
+
+/* the op count of block: the ops made since its first */
+static void close_ops(u16 block)
+{
+    CNODE_W(block, CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(block, CNODE_FIRST_OP);
+}
+
+/* the scope exit block (kind 2) for scope entry block entry, returning to the enclosing
+   scope */
+u16 NEW_SCOPE_EXIT_BLOCK(u16 entry)
+{
+    u16 result = NEW_BLOCK();
+    CNODE_W(result, CNODE_KIND) = 2;
+    CNODE_W(result, CNODE_SCOPE_ENTRY) = entry;
+    CURRENT_SCOPE_BLOCK = CNODE_W(entry, CNODE_SCOPE_PARENT);
+    return result;
+}
+
+/* finds the first switch block from start along CNODE_NEXT and sets its default target
+   (CNODE_TARGET, with jump kind 1) and its case list */
+void SET_SWITCH_BLOCK_INFO(u16 start, u16 target, u16 cases)
+{
+    u16 node = start;
+    while (CNODE_W(node, CNODE_KIND) != 4)
+        node = CNODE_W(node, CNODE_NEXT);
+    CNODE_W(node, CNODE_TARGET) = target;
+    CNODE_W(node, CNODE_JUMP_KIND) = 1;
+    CNODE_W(node, CNODE_CASE_LIST) = cases;
+}
+
+/* an empty label block (kind 3), a jump target */
+u16 NEW_LABEL(void)
+{
+    u16 value = NEW_BLOCK();
+    CNODE_W(value, CNODE_KIND) = 3;
+    return value;
+}
+
+/* appends the chain containing block chain (rewound to its first block) to the end of the
+   function's list, merging where possible, and gives the appended blocks loop weight
+   weight.  The first parameter is not used.  Appending the outermost scope's entry block
+   (kind 1 with no parent) also emits the stack check */
+void APPEND_BLOCK_CHAIN(u16 unused, u16 chain, u16 weight)
+{
+    (void)unused;
+    if (chain == 0)
+        return;
+    while (CNODE_W(chain, CNODE_PREV) != 0)
+        chain = CNODE_W(chain, CNODE_PREV);
+    MARK_VARIABLE_ACCESS(chain);
+    CNODE_W(chain, CNODE_LOOP_WEIGHT) = weight;
+    if (CODE_BLOCK_LIST_HEAD != 0)
+        JOIN_BLOCK_CHAINS(CODE_BLOCK_LIST_TAIL, chain);
+    else {
+        CODE_BLOCK_LIST_HEAD = chain;
+        CODE_BLOCK_LIST_TAIL = chain;
+    }
+    while (CNODE_W(CODE_BLOCK_LIST_TAIL, CNODE_NEXT) != 0) {
+        CODE_BLOCK_LIST_TAIL = CNODE_W(CODE_BLOCK_LIST_TAIL, CNODE_NEXT);
+        CNODE_W(CODE_BLOCK_LIST_TAIL, CNODE_LOOP_WEIGHT) = weight;
+    }
+    if (CNODE_W(chain, CNODE_KIND) == 1 && CNODE_W(chain, CNODE_SCOPE_PARENT) == 0)
+        EMIT_STACK_CHECK();
+}
+
+/* ends block with a jump of kind (0 none) to target */
+static u16 end_block(u16 block, u16 kind, u16 target)
+{
+    close_ops(block);
+    CNODE_W(block, CNODE_JUMP_KIND) = kind;
+    if (kind)
+        CNODE_W(block, CNODE_TARGET) = target;
+    return block;
+}
+
+/* expr compared with 0 of its own type, as a != node */
+static u16 compare_with_zero(u16 expr)
+{
+    u16 type = (u16)CALL_FAR(MODE_HOOK, A16(5));
+    u16 zero = (u16)CALL_FAR(NEW_CONST_NODE_HOOK, A16(EXPR_W(expr, EXPR_TYPE)), A16(0), A16(0));
+    return (u16)CALL_FAR(NEW_EXPR_NODE_HOOK, A16(0x1E), A16(type), A16(expr), A16(zero));
+}
+
+/* ends CURRENT_CODE_BLOCK with code for: jump to block target if expression expr is true,
+   and returns the first block made.  Constants decide at compile time; &x is always true;
+   !x becomes jump if x is false; a && b skips over the test of b when a is false; a || b
+   tests both; comparisons go to EMIT_COMPARE; integer values are compared with 0, others
+   tested by EMIT_TEST_ZERO and jump kind 0Bh */
+u16 EMIT_COND_JUMP_TRUE(u16 expr, u16 target)
+{
+    u16 current = CURRENT_CODE_BLOCK;
+    switch (EXPR_I(expr, EXPR_OP)) {
+    case 2:
+        if (EXPR_L(expr, EXPR_LEFT))
+            return end_block(current, 1, target);
+        return end_block(current, 0, 0);
+    case 0x32:
+        return end_block(current, 1, target);
+    case 0x30:
+        return EMIT_COND_JUMP_FALSE(EXPR_W(expr, EXPR_LEFT), target);
+    case 0x27: {
+        u16 skip = NEW_LABEL();
+        EMIT_COND_JUMP_FALSE(EXPR_W(expr, EXPR_LEFT), skip);
+        CURRENT_CODE_BLOCK = NEW_BLOCK();
+        u16 result = EMIT_COND_JUMP_TRUE(EXPR_W(expr, EXPR_RIGHT), target);
+        JOIN_BLOCK_CHAINS(result, skip);
+        JOIN_BLOCK_CHAINS(current, result);
+        return current;
+    }
+    case 0x28: {
+        EMIT_COND_JUMP_TRUE(EXPR_W(expr, EXPR_LEFT), target);
+        CURRENT_CODE_BLOCK = NEW_BLOCK();
+        u16 result = EMIT_COND_JUMP_TRUE(EXPR_W(expr, EXPR_RIGHT), target);
+        JOIN_BLOCK_CHAINS(current, result);
+        return current;
+    }
+    case 0x1D: case 0x1E: case 0x1F: case 0x20: case 0x21: case 0x22:
+        break;
+    default:
+        if (EXPR_I(expr, EXPR_KIND) <= 6) {
+            expr = compare_with_zero(expr);
+            break;
+        }
+        EMIT_TEST_ZERO(expr);
+        end_block(CURRENT_CODE_BLOCK, 0x0B, target);
+        return current;
+    }
+    EMIT_COMPARE(expr, target);
+    return current;
+}
+
+/* the same for jump if false: && and || change roles, a comparison is inverted and handed
+   to EMIT_COND_JUMP_TRUE, and a plain test jumps with kind 0Ah */
+u16 EMIT_COND_JUMP_FALSE(u16 expr, u16 target)
+{
+    u16 current = CURRENT_CODE_BLOCK;
+    switch (EXPR_I(expr, EXPR_OP)) {
+    case 2:
+        if (EXPR_L(expr, EXPR_LEFT))
+            return end_block(current, 0, 0);
+        return end_block(current, 1, target);
+    case 0x32:
+        return end_block(current, 0, 0);
+    case 0x30:
+        return EMIT_COND_JUMP_TRUE(EXPR_W(expr, EXPR_LEFT), target);
+    case 0x28: {
+        u16 skip = NEW_LABEL();
+        EMIT_COND_JUMP_TRUE(EXPR_W(expr, EXPR_LEFT), skip);
+        CURRENT_CODE_BLOCK = NEW_BLOCK();
+        u16 result = EMIT_COND_JUMP_FALSE(EXPR_W(expr, EXPR_RIGHT), target);
+        JOIN_BLOCK_CHAINS(result, skip);
+        JOIN_BLOCK_CHAINS(current, result);
+        return current;
+    }
+    case 0x27: {
+        EMIT_COND_JUMP_FALSE(EXPR_W(expr, EXPR_LEFT), target);
+        CURRENT_CODE_BLOCK = NEW_BLOCK();
+        u16 result = EMIT_COND_JUMP_FALSE(EXPR_W(expr, EXPR_RIGHT), target);
+        JOIN_BLOCK_CHAINS(current, result);
+        return current;
+    }
+    case 0x1D: case 0x1E: case 0x1F: case 0x20: case 0x21: case 0x22:
+        break;
+    default:
+        if (EXPR_I(expr, EXPR_KIND) <= 6) {
+            expr = compare_with_zero(expr);
+            break;
+        }
+        EMIT_TEST_ZERO(expr);
+        end_block(CURRENT_CODE_BLOCK, 0x0A, target);
+        return current;
+    }
+    u16 op = INVERT_COMPARE_OP(EXPR_W(expr, EXPR_OP));
+    EXPR_W(expr, EXPR_OP) = op;
+    return EMIT_COND_JUMP_TRUE(expr, target);
 }

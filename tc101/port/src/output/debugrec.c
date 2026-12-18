@@ -23,8 +23,9 @@
    index.
 
    Carried from bc20/port/src/output/debugrec.c, TCC.EXE's code being BCC.EXE's
-   (tools/carrylist.py): TYPE_MEMCHECK (the source the same); the file's other functions are
-   not translated yet. */
+   (tools/carrylist.py): TYPE_MEMCHECK (the source the same); BCC_TYPE_PARAM0 (1.01's source
+   naming fields and constants that 2.0's wrote as offsets and numbers); the file's other
+   functions are not translated yet. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -41,4 +42,14 @@ void TYPE_MEMCHECK(u16 value)
         OBJ_RESET_RECORD();
         OBJ_PUT_WORD(value);
     }
+}
+
+/* MEMB_VALUE of the member BCC_MEMBER_LOOKUP finds for class type value, or 0; probably
+   the offset of the virtual table pointer */
+u16 BCC_TYPE_PARAM0(u16 value)
+{
+    u16 member = BCC_MEMBER_LOOKUP(value);
+    if (!member)
+        return 0;
+    return MEMBER_W(member, MEMB_VALUE);
 }

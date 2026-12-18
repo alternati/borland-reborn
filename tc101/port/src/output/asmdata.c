@@ -16,8 +16,9 @@
    offsets in the string pool with the address of the string-pool segment word.
 
    Carried from bc20/port/src/output/asmdata.c, TCC.EXE's code being BCC.EXE's
-   (tools/carrylist.py): EMIT_SIGNED_DECIMAL (the source the same); the file's other functions
-   are not translated yet. */
+   (tools/carrylist.py): EMIT_SIGNED_DECIMAL (the source the same); ADD_JUMP_18_NEXT_FRAGMENT
+   (1.01's source naming fields and constants that 2.0's wrote as offsets and numbers); the
+   file's other functions are not translated yet. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -34,4 +35,12 @@ void EMIT_SIGNED_DECIMAL(i16 value)
         value = (i16)-value;
     }
     EMIT_DECIMAL((u16)value);
+}
+
+/* adds a jump (kind 18h) to flow block value, passing the block's flag 100h, and starts a
+   new code fragment */
+void ADD_JUMP_18_NEXT_FRAGMENT(u16 value)
+{
+    ADD_JUMP(0x18, value, CNODE_W(value, CNODE_FLAGS) & 0x100);
+    START_NEXT_FRAGMENT();
 }

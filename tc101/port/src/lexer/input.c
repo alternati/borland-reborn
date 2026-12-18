@@ -23,8 +23,9 @@
    Carried from bc20/port/src/lexer/input.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): BCC_INPUT_BYTE, BCC_INPUT_GET, BCC_INPUT_POP, BCC_INPUT_PUSH,
    INPUT_UNGET, RESTORE_ECHO_POSITION (the source the same); BCC_INPUT_STRING,
-   BCC_INPUT_STRING_PTR (the source the same but for names and constants); the file's other
-   functions are not translated yet. */
+   BCC_INPUT_STRING_PTR (the source the same but for names and constants); INPUT_POSITION
+   (1.01's source naming fields and constants that 2.0's wrote as offsets and numbers); the
+   file's other functions are not translated yet. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -34,6 +35,7 @@
 #include "variadic.h"
 #define SEGMENT_OF(w) W(DSPTR(w))                 /* the segment in the variable at DS:w */
 #define NEAR(p) FP_OFF(p)                          /* a global's near address */
+#define C(o, n) FAR_W(CONTEXT_SEG, (o), (n))
 
 /* pop the input stack: the outer context becomes current, its read position reloaded (the
    caller releases the popped record) */
@@ -118,4 +120,14 @@ void RESTORE_ECHO_POSITION(void)
 {
     if (INPUT_ACTIVE)
         RTL_LSEEK((i16)INPUT_ACTIVE, (i32)INPUT_FILE_POS, 0);
+}
+
+/* the byte position in the current file: the buffer's file position plus the read
+   position (16 bits, zero-extended) */
+u32 INPUT_POSITION(void)
+{
+    u16 pos = CTX_W(CURRENT_FILE_CONTEXT, CTX_FILE_POS) +
+              (CONTEXT_PTR == CURRENT_FILE_CONTEXT ? INPUT_INDEX - C(CURRENT_FILE_CONTEXT, 8)
+                                                   : C(CURRENT_FILE_CONTEXT, 4));
+    return pos;
 }

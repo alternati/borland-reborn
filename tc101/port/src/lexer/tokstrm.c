@@ -19,7 +19,8 @@
    Carried from bc20/port/src/lexer/tokstrm.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): BCC_PARSE_PUSH, STREAM_COPY_STATE, STREAM_CREATE, STREAM_GET_BYTE,
    STREAM_GET_REAL, STREAM_GET_TOKEN, STREAM_PUT_BYTE, STREAM_PUT_TOKEN, STREAM_SEEK (the
-   source the same); the file's other functions are not translated yet. */
+   source the same); STREAM_PUT_INT (1.01's source storing the int in a union where 2.0's took
+   its address); the file's other functions are not translated yet. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -147,4 +148,15 @@ void BCC_PARSE_PUSH(u16 kind)
     TOKEN_RECORD_STREAM = MODE_STREAM(kind);
     STREAM_PUT_TOKEN(MODE_STREAM(kind), CURRENT_TOKEN_RECORD_P);
     STREAM_PUT_TOKEN(MODE_STREAM(kind), TOKEN_TYPE_P);
+}
+
+void STREAM_PUT_INT(i16 value, u16 stream)
+{
+    if (value >= 0 && value < 255)
+        STREAM_PUT_BYTE((u8)value, stream);
+    else {
+        STREAM_PUT_BYTE(0xFF, stream);
+        STREAM_PUT_BYTE((u8)value, stream);
+        STREAM_PUT_BYTE((u8)((u16)value >> 8), stream);
+    }
 }

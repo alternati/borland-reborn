@@ -12,8 +12,10 @@
    block of code.
 
    Carried from bc20/port/src/codegen/jumpopt.c, TCC.EXE's code being BCC.EXE's
-   (tools/carrylist.py): UNLINK_NODE (the source the same); the file's other functions are not
-   translated yet. */
+   (tools/carrylist.py): UNLINK_NODE (the source the same); FIND_REAL_TARGET,
+   IS_JUMP_ONLY_BLOCK, IS_SKIPPABLE_JUMP_TARGET, NEXT_CODE_NODE, OPTIMIZE_JUMPS,
+   PREV_CODE_NODE, RETARGET_JUMP (1.01's source naming fields and constants that 2.0's wrote as
+   offsets and numbers); the file's other functions are not translated yet. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -36,4 +38,171 @@ void UNLINK_NODE(u16 value)
     if (CNODE_W(value, CNODE_NEXT) != 0)
         CNODE_W(CNODE_W(value, CNODE_NEXT), CNODE_PREV) = CNODE_W(value, CNODE_PREV);
     JUMP_OPT_CHANGED = 1;
+}
+
+/* the main loop over the current function's block list; candidate is the next block of
+   code after the current one */
+void OPTIMIZE_JUMPS(void)
+{
+    do {
+        JUMP_OPT_CHANGED = 0;
+        for (u16 block = CODE_BLOCK_LIST_HEAD, next; block; block = next) {
+            NESTING_CHECK();
+            next = CNODE_W(block, CNODE_NEXT);
+            while (IS_SKIPPABLE_JUMP_TARGET(block))
+                RETARGET_JUMP(block, CNODE_W(CNODE_W(block, CNODE_TARGET), CNODE_NEXT));
+            if ((CNODE_W(block, CNODE_KIND) == 0 || CNODE_W(block, CNODE_KIND) == 4) && CNODE_W(block, CNODE_JUMP_KIND)
+                && IS_JUMP_ONLY_BLOCK(CNODE_W(block, CNODE_TARGET)) && !(CNODE_W(block, CNODE_FLAGS) & 0x100))
+                RETARGET_JUMP(block, CNODE_W(CNODE_W(block, CNODE_TARGET), CNODE_TARGET));
+            u16 candidate = NEXT_CODE_NODE(block);
+            if (CNODE_W(block, CNODE_JUMP_KIND) == 1 && !(CNODE_W(block, CNODE_FLAGS) & 0x100)) {
+                while (candidate && CNODE_W(candidate, CNODE_JUMP_REFS) == 0) {
+                    UNLINK_NODE(candidate);
+                    next = CNODE_W(block, CNODE_NEXT);
+                    candidate = NEXT_CODE_NODE(block);
+                }
+            }
+            switch (CNODE_W(block, CNODE_KIND)) {
+            case 0:
+            case 5:
+                if (CNODE_W(block, CNODE_JUMP_KIND) == 0) {
+                    /* no jump: an empty unreferenced code block is unlinked; a code block
+                       followed by an empty block that only jumps takes over that jump */
+                    if (CNODE_W(block, CNODE_OP_COUNT) == 0 && CNODE_W(block, CNODE_KIND) == 0 && CNODE_W(block, CNODE_JUMP_REFS) == 0) {
+                        UNLINK_NODE(block);
+                        break;
+                    }
+                    if (CNODE_W(block, CNODE_KIND) == 5 || candidate == 0 || CNODE_W(candidate, CNODE_KIND) || CNODE_W(candidate, CNODE_OP_COUNT)
+                        || CNODE_W(candidate, CNODE_TARGET) == candidate || CNODE_W(candidate, CNODE_JUMP_KIND) != 1)
+                        break;
+                    CNODE_W(block, CNODE_JUMP_KIND) = 1;
+                    CNODE_W(block, CNODE_FLAGS) |= CNODE_W(candidate, CNODE_FLAGS) & 0x100;
+                    CNODE_W(block, CNODE_TARGET) = CNODE_W(candidate, CNODE_TARGET);
+                    ++CNODE_W(CNODE_W(block, CNODE_TARGET), CNODE_JUMP_REFS);
+                    JUMP_OPT_CHANGED = 1;
+                    break;
+                }
+                /* a jump: to the next block it is removed; an unconditional jump to a block
+                   with one reference may pull that block up behind it; a conditional jump
+                   followed by an empty unconditional jump may be merged with it */
+                if (CNODE_W(block, CNODE_FLAGS) & 0x100)
+                    break;
+                if (candidate && CNODE_W(block, CNODE_TARGET) == candidate) {
+                    --CNODE_W(candidate, CNODE_JUMP_REFS);
+                    CNODE_W(block, CNODE_JUMP_KIND) = 0;
+                    CNODE_W(block, CNODE_TARGET) = 0;
+                    JUMP_OPT_CHANGED = 1;
+                    break;
+                }
+                if (CNODE_W(block, CNODE_JUMP_KIND) == 1) {
+                    candidate = CNODE_W(block, CNODE_TARGET);
+                    if (CNODE_W(candidate, CNODE_JUMP_REFS) == 1)
+                        MOVE_TARGET_AFTER_JUMP(block, candidate);
+                    break;
+                }
+                if (candidate == 0 || CNODE_W(candidate, CNODE_JUMP_KIND) != 1 || !IS_BLOCK_EMPTY(candidate))
+                    break;
+                MERGE_JUMP_OVER_JUMP(block, candidate);
+                next = CNODE_W(block, CNODE_NEXT);
+                break;
+            case 4: {
+                /* a switch: cases whose target only jumps are retargeted; cases that go to the
+                   default are taken out; with no cases left the block becomes a code block
+                   that jumps to the default */
+                u16 previous = 0;
+                for (u16 member = CNODE_W(block, CNODE_CASE_LIST); member; member = SWCASE_W(member, SWCASE_NEXT)) {
+                    u16 child = SWCASE_W(member, SWCASE_TARGET);
+                    if (IS_JUMP_ONLY_BLOCK(child)) {
+                        --CNODE_W(child, CNODE_JUMP_REFS);
+                        SWCASE_W(member, SWCASE_TARGET) = CNODE_W(child, CNODE_TARGET);
+                        ++CNODE_W(SWCASE_W(member, SWCASE_TARGET), CNODE_JUMP_REFS);
+                        child = SWCASE_W(member, SWCASE_TARGET);
+                        JUMP_OPT_CHANGED = 1;
+                    }
+                    if (CNODE_W(block, CNODE_TARGET) == child) {
+                        --CNODE_W(child, CNODE_JUMP_REFS);
+                        if (previous)
+                            SWCASE_W(previous, SWCASE_NEXT) = SWCASE_W(member, SWCASE_NEXT);
+                        else
+                            CNODE_W(block, CNODE_CASE_LIST) = SWCASE_W(member, SWCASE_NEXT);
+                        JUMP_OPT_CHANGED = 1;
+                    } else
+                        previous = member;
+                }
+                if (CNODE_W(block, CNODE_CASE_LIST) == 0) {
+                    CNODE_W(block, CNODE_KIND) = 0;
+                    CNODE_W(block, CNODE_JUMP_KIND) = 1;
+                    JUMP_OPT_CHANGED = 1;
+                }
+                break;
+            }
+            }
+        }
+    } while (JUMP_OPT_CHANGED);
+}
+
+/* true when value is an empty code block whose only effect is an unconditional jump to
+   another block */
+i16 IS_JUMP_ONLY_BLOCK(u16 value)
+{
+    return value && CNODE_W(value, CNODE_KIND) == 0 && CNODE_W(value, CNODE_JUMP_KIND) == 1 && IS_BLOCK_EMPTY(value)
+           && CNODE_W(value, CNODE_TARGET) != value;
+}
+
+/* true when block value jumps to a block that can be jumped past: a scope entry or exit
+   block, or an empty code block that falls through to a next block */
+i16 IS_SKIPPABLE_JUMP_TARGET(u16 value)
+{
+    if (!value || !CNODE_W(value, CNODE_JUMP_KIND))
+        return 0;
+    value = CNODE_W(value, CNODE_TARGET);
+    if (CNODE_W(value, CNODE_KIND) == 1 || CNODE_W(value, CNODE_KIND) == 2)
+        return 1;
+    return CNODE_W(value, CNODE_KIND) == 0 && IS_BLOCK_EMPTY(value) && CNODE_W(value, CNODE_JUMP_KIND) == 0 && CNODE_W(value, CNODE_NEXT) != 0;
+}
+
+/* from jump target value, skips labels, scope blocks and empty code blocks that fall
+   through, and returns the first block that does something (the last block of the list if
+   it runs off the end).  That block gets one more reference and CNODE_FLAGS 10h */
+u16 FIND_REAL_TARGET(u16 value)
+{
+    for (; value; value = CNODE_W(value, CNODE_NEXT)) {
+        u16 kind = CNODE_W(value, CNODE_KIND);
+        if (kind == 3 || kind == 1 || kind == 2)
+            continue;
+        if (kind != 0 || CNODE_W(value, CNODE_JUMP_KIND) != 0 || !IS_BLOCK_EMPTY(value))
+            break;
+    }
+    if (!value)
+        value = CODE_BLOCK_LIST_TAIL;
+    CNODE_W(value, CNODE_JUMP_REFS)++;
+    CNODE_W(value, CNODE_FLAGS) |= 0x10;
+    return value;
+}
+
+/* makes block first jump to second instead, moving the reference count */
+void RETARGET_JUMP(u16 first, u16 second)
+{
+    DROP_TARGET_REF(first);
+    CNODE_W(first, CNODE_TARGET) = second;
+    ADD_TARGET_REF(first);
+    JUMP_OPT_CHANGED = 1;
+}
+
+/* the next block after node that is not a scope entry or exit block, or 0 */
+u16 NEXT_CODE_NODE(u16 node)
+{
+    do
+        node = CNODE_W(node, CNODE_NEXT);
+    while (node && (CNODE_W(node, CNODE_KIND) == 1 || CNODE_W(node, CNODE_KIND) == 2));
+    return node;
+}
+
+/* the same backwards */
+u16 PREV_CODE_NODE(u16 node)
+{
+    do
+        node = CNODE_W(node, CNODE_PREV);
+    while (node && (CNODE_W(node, CNODE_KIND) == 1 || CNODE_W(node, CNODE_KIND) == 2));
+    return node;
 }

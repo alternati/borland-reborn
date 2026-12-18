@@ -17,9 +17,9 @@ code is BCC.EXE's: 1534 of bc20/port's 1653 translated function names are define
 | | |
 |---|---|
 | Checking machinery | recorder, replay harness, generated adapters and headers, all on TCC.EXE. **Works** |
-| Translation | 325 functions carried from bc20/port in 14 subsystems, all whose TCC.EXE code is BCC.EXE's (`../tcc/map/carry.tsv`: same) and whose source is 2.0's but for names and constants (`tools/carrylist.py`), less one; 4 needed a change for 1.01 ([docs/FROM-BC20.md](docs/FROM-BC20.md#translations)) |
-| Checked call by call | 321 functions, every recorded call matching (48357 calls): 300 reached by the corpus, 21 only by injected calls (`tools/inject.py`); PARSE_ERROR_DIRECTIVE has no record; 3 TASM routines with no C declaration are checked inside their callers |
-| Proof the check fails | 15 planted errors in 14 carried functions: 14 caught, 1 not, a sign difference no recorded call reaches ([docs/CHECKING.md](docs/CHECKING.md#the-check-can-fail)) |
+| Translation | 387 functions carried from bc20/port in 14 subsystems: every one whose TCC.EXE code is BCC.EXE's (`../tcc/map/carry.tsv`: same), whether 1.01's source is 2.0's (237), the same but for names and constants (87) or says the same in other statements (61, stage 10c; `tools/carrylist.py`); 5 needed a change in the C for 1.01, 2 a change in the recorder ([docs/FROM-BC20.md](docs/FROM-BC20.md#translations)) |
+| Checked call by call | 382 functions, every recorded call matching (59816 calls): 361 reached by the corpus, 21 only by injected calls (`tools/inject.py`); PARSE_ERROR_DIRECTIVE and C0RELINK have no record; 3 TASM routines with no C declaration are checked inside their callers |
+| Proof the check fails | 24 planted errors in 22 carried functions: 22 caught, 2 not, a sign difference and a bound no recorded call reaches ([docs/CHECKING.md](docs/CHECKING.md#the-check-can-fail)) |
 | Native build, library | not started (bc20/port's `native/` is not carried yet); `native/image.c` is generated |
 
 ## Use

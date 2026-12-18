@@ -21,8 +21,9 @@
    (tools/carrylist.py): ADD_ASM_JUMP, ADD_FIXUP_KIND, DEFINE_ASM_LABEL, EMIT_CS_JMP_BX_DISP,
    SEGMENT_PREFIX_OFFSET (the source the same); ADD_FAR_CALL_FIXUP, ADD_FIXUP_KIND_3,
    ADD_NEAR_CALL_FIXUP, ADD_OFFSET_FIXUP, EMIT_SWITCH_JUMP, EMIT_SWITCH_TABLE_LOAD,
-   OPERAND_SEGMENT_OVERRIDE (the source the same but for names and constants); the file's other
-   functions are not translated yet. */
+   OPERAND_SEGMENT_OVERRIDE (the source the same but for names and constants); EMIT_CODE_BYTE
+   (1.01's source naming fields and constants that 2.0's wrote as offsets and numbers); the
+   file's other functions are not translated yet. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -38,6 +39,8 @@
    symbol */
 #define OPD_KIND(o) W(DSPTR(o))
 #define OPD_INDEX(o) SB(DSPTR((o) + 2))
+#define CODE_BYTE_POOL_SEG W(CODE_BYTE_POOL_SEG_P)
+#define SELECTED_SEGMENT_SIZE D(MK_FP(SEGDEF_POOL_SEG, SELECTED_SEGDEF_ENTRY + SEGDEF_SIZE))
 
 /* object-mode hook entries passing straight on to DEFINE_LABEL and ADD_JUMP; the small
    ADD_*_FIXUP helpers after them name the fixup kinds */
@@ -133,4 +136,17 @@ i16 SEGMENT_PREFIX_OFFSET(i8 reg)
     default:
         return 8;
     }
+}
+
+/* one byte to the code buffer; the selected segment's size grows by 1 */
+void EMIT_CODE_BYTE(u8 value)
+{
+    if (OUTPUT_BUFFER_POS >= OUTPUT_BUFFER_LIMIT) {
+        u16 at_offset = POOL_ALLOC(CODE_BYTE_POOL_SEG_P, 1);
+        B(MK_FP(CODE_BYTE_POOL_SEG, at_offset)) = value;
+    } else {
+        B(MK_FP(CODE_BYTE_POOL_SEG, OUTPUT_BUFFER_POS)) = value;
+        ++OUTPUT_BUFFER_POS;
+    }
+    ++SELECTED_SEGMENT_SIZE;
 }

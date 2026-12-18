@@ -117,6 +117,7 @@ def function_offsets():
 INNER_BODIES = {
     "COPY_TO_END": ("FNSPLIT", 0x1A5),                            # RFNSPLIT.C, after FNSPLIT's retf
     "MAKE_VOID_ZERO_NODE": ("SIMPLIFY_BINARY", 0x2B2),            # SIMPLIFY.C, after the switch table (2.0: 23Fh)
+    "SIMPLIFY_BLOCK_ZERO_CONSTS": ("SIMPLIFY_ZERO_CONST_INSNS", 0x2F),  # CODEPASS.C, after its caller (no row)
 }
 
 

@@ -12,7 +12,9 @@
    (tools/carrylist.py): BASIC_TYPE_FOR_KIND, IS_STRING_LITERAL_STORAGE, STORAGE_IDENTITY,
    STORAGE_TYPE_SIZE, STRING_LITERAL_STORAGE, SYMBOL_CATEGORY, SYMBOL_TYPE_OF_STORAGE,
    TEMP_STORAGE_FOR_TYPE (the source the same); TYPE_ATTR_BYTE_0C (the source the same but for
-   names and constants); the file's other functions are not translated yet.
+   names and constants); SET_STORAGE_FLAG_20, STORAGE_FIRST_WORD, STORAGE_INTRINSIC_NUMBER,
+   STORAGE_SEGMENT (1.01's source naming fields and constants that 2.0's wrote as offsets and
+   numbers); the file's other functions are not translated yet.
 
    1.01: 1.01's fields.h names a function type's bytes 0Ch and 0Dh TYPE_CALL_CONV and
    TYPE_FUNC_FLAGS, where 2.0's names 0Bh and 0Ch so: the byte TYPE_ATTR_BYTE_0C reads, 0Ch,
@@ -72,4 +74,32 @@ u16 TEMP_STORAGE_FOR_TYPE(u16 type)
 u16 STORAGE_IDENTITY(u16 value)
 {
     return value;
+}
+
+/* the word at offset of storage record storage, in whichever pool holds it */
+static farptr storage_word(u16 storage, u16 offset)
+{
+    if (storage & 1)
+        return MK_FP(STORAGE_POOL_SEG, (storage & 0xFFFE) + offset);
+    return MK_FP(CSYM_POOL_SEG, storage + offset);
+}
+
+u16 STORAGE_INTRINSIC_NUMBER(u16 storage)
+{
+    return W(storage_word(storage, 4));
+}
+
+u16 STORAGE_SEGMENT(u16 storage)
+{
+    return W(storage_word(storage, 2));
+}
+
+u16 STORAGE_FIRST_WORD(u16 storage)
+{
+    return W(storage_word(storage, 0));
+}
+
+void SET_STORAGE_FLAG_20(u16 storage)
+{
+    W(storage_word(storage, 8)) |= 0x20;
 }

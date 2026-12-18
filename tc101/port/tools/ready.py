@@ -76,11 +76,46 @@ def call_graph():
         if name in offsets:
             at.setdefault(offsets[name], name)
     alias = {n: at[o] for n, o in offsets.items() if n not in names and o in at}
+    known = names | set(alias)
+
+    # function-like macros that call functions: a use of one is a call of the functions its
+    # body names (1.01's FRONTEND.H: C_NEXT_TOKEN() is LEX_NEXT_TOKEN() unless a token is
+    # pushed back).  The headers' macros hold everywhere, a source's own only in that source.
+    def macros(text):
+        out = {}
+        text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+        for m in re.finditer(r"^[ \t]*#[ \t]*define[ \t]+(\w+)\(([^)]*)\)((?:.*\\\n)*.*)", text, re.M):
+            out[m.group(1)] = set(re.findall(r"\b[A-Za-z_]\w*\b", m.group(3)))
+        return out
+
+    def expand(table):
+        """macro -> the known functions its body names, through the macros it uses"""
+        out = {}
+        for name in table:
+            seen, todo, found = {name}, [name], set()
+            while todo:
+                for w in table[todo.pop()]:
+                    if w in known:
+                        found.add(alias.get(w, w))
+                    elif w in table and w not in seen:
+                        seen.add(w)
+                        todo.append(w)
+            if found:
+                out[name] = found
+        return out
+
+    header_macros = {}
+    for path in sorted((TCC / "src" / "include").glob("*.H")):
+        header_macros.update(macros(path.read_text(encoding="latin1")))
     calls = {}
     for path, text in texts.items():
+        through = expand({**header_macros, **macros(text)})
         for name, body in bodies(text, names).items():
             words = set(re.findall(r"\b[A-Za-z_]\w*\b", body))
-            calls[name] = {alias.get(w, w) for w in words if w in names or w in alias} - {name}
+            called = {alias.get(w, w) for w in words if w in known}
+            for w in words & set(through):
+                called |= through[w]
+            calls[name] = called - {name}
     return where, size, calls
 
 

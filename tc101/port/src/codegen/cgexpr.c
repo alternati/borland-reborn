@@ -20,7 +20,8 @@
 
    Carried from bc20/port/src/codegen/cgexpr.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): NARROW_STRUCT_TO_SCALAR (the source the same but for names and
-   constants); the file's other functions are not translated yet. */
+   constants); IS_IMMEDIATE_OPERAND, SET_BLOCK_JUMP (1.01's source naming fields and constants
+   that 2.0's wrote as offsets and numbers); the file's other functions are not translated yet. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -62,4 +63,34 @@ void NARROW_STRUCT_TO_SCALAR(u16 node)
         NARROW_STRUCT_TO_SCALAR(LEFT(node));
         NARROW_STRUCT_TO_SCALAR(RIGHT(node));
     }
+}
+
+static void close_ops(u16 block)
+{
+    CNODE_W(block, CNODE_OP_COUNT) = CODE_OP_NEXT_INDEX - CNODE_W(block, CNODE_FIRST_OP);
+}
+
+/* closes CURRENT_CODE_BLOCK's op run with jump kind kind to block target; returns the
+   block */
+u16 SET_BLOCK_JUMP(u16 kind, u16 target)
+{
+    u16 block = CURRENT_CODE_BLOCK;
+    close_ops(block);
+    CNODE_W(block, CNODE_JUMP_KIND) = kind;
+    CNODE_W(block, CNODE_TARGET) = target;
+    return CURRENT_CODE_BLOCK;
+}
+
+/* looking through casts, 1 for a constant, 3 for the address of a symbol, else 0 */
+i16 IS_IMMEDIATE_OPERAND(u16 value)
+{
+    while (OP(value) == 0x35)
+        value = LEFT(value);
+    if (OP(value) == EOP_CONST)
+        return 1;
+    if (OP(value) != EOP_ADDR)
+        return 0;
+    if (OP(LEFT(value)) == 1)
+        return 3;
+    return 0;
 }

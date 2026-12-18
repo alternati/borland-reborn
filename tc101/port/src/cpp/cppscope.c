@@ -23,7 +23,8 @@
    (tools/carrylist.py): BCC_TYPE_PRIMARY, C0MARK, C56_NAME_FLAGS, FIND_NAME_IN_LIST,
    FIND_SYMBOL_IN_SCOPES, LIST_CELL_FREE, LOOKUP_NAME, PUSH_SCOPE (the source the same);
    ALLOC_FORMAL_RECORD, ALLOC_JUMP_RECORD, LIST_CONS, LIST_CONS_ALT (the source the same but
-   for names and constants); the file's other functions are not translated yet. */
+   for names and constants); DECLARE_MEMBER_ALIAS (1.01's source naming fields and constants
+   that 2.0's wrote as offsets and numbers); the file's other functions are not translated yet. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -158,4 +159,15 @@ u16 ALLOC_FORMAL_RECORD(void)
     u16 record = POOL_ALLOC(FORMAL_POOL_SEG_P, 10);
     RTL_MEMSET(MK_FP(FORMAL_POOL_SEG, record), 0, 10);
     return record;
+}
+
+/* makes the member of an anonymous union visible as a plain name in the current scope: a
+   symbol of storage class 14 that refers to member of the union object record */
+void DECLARE_MEMBER_ALIAS(u16 member, u16 record)
+{
+    u16 symbol = BCC_TYPE_CREATE(MEMBER_W(member, MEMB_NAME), 8);
+    SYM_B(symbol, SYM_STORAGE_CLASS) = (SYM_B(symbol, SYM_STORAGE_CLASS) & 7) | 0x70;
+    SYM_W(symbol, SYM_TYPE) = MEMBER_W(member, MEMB_TYPE);
+    SYM_W(symbol, SYM_ALIAS_MEMBER) = member;
+    SYM_W(symbol, SYM_ALIAS_OBJECT) = record;
 }

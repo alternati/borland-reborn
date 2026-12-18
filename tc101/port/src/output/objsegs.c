@@ -16,8 +16,9 @@
 
    Carried from bc20/port/src/output/objsegs.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): ADD_LINENUM_ENTRY, ADD_RELOCATION, EMIT_DWORD_RELOC, EMIT_WORD_RELOC
-   (the source the same but for names and constants); the file's other functions are not
-   translated yet. */
+   (the source the same but for names and constants); ADD_JUMP_18_NEXT_FRAGMENT_ALT,
+   ALIGN_SEGMENT_EVEN, CURRENT_SEGMENT_SIZE (1.01's source naming fields and constants that
+   2.0's wrote as offsets and numbers); the file's other functions are not translated yet. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -110,4 +111,35 @@ void EMIT_DWORD_RELOC(u16 mode, u16 value)
     EMIT_DATA_BYTE((u8)(value >> 8));
     EMIT_DATA_BYTE(0);
     EMIT_DATA_BYTE(0);
+}
+
+/* the size so far (the location counter) of the selected segment */
+i32 CURRENT_SEGMENT_SIZE(void)
+{
+    return SEGDEF_L(SELECTED_SEGDEF_ENTRY, SEGDEF_SIZE);
+}
+
+/* for an alignment of 2 or more, makes the selected segment's size even: a 0 code byte, a
+   size round-up (no data yet), or a 0 data byte */
+void ALIGN_SEGMENT_EVEN(i16 value)
+{
+    if (value < 2)
+        return;
+    u16 node = SELECTED_SEGDEF_ENTRY;
+    if (CODE_OUTPUT_FLAGS & 4) {
+        if (SEGDEF_L(node, SEGDEF_SIZE) & 1)
+            EMIT_CODE_BYTE(0);
+    } else if (SEGDEF_W(node, SEGDEF_FIRST_BLOCK) == 0) {
+        SEGDEF_L(node, SEGDEF_SIZE) += 1;
+        SEGDEF_L(node, SEGDEF_SIZE) &= (i32)0xFFFFFFFEu;
+    } else if (SEGDEF_L(node, SEGDEF_SIZE) & 1)
+        EMIT_DATA_BYTE(0);
+}
+
+/* the same as ADD_JUMP_18_NEXT_FRAGMENT in ASMDATA.C, for the object-file hook table: a
+   jump (kind 18h) to flow block value, then a new code fragment */
+void ADD_JUMP_18_NEXT_FRAGMENT_ALT(u16 value)
+{
+    ADD_JUMP(0x18, value, CNODE_W(value, CNODE_FLAGS) & 0x100);
+    START_NEXT_FRAGMENT();
 }

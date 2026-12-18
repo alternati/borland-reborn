@@ -31,15 +31,17 @@ python3 tools/inject.py NAME ... --variants 120   # those TCC.EXE never calls: m
 make check
 ```
 
-Measured on 12 cores with the 325 carried functions: `record.py --all --max 200` took about
-8 min over all 1759 compile steps; `inject.py` for 22 functions with 120 variants (7920
-compiles) 13 min. `make check` replays 48357 calls of 321 functions, every one matching:
-300 reached by the corpus, 21 only by injected calls. `make check` also runs
+Measured on 12 cores with the 387 carried functions (stage 10c): `record.py --all --max 200`
+took about 13 min over all 1759 compile steps; `inject.py` for 23 functions with 120
+variants about 16 min. `make check` replays 59816 calls of 382 functions, every one
+matching: 361 reached by the corpus, 21 only by injected calls. `make check` also runs
 `tools/aliascheck.py` and `tools/segorder.py`; both find nothing.
 
 Not checked: PARSE_ERROR_DIRECTIVE. TCC.EXE runs it (`#error`, in a gcc test), but no call
 is recorded, neither over the corpus, on its own, nor injected: it ends in REPORT_FATAL,
-which stops the compile, and the recorder writes no record of it (to look into). Three
+which stops the compile, and the recorder writes no record of it (to look into). Nor
+C0RELINK (EXTDECL.C, a near function in overlay ovr053): the corpus never runs it, and
+inject.py finds no trigger, nothing in its overlay running over the corpus. Three
 carried TASM routines no C header declares (RTL_INT64_TO_LDOUBLE, RTL_LDOUBLE_TO_INT64,
 RTL_LDOUBLE_SCALE_POW10) have no adapter, as in bc20/port, and are checked inside their
 translated callers' calls.
@@ -52,10 +54,11 @@ As in bc20/port ([its CHECKING.md](../../../bc20/port/docs/CHECKING.md#functions
 table index) that it does run, or through their far entry from anywhere, with the trigger's
 own arguments, small constants and random words. Calls TCC.EXE does not finish sanely are
 left out (cut short, through a null pointer, or with the stack below TCC's STACK_LIMIT,
-892Ch). Over the corpus 22 carried functions are never run; inject recorded calls for 21
-(30 to 196 different calls each), among them HIGH_BIT_INDEX (61 calls; a planted error
-below fails 34 of an earlier 42), the FOLD_* arithmetic SIMPLIFY never reaches with those
-operators, FATAL_EXIT and LINE_HOOK (calls that end the program, recorded up to their exit).
+892Ch). Over the corpus 23 carried functions are never run; inject recorded calls for 21
+(9 to 123 different calls each in the stage 10c run), among them HIGH_BIT_INDEX (61 calls;
+a planted error below fails 34 of an earlier 42), the FOLD_* arithmetic SIMPLIFY never
+reaches with those operators, FATAL_EXIT and LINE_HOOK (calls that end the program, recorded
+up to their exit).
 
 ## The corpus
 
@@ -91,10 +94,20 @@ replayed against its records, then the error removed (`make check` passes again)
 | STREAM_PUT_BYTE | the cursor advanced by 2 | 0 of 200: `byte 32918 is 02, TCC.EXE left 01` |
 | REPORT_DIAGNOSTIC | the token's line at 2.0's offset 5 | 0 of 200: `calls REPORT_DIAGNOSTIC_AT with argument 4 = 40F4, TCC.EXE passed 40` |
 | RTL_LDOUBLE_SCALE_POW10 (through RTL_SCAN_LDOUBLE) | POW10_SMALL at 2.0's offset (bc20/port's as carried) | 24 of 200: bytes of the result differ |
+| ADD_JUMP (codegen, stage 10c) | an unconditional jump counted 4 bytes | 137 of 200: `byte 40C7E is 40, TCC.EXE left 3F` |
+| TYPE_LOOKUP (types) | a typedef's storage class 9 | 88 of 200: `AX is 0000, TCC.EXE left 016A` |
+| ALIGN_SEGMENT_EVEN (output) | nothing done below an alignment of 3 | 127 of 200: `byte 12960 is 48, TCC.EXE left 49` |
+| ALLOCATE_OWNER_TAG (heap) | the tag one higher | 0 of 200: `AL is 02, TCC.EXE left 01` |
+| BUILD_BASE_ADJUST_EXPR (cpp) | token 17h for '+' (16h) | 192 of 200: `calls MAKE_BINARY_NODE with argument 1 = 17, TCC.EXE passed 16` |
+| STREAM_PUT_INT (lexer) | a byte only below 254 | 200 of 200 match |
+| STREAM_PUT_INT (lexer) | `value >> 7` for the high byte | 183 of 200: `byte 32F4D is 0C, TCC.EXE left 06` |
+| INPUT_POSITION (lexer) | the buffer base read at 6 | 7 of 200: `AX is 0B24, TCC.EXE left 0000` |
+| REPORT_AND_SKIP (parser) | in MACRO_MODE, skip to token 11 | 198 of 200: `calls LEX_NEXT_TOKEN, where TCC.EXE made no more calls` |
 
 COMPARE_NAME's is not caught: no recorded call compares two bytes that differ by more than 127,
-where the two forms part. A check is as good as the calls the corpus makes; the translation
-keeps the original's form anyway, as bc20/port does.
+where the two forms part. Nor STREAM_PUT_INT's first: no recorded call writes the value 254.
+A check is as good as the calls the corpus makes; the translation keeps the original's form
+anyway, as bc20/port does.
 
 ## Looking into a failing call
 

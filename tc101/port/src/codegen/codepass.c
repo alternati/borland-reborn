@@ -17,8 +17,9 @@
 
    Carried from bc20/port/src/codegen/codepass.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): ALL_REGISTERS_MASK, BYTE_REGISTERS_MASK, FREE_REGISTER_MASK,
-   RESTORE_RESERVED_REGISTERS (the source the same); the file's other functions are not
-   translated yet. */
+   RESTORE_RESERVED_REGISTERS (the source the same); IS_LONG_MEM_PAIR, IS_MARKED_MEM_OPERAND,
+   SIMPLIFY_ZERO_CONST_INSNS (1.01's source naming fields and constants that 2.0's wrote as
+   offsets and numbers); the file's other functions are not translated yet. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -53,4 +54,49 @@ i16 ALL_REGISTERS_MASK(void)
 i16 BYTE_REGISTERS_MASK(void)
 {
     return 0x55;
+}
+
+/* SIMPLIFY_BLOCK_ZERO_CONSTS on every code and switch block of the current function */
+void SIMPLIFY_ZERO_CONST_INSNS(void)
+{
+    for (u16 node = CODE_BLOCK_LIST_HEAD; node; node = CNODE_W(node, CNODE_NEXT))
+        switch (CNODE_W(node, CNODE_KIND)) {
+        case 0:
+        case 4:
+            SIMPLIFY_BLOCK_ZERO_CONSTS(node);
+        }
+}
+
+/* true when op value is a folded indirect memory operand (ops 15h-1Bh, COP_FLAGS 1) and
+   mode has any of bits 310h */
+u16 IS_MARKED_MEM_OPERAND(u16 mode, u16 value)
+{
+    u16 slot = value << 2;
+    return COP_B(slot, COP_OPCODE) >= 0x15 && COP_B(slot, COP_OPCODE) <= 0x1B &&
+           (COP_B(slot, COP_FLAGS) & 1) && (mode & 0x310);
+}
+
+/* the live pair high word 1Bh, low word 16h of an indirect long read at op record node,
+   when one of them is folded or the first one's register class is not 15h */
+static u16 long_mem_pair(u16 node, int check_first_dead)
+{
+    if (COP_B(node, COP_OPCODE) != 0x1B || COP_B(node + 4, COP_OPCODE) != 0x16)
+        return 0;
+    if (check_first_dead && (COP_B(node, COP_FLAGS) & 0x40))
+        return 0;
+    if (COP_B(node + 4, COP_FLAGS) & 0x40)
+        return 0;
+    if (check_first_dead && (COP_B(node, COP_FLAGS) & 1))
+        return 1;
+    if (COP_B(node + 4, COP_FLAGS) & 1)
+        return 1;
+    if (COP_B(node, COP_REG_CLASS) != 0x15)
+        return 1;
+    return 0;
+}
+
+/* the same test for the 1Bh/16h pair alone (only the second op's flags are looked at) */
+u16 IS_LONG_MEM_PAIR(u16 node)
+{
+    return long_mem_pair(node, 0);
 }
