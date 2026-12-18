@@ -27,7 +27,15 @@
 
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    NAME_TEXT_COPY, SKIP_TO_SYNC_TOKEN (the source the same); SKIP_BRACE_GROUP (the same but
-   for names and constants). */
+   for names and constants).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   MEMBER_NAME_TEXT, SYMBOL_NAME_TEXT, REPORT_DIAGNOSTIC_AT (the same but for names and
+   constants); REPORT_TOKEN_DIAGNOSTIC (1.01's source says it in other statements).
+
+   1.01: REPORT_DIAGNOSTIC_AT counts 9 fatal messages (2.0: 10) and warnings from 136h (2.0:
+   14Dh); REPORT_TOKEN_DIAGNOSTIC reads the token's name at 10 (2.0: 9), the token record
+   being 20 bytes. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -36,6 +44,9 @@
 #include "calls.h"
 #include "variadic.h"
 #include "token.h"
+#include "msg.h"
+#include "kind.h"
+#include "exprop.h"
 
 #define TOKEN_LINE_OF(t) W(fp_add((t), 6))      /* 1.01: location[1] at 6 (2.0: 5) */
 #define TOKEN_COLUMN_OF(t) W(fp_add((t), 8))    /* 1.01: location[2] at 8 (2.0: 7) */
@@ -128,4 +139,66 @@ farptr NAME_TEXT_COPY(u16 name)
     APPEND_NAME_TEXT(text, DIAG_NAME_BUFFER_P);
     APPEND_NAME_BYTE(0, DIAG_NAME_BUFFER_P);
     return result;
+}
+
+/* the name of a class member (MEMB_NAME, offset 2) as text, or "" if it has none */
+farptr MEMBER_NAME_TEXT(u16 member)
+{
+    return MEMBER_W(member, MEMB_NAME) == 0 ? C25_EMPTY_NAME_P : NAME_TEXT_COPY(MEMBER_W(member, MEMB_NAME));
+}
+
+/* the name of a symbol (SYM_NAME, offset 2) as text, or "" if it has none */
+farptr SYMBOL_NAME_TEXT(u16 symbol)
+{
+    return SYM_W(symbol, SYM_NAME) == 0 ? C25_EMPTY_NAME_P : NAME_TEXT_COPY(SYM_W(symbol, SYM_NAME));
+}
+
+#define FUNCTION_NAME_TEXT D(FUNCTION_NAME_TEXT_P)      /* char far * */
+
+#define BCC_TREE_SPECIAL W(BCC_TREE_SPECIAL_P)
+
+/* reports message code with up to two printf arguments first and second (each passed as a
+   long, so either a far string pointer or a long number fits) at source line line; column
+   is not used.  Any error or fatal message clears NO_ERRORS_YET, probably so no more code is
+   generated for the file.  While IN_ERROR_RECOVERY is set (by SKIP_BRACE_GROUP and by the
+   expression parser) only fatal messages are printed.  Warnings are also dropped while
+   SUPPRESS_WARNINGS_DEPTH is nonzero.  In C++ (CPP_MODE) the function name is spelled with
+   its class and parameters (FORMAT_SYMBOL); not while STARTUP_BODY_ACTIVE is set */
+void REPORT_DIAGNOSTIC_AT(i16 code, i32 first, i32 second, u16 line, u16 column)
+{
+    (void)column;
+    u16 saved_line = LOGICAL_LINE;
+    farptr saved_name = FUNCTION_NAME_TEXT;
+    if (code < 0x136)                   /* 1.01: warnings from 136h (2.0: 14Dh) */
+        NO_ERRORS_YET = 0;
+    if (!IN_ERROR_RECOVERY || code < 9) {   /* 1.01: 9 fatal messages (2.0: 10) */
+        LOGICAL_LINE = line;
+        if (BCC_TREE_SPECIAL && !STARTUP_BODY_ACTIVE)
+            FUNCTION_NAME_TEXT = CPP_MODE ? FORMAT_SYMBOL(BCC_TREE_SPECIAL) : SYMBOL_NAME_TEXT(BCC_TREE_SPECIAL);
+        else
+            FUNCTION_NAME_TEXT = 0;
+        if (code < 9)
+            REPORT_FATAL(code, (long)first, (long)second);
+        else if (code < 0x136)
+            REPORT_ERROR(code, (long)first, (long)second);
+        else if (!SUPPRESS_WARNINGS_DEPTH)
+            REPORT_WARNING((u16)code, (long)first, (long)second);
+        LOGICAL_LINE = saved_line;
+        FUNCTION_NAME_TEXT = saved_name;
+    }
+    DIAG_NAME_COUNT = 0;
+}
+
+/* a token record (CURRENT_TOKEN_RECORD and the token stream's): kind, a flag byte, three
+   location words (file, line, column), the name */
+#define TOKEN_KIND(t) W(t)
+
+#define TOKEN_NAME_OF(t) W(fp_add((t), 10))   /* 1.01: the token value at 10 (2.0: 9) */
+
+/* reports code at token's position; the argument is the identifier's name for an
+   identifier token (kind 31h), else the token's text from TOKEN_NAMES */
+void REPORT_TOKEN_DIAGNOSTIC(farptr token, i16 code)
+{
+    i32 text = (i32)NAME_TEXT_COPY(TOKEN_KIND(token) == 0x31 ? TOKEN_NAME_OF(token) : TOKEN_NAMES_AT(TOKEN_KIND(token)));
+    REPORT_DIAGNOSTIC_AT(code, text, 0, TOKEN_LINE_OF(token), TOKEN_COLUMN_OF(token));
 }

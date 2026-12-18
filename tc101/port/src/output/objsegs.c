@@ -18,7 +18,10 @@
    (tools/carrylist.py): ADD_LINENUM_ENTRY, ADD_RELOCATION, EMIT_DWORD_RELOC, EMIT_WORD_RELOC
    (the source the same but for names and constants); ADD_JUMP_18_NEXT_FRAGMENT_ALT,
    ALIGN_SEGMENT_EVEN, CURRENT_SEGMENT_SIZE (1.01's source naming fields and constants that
-   2.0's wrote as offsets and numbers); the file's other functions are not translated yet. */
+   2.0's wrote as offsets and numbers); the file's other functions are not translated yet.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   SELECT_SEGMENT (the source the same). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -142,4 +145,18 @@ void ADD_JUMP_18_NEXT_FRAGMENT_ALT(u16 value)
 {
     ADD_JUMP(0x18, value, CNODE_W(value, CNODE_FLAGS) & 0x100);
     START_NEXT_FRAGMENT();
+}
+
+/* makes segment id value the selected one (value 0 changes nothing) and returns the
+   previously selected id */
+u16 SELECT_SEGMENT(u16 value)
+{
+    u16 old = SELECTED_SEGMENT_ID;
+    if (!value)
+        return old;
+    u16 record = FIND_SEGMENT(value);
+    SELECTED_SEGDEF_ENTRY = record;
+    SELECTED_SEGDEF_COPY = record;
+    SELECTED_SEGMENT_ID = value;
+    return old;
 }

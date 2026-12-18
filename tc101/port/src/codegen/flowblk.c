@@ -24,12 +24,23 @@
    2.0's wrote as offsets and numbers); the file's other functions are not translated yet.
 
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
-   FINISH_FUNCTION_BLOCKS (the source the same). */
+   FINISH_FUNCTION_BLOCKS (the source the same).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   INIT_FUNCTION_STATE (the same but for names and constants); SPLICE_BLOCK_CHAIN (the
+   source the same).
+
+   1.01: INIT_FUNCTION_STATE clears 22h bytes from CODEGEN_FUNCTION_SYMBOL on (2.0: 21h). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
 #include "protos.h"
 #include "calls.h"
+#include "fields.h"
+#include "msg.h"
+#include "token.h"
+#include "kind.h"
+#include "exprop.h"
 
 /* a zeroed flow block (kind 0) whose op run starts at the next op number, with no code
    fragment yet (CNODE_FRAGMENT FFFFh) */
@@ -304,4 +315,57 @@ void FINISH_FUNCTION_BLOCKS(u16 unused, u16 position_high, u16 position_low)
     CODE_NODE_POOL_UNIT = 2;
     CASE_ENTRY_POOL_USED = 0;
     CASE_ENTRY_POOL_UNIT = 2;
+}
+
+/* starts a new function for the back end: clears the per-function globals from
+   CODEGEN_FUNCTION_SYMBOL up to CODEGEN_FUNCTION_FLAGS (21h bytes at DS:86D4), counts
+   FUNCTION_SERIAL, stores the function's symbol, return type, parameters, calling
+   convention, flags, code segment and source position, makes FUNCTION_RETURN_LABEL,
+   restarts op numbering at 1 and clears the register masks.  Always returns 1 */
+u16 INIT_FUNCTION_STATE(u16 symbol, u16 return_type, u16 params, u8 call_conv, u8 flags,
+                        u16 segment, u16 file, u16 line, u16 position_high, u16 position_low)
+{
+    RTL_MEMSET(CODEGEN_FUNCTION_SYMBOL_P, 0, 0x22 /* 1.01 (2.0: 21h) */);
+    FUNCTION_SERIAL++;
+    CODEGEN_FUNCTION_SYMBOL = symbol;
+    CODEGEN_RETURN_TYPE = return_type;
+    CODEGEN_PARAM_LIST = params;
+    CODEGEN_CALL_CONV = call_conv;
+    CODEGEN_FUNCTION_FLAGS = flags;
+    FUNCTION_CODE_SEGMENT = segment;
+    FUNCTION_SOURCE_FILE = file;
+    FUNCTION_START_LINE = line;
+    FUNCTION_SOURCE_POS_HIGH = position_high;
+    FUNCTION_SOURCE_POS_LOW = position_low;
+    u16 label = NEW_LABEL();
+    FUNCTION_RETURN_LABEL = label;
+    CODE_OP_NEXT_INDEX = 1;
+    CODEGEN_USED_REG_MASK = 0;
+    FUNCTION_CLAIMED_REG_MASK = 0;
+    return 1;
+}
+
+/* inserts the block chain chain after block after (at the list head when after is 0),
+   giving its blocks loop weight weight and recording their variable accesses */
+void SPLICE_BLOCK_CHAIN(u16 after, u16 chain, u16 weight)
+{
+    if (chain == 0)
+        return;
+    MARK_VARIABLE_ACCESS(chain);
+    CNODE_W(chain, CNODE_LOOP_WEIGHT) = weight;
+    CNODE_W(chain, CNODE_PREV) = after;
+    u16 previous;
+    if (after == 0) {
+        previous = CODE_BLOCK_LIST_HEAD;
+        CODE_BLOCK_LIST_HEAD = chain;
+    } else {
+        previous = CNODE_W(after, CNODE_NEXT);
+        CNODE_W(after, CNODE_NEXT) = chain;
+    }
+    while (CNODE_W(chain, CNODE_NEXT) != 0) {
+        chain = CNODE_W(chain, CNODE_NEXT);
+        CNODE_W(chain, CNODE_LOOP_WEIGHT) = weight;
+    }
+    CNODE_W(chain, CNODE_NEXT) = previous;
+    CNODE_W(previous, CNODE_PREV) = chain;
 }

@@ -17,7 +17,12 @@
 
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    GENERATE_TEMP_NAME, APPEND_TEMP_DESTRUCTORS (the source the same); EXPR_HAS_ERROR,
-   IS_NAMED_OBJECT_EXPR (the same but for names and constants). */
+   IS_NAMED_OBJECT_EXPR (the same but for names and constants).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   BUILD_SYMBOL_EXPR, EXPRESSIONS_EQUAL, IS_CONSTANT_EXPR, IS_LINK_TIME_CONSTANT,
+   NULL_CONSTANT_TO_POINTER (the same but for names and constants); SWAP_OPERANDS (the
+   source the same). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -25,6 +30,9 @@
 #include "exprop.h"
 #include "protos.h"
 #include "calls.h"
+#include "fields.h"
+#include "msg.h"
+#include "token.h"
 
 #define OP(n) EXPR_W((n), EXPR_OP)
 #define LEFT(n) EXPR_W((n), EXPR_LEFT)
@@ -178,4 +186,154 @@ u16 APPEND_TEMP_DESTRUCTORS(u16 expression, u16 scope)
     u16 extra = W(fp_add(slots, 2));
     scratch_release(mark);
     return ANALYZE_EXPRESSION(JOIN_COMMA_EXPR(JOIN_COMMA_EXPR(extra, list), expression), 0, 0);
+}
+
+/* the expression for one symbol (token 1Dh as its unary operator), built, analysed and
+   simplified with CURRENT_CLASS_TYPE the symbol's class for a member; the symbol is marked
+   used (SYM_FLAGS 4), and in C++ a function is queued, probably for its body later */
+u16 BUILD_SYMBOL_EXPR(u16 symbol)
+{
+    u16 saved = CURRENT_CLASS_TYPE;
+    CURRENT_CLASS_TYPE = (SYM_B(symbol, SYM_FLAGS) & 0x10) ? SYM_W(SYM_W(symbol, SYM_OWNER_CLASS), SYM_TYPE) : 0;
+    u16 result = SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(MAKE_UNARY_NODE(0x1D, MAKE_SYMBOL_NODE(symbol)), 0), 0);
+    SYM_B(symbol, SYM_FLAGS) |= 4;
+    if (CPP_MODE && TYPE_W(SYM_W(symbol, SYM_TYPE), TYPE_KIND) == TK_FUNCTION)
+        QUEUE_DEFERRED_SYMBOL(symbol);
+    CURRENT_CLASS_TYPE = saved;
+    return result;
+}
+
+/* 1 when two trees compute the same value: the same operators, types and leaves
+   (commutative operators may have their operands swapped).  Without strict, calls and
+   other side effects never compare equal; with strict they compare by structure */
+u8 EXPRESSIONS_EQUAL(u16 first, u16 second, u8 strict)
+{
+    if (!first || !second)
+        return first == second;
+    if (TYPE_OF(first) != TYPE_OF(second) || OP(first) != OP(second))
+        return 0;
+    switch (OP(first)) {
+    case 0x36: {
+        if (!strict || !EXPRESSIONS_EQUAL(LEFT(first), LEFT(second), 1))
+            return 0;
+        u16 left = RIGHT(first), right = RIGHT(second);
+        for (; left && right; left = LEFT(left), right = LEFT(right))
+            if (!EXPRESSIONS_EQUAL(RIGHT(left), RIGHT(right), 1))
+                return 0;
+        return !left && !right;
+    }
+    case EOP_INC: case EOP_DEC:
+        return strict && (EXPR_B(first, EXPR_NODE_FLAGS) & 2) == (EXPR_B(second, EXPR_NODE_FLAGS) & 2) &&
+               EXPRESSIONS_EQUAL(LEFT(first), LEFT(second), 1);
+    case EOP_CONST:
+        return EXPR_L(first, EXPR_VALUE) == EXPR_L(second, EXPR_VALUE);
+    case 0x03: {
+        u16 mark = scratch_mark();
+        farptr one = scratch_alloc(10), two = scratch_alloc(10);
+        RTL_MEMMOVE(one, MK_FP(EXPR_POOL_SEG, first + EXPR_LEFT), 10);
+        RTL_MEMMOVE(two, MK_FP(EXPR_POOL_SEG, second + EXPR_LEFT), 10);
+        u8 equal = RTL_LDOUBLE_COMPARE(one, two) == 0;
+        scratch_release(mark);
+        return equal;
+    }
+    case 0x48:
+        return LEFT(first) == LEFT(second) && RIGHT(first) == RIGHT(second) &&
+               EXPR_W(first, EXPR_SCOPE_CLASS) == EXPR_W(second, EXPR_SCOPE_CLASS);
+    case 0x01:
+        return LEFT(first) == LEFT(second) && RIGHT(first) == RIGHT(second);
+    case 0x39:
+        return LEFT(first) == LEFT(second) && EXPR_B(first, EXPR_MEMB_BIT_SHIFT) == EXPR_B(second, EXPR_MEMB_BIT_SHIFT) &&
+               EXPR_B(first, EXPR_MEMB_BIT_WIDTH) == EXPR_B(second, EXPR_MEMB_BIT_WIDTH) &&
+               (EXPR_B(first, EXPR_NODE_FLAGS) & 6) == (EXPR_B(second, EXPR_NODE_FLAGS) & 6);
+    case 0x00:
+        return 0;
+    }
+    if ((OP_FLAGS(first) & 1) && !strict)
+        return 0;
+    return (EXPRESSIONS_EQUAL(LEFT(first), LEFT(second), strict) && EXPRESSIONS_EQUAL(RIGHT(first), RIGHT(second), strict)) ||
+           ((OP_FLAGS(first) & 2) && EXPRESSIONS_EQUAL(LEFT(first), RIGHT(second), strict) &&
+            EXPRESSIONS_EQUAL(RIGHT(first), LEFT(second), strict));
+}
+
+#define FLAGS(t) EXPR_FLAGS_AT(TYPE_W((t), TYPE_KIND))
+
+/* 1 when the tree is a compile-time arithmetic constant (sizeof counts; anything touching
+   an object or an address does not); a cast is constant when it makes an arithmetic
+   link-time constant an integer */
+i8 IS_CONSTANT_EXPR(u16 expression)
+{
+    if (!expression || OP(expression) == 0)
+        return 1;
+    switch (OP(expression)) {
+    case 0x35:
+        return (FLAGS(TYPE_OF(expression)) & 1) && (FLAGS(TYPE_OF(LEFT(expression))) & 3) &&
+               IS_LINK_TIME_CONSTANT(LEFT(expression));
+    case 0x01: case 0x03: case 0x07: case EOP_COMMA: case EOP_DEREF: case EOP_ADDR: case 0x38:
+    case 0x39: case EOP_INDEX: case EOP_DOT: case EOP_DOT_STAR: case EOP_ARROW: case EOP_ARROW_STAR: case 0x48:
+        return 0;
+    case EOP_CONST: case EOP_SIZEOF:
+        return 1;
+    }
+    return !(OP_FLAGS(expression) & 1) && IS_CONSTANT_EXPR(LEFT(expression)) && IS_CONSTANT_EXPR(RIGHT(expression));
+}
+
+/* 1 when the value is known by link time: constants, addresses of static objects and
+   functions (storage class below 5), arrays with static storage, arithmetic on those */
+u8 IS_LINK_TIME_CONSTANT(u16 expression)
+{
+    if (!expression || OP(expression) == 0)
+        return 1;
+    switch (OP(expression)) {
+    case EOP_ADDR:
+        if (OP(LEFT(expression)) == EOP_DEREF)
+            return IS_LINK_TIME_CONSTANT(LEFT(LEFT(expression)));
+        if (OP(LEFT(expression)) == 1)
+            return STORAGE(LEFT(LEFT(expression))) < 5;
+        return IS_LINK_TIME_CONSTANT(LEFT(expression));
+    case 0x07: case EOP_COMMA: case EOP_DEREF: case 0x38: case 0x39: case EOP_INDEX: case EOP_DOT_STAR:
+    case EOP_ARROW: case EOP_ARROW_STAR:
+        return 0;
+    case EOP_DOT:
+        if (OP(LEFT(expression)) == 1)
+            return STORAGE(LEFT(LEFT(expression))) < 5;
+        return IS_LINK_TIME_CONSTANT(LEFT(expression));
+    case 0x01: {
+        u16 symbol = LEFT(expression);
+        return STORAGE(symbol) == 9 || TYPE_W(SYM_W(symbol, SYM_TYPE), TYPE_KIND) == TK_FUNCTION ||
+               (STORAGE(symbol) < 5 && TYPE_W(SYM_W(symbol, SYM_TYPE), TYPE_KIND) == TK_ARRAY);
+    }
+    case EOP_CONST: case 0x03: case EOP_SIZEOF: case 0x48:
+        return 1;
+    }
+    return !(OP_FLAGS(expression) & 1) && IS_LINK_TIME_CONSTANT(LEFT(expression)) && IS_LINK_TIME_CONSTANT(RIGHT(expression));
+}
+
+/* when type is a pointer (not a reference) and expression a null pointer constant, the
+   constant takes the pointer type (a member function pointer needs a real conversion) */
+u16 NULL_CONSTANT_TO_POINTER(u16 type, u16 expression)
+{
+    if (type && (FLAGS(type) & 0x14) && !(TYPE_B(type, TYPE_ATTRS) & 0x20)) {
+        u16 mark = scratch_mark();
+        farptr zero = scratch_alloc(2);
+        expression = CHECK_NULL_CONSTANT(expression, zero);
+        u8 is_zero = B(zero);
+        scratch_release(mark);
+        if (is_zero) {
+            if (TYPE_W(type, TYPE_KIND) == TK_NEAR_PTR && TYPE_B(type, TYPE_PTR_MODE) == 0x0B &&
+                (FLAGS(type) & 0x14) && TYPE_W(TYPE_W(type, TYPE_TARGET), TYPE_KIND) == TK_FUNCTION)
+                expression = CONVERT_EXPR_TO_TYPE(type, expression, 0);
+            else
+                EXPR_W(expression, EXPR_TYPE) = type;
+        }
+    }
+    return expression;
+}
+
+/* a node's operands exchanged */
+u16 SWAP_OPERANDS(u16 node)
+{
+    u16 left = LEFT(node);
+    LEFT(node) = RIGHT(node);
+    RIGHT(node) = left;
+    return node;
 }

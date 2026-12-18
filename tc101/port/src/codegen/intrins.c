@@ -15,7 +15,10 @@
 
    1.01: these code ops are numbered one less than in 2.0 (1.01's CODEOP.H):
    GENERATE_INTRINSIC_CALL builds OPC_CWD ABh, OPC_CLI A5h, OPC_CALL_IND_FAR 75h,
-   OPC_FROM_AX C1h, OPC_FROM_ES C6h (2.0: ACh, A6h, 76h, C2h, C7h). */
+   OPC_FROM_AX C1h, OPC_FROM_ES C6h (2.0: ACh, A6h, 76h, C2h, C7h).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   CHECK_EMIT_ARGUMENTS (the source the same). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -24,6 +27,9 @@
 #include "protos.h"
 #include "variadic.h"
 #include "calls.h"
+#include "fields.h"
+#include "token.h"
+#include "kind.h"
 #define ENTRY(i) fp_add(INTRINSIC_TABLE_P, (i) * 10)
 #define ENTRY_RESULT(e) SB(fp_add((e), 2))
 #define ENTRY_COUNT(e) SB(fp_add((e), 4))
@@ -140,4 +146,15 @@ i32 GENERATE_INTRINSIC_CALL(u16 input, u16 unused)
     if (ENTRY_RESULT(description) == 15)
         high = constant(0xC6, 0);      /* 1.01: OPC_FROM_ES C6h (2.0: C7h) */
     return (i32)((u32)low | (u32)high << 16);
+}
+
+/* for intrinsic number kind 6 (__emit__) checks the argument list value: at least one
+   argument, and each a constant or an address, possibly cast */
+void CHECK_EMIT_ARGUMENTS(u16 kind, u16 value)
+{
+    if (kind == 6) {
+        if (value == 0)
+            REPORT_ERROR(MSG_TOO_FEW_PARAMETERS_46, STR_EMIT_P);
+        CHECK_EMIT_ARGUMENT_LIST(value);
+    }
 }

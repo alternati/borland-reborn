@@ -32,7 +32,10 @@
    ACQUIRE_VALUE_REGISTER, COUNT_REGISTER_USES (the same but for names and constants).
 
    1.01: the code-op information table has entries of OPINFO_RECSIZE, 20 bytes (2.0: 19), so
-   OP_FLAGS steps by it. */
+   OP_FLAGS steps by it.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   ENSURE_REGISTERS_FREE (the source the same). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -40,6 +43,10 @@
 #include "calls.h"
 #include "msg.h"
 #include "variadic.h"
+#include "fields.h"
+#include "token.h"
+#include "kind.h"
+#include "exprop.h"
 
 #define BIT(n) ((u16)(1u << ((n) & 31)))
 
@@ -167,4 +174,15 @@ void COUNT_REGISTER_USES(u16 node)
         COUNT_REGISTER_USES(OPND_W(record, OPND_LEFT));
         COUNT_REGISTER_USES(OPND_W(record, OPND_RIGHT));
     }
+}
+
+/* spills live values until all registers in flags are free, then marks them used for the
+   scope chain without taking them out of the free set */
+void ENSURE_REGISTERS_FREE(u16 flags)
+{
+    while (LIVE_VALUE_SPILL_END < LIVE_VALUE_END && (ALLOCATABLE_REGISTER_MASK & flags) != flags)
+        SPILL_REGISTER();
+    u16 saved = ALLOCATABLE_REGISTER_MASK;
+    CLAIM_REGISTERS(flags);
+    ALLOCATABLE_REGISTER_MASK = saved;
 }

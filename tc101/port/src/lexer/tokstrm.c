@@ -24,11 +24,26 @@
 
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    BCC_PARSE_BEGIN, READ_STREAM_CHAR, STREAM_PATCH_LITERAL (the source the same);
-   BCC_PARSE_POP (the same but for names and constants). */
+   BCC_PARSE_POP (the same but for names and constants).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   STREAM_PUT_END (the same but for names and constants); STREAM_DECODE_TOKEN,
+   STREAM_ENCODE_TOKEN, STREAM_GET_INT, STREAM_GET_LONG, STREAM_PUT_LONG, STREAM_PUT_REAL,
+   STREAM_TELL (1.01's source says it in other statements).
+
+   1.01: TOK_NONE ends a stream (81h; 2.0: 82h); a token's locations are at 4, 6, 8 and its
+   value at 10 (2.0: 3, 5, 7, 9); the stream's line and file marks are 82h and 83h (2.0:
+   83h, 84h), and the file mark carries CURRENT_FILE_NAME, which STREAM_DECODE_TOKEN reads
+   back (2.0 looked it up by the file's serial node). */
 #include "port.h"
+#include "token.h"
 #include "data.h"
 #include "pool.h"
 #include "protos.h"
+#include "fields.h"
+#include "msg.h"
+#include "kind.h"
+#include "exprop.h"
 
 /* stream descriptor fields */
 #define S_LINE(n) W(MK_FP(TOKEN_STREAM_POOL_SEG, (n)))
@@ -221,4 +236,147 @@ i16 READ_STREAM_CHAR(void)
     if (CURRENT_TOKEN_VALUE-- == 0)
         return -1;
     return STREAM_GET_BYTE(C26_SCOPE_STACK_AT(SCOPE_STACK_DEPTH - 1));
+}
+
+/* end a recording: the end byte 82h, and recording stops */
+void STREAM_PUT_END(u16 stream)
+{
+    STREAM_PUT_BYTE(TOK_NONE, stream);   /* 1.01: 81h (2.0: 82h) */
+    RECORDING_TOKENS = 0;
+}
+
+#define T_FLAGS(t) B(fp_add((t), 2))
+
+#define T_LOC(t, i) W(fp_add((t), 4 + 2 * (i)))   /* 1.01: words at 4, 6, 8 (2.0: 3, 5, 7) */
+
+#define T_VALUE(t) fp_add((t), 10)          /* 1.01: value at 10 (2.0: 9) */
+
+/* one token record into *token, first applying file and line markers (a file change also
+   sets CURRENT_FILE_NAME, so diagnostics name the right file); for a string literal the
+   value word gets -count-1 as stored, which reads back as the number of characters that
+   follow */
+void STREAM_DECODE_TOKEN(farptr token, u16 stream)
+{
+    u8 kind;
+    for (;;) {
+        kind = STREAM_GET_BYTE(stream);
+        if (kind == 0x83 /* 1.01 (2.0: 84h) */) {
+            u16 file = (u16)STREAM_GET_INT(stream);   /* may grow the pool: read first */
+            S_FILE(stream) = file;
+            CURRENT_FILE_NAME = (u16)STREAM_GET_INT(stream);   /* 1.01: stored in the stream */
+            continue;
+        }
+        if (kind == 0x82 /* 1.01 (2.0: 83h) */) {
+            u16 lines = (u16)STREAM_GET_INT(stream);
+            S_LINE(stream) += lines;
+            continue;
+        }
+        break;
+    }
+    T_LOC(token, 1) = S_LINE(stream);
+    T_LOC(token, 0) = S_FILE(stream);
+    T_KIND(token) = kind;
+    T_LOC(token, 2) = (u16)STREAM_GET_INT(stream);
+    switch (kind) {
+    case 0x31:
+        W(T_VALUE(token)) = (u16)STREAM_GET_INT(stream);
+        break;
+    case 0x32:
+    case 0x65:
+        SD(T_VALUE(token)) = STREAM_GET_LONG(stream);
+        T_FLAGS(token) = STREAM_GET_BYTE(stream);
+        break;
+    case 0x33:
+        STREAM_GET_REAL(T_VALUE(token), stream);
+        T_FLAGS(token) = STREAM_GET_BYTE(stream);
+        break;
+    case 0x34:
+        W(T_VALUE(token)) = (u16)(-STREAM_GET_INT(stream) - 1);
+        break;
+    }
+}
+
+/* one token record; for a string literal (34h) the place of its placeholder length is kept
+   in C28_LITERAL_PATCH for STREAM_PATCH_LITERAL */
+void STREAM_ENCODE_TOKEN(farptr token, u16 stream)
+{
+    if (S_FILE(stream) != T_LOC(token, 0)) {
+        STREAM_PUT_BYTE(0x83 /* 1.01 (2.0: 84h) */, stream);
+        STREAM_PUT_INT((i16)T_LOC(token, 0), stream);
+        STREAM_PUT_INT((i16)CURRENT_FILE_NAME, stream);   /* 1.01: the file's name too */
+        S_FILE(stream) = T_LOC(token, 0);
+    }
+    if (S_LINE(stream) != T_LOC(token, 1)) {
+        STREAM_PUT_BYTE(0x82 /* 1.01 (2.0: 83h) */, stream);
+        STREAM_PUT_INT((i16)(T_LOC(token, 1) - S_LINE(stream)), stream);
+        S_LINE(stream) = T_LOC(token, 1);
+    }
+    STREAM_PUT_BYTE((u8)T_KIND(token), stream);
+    STREAM_PUT_INT((i16)T_LOC(token, 2), stream);
+    switch (T_KIND(token)) {
+    case 0x31:
+        STREAM_PUT_INT((i16)W(T_VALUE(token)), stream);
+        break;
+    case 0x32:
+    case 0x65:
+        STREAM_PUT_LONG(SD(T_VALUE(token)), stream);
+        STREAM_PUT_BYTE(T_FLAGS(token), stream);
+        break;
+    case 0x34:
+        C28_LITERAL_PATCH = STREAM_TELL(stream);
+        STREAM_PUT_INT(-1, stream);
+        break;
+    case 0x33:
+        STREAM_PUT_REAL(token, stream);
+        break;
+    }
+}
+
+i16 STREAM_GET_INT(u16 stream)
+{
+    u16 value = STREAM_GET_BYTE(stream);
+    if (value == 255) {
+        u8 low = STREAM_GET_BYTE(stream);
+        u8 high = STREAM_GET_BYTE(stream);
+        value = (u16)(low | high << 8);
+    }
+    return (i16)value;
+}
+
+i32 STREAM_GET_LONG(u16 stream)
+{
+    u32 value = STREAM_GET_BYTE(stream);
+    if (value == 255) {
+        value = 0;
+        for (int i = 0; i < 4; i++)
+            value |= (u32)STREAM_GET_BYTE(stream) << (8 * i);
+    }
+    return (i32)value;
+}
+
+void STREAM_PUT_LONG(i32 value, u16 stream)
+{
+    if (value >= 0 && value < 255)
+        STREAM_PUT_BYTE((u8)value, stream);
+    else {
+        STREAM_PUT_BYTE(0xFF, stream);
+        for (int i = 0; i < 4; i++)
+            STREAM_PUT_BYTE((u8)((u32)value >> (8 * i)), stream);
+    }
+}
+
+/* the ten bytes of the real, then the flags byte */
+void STREAM_PUT_REAL(farptr token, u16 stream)
+{
+    u8 bytes[10];
+    for (int i = 0; i < 10; i++)
+        bytes[i] = B(fp_add(T_VALUE(token), i));
+    for (int i = 0; i < 10; i++)
+        STREAM_PUT_BYTE(bytes[i], stream);
+    STREAM_PUT_BYTE(T_FLAGS(token), stream);
+}
+
+i16 STREAM_TELL(u16 stream)
+{
+    return S_CURSOR(stream);
 }

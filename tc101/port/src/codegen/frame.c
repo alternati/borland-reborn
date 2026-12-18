@@ -19,12 +19,22 @@
 
    Carried from bc20/port/src/codegen/frame.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): CLEAR_VARIABLE_TABLE (the source the same); the file's other functions
-   are not translated yet. */
+   are not translated yet.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   ASSIGN_LOCAL_OFFSETS (the same but for names and constants).
+
+   1.01: a variable entry is VAR_RECSIZE, 1Eh (2.0: 1Dh). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
 #include "protos.h"
 #include "calls.h"
+#include "fields.h"
+#include "msg.h"
+#include "token.h"
+#include "kind.h"
+#include "exprop.h"
 
 /* empties the variable table and clears STACK_BALANCE_NEEDED */
 void CLEAR_VARIABLE_TABLE(void)
@@ -32,4 +42,48 @@ void CLEAR_VARIABLE_TABLE(void)
     VARIABLE_TABLE_FREE_LIST = 0;
     VARIABLE_TABLE_END = 2;
     STACK_BALANCE_NEEDED = 0;
+}
+
+static u16 size_of_type(u16 type) { return (u16)CALL_FAR(SIZE_OF_TYPE_CHECKED_HOOK, A16(type)); }
+
+/* frame offsets (VAR_FRAME_OFFSET, also told to the front end) for the used autos of scope
+   node that are not in registers, going down from offset amount.  mode 0 places only
+   variables of up to 10 bytes, 1 only bigger ones.  Everything but chars is word-aligned.
+   Each nested scope starts again where its parent ended, so sibling scopes share stack
+   space.  Sets FRAME_LOCALS_SIZE to the deepest point (rounded to a word) and returns it */
+u16 ASSIGN_LOCAL_OFFSETS(u16 node, u16 amount, u16 mode)
+{
+    u16 needed;
+    for (u16 cursor = 2; cursor < VARIABLE_TABLE_END; cursor += VAR_RECSIZE) {
+        if (VAR_W(cursor, VAR_SCOPE_BLOCK) != node || VAR_B(cursor, VAR_SYMBOL_KIND) != 5 ||
+            VAR_W(cursor, VAR_USE_COUNT) == 0 || (VAR_B(cursor, VAR_FLAGS) & 2))
+            continue;
+        if (VAR_B(cursor, VAR_TYPE_KIND) == 0x11) {
+            u16 type = (u16)CALL_FAR(TYPE_HOOK, A16(VAR_W(cursor, VAR_SYMBOL)));
+            VAR_W(cursor, VAR_TYPE) = type;
+        }
+        if (VAR_W(cursor, VAR_TYPE) && VAR_B(cursor, VAR_TYPE_KIND) > 0x10)
+            needed = size_of_type(VAR_W(cursor, VAR_TYPE));
+        else
+            needed = (u16)(i16)KIND_SIZE_TABLE_AT(VAR_B(cursor, VAR_TYPE_KIND) * 4);
+        if (needed > 10) {
+            if (mode == 0)
+                continue;
+        } else if (mode != 0)
+            continue;
+        VAR_W(cursor, VAR_FRAME_OFFSET) = amount - needed;
+        if (VAR_B(cursor, VAR_TYPE_KIND) > 2)
+            VAR_W(cursor, VAR_FRAME_OFFSET) &= ~1;
+        if (VAR_W(cursor, VAR_SYMBOL))
+            CALL_FAR(SET_SYMBOL_OFFSET_HOOK, A16(VAR_W(cursor, VAR_SYMBOL)), A16(VAR_W(cursor, VAR_FRAME_OFFSET)));
+        amount = VAR_W(cursor, VAR_FRAME_OFFSET);
+    }
+    u16 maximum = (u16)-amount;
+    for (u16 child = CNODE_W(node, CNODE_SCOPE_CHILD); child; child = CNODE_W(child, CNODE_SCOPE_SIBLING)) {
+        needed = ASSIGN_LOCAL_OFFSETS(child, amount, mode);
+        if (needed > maximum)
+            maximum = needed;
+    }
+    FRAME_LOCALS_SIZE = (maximum + 1) & 0xFFFE;
+    return maximum;
 }

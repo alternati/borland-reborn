@@ -18,11 +18,22 @@
    offsets and numbers); the file's other functions are not translated yet.
 
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
-   RESOLVE_JUMP_TARGETS (the same but for names and constants). */
+   RESOLVE_JUMP_TARGETS (the same but for names and constants).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   INVERT_JUMP_CONDITION (the source the same); IS_BLOCK_EMPTY (the same but for names and
+   constants).
+
+   1.01: the code-op information entries are 20 bytes (2.0: 19). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
 #include "protos.h"
+#include "fields.h"
+#include "msg.h"
+#include "token.h"
+#include "kind.h"
+#include "exprop.h"
 
 #define JUMP_OPT_CHANGED W(JUMP_OPT_CHANGED_P)
 
@@ -265,4 +276,30 @@ void RESOLVE_JUMP_TARGETS(void)
         }
         node = next;
     }
+}
+
+/* the jump kind with the opposite condition */
+i16 INVERT_JUMP_CONDITION(u16 index)
+{
+    return JUMP_CONDITION_INVERSE_TABLE_AT(index);
+}
+
+#define OP_FLAGS(op) D(fp_add(CODE_OP_INFO_TABLE_P, (op) * OPINFO_RECSIZE))   /* 1.01: 20-byte entries (2.0: 19) */
+
+/* true when code block node produces no instructions: no ops, a single unreferenced op
+   whose table flags are all 0, or only dead ops.  Other kinds are never empty */
+i16 IS_BLOCK_EMPTY(u16 node)
+{
+    if (CNODE_W(node, CNODE_KIND) != 0)
+        return 0;
+    if (CNODE_W(node, CNODE_OP_COUNT) == 0)
+        return 1;
+    if (CNODE_W(node, CNODE_OP_COUNT) == 1 && CNODE_W(node, CNODE_JUMP_REFS) == 0
+        && OP_FLAGS(COP_B(CNODE_W(node, CNODE_FIRST_OP) << 2, COP_OPCODE)) == 0)
+        return 1;
+    u16 slot = CNODE_W(node, CNODE_FIRST_OP) << 2;
+    for (u16 count = CNODE_W(node, CNODE_OP_COUNT); count != 0; count--, slot += 4)
+        if (!(COP_B(slot, COP_FLAGS) & 0x40))
+            return 0;
+    return 1;
 }

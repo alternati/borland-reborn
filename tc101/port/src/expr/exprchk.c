@@ -17,7 +17,10 @@
    the file's other functions are not translated yet.
 
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
-   CHECK_RETURN_VALUE (the same but for names and constants). */
+   CHECK_RETURN_VALUE (the same but for names and constants).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   CHECK_DOT_MEMBER, CHECK_OPERAND_KINDS (the same but for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -25,6 +28,8 @@
 #include "exprop.h"
 #include "msg.h"
 #include "protos.h"
+#include "fields.h"
+#include "token.h"
 
 #define OP(n) EXPR_W((n), EXPR_OP)
 #define LEFT(n) EXPR_W((n), EXPR_LEFT)
@@ -121,4 +126,46 @@ u16 CHECK_RETURN_VALUE(u16 node)
     } else
         EXPR_W(node, EXPR_OP) = EOP_ASSIGN;
     return node;
+}
+
+#define FLAGS(t) EXPR_FLAGS_AT(TYPE_W((t), TYPE_KIND))
+
+#define FLAGS_OF(n) FLAGS(TYPE_OF(n))
+
+/* object.member: the left side a struct or union; C++ goes to ANALYZE_MEMBER_SELECT (mode
+   passed on), C to BUILD_MEMBER_ACCESS */
+u16 CHECK_DOT_MEMBER(u16 node, u8 mode)
+{
+    u16 child = CONVERT_TO_RVALUE(ANALYZE_EXPRESSION(LEFT(node), 0, 0));
+    LEFT(node) = child;
+    if (OP(child) == 0)
+        return REPORT_EXPR_ERROR_PLAIN(0, node);
+    if (!(FLAGS_OF(child) & 0x40))
+        return REPORT_EXPR_ERROR_PLAIN(MSG_LEFT_SIDE_MUST, node);
+    if (CPP_MODE)
+        return ANALYZE_MEMBER_SELECT(node, mode);
+    return BUILD_MEMBER_ACCESS(node);
+}
+
+#define KIND_OF(n) TYPE_W(TYPE_OF(n), TYPE_KIND)
+
+/* the error for an operand outside the mask: "illegal use of pointer" (19), "illegal use
+   of floating point" (47), else message 106 */
+static void report_kind(u16 node, u16 kind)
+{
+    i16 code = (EXPR_FLAGS_AT(kind) & 0x14) ? 0x13 : (EXPR_FLAGS_AT(kind) & 2) ? 0x2F : 0x6A;
+    REPORT_DIAGNOSTIC_AT(code, 0, 0, EXPR_W(node, EXPR_SRC_LINE), 0);
+}
+
+/* 1 when both operand types are in the mask; else each bad operand is reported */
+u8 CHECK_OPERAND_KINDS(u16 node, u16 mask)
+{
+    u16 left = KIND_OF(LEFT(node)), right = KIND_OF(RIGHT(node));
+    if ((EXPR_FLAGS_AT(left) & mask) && (EXPR_FLAGS_AT(right) & mask))
+        return 1;
+    if (!(EXPR_FLAGS_AT(left) & mask))
+        report_kind(node, left);
+    if (!(EXPR_FLAGS_AT(right) & mask))
+        report_kind(node, right);
+    return 0;
 }

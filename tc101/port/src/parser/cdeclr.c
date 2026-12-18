@@ -25,7 +25,10 @@
    and constants).
 
    1.01: BCC_STMT_BIND_TYPE reads the C layout's kind byte TYPE_C_KIND (0) and
-   TYPE_C_ARRAY_HUGE, where bc20/port's TYPE_KIND is the C++ record's word at 2 in 1.01. */
+   TYPE_C_ARRAY_HUGE, where bc20/port's TYPE_KIND is the C++ record's word at 2 in 1.01.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   PARSE_CV_QUALIFIERS (the same but for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -34,6 +37,9 @@
 #include "protos.h"
 #include "variadic.h"
 #include "calls.h"
+#include "fields.h"
+#include "token.h"
+#include "exprop.h"
 
 /* a declarator that must have a name; its DCLR tree, 0 after an error.  input permits an
    old-style identifier list "f(a, b)".  The name and its position go to C_DECLARATOR_NAME
@@ -143,4 +149,40 @@ u16 BCC_STMT_BIND_TYPE(u16 input, u16 type)
 void REPORT_TYPE_NOT_ALLOWED(void)
 {
     REPORT_ERROR(MSG_NOT_ALLOWED_TYPE);
+}
+
+#define TOKEN_TYPE W(TOKEN_TYPE_P)
+
+struct Flags { i8 first, second, third; };
+
+/* the next token: the pushed-back one, or a new one from the lexer */
+static u16 next_token(void)
+{
+    if (TOKEN_PUSHED_BACK) {
+        TOKEN_PUSHED_BACK = 0;
+        return TOKEN_TYPE;
+    }
+    return (u16)LEX_NEXT_TOKEN();
+}
+/* const (1) and volatile (2) after a '*'; returns the flags */
+u16 PARSE_CV_QUALIFIERS(void)
+{
+    u16 flags = 0;
+    for (;;) {
+        switch (TOKEN_TYPE) {
+        case 0x4A:
+            if (flags & 1)
+                REPORT_ERROR(MSG_CONFLICTING_TYPE);
+            flags |= 1;
+            break;
+        case 0x4B:
+            if (flags & 2)
+                REPORT_ERROR(MSG_CONFLICTING_TYPE);
+            flags |= 2;
+            break;
+        default:
+            return flags;
+        }
+        next_token();
+    }
 }

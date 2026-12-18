@@ -42,7 +42,12 @@
    bc20/port's TYPE_KIND, TYPE_TARGET, TYPE_MEMBER_CLASS and TYPE_TAG_BODY are other fields
    in 1.01's fields.h (BCC_STMT_ADD_FIELD, BCC_STMT_BIND_FIELD, BCC_STMT_COUNT_NEAR,
    BCC_STMT_FINISH_NEAR, BCC_STMT_LOOKUP). BCC_STMT_LOOKUP reports MSG_ENUM_SYNTAX_ERROR (39
-   in 1.01; bc20/port wrote 2.0's 40). */
+   in 1.01; bc20/port wrote 2.0's 40).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   BCC_STMT_BITFIELD_NEAR, BCC_STMT_FUNCTION_NEAR (the same but for names and constants).
+
+   1.01: BCC_STMT_FUNCTION_NEAR clears 0Ah bytes at BCC_TREE_SPECIAL (2.0: 9). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -51,6 +56,9 @@
 #include "protos.h"
 #include "variadic.h"
 #include "calls.h"
+#include "fields.h"
+#include "token.h"
+#include "exprop.h"
 
 #define TOKEN_TYPE W(TOKEN_TYPE_P)
 
@@ -468,4 +476,54 @@ void BCC_STMT_CHECK_NEAR(u16 name)
 {
     DIAG_NAME_BUFFER = 0;
     REPORT_ERROR(MSG_MULTIPLE_DECLARATION, NAME_TEXT_COPY(name));
+}
+
+/* the constant value of bitfield member, masked to its width and shifted to its bit
+   position, added into BITFIELD_INIT_BITS (its byte offset goes to BITFIELD_INIT_OFFSET).
+   A width of 16 is stored as 0, so such a field's value is masked to 0 (kept) */
+u16 BCC_STMT_BITFIELD_NEAR(u16 member)
+{
+    u16 si = member, braces;
+    if (TOKEN_TYPE == 5) {
+        braces = 1;
+        next_token();
+    } else
+        braces = 0;
+    u16 di = PARSE_EXPRESSION(0, 2);
+    if (di == 0)
+        return 0;
+    di = FOLD_EXPRESSION(STASSIGN(di, MEMBER_W(si, MEMB_C_TYPE)));
+    if (BITFIELD_INIT_PENDING == 0)
+        BITFIELD_INIT_BITS = 0;
+    BITFIELD_INIT_PENDING = 1;
+    if (EXPR_W(di, EXPR_OP) != 2)
+        REPORT_ERROR(MSG_ILLEGAL_INITIALIZATION);
+    u16 value = (u16)((1u << (MEMBER_B(si, MEMB_C_BIT_WIDTH) & 31)) - 1) & EXPR_W(di, EXPR_LEFT);
+    BITFIELD_INIT_BITS += (u16)(value << (MEMBER_B(si, MEMB_VALUE) & 31));
+    BITFIELD_INIT_OFFSET = MEMBER_W(si, MEMB_FLAGS);
+    if (braces) {
+        if (TOKEN_TYPE != 6) {
+            REPORT_AND_SKIP(MSG_EXPECTED_230, 0);
+            return 0;
+        }
+        next_token();
+    }
+    return 1;
+}
+
+/* begins a function's parameter scope: clears the per-function state and makes
+   C_FUNCTION_SCOPE (emptied) the current scope.  An old-style parameter list inside a block
+   is an error */
+void BCC_STMT_FUNCTION_NEAR(void)
+{
+    if (C_DECL_SCOPE != C_GLOBAL_SCOPE)
+        REPORT_ERROR(MSG_PARAMETER_NAMES_ARE);
+    else {
+        RTL_MEMSET(BCC_TREE_SPECIAL_P, 0, 0xA /* 1.01 (2.0: 9h) */);
+        C_FUNC_START_CLEARED_WORD = 0;
+        C_DECL_SCOPE = C_FUNCTION_SCOPE;
+        CURRENT_SCOPE = C_FUNCTION_SCOPE;
+        RTL_MEMSET(MK_FP(SCOPE_POOL_SEG, C_FUNCTION_SCOPE), 0, 8);
+        C_OLD_STYLE_PARAM_LIST = 0;
+    }
 }

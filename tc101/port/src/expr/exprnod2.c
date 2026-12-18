@@ -8,12 +8,20 @@
    (tools/carrylist.py): BCC_NODE_COPY_NEAR (the source the same); BCC_NODE_BINARY,
    BCC_NODE_CLONE, BCC_NODE_CONVERT, BCC_NODE_MODE, BCC_NODE_REBUILD, BCC_NODE_RESET,
    BCC_NODE_TEST2, EXPAND_COMPOUND_ASSIGN_ALT, TREE_HAS_SIDE_EFFECTS_ALT (the source the same
-   but for names and constants); the file's other functions are not translated yet. */
+   but for names and constants); the file's other functions are not translated yet.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   BCC_NODE_INTEGER (the same but for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
 #include "protos.h"
 #include "calls.h"
+#include "fields.h"
+#include "msg.h"
+#include "token.h"
+#include "kind.h"
+#include "exprop.h"
 
 #define NW(node, field) W(MK_FP(EXPR_POOL_SEG, (node) + (field)))
 #define NB(node, field) B(MK_FP(EXPR_POOL_SEG, (node) + (field)))
@@ -171,4 +179,19 @@ i16 TREE_HAS_SIDE_EFFECTS_ALT(u16 node)
         node = NW(node, 10);
     }
     return 0;
+}
+
+/* an integer constant node (operator 2) */
+u16 BCC_NODE_INTEGER(u16 type, i32 value)
+{
+    u16 node = new_node();
+    NW(node, 8) = type;
+    K(node) = 2;
+    NW(node, 4) = 0;
+    NB(node, 6) = 0;
+    NB(node, 7) = 0;
+    u16 kind_of = type ? type_kind(type) : 0;
+    NW(node, 2) = kind_of;
+    SD(MK_FP(EXPR_POOL_SEG, node + 10)) = value;
+    return node;
 }

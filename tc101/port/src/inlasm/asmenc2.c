@@ -10,7 +10,13 @@
 
    Carried from bc20/port/src/inlasm/asmenc2.c, TCC.EXE's code being close to BCC.EXE's
    (carry.tsv: similar; tools/carrylist.py): PARSE_ASM_JUMP_LABEL (the same but for names
-   and constants); the file's other functions are not translated yet. */
+   and constants); the file's other functions are not translated yet.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   FIND_ASM_MEMBER, PARSE_ASM_MEMBER (1.01's source says it in other statements).
+
+   1.01: PARSE_ASM_MEMBER's assembler tokens one lower; FIND_ASM_MEMBER searches enum tags
+   too (2.0 left them out). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -19,6 +25,9 @@
 #include "calls.h"
 #include "msg.h"
 #include "variadic.h"
+#include "token.h"
+#include "kind.h"
+#include "exprop.h"
 
 /* a jump in asm code to the C label named in TOKEN_TEXT_BUFFER: appends '@' to the
    statement text, finds the label in LABEL_LIST_HEAD (record 0's name is set to the name
@@ -48,4 +57,102 @@ void PARSE_ASM_JUMP_LABEL(u16 kind)
         CNODE_W(node, CNODE_FLAGS) |= 0x100;
         APPEND_BLOCK_CHAIN(BCC_PARSE_BUFFER, node, LOOP_NEST_FACTOR);
     }
+}
+
+
+/* finds a data member called name for ".name" without a type: first in the struct tags of
+   every scope from CURRENT_SCOPE out to (not including) the global scope, then in the type
+   of every symbol of the whole name table whose name-space kind is 2 (tags) and which is
+   not an enum.  Returns the member record or 0 */
+u16 FIND_ASM_MEMBER(u16 name)
+{
+    for (u16 scope = CURRENT_SCOPE; scope != GLOBAL_SCOPE; scope = SCOPE_W(scope, SCOPE_PARENT))
+        for (u16 entry = SCOPE_W(scope, SCOPE_TAGS); entry; entry = SYM_W(entry, SYM_NEXT)) {
+            u16 result = FIND_MEMBER_BY_NAME(name, SYM_W(entry, SYM_TYPE));
+            if (result)
+                return result;
+        }
+    for (i16 bucket = 0; bucket < 0x400; bucket++)
+        for (u16 chain = NAME_HASH_TABLE_AT(bucket); chain; chain = HLINK_W(chain, HLINK_NEXT))
+            for (u16 entry = NAME_W(chain, NAME_SYMBOLS); entry; entry = SYM_W(entry, SYM_NEXT))
+                if ((SYM_B(entry, SYM_STORAGE_CLASS) & 7) == 2) {   /* 1.01: enum tags not left out */
+                    u16 result = FIND_MEMBER_BY_NAME(name, SYM_W(entry, SYM_TYPE));
+                    if (result)
+                        return result;
+                }
+    return 0;
+}
+
+#define TOKEN_TYPE W(TOKEN_TYPE_P)
+
+#define TOKEN_CONST_VALUE_LOW W(TOKEN_CONST_VALUE_P)
+
+#define TEXT(i) B(fp_add(TOKEN_TEXT_BUFFER_P, (i)))
+
+static farptr name_text(u16 name)
+{
+    return MK_FP(W(DSPTR(NAME_W(name, NAME_TEXT_BANK))), NAME_W(name, NAME_TEXT_OFFSET));
+}
+
+/* '.' in an asm operand: ".member" or "(type).member" (the type must be a struct).  A data
+   member (MEMB_FLAGS kind 0) found in the type, or by FIND_ASM_MEMBER, turns
+   TOKEN_TEXT_BUFFER into "+offset" (MEMB_VALUE); otherwise the '.' goes on as an ordinary
+   character.  Returns 1 when done, 0 at the end of the line or ';', 2 after an error */
+i16 PARSE_ASM_MEMBER(void)
+{
+    u16 node = 0;
+    i16 token = SCAN_ASM_TOKEN();
+    if (token == 1) {
+        ADVANCE_TOKEN();
+        if (!TOKEN_IS_TYPE_START_BODY(CURRENT_TOKEN_RECORD_P)) {
+            REPORT_CURRENT_TOKEN(MSG_EXPRESSION_SYNTAX);
+            return 2;
+        }
+        node = PARSE_TYPE_NAME(3);
+        LEX_NEXT_TOKEN();
+        if (!node)
+            return 0;
+        if (TYPE_W(node, TYPE_KIND) != 0x13) {
+            REPORT_CURRENT_TOKEN(MSG_NOT_ALLOWED_TYPE);
+            node = 0;
+        }
+        if (TOKEN_TYPE != 0x31) {
+            REPORT_CURRENT_TOKEN(MSG_INVALID_USE_DOT);
+            return 2;
+        }
+        STRING_COPY(TOKEN_TEXT_BUFFER_P, name_text(TOKEN_CONST_VALUE_LOW));
+        token = 0x31;
+    }
+    switch (token) {
+    case 0x31:
+    case 0x74:
+    case TOK_ASM_REP:
+    case TOK_ASM_STRING_OP:
+    case TOK_ASM_JUMP:
+    case TOK_ASM_SIZE:
+    case TOK_ASM_REGISTER:
+    case TOK_ASM_OTHER:
+    case TOK_ASM_EOL:
+    case TOK_ASM_LOCK:
+    case TOK_ASM_FAR:
+    case TOK_ASM_NEAR:
+    case TOK_ASM_SHORT:
+    case TOK_ASM_PTR: {
+        u16 name = BCC_SYMBOL_CREATE(TOKEN_TEXT_BUFFER_P, 0x31);
+        u16 member = node == 0 ? FIND_ASM_MEMBER(name) : FIND_MEMBER_BY_NAME(name, node);
+        if (member && (MEMBER_B(member, MEMB_FLAGS) & 3) == 0) {
+            TEXT(0) = '+';
+            RTL_ITOA10((i16)MEMBER_W(member, MEMB_VALUE), fp_add(TOKEN_TEXT_BUFFER_P, 1));
+        } else
+            BCC_LEX_SPECIAL('.');
+        break;
+    }
+    default:
+        BCC_LEX_SPECIAL('.');
+        if (token == TOK_ASM_EOL)
+            return 0;
+        if (token == 7)
+            return 0;
+    }
+    return 1;
 }

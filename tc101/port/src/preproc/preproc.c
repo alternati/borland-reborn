@@ -21,7 +21,18 @@
    SCAN_NEXT (the same but for names and constants).
 
    1.01: SCAN_FINISH is a near function of the overlay (2.0 calls its far entry
-   BCC_SCAN_FINISH_FAR). */
+   BCC_SCAN_FINISH_FAR).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   CHECK_DIRECTIVE_END (the same but for names and constants); CHECK_NAME_CONTEXT,
+   CONDITIONAL_SCAN, DIRECTIVE_START, PARSE_IFDEF, PRAGMA_CODESEG, PRAGMA_OPTION,
+   PRAGMA_WARN, TOKEN_TRIM (1.01's source says it in other statements).
+
+   1.01: CHECK_DIRECTIVE_END ends through SCAN_FINISH; DIRECTIVE_START's struct Keyword is 6
+   bytes, its function at +4 (2.0: 5, +3), and an unknown directive is reported while
+   skipping too; PRAGMA_CODESEG defines a class 1 segment (no Windows mode); PRAGMA_WARN,
+   PRAGMA_OPTION and CHECK_NAME_CONTEXT save nothing for an included file (no
+   SAVE_WARNING_SWITCH, SAVE_OPTION_STRING, CONTEXT_DIAGNOSTIC). */
 #include "port.h"
 #include "data.h"
 #include "protos.h"
@@ -29,6 +40,10 @@
 #include "pool.h"
 #include "msg.h"
 #include "calls.h"
+#include "fields.h"
+#include "token.h"
+#include "kind.h"
+#include "exprop.h"
 #undef INCLUDE_OPTION_TEXT_PTR
 
 /* does nothing: a scanner hook that needs no work */
@@ -525,4 +540,317 @@ i16 SCAN_TOKEN(i16 value)
     }
     B(p) = 0;
     return value;
+}
+
+void CHECK_DIRECTIVE_END(i16 value)
+{
+    for (;;) {
+        switch (value) {
+        case 10:
+        case 13:
+            --INPUT_INDEX;
+            return;
+        case 26:
+            return;
+        case '/':
+            value = getbyte();
+            if (value == '*')
+                COMMENT_BLOCK();
+            else if (LANGUAGE_MODE != 1 && value == '/')
+                COMMENT_LINE();
+            else
+                --INPUT_INDEX;
+            break;
+        case '\\':
+            value = getbyte();
+            if (value == 10 || value == 13)
+                LEX_NEWLINE((i8)value);
+            break;
+        case 9:
+        case 32:
+            break;
+        default:
+            if (LANGUAGE_MODE == 1)
+                REPORT_ERROR(MSG_ILLEGAL_CHARACTER_0X, value, value);
+            SCAN_FINISH(value);
+            return;
+        }
+        value = getbyte();
+    }
+}
+
+#define COMPILER_MODE SB(COMPILER_MODE_P)
+
+/* probably #pragma inline: inline assembly needs the compile to go through the
+   assembler, so unless that is the case already the compile is restarted that way
+   (MODE_FALLBACK(3)); in an included file the precompiled header becomes unusable */
+i16 CHECK_NAME_CONTEXT(i16 value)
+{
+    /* 1.01: no CONTEXT_DIAGNOSTIC in an included file */
+    if (!COMPILER_MODE)
+        MODE_FALLBACK(3);
+    return value;
+}
+
+/* skip the lines of a group that is not compiled, looking only at directive lines.  depth
+   counts nested conditionals.  At depth 0, #endif ends the scan; #else ends it too unless
+   skip is set (then another #else is misplaced); #elif, unless skip is set, has its
+   expression evaluated and ends the scan if true.  allowed 0: an #else or #elif here is
+   misplaced.  The directive that ended the scan is left in DIRECTIVE_MODE.  End of input
+   is an error naming the line where the scan began. */
+void CONDITIONAL_SCAN(i16 allowed, u16 skip)
+{
+    i16 value, enabled = allowed, depth = 0;
+    u16 line = CURRENT_LINE;
+    for (;;) {
+        value = SCAN_NEXT(getbyte());
+        if (value == 26) {
+            REPORT_ERROR(MSG_UNEXPECTED_END_FILE_42, line);
+            return;
+        }
+        if (value == '#') {
+            DIRECTIVE_START(0);
+            if (DIRECTIVE_MODE == 7 || DIRECTIVE_MODE == 4 || DIRECTIVE_MODE == 5)
+                ++depth;
+            else if (DIRECTIVE_MODE == 6)
+                --depth;
+            else if (DIRECTIVE_MODE == 8 && depth == 0) {
+                if (enabled) {
+                    if (!skip)
+                        --depth;
+                    else
+                        enabled = 0;
+                } else
+                    REPORT_ERROR(MSG_MISPLACED_ELSE);
+            } else if (DIRECTIVE_MODE == 10 && depth == 0) {
+                if (!enabled)
+                    REPORT_ERROR(MSG_MISPLACED_ELIF);
+                else if (!skip) {
+                    --INPUT_INDEX;
+                    if (!eval_expression())
+                        continue;
+                    if (TOKEN_CONST_VALUE != 0)
+                        break;
+                    continue;
+                }
+            }
+            value = getbyte();
+        }
+        SCAN_FINISH(value);
+        value = getbyte();
+        if (depth < 0)
+            break;
+        if (value == 10 || value == 13)
+            LEX_NEWLINE((i8)value);
+    }
+    --INPUT_INDEX;
+}
+
+/* read a directive name after '#'.  With process set the directive is executed; with 0
+   (from CONDITIONAL_SCAN, in skipped lines) it is only identified: its code goes to
+   DIRECTIVE_MODE (0 if unknown) and the rest of the line is left unread.  A '#' alone on a
+   line is allowed; an unknown name is an error only when processing. */
+void DIRECTIVE_START(u16 process)
+{
+    i16 value = SCAN_NEXT(32);
+    if (value == 10 || value == 13 || value == 26) {
+        DIRECTIVE_MODE = 0;
+        if (value == 10 || value == 13)
+            --INPUT_INDEX;
+        return;
+    }
+    LOGICAL_LINE = CURRENT_LINE;
+    if (!alpha(value)) {
+        TOKEN_TEXT_BUFFER_AT(0) = (i8)value;
+        TOKEN_TEXT_BUFFER_AT(1) = 0;
+        goto diagnose;
+    }
+    u16 text = TOKEN_TEXT;
+    while (alpha(value)) {
+        B(DS(text++)) = (u8)value;
+        value = getbyte();
+    }
+    B(DS(text)) = 0;
+    value = SCAN_NEXT(value);
+    /* 1.01: struct Keyword is 6 bytes under -a, its function at +4 (2.0: 5, +3) */
+    for (u16 entry = FP_OFF(DIRECTIVE_TABLE_P); entry < FP_OFF(DIRECTIVE_TABLE_P) + 12 * 6; entry += 6) {
+        if (COMPARE_NAME(DS(W(DS(entry))), TOKEN_TEXT_BUFFER_P) == 0) {
+            if (process) {
+                LOGICAL_LINE = CURRENT_LINE;
+                CALL_NEAR("PREPROC", W(DS(entry + 4)), A16(value));
+            } else {
+                DIRECTIVE_MODE = (u16)(i16)SB(DS(entry + 2));
+                --INPUT_INDEX;
+            }
+            return;
+        }
+    }
+    DIRECTIVE_MODE = 0;
+diagnose:   /* 1.01: an unknown directive is reported when skipping too */
+    REPORT_ERROR(MSG_UNKNOWN_PREPROCESSOR, TOKEN_TEXT_BUFFER_P);
+    SCAN_FINISH(value);
+}
+
+/* #ifdef (expected 1) and #ifndef (expected 0), with "is the name a macro" as the
+   condition; a missing name is an error and the group is then compiled */
+void PARSE_IFDEF(i16 value, i16 expected)
+{
+    if (!alpha(value) && value != 95) {
+        REPORT_ERROR(expected != 0 ? MSG_BAD_IFDEF_DIRECTIVE : MSG_BAD_IFNDEF_DIRECTIVE);
+        SCAN_FINISH(value);
+        SAVE_LINE_MARKER(1);
+        return;
+    }
+    CHECK_DIRECTIVE_END(SCAN_TOKEN(value));
+    if (MACRO_DEFINED(NAME_BUFFER_P) == expected) {
+        SAVE_LINE_MARKER(1);
+        return;
+    }
+    CONDITIONAL_SCAN(1, 0);
+    if (DIRECTIVE_MODE == 8)
+        SAVE_LINE_MARKER(2);
+    else if (DIRECTIVE_MODE == 10)
+        SAVE_LINE_MARKER(1);
+}
+
+#define PRAGMA_CODESEG_SEEN SB(PRAGMA_CODESEG_SEEN_P)
+
+#define OPTION_WINDOWS_MODE SB(OPTION_WINDOWS_MODE_P)
+
+#define CODE_SEGMENT_ID W(CODE_SEGMENT_ID_P)
+
+/* #pragma codeseg [name [group] ["class"]]: the named segment (names upper-cased; class
+   CODE_CLASS_NAME by default) becomes the code segment of the following functions; with no
+   arguments the default one again.  Starts the back end first.  Malformed forms warn. */
+i16 PRAGMA_CODESEG(i16 input)
+{
+    i16 value = input;
+    u16 name, extra = 0, quoted = 0;
+    CALL_FAR0(BEGIN_BACKEND_OUTPUT_HOOK);
+    PRAGMA_CODESEG_SEEN = 1;
+    value = SCAN_NEXT(value);
+    if (line_end(value)) {
+        CODE_SEGMENT_ID = DEFAULT_CODE_SEGMENT_ID;
+        goto parse_error;
+    }
+    if (!alnum_(value))
+        goto invalid_identifier;
+    TOKEN_PTR = TOKEN_TEXT;
+    value = SCAN_ALNUM(value);
+    RTL_STRUPR(TOKEN_TEXT_BUFFER_P);
+    name = BCC_INTERN_STRING(TOKEN_TEXT_BUFFER_P);
+    for (;;) {
+        value = SCAN_NEXT(value);
+        if (alnum_(value)) {
+            if (extra)
+                REPORT_WARNING(MSG_ILL_FORMED_PRAGMA);
+            TOKEN_PTR = TOKEN_TEXT;
+            value = SCAN_ALNUM(value);
+            RTL_STRUPR(TOKEN_TEXT_BUFFER_P);
+            extra = BCC_INTERN_STRING(TOKEN_TEXT_BUFFER_P);
+        } else if (value == 34) {
+            if (quoted)
+                REPORT_WARNING(MSG_ILL_FORMED_PRAGMA);
+            value = (u8)getbyte();
+            TOKEN_PTR = TOKEN_TEXT;
+            value = SCAN_ALNUM(value);
+            RTL_STRUPR(TOKEN_TEXT_BUFFER_P);
+            quoted = BCC_INTERN_STRING(TOKEN_TEXT_BUFFER_P);
+            if (value == 34)
+                value = (u8)getbyte();
+            else {
+                REPORT_WARNING(MSG_ILL_FORMED_PRAGMA);
+                goto finish;
+            }
+        } else
+            break;
+    }
+    if (!line_end(value)) {
+        REPORT_WARNING(MSG_ILL_FORMED_PRAGMA);
+        goto finish;
+    }
+    if (!quoted)
+        quoted = CODE_CLASS_NAME;
+    CODE_SEGMENT_ID = DEFINE_SEGMENT(1, name, extra, quoted);   /* 1.01: no Windows mode (2.0: 2 under it) */
+    goto parse_error;
+invalid_identifier:
+    REPORT_WARNING(MSG_ILL_FORMED_PRAGMA);
+    goto finish;
+parse_error:
+    CLONE_NODE_KEEP_SERIAL(LEX_FILE_SERIAL_NODE);
+finish:
+    TOKEN_PTR = TOKEN_TEXT;
+    return value;
+}
+
+/* #pragma option -x -y ...: each blank-separated option applied with APPLY_OPTION (the
+   leading '-' skipped); a bad one is an error unless in strict ANSI mode.  In an included
+   file it is also saved for the precompiled header. */
+i16 PRAGMA_OPTION(i16 value)
+{
+    while (!line_end(value)) {
+        TOKEN_PTR = TOKEN_TEXT;
+        while (CHAR_CLASS_AT(value) != -9 && !line_end(value)) {
+            SCAN_EMIT_FAR((i8)value);
+            value = getbyte();
+        }
+        if (!APPLY_OPTION(fp_add(TOKEN_TEXT_BUFFER_P, 1), 1) && LANGUAGE_MODE != 1)
+            REPORT_ERROR(MSG_INCORRECT_OPTION, STR_PRAGMA_DIRECTIVE_P, TOKEN_TEXT_BUFFER_P);
+        /* 1.01: no SAVE_OPTION_STRING for an option in an included file */
+        value = SCAN_NEXT(value);
+    }
+    TOKEN_PTR = TOKEN_TEXT;
+    return value;
+}
+
+#define IN_INCLUDE_FILE (W(MK_FP(CONTEXT_SEG, CONTEXT_PTR + CTX_PREV)) != 0)
+
+/* #pragma warn +xxx, -xxx or .xxx: the warning with the three-letter name on, off, or
+   back to its default (the fourth byte of its WARNING_SWITCH_TABLE entry).  An unknown
+   name is silently ignored (the table walk never leaves the entry null). */
+i16 PRAGMA_WARN(i16 input)
+{
+    i16 value = input;
+    if (value != '-' && value != '+' && value != '.') {
+        REPORT_PRAGMA_ERROR(MSG_UNKNOWN_PREPROCESSOR, STR_PRAGMA_P);
+        return value;
+    }
+    i16 prefix = value;
+    value = SCAN_NEXT(32);
+    if (!alpha(value)) {
+        REPORT_PRAGMA_ERROR(MSG_UNKNOWN_PREPROCESSOR, STR_PRAGMA_P);
+        return value;
+    }
+    value = SCAN_TOKEN(value);
+    u16 index = 0;
+    for (farptr entry = WARNING_SWITCH_TABLE_P; B(entry); entry = fp_add(entry, 4), ++index)
+        if (B(entry) == B(NAME_BUFFER_P) && B(fp_add(entry, 1)) == B(fp_add(NAME_BUFFER_P, 1)) &&
+            B(fp_add(entry, 2)) == B(fp_add(NAME_BUFFER_P, 2))) {
+            if (prefix == '.')
+                WARNING_SWITCH_STATE_AT(index) = B(fp_add(entry, 3));
+            else
+                WARNING_SWITCH_STATE_AT(index) = prefix == '+';
+        }
+    /* 1.01: no SAVE_WARNING_SWITCH for a pragma in an included file; its source then tests
+       the entry pointer for null, which the loop never leaves it, so reports nothing */
+    return value;
+}
+
+/* strip trailing blanks, tabs and FBh separators from the token buffer, and return a near
+   pointer past its leading blanks */
+u16 TOKEN_TRIM(void)
+{
+    if (TOKEN_TEXT_BUFFER_AT(0) == 0)
+        return TOKEN_TEXT;
+    u16 p = TOKEN_TEXT + STRING_LENGTH(TOKEN_TEXT_BUFFER_P) - 1;
+    while ((i16)(p - TOKEN_TEXT) >= 0) {
+        i8 c = SB(DS(p));
+        if (c != 32 && c != 9 && c != -5)
+            break;
+        B(DS(p--)) = 0;
+    }
+    p = TOKEN_TEXT;
+    while (SB(DS(p)) == 32 || SB(DS(p)) == 9)
+        p++;
+    return p;
 }

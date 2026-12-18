@@ -33,7 +33,13 @@
 
    1.01: bc20/port named BCC's DS offsets for ARGUMENT_LIST_TAIL, DEFINE_LIST_TAIL,
    DEFINE_LIST_HEAD and INCLUDE_DIR_LIST; they are TCC's (2252, 7C94, 7C98, 7C9C:
-   ../tcc/symbols.tsv and DGROUP.ASM). */
+   ../tcc/symbols.tsv and DGROUP.ASM).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   RESET_WARNINGS_TO_DEFAULT, SAVE_WARNINGS_AS_DEFAULT (the same but for names and
+   constants); RESTORE_OPTION_DEFAULT (the source the same).
+
+   1.01: 59 warning switches (2.0: 60). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -392,4 +398,31 @@ void DEFINE_COMMAND_LINE_MACROS(void)
         farptr text = fp_add(node, 4);
         MACRO_DEFINE(text, fp_add(text, STRING_LENGTH(text) + 1), -1, 0);
     }
+}
+
+/* the on/off state of all 60 warnings from the defaults kept in WARNING_SWITCH_TABLE (each
+   entry 4 bytes: the 3-letter -w code and the default state) */
+void RESET_WARNINGS_TO_DEFAULT(void)
+{
+    for (i16 i = 0; i <= 58; i++)   /* 1.01: 59 warning switches (2.0: 60) */
+        WARNING_SWITCH_STATE_AT(i) = WARNING_SWITCH_TABLE_AT(i * 4 + 3);
+}
+
+/* the reverse: the current warning states become the defaults, so the -w options from the
+   command line and configuration file hold for every file */
+void SAVE_WARNINGS_AS_DEFAULT(void)
+{
+    for (i16 i = 0; i <= 58; i++)   /* 1.01: 59 warning switches (2.0: 60) */
+        WARNING_SWITCH_TABLE_AT(i * 4 + 3) = WARNING_SWITCH_STATE_AT(i);
+}
+
+/* as the "." case of HANDLE_FLAG_OPTION: keeps the current value of the option byte past
+   the end of the compile; refused outside a compile */
+i16 RESTORE_OPTION_DEFAULT(u16 option, farptr argument)
+{
+    (void)argument;
+    if (SESSION_PHASE == 0)
+        return 0;
+    keep_option_byte(option);
+    return 1;
 }

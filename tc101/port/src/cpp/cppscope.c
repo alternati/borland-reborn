@@ -32,7 +32,13 @@
 
    1.01: ALLOC_SCOPE takes SCOPE_RECSIZE, 16h, the record padded under -a (2.0: 15h);
    POP_SCOPE's warnings are 1.01's message numbers (MSG_PARAMETER_NEVER_USED,
-   MSG_DECLARED_BUT_NEVER, MSG_ASSIGNED_VALUE_THAT), where bc20/port wrote 2.0's numbers. */
+   MSG_DECLARED_BUT_NEVER, MSG_ASSIGNED_VALUE_THAT), where bc20/port wrote 2.0's numbers.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   ALLOC_LABEL_RECORD, BCC_TYPE_CREATE, DECLARE_TAG (the same but for names and constants);
+   CLEAR_PREPARED_FLAGS, SET_PREPARED_FLAGS, TOKEN_FROM_NAME (the source the same).
+
+   1.01: a label record is LABEL_RECSIZE, 0Eh (2.0: 0Dh). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -40,6 +46,9 @@
 #include "msg.h"
 #include "protos.h"
 #include "calls.h"
+#include "fields.h"
+#include "token.h"
+#include "exprop.h"
 
 /* the symbol called name in list (a scope's name or tag list), or 0; the global markers
    search the global chains */
@@ -300,4 +309,82 @@ u16 GET_PREPARED_SYMBOL(u16 record)
     if (record & 1)
         return PSTOR_W(record & ~1, PSTOR_SYMBOL);
     return CSYM_W(record, CSYM_PREP_SYMBOL);
+}
+
+/* a zeroed 13-byte label record linked on LABEL_LIST_HEAD, its upper serial open */
+u16 ALLOC_LABEL_RECORD(void)
+{
+    u16 block = POOL_ALLOC(LABEL_POOL_SEG_P, LABEL_RECSIZE);
+    RTL_MEMSET(MK_FP(LABEL_POOL_SEG, block), 0, LABEL_RECSIZE);
+    LABEL_W(block, LABEL_NEXT) = LABEL_LIST_HEAD;
+    LABEL_LIST_HEAD = block;
+    LABEL_W(block, LABEL_SERIAL_HIGH) = 0x7FFF;
+    return block;
+}
+
+/* links symbol into list head of the current scope (at offset list), or at global scope
+   (head equal to marker) into its name's chain with name space space */
+static void link_symbol(u16 symbol, u16 head, u16 marker, u16 list, u8 space)
+{
+    if (head == marker) {
+        SYM_W(symbol, SYM_NEXT) = NAME_W(SYM_W(symbol, SYM_NAME), NAME_SYMBOLS);
+        NAME_W(SYM_W(symbol, SYM_NAME), NAME_SYMBOLS) = symbol;
+        SYM_B(symbol, SYM_STORAGE_CLASS) = (SYM_B(symbol, SYM_STORAGE_CLASS) & 0xF8) | space;
+    } else {
+        SYM_W(symbol, SYM_NEXT) = head;
+        SCOPE_W(CURRENT_SCOPE, list) = symbol;
+    }
+}
+
+/* declares an ordinary name in the current scope: allocates the symbol, reports a
+   multiple declaration if the scope already has the name, and links it into the scope's
+   list or, at global scope, into the name's chain.  Despite its name it creates a symbol,
+   not a type */
+u16 BCC_TYPE_CREATE(u16 name, u16 kind)
+{
+    u16 symbol = ALLOC_SYMBOL_ENTRY(name, kind);
+    u16 head = SCOPE_W(CURRENT_SCOPE, SCOPE_NAMES);
+    if (name != 0 && FIND_NAME_IN_LIST(name, head) != 0)
+        REPORT_NAME_DIAGNOSTIC(MSG_MULTIPLE_DECLARATION, name);
+    link_symbol(symbol, head, GLOBAL_SCOPE_NAMES, SCOPE_NAMES, 1);
+    return symbol;
+}
+
+void CLEAR_PREPARED_FLAGS(u16 record, u16 bits)
+{
+    if (record & 1)
+        PSTOR_W(record & ~1, PSTOR_FLAGS) &= ~bits;
+    else
+        CSYM_W(record, CSYM_PREP_FLAGS) &= ~bits;
+}
+
+/* the same for a struct, union, enum or class tag (name space 2, the scope's tag list) */
+u16 DECLARE_TAG(u16 name)
+{
+    u16 symbol = ALLOC_SYMBOL_ENTRY(name, 1);
+    u16 head = SCOPE_W(CURRENT_SCOPE, SCOPE_TAGS);
+    if (FIND_NAME_IN_LIST(name, head) != 0)
+        REPORT_NAME_DIAGNOSTIC(MSG_MULTIPLE_DECLARATION, name);
+    link_symbol(symbol, head, GLOBAL_SCOPE_TAGS, SCOPE_TAGS, 2);
+    return symbol;
+}
+
+void SET_PREPARED_FLAGS(u16 record, u16 bits)
+{
+    if (record & 1)
+        PSTOR_W(record & ~1, PSTOR_FLAGS) |= bits;
+    else
+        CSYM_W(record, CSYM_PREP_FLAGS) |= bits;
+}
+
+/* the token code whose interned name is name, searching the table of {name, token} pairs
+   backwards from C9_TOKEN_END; entry 0 is the sentinel, so a name that is no keyword gives
+   entry 0's token */
+u16 TOKEN_FROM_NAME(u16 name)
+{
+    W(C9_TOKEN_NAMES_P) = name;
+    farptr entry = D(C9_TOKEN_END_P);
+    while (W(entry) != name)
+        entry = fp_add(entry, -4);
+    return W(fp_add(entry, 2));
 }

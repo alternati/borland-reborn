@@ -22,12 +22,20 @@
    offsets and numbers); the file's other functions are not translated yet.
 
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
-   REGISTER_HINT_CODE (the source the same). */
+   REGISTER_HINT_CODE (the source the same).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   RESERVE_ALL_REGISTERS (the source the same). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
 #include "protos.h"
 #include "calls.h"
+#include "fields.h"
+#include "msg.h"
+#include "token.h"
+#include "kind.h"
+#include "exprop.h"
 
 /* puts back the mask RESERVE_ALL_REGISTERS saved, keeping the SI/DI bits the
    register-variable round set */
@@ -112,4 +120,13 @@ i16 REGISTER_HINT_CODE(i8 value, u16 mode)
     if (mode == 1)
         return value + 1;
     return value + 9;
+}
+
+/* marks every register but SI and DI as used and returns the old mask (around the first
+   ASSIGN_REGISTER_VARIABLES, so that round can only hand out SI and DI) */
+u16 RESERVE_ALL_REGISTERS(void)
+{
+    u16 value = CODEGEN_USED_REG_MASK;
+    CODEGEN_USED_REG_MASK |= 0xFCFF;
+    return value;
 }

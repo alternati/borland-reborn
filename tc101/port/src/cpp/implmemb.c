@@ -14,7 +14,12 @@
 
    Carried from bc20/port/src/cpp/implmemb.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): C12DEFAULT (the source the same but for names and constants); the
-   file's other functions are not translated yet. */
+   file's other functions are not translated yet.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   C12CHECK8 (the same but for names and constants).
+
+   1.01: MSG_NOT_ACCESSIBLE B5h (2.0: B6h). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -23,6 +28,8 @@
 #include "token.h"
 #include "protos.h"
 #include "calls.h"
+#include "fields.h"
+#include "exprop.h"
 
 /* the default constructor X(), with the hidden virtual-base flag when the class has
    virtual bases */
@@ -33,3 +40,22 @@ void C12DEFAULT(u8 inherited)
         ADD_HIDDEN_PARAMETER(SYM_W(symbol, SYM_TYPE), 0x73);
     ADD_THIS_PARAMETER(STRUCT_BODY_TYPE, SYM_W(symbol, SYM_TYPE));
 }
+
+/* for an implicit destructor: the destructor of a base or member of class type with a
+   destructor must be accessible.  0 when not */
+u8 C12CHECK8(u16 type)
+{
+    if (!(TYPE_B(type, TYPE_ATTRS) & 8))
+        return 1;
+    while (TYPE_W(type, TYPE_KIND) == TK_ARRAY)
+        type = TYPE_W(type, TYPE_TARGET);
+    u16 member = FIND_MEMBER_BY_NAME(DTOR_NAME, type);
+    if (!member)
+        return 1;
+    if (!MEMBER_ACCESSIBLE(member, STRUCT_BODY_TYPE)) {
+        REPORT_DIAGNOSTIC(MSG_NOT_ACCESSIBLE, (i32)FORMAT_SYMBOL(MEMBER_W(member, MEMB_VALUE)), 0);
+        return 0;
+    }
+    return 1;
+}
+#define MODEL_FAR_CODE B(MODEL_FAR_CODE_P)

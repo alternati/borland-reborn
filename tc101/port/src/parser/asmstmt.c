@@ -19,7 +19,12 @@
    translated yet.
 
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
-   BCC_LEX_SPECIAL (the source the same). */
+   BCC_LEX_SPECIAL (the source the same).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   SCAN_ASM_OPERANDS (the same but for names and constants).
+
+   1.01: a pseudo-register entry is 8 bytes (2.0: 7); the assembler's tokens one lower. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -27,6 +32,10 @@
 #include "protos.h"
 #include "variadic.h"
 #include "calls.h"
+#include "fields.h"
+#include "token.h"
+#include "kind.h"
+#include "exprop.h"
 #undef ASM_STATEMENT_CURSOR
 #define TOKEN_TEXT FP_OFF(TOKEN_TEXT_BUFFER_P)
 
@@ -89,4 +98,66 @@ void BCC_LEX_SPECIAL(i8 value)
         ASM_STATEMENT_CURSOR = fp_add(cursor, 1);
     } else if (value == 0)
         BCC_NODE_ERROR(MSG_ASSEMBLER_STATEMENT);
+}
+
+/* copies operands to the statement text up to its end.  1 if it ended at '}' (the end of
+   an asm block), 0 at a line end or ';'.  A register name (token 7Ah) is looked up as
+   "_XX" in PSEUDO_REGISTER_TABLE (seven-byte entries: near name, register number word,
+   type, two spare bytes) to mark the register used */
+i16 SCAN_ASM_OPERANDS(void)
+{
+    for (;;) {
+        switch (SCAN_ASM_TOKEN()) {
+        case TOK_ASM_EOL:
+            return 0;
+        case 6:
+            return 1;
+        case 7:
+            return 0;
+        case 0x32:
+            BCC_LEX_ADVANCE();
+            continue;
+        case TOK_ASM_REGISTER: {
+            u16 mark = scratch_mark();
+            farptr name = scratch_alloc(4);
+            B(name) = 0x5F;
+            B(fp_add(name, 1)) = (u8)RTL_TOUPPER(TOKEN_TEXT_BUFFER_AT(0));
+            B(fp_add(name, 2)) = (u8)RTL_TOUPPER(TOKEN_TEXT_BUFFER_AT(1));
+            B(fp_add(name, 3)) = 0;
+            /* 1.01: a pseudo-register entry is 8 bytes (2.0: 7) */
+            for (farptr entry = PSEUDO_REGISTER_TABLE_P; W(entry); entry = fp_add(entry, 8)) {
+                if (COMPARE_NAME(DSPTR(W(entry)), name) == 0) {
+                    CODEGEN_USED_REG_MASK |= (u16)(1u << (W(fp_add(entry, 2)) & 31));
+                    break;
+                }
+            }
+            scratch_release(mark);
+            BCC_LEX_ADVANCE();
+            continue;
+        }
+        case TOK_ASM_SIZE:
+            BCC_LEX_ADVANCE();
+            SCAN_ASM_TOKEN();
+            BCC_LEX_ADVANCE();
+            continue;
+        case 0x31:
+            CALL_FAR0(ASM_IDENTIFIER_HOOK);
+            /* fall through */
+        case 0x74: case TOK_ASM_REP: case TOK_ASM_STRING_OP: case TOK_ASM_JUMP:
+        case TOK_ASM_LOCK: case TOK_ASM_FAR: case TOK_ASM_NEAR: case TOK_ASM_SHORT:
+            BCC_LEX_ADVANCE();
+            continue;
+        case 0x2F: {
+            i16 result = (i16)CALL_FAR0(ASM_TOKEN_2F_HOOK);
+            if (!result)
+                return 0;
+            if (result == 1)
+                BCC_LEX_ADVANCE();
+            continue;
+        }
+        default:
+            BCC_LEX_ADVANCE();
+            continue;
+        }
+    }
 }

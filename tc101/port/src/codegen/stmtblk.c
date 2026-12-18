@@ -20,12 +20,21 @@
    MAKE_RETURN_JUMP_BLOCK, START_FUNCTION_STATE (the source the same).
 
    1.01: EMIT_CONST_INIT_VALUE calls EMIT_INITIALIZER_VALUE_FAR, 1.01's name for 2.0's
-   EMIT_INITIALIZER_VALUE. */
+   EMIT_INITIALIZER_VALUE.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   APPEND_BLOCK_IF_NONZERO, APPEND_EXPRESSION_BLOCK, APPEND_JUMP_BLOCK (the source the
+   same). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
 #include "protos.h"
 #include "calls.h"
+#include "fields.h"
+#include "msg.h"
+#include "token.h"
+#include "kind.h"
+#include "exprop.h"
 
 static void append(u16 block)
 {
@@ -231,4 +240,30 @@ void EMIT_CONST_INIT_VALUE(u16 node)
         EMIT_INITIALIZER_VALUE_FAR(LOWER_EXPRESSION(node), 0);
     else
         RESET_EXPR_POOL_ALT();
+}
+
+/* appends block (chain) value when it is not 0 */
+void APPEND_BLOCK_IF_NONZERO(u16 value)
+{
+    if (NO_ERRORS_YET && value)
+        append(value);
+}
+
+/* the same, appended at once */
+void APPEND_EXPRESSION_BLOCK(u16 node, u16 word, u16 line, u16 file)
+{
+    (void)word;
+    if (NO_ERRORS_YET && node) {
+        u16 result = NEW_EXPRESSION_BLOCK(LOWER_EXPRESSION(node), file, line, CURRENT_TOKEN_FILE, CURRENT_TOKEN_LINE);
+        append(result);
+    } else
+        RESET_EXPR_POOL_ALT();
+}
+
+/* appends an unconditional jump to label block value, with the record as both line marks */
+void APPEND_JUMP_BLOCK(u16 value, u16 word, u16 line, u16 file)
+{
+    (void)word;
+    if (NO_ERRORS_YET)
+        append(NEW_JUMP_BLOCK(value, file, line, file, line));
 }

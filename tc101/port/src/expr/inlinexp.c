@@ -32,7 +32,15 @@
    PARSE_INLINE_STATEMENTS, SUBSTITUTE_PARAMETERS (the same but for names and constants).
 
    1.01: EXPAND_FUNCTION_BODY's "{ expected" is MSG_EXPECTED_216 (215 in 1.01; bc20/port
-   wrote 2.0's D8h). SUBSTITUTE_PARAMETERS' stack check is TCC's (892Ch, stack.h). */
+   wrote 2.0's D8h). SUBSTITUTE_PARAMETERS' stack check is TCC's (892Ch, stack.h).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   IS_TRIVIAL_ARGUMENT, REPLAY_FUNCTION_BODY (the same but for names and constants);
+   PARSE_INLINE_BLOCK (the source the same).
+
+   1.01: REPLAY_FUNCTION_BODY: TOK_NONE 81h, the token record 20 bytes; the parameter map's
+   entries (struct C25Entry) are 10 bytes under -a and its count, list and result at AAh,
+   ACh, AEh (2.0: 9; 99h, 9Bh, 9Dh). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -43,6 +51,7 @@
 #include "protos.h"
 #include "variadic.h"
 #include "stack.h"
+#include "fields.h"
 
 #define OP(n) EXPR_W((n), EXPR_OP)
 #define LEFT(n) EXPR_W((n), EXPR_LEFT)
@@ -231,3 +240,111 @@ u16 EXPAND_SPECIAL_MEMBER_BODY(u16 call)
     POP_SCOPE(1);
     return body;
 }
+
+/* 1 for arguments cheap enough to repeat: symbols, constants, member pointer constants
+   (48h) and &symbol */
+u8 IS_TRIVIAL_ARGUMENT(u16 node)
+{
+    switch (OP(node)) {
+    case 1: case EOP_CONST: case 3: case 0x48:
+        return 1;
+    case EOP_ADDR:
+        return OP(LEFT(node)) == 1;
+    default:
+        return 0;
+    }
+}
+
+/* { ... } as a comma list, the block's scope closed */
+u16 PARSE_INLINE_BLOCK(farptr flag, farptr context)
+{
+    if (CURRENT_TOKEN == TOK_LBRACE)
+        ADVANCE_TOKEN();
+    BLOCK_NEST_LEVEL++;
+    u16 result = PARSE_INLINE_STATEMENTS(flag, context);
+    if (SCOPE_W(CURRENT_SCOPE, SCOPE_NEST_LEVEL) == BLOCK_NEST_LEVEL)
+        POP_SCOPE(1);
+    if (CURRENT_TOKEN == TOK_RBRACE)
+        ADVANCE_TOKEN();
+    BLOCK_NEST_LEVEL--;
+    return result;
+}
+
+/* the statement context */
+#define CTX_RETURNED(c) B(c)
+
+#define TOKEN_RECORD_SIZE 20    /* 1.01: 20 bytes (2.0: 19) */
+
+#define BCC_TREE_SPECIAL W(BCC_TREE_SPECIAL_P)     /* the function being expanded */
+
+#define CURRENT_RECORD_KIND W(CURRENT_TOKEN_RECORD_P)
+
+static void copy_record(farptr to, farptr from)
+{
+    for (int i = 0; i < TOKEN_RECORD_SIZE; i++)
+        B(fp_add(to, i)) = B(fp_add(from, i));
+}
+
+/* the lexer state saved, pointed at the saved tokens of the called function's body, the
+   body parsed and expanded (constructor, destructor or ordinary function), the lexer put
+   back, the result analysed against CURRENT_FUNCTION_TYPE and packed trees made meanwhile
+   freed.  A constructor's member initialisers are analysed and kept packed in
+   PACKED_INIT_EXPR */
+u16 REPLAY_FUNCTION_BODY(u16 call, farptr context)
+{
+    u16 smark = scratch_mark();
+    farptr saved_token = scratch_alloc(TOKEN_RECORD_SIZE), saved_lookahead = scratch_alloc(TOKEN_RECORD_SIZE);
+    copy_record(saved_token, CURRENT_TOKEN_RECORD_P);
+    copy_record(saved_lookahead, TOKEN_TYPE_P);
+    u16 saved_input = CURRENT_FILE_NAME;
+    u16 saved_depth = SCOPE_STACK_DEPTH;
+    C26_SCOPE_STACK_AT(SCOPE_STACK_DEPTH) = TOKEN_STREAM_HANDLE;
+    ++SCOPE_STACK_DEPTH;
+    STREAM_SEEK(TOKEN_STREAM_HANDLE, (i16)SYM_W(LEFT(LEFT(call)), SYM_INLINE_POS));
+    STREAM_GET_TOKEN(TOKEN_STREAM_HANDLE, CURRENT_TOKEN_RECORD_P);
+    CURRENT_TOKEN = CURRENT_RECORD_KIND;
+    LOOKAHEAD_KIND = TOK_NONE;
+    CTX_RETURNED(context) = 0;
+    u16 mark = EXPR_BANK_MARK();
+    u16 result = SYM_W(BCC_TREE_SPECIAL, SYM_FUNC_KIND) == 3 ? EXPAND_CONSTRUCTOR_BODY(call, context)
+               : SYM_W(BCC_TREE_SPECIAL, SYM_FUNC_KIND) == 4 ? EXPAND_DESTRUCTOR_BODY(call, context)
+               : EXPAND_FUNCTION_BODY(call, context);
+    if (CURRENT_TOKEN == TOK_RBRACE)
+        ADVANCE_TOKEN();
+    SCOPE_STACK_DEPTH = saved_depth;
+    copy_record(CURRENT_TOKEN_RECORD_P, saved_token);
+    CURRENT_TOKEN = CURRENT_RECORD_KIND;
+    copy_record(TOKEN_TYPE_P, saved_lookahead);
+    CURRENT_FILE_NAME = saved_input;
+    scratch_release(smark);
+    if (SYM_W(BCC_TREE_SPECIAL, SYM_FUNC_KIND) == 3) {
+        MEMBER_INIT_EXPR = ANALYZE_AND_DECAY(MEMBER_INIT_EXPR, VOID_TYPE);
+        PACKED_INIT_EXPR = PACK_EXPR_TREE(MEMBER_INIT_EXPR);
+        FREE_EXPR_TREE(MEMBER_INIT_EXPR);
+    }
+    result = ANALYZE_AND_DECAY(result, CURRENT_FUNCTION_TYPE);
+    EXPR_BANK_RESET(mark);
+    POP_SCOPE(1);
+    BLOCK_NEST_LEVEL--;
+    return result;
+}
+
+/* the binding table */
+#define ENTRY(m, i) fp_add((m), (i) * 10)  /* 1.01: struct C25Entry is 10 bytes under -a (2.0: 9) */
+
+#define E_NAME(e) W(e)
+
+#define E_TYPE(e) W(fp_add((e), 2))
+
+#define E_VALUE(e) W(fp_add((e), 4))
+
+#define E_TEMP(e) W(fp_add((e), 6))
+
+#define E_BY_REF(e) B(fp_add((e), 8))
+
+#define MAP_COUNT(m) SW(fp_add((m), 0xAA))   /* 1.01: after 17 10-byte entries (2.0: 99h) */
+
+#define MAP_LIST(m) W(fp_add((m), 0xAC))     /* 1.01 (2.0: 9Bh) */
+
+#define MAP_RESULT(m) W(fp_add((m), 0xAE))   /* 1.01 (2.0: 9Dh) */
+#define FLAGS(t) EXPR_FLAGS_AT(TYPE_W((t), TYPE_KIND))

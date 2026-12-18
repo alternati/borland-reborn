@@ -27,7 +27,12 @@
    OBJ_WRITE_MODULE_HEADER, OBJ_WRITE_FILE_STAMP, OBJ_WRITE_RECORD (the source the same);
    OBJ_WRITE_MODULE (the same but for names and constants).
 
-   1.01: OBJ_WRITE_MODULE's segment name is SEGDEF_NAME, 12h (2.0: 11h). */
+   1.01: OBJ_WRITE_MODULE's segment name is SEGDEF_NAME, 12h (2.0: 11h).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   OBJ_WRITE_SEGMENT_DATA (the same but for names and constants).
+
+   1.01: OBJ_WRITE_SEGMENT_DATA also sums the bytes written, a total nothing reads. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -345,4 +350,39 @@ void OBJ_WRITE_FILE_STAMP(farptr text)
     for (farptr p = text; SB(p); p = fp_add(p, 1))
         OBJ_OUT_BYTE(B(p));
     OBJ_END_RECORD();
+}
+
+/* the segment word of a segment's data buffer, through its heap handle */
+#define BUFFER_SEGMENT(r) W(D(MK_FP(SEGDEF_POOL_SEG, (r) + SEGDEF_BUFFER_HANDLE)))
+
+/* writes the data of segment record node, one LEDATA per data block (at most 1 KB): first
+   the block's fixups are built in the record buffer (OBJ_WRITE_FIXUP, which may also patch
+   the data bytes), then the LEDATA is written directly from the segment's in-memory buffer
+   (segment index, start offset, bytes), then the FIXUPP from the record buffer */
+void OBJ_WRITE_SEGMENT_DATA(u16 node)
+{
+    for (u16 block = SEGDEF_W(node, SEGDEF_FIRST_BLOCK); block; block = SEGBLK_W(block, SEGBLK_NEXT)) {
+        u16 amount = SEGBLK_W(block, SEGBLK_LENGTH);
+        CURSOR = BUFFER;
+        for (u16 link = SEGBLK_W(block, SEGBLK_RELOCS); link; link = RELOC_W(link, RELOC_NEXT))
+            OBJ_WRITE_FIXUP(node, block, link);
+        i16 index = (i16)SEGDEF_W(node, SEGDEF_INDEX);
+        if (index > 127) {
+            OBJ_BEGIN_RECORD(0xA0, amount + 5);
+            OBJ_OUT_BYTE((u8)((index >> 8) | 0x80));
+        } else
+            OBJ_BEGIN_RECORD(0xA0, amount + 4);
+        OBJ_OUT_BYTE((u8)SEGDEF_W(node, SEGDEF_INDEX));
+        u16 start = SEGBLK_W(block, SEGBLK_START);
+        OBJ_OUT_BYTE((u8)(start & 0xFF));
+        OBJ_OUT_BYTE((u8)(start >> 8));
+        u16 relative = start - SEGDEF_W(node, SEGDEF_BUFFER_BASE);
+        while (amount > 0) {
+            --amount;
+            OBJ_OUT_BYTE(B(MK_FP(BUFFER_SEGMENT(node), relative)));
+            ++relative;
+        }
+        OBJ_END_RECORD();
+        OBJ_WRITE_RECORD(0x9C);
+    }
 }

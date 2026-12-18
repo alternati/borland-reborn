@@ -22,13 +22,23 @@
 
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    IS_BASED_NEAR_PTR, NEAR_PTR_SUBKIND (the source the same); MAKE_ADDRESS_OF_TYPED (the
-   same but for names and constants). */
+   same but for names and constants).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   TYPE_ATTR_BYTE_0B (the same but for names and constants).
+
+   1.01: TYPE_ATTR_BYTE_0B reads TYPE_FUNC_FLAGS, 0Dh, as 1.01's source names it
+   (bc20/port's C: TYPE_CALL_CONV). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
 #include "kind.h"
 #include "protos.h"
 #include "calls.h"
+#include "fields.h"
+#include "msg.h"
+#include "token.h"
+#include "exprop.h"
 
 #define TYPE_PTR(i) W(fp_add(D(BCC_TYPE_PTR_P), (i) * 2))
 
@@ -144,4 +154,9 @@ i16 NEAR_PTR_SUBKIND(u16 type)
     if (TYPE_W(type, TYPE_KIND) == TK_NEAR_PTR)
         return TYPE_SC(type, TYPE_PTR_MODE);
     return 0;
+}
+
+i16 TYPE_ATTR_BYTE_0B(u16 type)
+{
+    return TYPE_B(type, TYPE_FUNC_FLAGS);
 }

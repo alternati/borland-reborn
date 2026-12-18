@@ -19,7 +19,13 @@
    LOOKUP_MEMBER, REPORT_MULTIPLE_DECLARATION (the source the same); ADD_STRUCT_MEMBER,
    BCC_STMT_FIND2, BUILD_SYMBOL_OPERAND (the same but for names and constants).
 
-   1.01: ADD_STRUCT_MEMBER takes MEMB_C_RECSIZE, 0Ch, word-aligned (2.0: 11). */
+   1.01: ADD_STRUCT_MEMBER takes MEMB_C_RECSIZE, 0Ch, word-aligned (2.0: 11).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   FIND_MEMBER_IN_STRUCT, LOOKUP_SYMBOL (the same but for names and constants).
+
+   1.01: FIND_MEMBER_IN_STRUCT reads the member list at TYPE_C_MEMBERS (6; bc20/port's C
+   named it TYPE_C_PARAMS, 5). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -198,4 +204,30 @@ void REPORT_MULTIPLE_DECLARATION(u16 name)
 {
     DIAG_NAME_BUFFER = 0;
     REPORT_ERROR(MSG_MULTIPLE_DECLARATION, NAME_TEXT_COPY(name));
+}
+
+/* look for name in the members of the tag symbol owner: the first match goes to *found;
+   0 when a later match conflicts with it (another offset or type), else 1 */
+i16 FIND_MEMBER_IN_STRUCT(u16 owner, u16 name, farptr found)
+{
+    for (u16 node = TYPE_W(CSYM_W(owner, CSYM_TYPE), TYPE_C_MEMBERS); node; node = MEMBER_W(node, MEMB_NEXT))
+        if (MEMBER_W(node, MEMB_NAME) == name) {
+            if (W(found) == 0) {
+                W(found) = node;
+                return 1;
+            }
+            if (MEMBER_W(W(found), MEMB_C_OFFSET) != MEMBER_W(node, MEMB_C_OFFSET) ||
+                !TYPE_RECORDS_COMPATIBLE(MEMBER_W(W(found), MEMB_C_TYPE), MEMBER_W(node, MEMB_C_TYPE), 0))
+                return 0;
+        }
+    return 1;
+}
+
+u16 LOOKUP_SYMBOL(u16 name, u16 input, u8 kind)
+{
+    for (u16 scope = input; scope != 0 && scope != C_GLOBAL_SCOPE; scope = SCOPE_W(scope, SCOPE_C_PARENT))
+        for (u16 node = SCOPE_W(scope, SCOPE_C_SYMBOLS); node; node = CSYM_W(node, CSYM_NEXT))
+            if (CSYM_W(node, CSYM_NAME) == name && CSYM_B(node, CSYM_NAMESPACE) == kind)
+                return CSYM_B(node, CSYM_CLASS) == 2 ? CSYM_W(node, CSYM_TYPE) : node;
+    return find_global(name, kind);
 }

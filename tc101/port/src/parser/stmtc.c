@@ -31,7 +31,10 @@
 
    1.01: MARK_SYMBOLS_REFERENCED decays an array through the C layout's fields,
    TYPE_C_ELEMENT and TYPE_C_KIND; bc20/port's TYPE_TARGET and TYPE_KIND are the C++
-   record's in 1.01's fields.h (8, 2). */
+   record's in 1.01's fields.h (8, 2).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   COPY_STRUCT_RETURN (the same but for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -41,6 +44,8 @@
 #include "protos.h"
 #include "variadic.h"
 #include "calls.h"
+#include "fields.h"
+#include "token.h"
 #define LOOP_BLOCK_WEIGHT SW(LOOP_BLOCK_WEIGHT_P)
 #define OPTION_OPTIMIZE_SPEED B(OPTION_OPTIMIZE_SPEED_P)
 #define BCC_TREE_SPECIAL W(BCC_TREE_SPECIAL_P)
@@ -223,4 +228,26 @@ void WARN_IF_UNREACHABLE(farptr value)
 {
     if (W(value) == 0)
         REPORT_WARNING(MSG_UNREACHABLE_CODE);
+}
+
+/* for a function returning a struct whose size is not 1, 2 or 4: the return value
+   becomes "*hidden = value, *hidden" through the hidden return pointer
+   STRUCT_RETURN_PARAM, so the value is copied to the caller's buffer (operators 31h
+   dereference, 12h assignment, 2Ah comma).  Smaller structs come back in registers */
+u16 COPY_STRUCT_RETURN(u16 node)
+{
+    if (!node || !EXPR_W(node, EXPR_OP))
+        return node;
+    u16 kind = TYPE_W(CURRENT_FUNCTION_TYPE, TYPE_C_SIZE);
+    if (kind == 1 || kind == 2 || kind == 4)
+        return node;
+    u16 result = (u16)CALL_FAR(NEW_SYMBOL_NODE_HOOK, A16(5), A16(CSYM_W(STRUCT_RETURN_PARAM, CSYM_TYPE)),
+                               A16(STRUCT_RETURN_PARAM), A16(0), A16(0));
+    result = (u16)CALL_FAR(NEW_EXPR_NODE_HOOK, A16(0x31), A16(CURRENT_FUNCTION_TYPE), A16(result), A16(0));
+    node = (u16)CALL_FAR(NEW_EXPR_NODE_HOOK, A16(0x12), A16(CURRENT_FUNCTION_TYPE), A16(result), A16(node));
+    result = (u16)CALL_FAR(NEW_SYMBOL_NODE_HOOK, A16(5), A16(CSYM_W(STRUCT_RETURN_PARAM, CSYM_TYPE)),
+                           A16(STRUCT_RETURN_PARAM), A16(0), A16(0));
+    result = (u16)CALL_FAR(NEW_EXPR_NODE_HOOK, A16(0x31), A16(CURRENT_FUNCTION_TYPE), A16(result), A16(0));
+    node = (u16)CALL_FAR(NEW_EXPR_NODE_HOOK, A16(0x2A), A16(CURRENT_FUNCTION_TYPE), A16(node), A16(result));
+    return node;
 }

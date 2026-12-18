@@ -26,7 +26,13 @@
    record 0 of BASE_RECSIZE, 0Ah, the record padded under -a (2.0: 9). bc20/port's
    FUNCTION_BODY_DEPTH and LOOP_CONTEXT named BCC's DS:5EC0 and 5EFD; they are globals.h's
    (TCC's 6076, 5CFC). INITTYPE, a static near function in 1.01 whose row the target table
-   names C9INIT, has an INNER_BODIES entry so that the recorder stops at it. */
+   names C9INIT, has an INNER_BODIES entry so that the recorder stops at it.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   C9BUILTIN, C9FUNCTION (the same but for names and constants).
+
+   1.01: C9BUILTIN and C9FUNCTION use 1.01's field values by name (SYM_LINKAGE 10h,
+   TYPE_FUNC_FLAGS 0Dh, TYPE_CALL_CONV 0Ch). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -117,4 +123,40 @@ void C9BANKS(void)
         BASE_B(0, BASE_PUBLIC) = 1;
         BASE_B(0, BASE_VIRTUAL) = 0;
     }
+}
+
+/* declares a global function name used by generated code (start-up helpers, new, delete,
+   vector helpers) with up to two parameter types first, second, result type result and
+   function flags flags.  In C++ source is stored as the symbol's linkage */
+u16 C9BUILTIN(farptr name, u16 category, u16 source, u16 flags, u16 result, u16 first, u16 second)
+{
+    u16 parameters = 0;
+    if (second)
+        parameters = C9PARAMETER(parameters, second);
+    if (first)
+        parameters = C9PARAMETER(parameters, first);
+    u16 type = C9FUNCTION(result, parameters, flags | (first == 0 ? 8 : 0), 1);
+    u16 symbol = DECLARE_GLOBAL_SYMBOL(name, type, 0, category);
+    SYM_B(symbol, SYM_FLAGS) |= (TYPE_B(type, TYPE_FUNC_FLAGS) & 1) ? 0x80 : 0;
+    if (CPP_MODE)
+        SYM_W(symbol, SYM_LINKAGE) = source;
+    return symbol;
+}
+
+#define MODEL_FAR_CODE B(MODEL_FAR_CODE_P)
+
+/* a function type returning result with parameter list parameters, calling convention
+   convention (1 cdecl, 2 pascal, 3 the third convention option) and the TYPE_FUNC_FLAGS
+   byte flags: 1 far, 40h near; if neither is given the model decides.  Flag 8 marks
+   functions declared without parameters here, probably meaning "no prototype" */
+u16 C9FUNCTION(u16 result, u16 parameters, u16 flags, u16 convention)
+{
+    u16 type = CREATE_TYPE(0x12);
+    TYPE_W(type, TYPE_TARGET) = result;
+    TYPE_W(type, TYPE_PARAMS) = parameters;
+    TYPE_B(type, TYPE_FUNC_FLAGS) = (u8)flags;
+    if (!(flags & 0x41))
+        TYPE_B(type, TYPE_FUNC_FLAGS) |= MODEL_FAR_CODE ? 1 : 0x40;
+    TYPE_B(type, TYPE_CALL_CONV) = (u8)convention;
+    return type;
 }

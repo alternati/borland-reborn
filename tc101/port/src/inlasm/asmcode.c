@@ -31,7 +31,15 @@
 
    1.01: the operand records are 10 bytes, the value word at +6 and the symbol at +8 (2.0:
    +5 and +7), so OPD_OFFSET and OPD_SYMBOL read there (EMIT_IMMEDIATE_OPERAND);
-   EMIT_PUSH_RETURN_ADDRESS emits OPC_PUSH_W, 93h in 1.01's numbering (2.0: 94h). */
+   EMIT_PUSH_RETURN_ADDRESS emits OPC_PUSH_W, 93h in 1.01's numbering (2.0: 94h).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   EMIT_MODRM, ENCODE_IMMEDIATE_FORM (the same but for names and constants);
+   ADD_NAMED_FIXUP, EMIT_CODE_WORD, EMIT_THIS_ADJUST_THUNK (1.01's source says it in other
+   statements).
+
+   1.01: struct Descriptor is 20 bytes under -a: flags at 4, opcode at 16, mode at 18 (2.0:
+   3, 15, 17); OPC_TEST_B is 84h (2.0: 85h). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -40,6 +48,9 @@
 #include "calls.h"
 #include "msg.h"
 #include "variadic.h"
+#include "token.h"
+#include "kind.h"
+#include "exprop.h"
 
 /* an operand record (9 bytes at a DS offset): kind (1 register, 2 offset of a symbol, 3
    segment of a symbol, 4 immediate, 5 memory), index (segment override register), scale
@@ -251,4 +262,157 @@ void EMIT_IMMEDIATE_OPERAND(i16 mode)
 i16 REGISTER_ENCODING(i8 reg)
 {
     return REGISTER_ENCODING_TABLE_AT(reg);
+}
+
+#define OPD_SCALE(o) SB(DSPTR((o) + 3))
+
+#define OPD_REG(o) SB(DSPTR((o) + 4))
+
+/* the ModRM byte for operand (a DS offset), with format already holding the reg field (or
+   the /digit), and any displacement.  A register gives mod 11.  A direct address gives r/m
+   110 with a 16-bit displacement (and a fixup if it names a symbol).  Otherwise mod is 10
+   (16-bit displacement: a symbol or a large value), 01 (8-bit, also for a plain [bp]) or 00,
+   and r/m is built from the base (reg: BX 4, BP 10) and index (scale: SI, DI 9) registers:
+   [bx+si] 0, [bx+di] 1, [bp+si] 2, [bp+di] 3, [si] 4, [di] 5, [bp] 6, [bx] 7 */
+void EMIT_MODRM(u16 operand, u16 format)
+{
+    if (OPD_KIND(operand) == 1) {
+        EMIT_CODE_BYTE((u8)(REGISTER_ENCODING(OPD_REG(operand)) + format + 0xC0));
+        return;
+    }
+    u16 mode;
+    if (OPD_REG(operand) == -1 && OPD_SCALE(operand) == -1) {
+        format += 6;
+        mode = 0x80;
+    } else {
+        if (OPD_SYMBOL(operand) || (i16)OPD_OFFSET(operand) > 127 || (i16)OPD_OFFSET(operand) < -128)
+            mode = 0x80;
+        else if (OPD_OFFSET(operand))
+            mode = 0x40;
+        else if (OPD_REG(operand) == 10 && OPD_SCALE(operand) == -1)
+            mode = 0x40;
+        else
+            mode = 0;
+        format |= mode;
+        if (OPD_SCALE(operand) == 9)
+            format |= 1;
+        if (OPD_REG(operand) == 10)
+            format |= 2;
+        if (OPD_SCALE(operand) == -1 || OPD_REG(operand) == -1) {
+            format |= 4;
+            if (OPD_REG(operand) == 4)
+                format |= 3;
+        }
+    }
+    EMIT_CODE_BYTE((u8)format);
+    if (mode == 0x80) {
+        if (OPD_SYMBOL(operand))
+            ADD_OFFSET_FIXUP(OPD_SYMBOL(operand));
+        EMIT_CODE_WORD(OPD_OFFSET(operand));
+    } else if (mode == 0x40)
+        EMIT_CODE_BYTE((u8)OPD_OFFSET(operand));
+}
+
+#define LEFT FP_OFF(FIRST_ASM_OPERAND_P)
+
+/* an instruction descriptor (19 bytes): the mnemonic (near), a pad byte, the flags (long),
+   6 bytes, then prefix, opcode and mode words: opcode bytes or ModRM /digit values, used
+   differently by each encoding */
+#define DESC_FLAGS(d) D(fp_add((d), 4))     /* 1.01: struct Descriptor's flags at 4 (2.0: 3) */
+
+#define DESC_OPCODE(d) W(fp_add((d), 16))   /* 1.01: opcode at 16 (2.0: 15) */
+
+#define DESC_MODE(d) W(fp_add((d), 18))     /* 1.01: mode at 18 (2.0: 17) */
+
+/* if RIGHT is an immediate (or a symbol's offset or segment), encodes an arithmetic
+   instruction in its immediate form and returns 1; else returns 0.  With AL/AX as LEFT the
+   short accumulator form (the descriptor's mode) is used; otherwise 80h/81h/83h (83h, a
+   sign-extended byte, when the descriptor allows it, flag 8000h, and the value fits), or
+   F6h/F7h for opcodes 85h and up (test).  The original tests reg==0 twice */
+i16 ENCODE_IMMEDIATE_FORM(i16 opcode, farptr desc)
+{
+    i16 mode;
+    switch (OPD_KIND(RIGHT)) {
+    case 2:
+    case 3:
+    case 4:
+        if (OPD_KIND(LEFT) == 1 && OPD_REG(LEFT) == 0) {
+            EMIT_CODE_BYTE((u8)DESC_MODE(desc));
+            mode = DESC_OPCODE(desc) & 1;
+        } else {
+            mode = (i16)(OPD_OFFSET(RIGHT) & 0xFF80);
+            if (OPD_KIND(RIGHT) == 4 && (DESC_FLAGS(desc) & 0x8000) != 0 && (mode == 0 || mode == -128))
+                mode = 2;
+            else
+                mode = 0;
+            mode = mode + (DESC_OPCODE(desc) & 1);
+            if (opcode >= 0x84) {           /* 1.01: OPC_TEST_B is 84h (2.0: 85h) */
+                EMIT_CODE_BYTE((u8)((u8)mode + 0xF6));
+                EMIT_MODRM(LEFT, 0);
+            } else {
+                EMIT_CODE_BYTE((u8)((u8)mode + 0x80));
+                EMIT_MODRM(LEFT, DESC_OPCODE(desc) & 0xFFFE);
+            }
+        }
+        EMIT_IMMEDIATE_OPERAND(mode);
+        return 1;
+    }
+    return 0;
+}
+
+/* a fixup (kind 11) to the external called name (a DS offset), declaring it on first use
+   (DECLARE_NAMED_GLOBAL_HOOK); used for the floating-point emulator symbols */
+void ADD_NAMED_FIXUP(u16 name)
+{
+    ADD_FIXUP_KIND(11, (u16)CALL_FAR(DECLARE_NAMED_GLOBAL_HOOK, A16(name), A16(1)));
+}
+
+/* a little-endian word to the code buffer; the segment's size grows by 2 */
+void EMIT_CODE_WORD(u16 value)
+{
+    if ((u16)(OUTPUT_BUFFER_POS + 1) >= OUTPUT_BUFFER_LIMIT) {
+        u16 at_offset = POOL_ALLOC(CODE_BYTE_POOL_SEG_P, 2);
+        W(MK_FP(CODE_BYTE_POOL_SEG, at_offset)) = value;
+    } else {
+        W(MK_FP(CODE_BYTE_POOL_SEG, OUTPUT_BUFFER_POS)) = value;
+        OUTPUT_BUFFER_POS += 2;
+    }
+    SELECTED_SEGMENT_SIZE += 2;
+}
+
+/* a C++ "this"-adjusting thunk as data bytes in the current segment:
+     mov bx,sp / add word ptr ss:[bx+offset+2 or 4],addend / jmp near|far target
+   with the short (83h, 8-bit) or long (81h) add and an 8- or 16-bit displacement as the
+   values need.  far_jump selects the far jump (EAh with a far address) and the 4-byte
+   return address; the near jump (E9h) gets a self-relative fixup.  Text twin:
+   EMIT_THIS_ADJUST_THUNK_ASM */
+void EMIT_THIS_ADJUST_THUNK(u16 target, i16 addend, i16 far_jump, i16 offset)
+{
+    EMIT_DATA_BYTE(0x8B);
+    EMIT_DATA_BYTE(0xDC);
+    EMIT_DATA_BYTE(0x36);
+    EMIT_DATA_BYTE(addend > 127 || addend < -128 ? 0x81 : 0x83);
+    offset += far_jump ? 4 : 2;
+    if (offset > 127) {
+        EMIT_DATA_BYTE(0x87);
+        EMIT_DATA_BYTE((u8)offset);
+        EMIT_DATA_BYTE((u8)(offset >> 8));
+    } else {
+        EMIT_DATA_BYTE(0x47);
+        EMIT_DATA_BYTE((u8)offset);
+    }
+    if (addend > 127 || addend < -128) {
+        EMIT_DATA_BYTE((u8)addend);
+        EMIT_DATA_BYTE((u8)(addend >> 8));
+    } else
+        EMIT_DATA_BYTE((u8)addend);
+    if (far_jump) {
+        EMIT_DATA_BYTE(0xEA);
+        EMIT_DWORD_RELOC(target, 0);
+    } else {
+        EMIT_DATA_BYTE(0xE9);
+        ADD_RELOCATION(6, target);
+        EMIT_DATA_BYTE(0);
+        EMIT_DATA_BYTE(0);
+    }
 }

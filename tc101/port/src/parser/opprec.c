@@ -27,7 +27,14 @@
 
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    PARSE_MEMBER_OPERATOR, POP_OPERAND (the source the same); PUSH_OPERATOR (the same but for
-   names and constants). */
+   names and constants).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   MAKE_STRING_TYPE, PARSE_ARGUMENT_LIST, PARSE_CAST_TYPE, PARSE_EXPRESSION_PREC,
+   PARSE_LITERAL, POP_OPERATOR, REDUCE_OPERATOR (the same but for names and constants);
+   PARSE_IDENTIFIER (the source the same).
+
+   1.01: message numbers one lower, by name; TOK_NONE 81h; the token record 20 bytes. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -37,6 +44,7 @@
 #include "token.h"
 #include "protos.h"
 #include "calls.h"
+#include "fields.h"
 
 #define TOKEN_TYPE W(TOKEN_TYPE_P)
 #define CURRENT_TOKEN_VALUE D(CURRENT_TOKEN_VALUE_P)
@@ -139,4 +147,619 @@ u16 PARSE_MEMBER_OPERATOR(void)
     ADVANCE_TOKEN();
     EXPR_W(node, EXPR_RIGHT) = type;
     return node;
+}
+
+/* a new type "array of value chars", the type of a string literal */
+u16 MAKE_STRING_TYPE(i16 value)
+{
+    u16 type = CREATE_TYPE(0x11);
+    TYPE_W(type, TYPE_TARGET) = CHAR_TYPE;
+    TYPE_L(type, TYPE_ARRAY_COUNT) = value;
+    return type;
+}
+
+/* "(arg, arg, ...)": a chain of list nodes, one per argument (EXPR_RIGHT the argument,
+   EXPR_LEFT the next), or 0 for "()".  flag picks the message for a missing ')': nonzero
+   for a call */
+u16 PARSE_ARGUMENT_LIST(u16 flag)
+{
+    u16 head = 0;
+    REQUIRE_TOKEN_BODY(1, MSG_LPAREN_EXPECTED);
+    if (CURRENT_TOKEN != TOK_RPAREN) {
+        head = MAKE_LIST_NODE(PARSE_EXPRESSION_PREC(0, 2), 0);
+        u16 tail = head;
+        while (CURRENT_TOKEN == TOK_COMMA) {
+            ADVANCE_TOKEN();
+            u16 cell = MAKE_LIST_NODE(PARSE_EXPRESSION_PREC(0, 2), 0);
+            EXPR_W(tail, EXPR_LEFT) = cell;
+            tail = EXPR_W(tail, EXPR_LEFT);
+        }
+        EXPR_W(tail, EXPR_LEFT) = 0;
+    }
+    REQUIRE_TOKEN_BODY(2, flag ? MSG_FUNCTION_CALL_MISSING : MSG_EXPECTED_233);
+    return head;
+}
+
+/* "(type)": a cast node whose operand is filled in when the cast is reduced */
+u16 PARSE_CAST_TYPE(void)
+{
+    ADVANCE_TOKEN();
+    u16 result = MAKE_CAST_NODE(PARSE_TYPE_NAME(3), 0);
+    REQUIRE_TOKEN_BODY(2, MSG_NO_MATCHING);
+    return result;
+}
+
+static u16 top(void) { return OPERATOR_STACK_DEPTH <= 0 ? 0x82 : STK(OPERATOR_STACK_DEPTH - 1); }
+
+/* one expression; returns its tree.  flag nonzero allows the comma operator at the top
+   level; otherwise a comma outside parentheses, brackets and ?: ends the expression.  stop
+   is the token the caller expects after it: an unmatched ')' or ']' ends the expression
+   quietly (stop 2 or 4), and it is the recovery point after an error.  In the loop, for
+   each token: node is an operand built from it (if any), kind what to do with it (0 push
+   the operand, 1 member operator, 2 call: push the operator and the argument list, 3 an
+   operator), tok the operator code to push, prec its precedence, expect 1 while an operand
+   is expected next, hold that the current token must not be skipped */
+u16 PARSE_EXPRESSION_PREC(u8 flag, u16 stop)
+{
+    i16 parens = 0, brackets = 0, questions;
+    u16 result;
+    if (!(TYPE_FLAGS_AT(CURRENT_TOKEN) & EXPR_START_FLAG_MASK)) {
+        result = REPORT_EXPR_ERROR_PLAIN(MSG_EXPRESSION_EXPECTED, 0);
+        IN_ERROR_RECOVERY = 1;
+    } else {
+        u16 saved_offset = OPERATOR_STACK_OFFSET;
+        u16 saved_list = OPERAND_LIST_HEAD;
+        u16 saved_base = OPERAND_LIST_BASE;
+        i16 saved_depth = OPERATOR_STACK_DEPTH;
+        INIT_EXPR_PARSER();
+        parens = 0;
+        brackets = 0;
+        questions = 0;
+        u8 expect = 1, prec, hold;
+        do {
+            u16 node = 0;
+            i16 kind = 3;
+            i16 tok = CURRENT_TOKEN;
+            hold = 0;
+            prec = 0x7E;
+            switch (tok) {
+            case 0x3A: case 0x3B: case 0x3C: case 0x3D: case 0x3E: case 0x3F: case 0x40: case 0x41: case 0x45:
+                if (CPP_MODE && (PEEK_TOKEN(), TOKEN_TYPE) == 1) {
+                    node = PARSE_TYPE_CONSTRUCTOR_CALL();
+                    kind = 0;
+                    expect = 0;
+                    prec = 2;
+                } else {
+                    REPORT_CURRENT_TOKEN(MSG_EXPRESSION_SYNTAX);
+                    ADVANCE_TOKEN();
+                    IN_ERROR_RECOVERY = 1;
+                }
+                break;
+            /* token 9 as an operand: the address of the variable arguments */
+            case 0x09:
+                node = MAKE_ADDR_OF_CONTEXT_NODE();
+                ADVANCE_TOKEN();
+                kind = 0;
+                expect = 0;
+                prec = 2;
+                break;
+            /* '::' starts ::delete, ::new or a qualified name */
+            case 0x67:
+                PEEK_TOKEN();
+                if (TOKEN_TYPE == 0x69) {
+                    ADVANCE_TOKEN();
+                    tok = 0x63;
+                    prec = 0x0A;
+                    expect = 1;
+                    break;
+                }
+                PEEK_TOKEN();
+                if (TOKEN_TYPE == 0x6C) {
+                    node = PARSE_NEW_EXPRESSION();
+                    kind = 0;
+                    prec = 2;
+                    expect = 0;
+                    break;
+                }
+                /* fall through */
+            case 0x31:
+            case 0x6D:
+                if (IS_CONSTRUCTOR_CALL_AHEAD())
+                    node = PARSE_TYPE_CONSTRUCTOR_CALL();
+                else
+                    node = CPP_MODE ? PARSE_QUALIFIED_NAME() : PARSE_IDENTIFIER();
+                kind = 0;
+                expect = 0;
+                prec = 2;
+                break;
+            case 0x72:
+                kind = 0;
+                node = CTOR_THIS_SYMBOL == 0 ? REPORT_EXPR_ERROR_PLAIN(MSG_THIS_CAN_ONLY_USED, 0) : BUILD_THIS_NODE(CTOR_THIS_SYMBOL);
+                ADVANCE_TOKEN();
+                expect = 0;
+                prec = 2;
+                break;
+            case 0x32: case 0x33: case 0x34: case 0x65:
+                node = PARSE_LITERAL();
+                kind = 0;
+                expect = 0;
+                prec = 2;
+                break;
+            case 0x6C:
+                node = PARSE_NEW_EXPRESSION();
+                kind = 0;
+                expect = 0;
+                prec = 2;
+                break;
+            case 0x2F:
+            case 0x30:
+                kind = 1;
+                expect = 0;
+                prec = BINARY_PRECEDENCE_BY_TOKEN_AT(tok);
+                break;
+            case 0x64:
+            case 0x66:
+                prec = BINARY_PRECEDENCE_BY_TOKEN_AT(tok);
+                if (!CPP_MODE) {
+                    REPORT_DIAGNOSTIC(MSG_ONLY_ALLOWED_C, (i32)NAME_TEXT_COPY(TOKEN_NAMES_AT(tok)), 0);
+                    IN_ERROR_RECOVERY = 1;
+                    ADVANCE_TOKEN();
+                }
+                if (expect) {
+                    if (CPP_MODE)
+                        REPORT_CURRENT_TOKEN(MSG_EXPRESSION_SYNTAX);
+                    IN_ERROR_RECOVERY = 1;
+                    ADVANCE_TOKEN();
+                }
+                expect = 1;
+                break;
+            case 0x69:
+                expect = 1;
+                prec = 0x0A;
+                break;
+            case 0x2C:
+                node = PARSE_SIZEOF_TYPE();
+                if (node == 0) {
+                    hold = 1;
+                    expect = 1;
+                    prec = 0x0A;
+                } else {
+                    kind = 0;
+                    expect = 0;
+                    prec = 2;
+                }
+                break;
+            /* ',': ends the expression (prec 7Eh) unless a comma operator is allowed here */
+            case 0x08:
+                if (flag == 0 && parens == 0 && brackets == 0 && questions == 0)
+                    break;
+                expect = 1;
+                prec = BINARY_PRECEDENCE_BY_TOKEN_AT(tok);
+                break;
+            case 0x20:
+                questions++;
+                expect = 1;
+                prec = BINARY_PRECEDENCE_BY_TOKEN_AT(tok);
+                break;
+            case 0x01:
+                if (expect && IS_CAST_AHEAD()) {
+                    tok = 0x61;
+                    node = PARSE_CAST_TYPE();
+                    hold = 1;
+                    prec = 0x0A;
+                } else if (expect) {
+                    tok = 1;
+                    parens++;
+                    prec = BINARY_PRECEDENCE_BY_TOKEN_AT(1);
+                } else {
+                    tok = 0x5F;
+                    node = PARSE_ARGUMENT_LIST(1);
+                    kind = 2;
+                    prec = 2;
+                }
+                break;
+            case 0x02:
+                if (parens == 0) {
+                    if (stop == 2 || stop == 4)
+                        hold = 1;
+                    else {
+                        REPORT_CURRENT_TOKEN(MSG_UNEXPECTED_CHECK);
+                        IN_ERROR_RECOVERY = 1;
+                    }
+                    tok = TOK_NONE;
+                } else {
+                    parens--;
+                    expect = 0;
+                    prec = BINARY_PRECEDENCE_BY_TOKEN_AT(tok);
+                }
+                break;
+            case 0x03:
+                brackets++;
+                if (expect && (top() == 0x69 || top() == 0x63))
+                    tok = 0x60;
+                expect = 1;
+                prec = BINARY_PRECEDENCE_BY_TOKEN_AT(3);
+                break;
+            case 0x04:
+                if (brackets == 0) {
+                    if (stop == 2 || stop == 4)
+                        hold = 1;
+                    else {
+                        REPORT_CURRENT_TOKEN(MSG_EXPRESSION_SYNTAX);
+                        IN_ERROR_RECOVERY = 1;
+                    }
+                    tok = TOK_NONE;
+                } else {
+                    brackets--;
+                    expect = top() == 0x60;
+                    prec = BINARY_PRECEDENCE_BY_TOKEN_AT(tok);
+                }
+                break;
+            case 0x21:
+                if (questions == 0) {
+                    if (stop == 0x21)
+                        hold = 1;
+                    else {
+                        REPORT_CURRENT_TOKEN(MSG_UNEXPECTED_FOUND);
+                        IN_ERROR_RECOVERY = 1;
+                    }
+                } else {
+                    questions--;
+                    expect = 1;
+                    prec = BINARY_PRECEDENCE_BY_TOKEN_AT(0x21);
+                }
+                break;
+            case 0x2D:
+                if (!expect) {
+                    tok = 0x59;
+                    prec = 6;
+                } else
+                    prec = 0x0A;
+                break;
+            case 0x2E:
+                if (!expect) {
+                    tok = 0x5A;
+                    prec = 6;
+                } else
+                    prec = 0x0A;
+                break;
+            case 0x16:
+                if (expect) {
+                    tok = 0x5B;
+                    prec = 0x0A;
+                } else
+                    prec = BINARY_PRECEDENCE_BY_TOKEN_AT(tok);
+                expect = 1;
+                break;
+            case 0x1B:
+                if (expect) {
+                    tok = 0x5C;
+                    prec = 0x0A;
+                } else
+                    prec = BINARY_PRECEDENCE_BY_TOKEN_AT(tok);
+                expect = 1;
+                break;
+            case 0x18:
+                if (expect) {
+                    tok = 0x5D;
+                    prec = 0x0A;
+                } else
+                    prec = BINARY_PRECEDENCE_BY_TOKEN_AT(tok);
+                expect = 1;
+                break;
+            case 0x17:
+                if (expect) {
+                    tok = 0x5E;
+                    prec = 0x0A;
+                } else
+                    prec = BINARY_PRECEDENCE_BY_TOKEN_AT(tok);
+                expect = 1;
+                break;
+            default:
+                prec = BINARY_PRECEDENCE_BY_TOKEN_AT(tok);
+                if (expect) {
+                    prec = PREFIX_PRECEDENCE_BY_TOKEN_AT(tok);
+                    if (prec == 0x7C) {
+                        REPORT_CURRENT_TOKEN(MSG_EXPRESSION_SYNTAX);
+                        IN_ERROR_RECOVERY = 1;
+                        ADVANCE_TOKEN();
+                    }
+                }
+                expect = 1;
+            }
+            /* reduce what binds tighter, then push this token's part */
+            while (!IN_ERROR_RECOVERY && STACK_PRECEDENCE_BY_OP_AT(top()) <= prec)
+                REDUCE_OPERATOR();
+            if (IN_ERROR_RECOVERY)
+                prec = 0x7E;
+            else
+                switch (kind) {
+                case 0:
+                    OPERAND_LIST_HEAD = MAKE_LIST_NODE(node, OPERAND_LIST_HEAD);
+                    break;
+                case 1: {
+                    u16 member = PARSE_MEMBER_OPERATOR();   /* pascal: before the head is read */
+                    OPERAND_LIST_HEAD = MAKE_LIST_NODE(member, OPERAND_LIST_HEAD);
+                    break;
+                }
+                case 2:
+                    PUSH_OPERATOR((u16)tok);
+                    OPERAND_LIST_HEAD = MAKE_LIST_NODE(node, OPERAND_LIST_HEAD);
+                    break;
+                default:
+                    if (prec != 0x7E) {
+                        if (tok != TOK_NONE)
+                            PUSH_OPERATOR((u16)tok);
+                        if (node)
+                            OPERAND_LIST_HEAD = MAKE_LIST_NODE(node, OPERAND_LIST_HEAD);
+                        if (!hold)
+                            ADVANCE_TOKEN();
+                    }
+                }
+        } while (prec != 0x7E);
+        result = POP_OPERAND();
+        if (!END_EXPR_PARSER()) {
+            if (EXPR_W(result, EXPR_OP) != 0)
+                result = REPORT_EXPR_ERROR_PLAIN(MSG_EXPRESSION_SYNTAX, result);
+            IN_ERROR_RECOVERY = 1;
+        }
+        OPERAND_LIST_BASE = saved_base;
+        OPERATOR_STACK_DEPTH = saved_depth;
+        OPERATOR_STACK_OFFSET = saved_offset;
+        OPERAND_LIST_HEAD = saved_list;
+    }
+    /* recovery: skip to the stop token, stepping over the closing parts of groups that were
+       open in the failed expression */
+    if (IN_ERROR_RECOVERY) {
+        u8 again;
+        do {
+            SKIP_TO_SYNC_TOKEN(stop);
+            if (CURRENT_TOKEN == TOK_RPAREN)
+                parens = parens - 1;
+            if (CURRENT_TOKEN == TOK_RBRACKET)
+                brackets = brackets - 1;
+            again = CURRENT_TOKEN == stop &&
+                    ((CURRENT_TOKEN == TOK_RPAREN && parens > 0) || (CURRENT_TOKEN == TOK_RBRACKET && brackets > 0));
+            if (again)
+                ADVANCE_TOKEN();
+        } while (again);
+    }
+    return result;
+}
+
+#define TOKEN_RECORD_SIZE 20    /* 1.01: 20 bytes (2.0: 19) */
+
+/* the C form of a primary identifier: looks up the current name, saves the token and its
+   position, advances, and builds the node */
+u16 PARSE_IDENTIFIER(void)
+{
+    if (CURRENT_TOKEN != TOK_IDENT)
+        return REPORT_EXPR_ERROR_PLAIN(MSG_IDENTIFIER_EXPECTED, 0);
+    u16 type = LOOKUP_NAME((u16)CURRENT_TOKEN_VALUE);
+    u16 mark = scratch_mark();
+    farptr token = scratch_alloc(TOKEN_RECORD_SIZE + 1);
+    for (int i = 0; i < TOKEN_RECORD_SIZE; i++)
+        B(fp_add(token, i)) = B(fp_add(CURRENT_TOKEN_RECORD_P, i));
+    u16 first = CURRENT_TOKEN_FILE, second = CURRENT_TOKEN_LINE, third = CURRENT_TOKEN_LOC_WORD3;
+    ADVANCE_TOKEN();
+    u16 result = BUILD_IDENTIFIER_NODE(type, token, third, second, first);
+    scratch_release(mark);
+    return result;
+}
+
+#define BCC_TYPE_AT(i) W(fp_add(D(BCC_TYPE_PTR_P), (i) * 2))
+
+/* the node for the current constant token: a character constant (char in C++, int in C),
+   an integer or floating constant (its type from the token's flags byte through
+   BCC_TYPE_PTR), or a string literal: adjacent literals are joined into the data pool by
+   COLLECT_STRING_LITERAL and the node refers to STRING_LITERAL_SYMBOL with the offset in
+   EXPR_RIGHT */
+u16 PARSE_LITERAL(void)
+{
+    u16 node = 0;
+    switch (CURRENT_TOKEN) {
+    case 0x65:
+        node = MAKE_INT_CONSTANT(CPP_MODE ? CHAR_TYPE : INT_TYPE, (i32)CURRENT_TOKEN_VALUE);
+        break;
+    case 0x32:
+        node = MAKE_INT_CONSTANT(BCC_TYPE_AT(CURRENT_TOKEN_FLAGS), (i32)CURRENT_TOKEN_VALUE);
+        break;
+    case 0x33:
+        /* DS:638B, the token's 10-byte value area */
+        node = MAKE_REAL_CONSTANT(BCC_TYPE_AT(CURRENT_TOKEN_FLAGS), CURRENT_TOKEN_VALUE_P);
+        break;
+    case 0x34: {
+        /* the original frame from BP-4: width, value */
+        u16 mark = scratch_mark();
+        farptr width = scratch_alloc(4), value = fp_add(width, 2);
+        EMIT_ARGS(value, width);
+        node = MAKE_SYMBOL_NODE(STRING_LITERAL_SYMBOL);
+        EXPR_B(node, EXPR_NODE_FLAGS) |= 1;
+        u16 type = MAKE_STRING_TYPE((i16)W(width));
+        EXPR_W(node, EXPR_TYPE) = type;
+        EXPR_W(node, EXPR_RIGHT) = W(value);
+        scratch_release(mark);
+        return node;
+    }
+    }
+    ADVANCE_TOKEN();
+    return node;
+}
+
+/* pops an operator code; 82h (and a syntax error) if the stack is empty */
+u16 POP_OPERATOR(void)
+{
+    if (OPERATOR_STACK_DEPTH <= 0) {
+        REPORT_CURRENT_TOKEN(MSG_EXPRESSION_SYNTAX);
+        IN_ERROR_RECOVERY = 1;
+        return TOK_NONE;
+    }
+    OPERATOR_STACK_DEPTH--;
+    return STK(OPERATOR_STACK_DEPTH);
+}
+
+/* an unparenthesised shift */
+static int floatop(u16 n)
+{
+    return (EXPR_W(n, EXPR_OP) == EOP_SHL || EXPR_W(n, EXPR_OP) == EOP_SHR) && !(EXPR_B(n, EXPR_NODE_FLAGS) & 8);
+}
+
+/* a different operator with precedence between that of token 1Eh and token 1Ch */
+static int mixed(u16 n, u16 op)
+{
+    u8 t = C18_OPERATOR_TOKENS_AT(EXPR_W(n, EXPR_OP));
+    return op != 0x32 && t != op && BINARY_PRECEDENCE_BY_TOKEN_AT(t) >= BINARY_PRECEDENCE_BY_TOKEN_AT(0x1E) &&
+           BINARY_PRECEDENCE_BY_TOKEN_AT(t) <= BINARY_PRECEDENCE_BY_TOKEN_AT(0x1C);
+}
+
+static int parenthesised(u16 n) { return EXPR_B(n, EXPR_NODE_FLAGS) & 8; }
+
+/* pops the top operator and its operands and pushes the node built from them.  ')' pops
+   its '(' and marks the node parenthesised; ']' makes a subscript from '[' or completes a
+   delete[]; delete pairs with a following expression; a cast gets its operand; ':' needs a
+   '?' below it.  For shifts, + and -, and the bitwise and comparison operators, an
+   unparenthesised operand built from a confusable operator gives "ambiguous operators".  A
+   '(', '[' or '?' left over is a missing-partner error */
+void REDUCE_OPERATOR(void)
+{
+    u16 op = POP_OPERATOR(), next, third, left, right, node = 0;
+    switch (op) {
+    case 2:
+        if (top() == 1)
+            POP_OPERATOR();
+        else {
+            REPORT_CURRENT_TOKEN(MSG_UNEXPECTED_CHECK);
+            IN_ERROR_RECOVERY = 1;
+        }
+        node = POP_OPERAND();
+        EXPR_B(node, EXPR_NODE_FLAGS) |= 8;
+        break;
+    case 4:
+        next = POP_OPERATOR();
+        if (next != 3 && next != 0x60) {
+            PUSH_OPERATOR(next);
+            REPORT_CURRENT_TOKEN(MSG_EXPRESSION_SYNTAX);
+            IN_ERROR_RECOVERY = 1;
+            break;
+        }
+        node = MAKE_BINARY_NODE(3, 0, 0);
+        if (next == 0x60) {
+            EXPR_W(node, EXPR_OP) = EOP_DELETE;
+            u16 operand = POP_OPERAND();
+            EXPR_W(node, EXPR_LEFT) = operand;
+        } else {
+            u16 operand = POP_OPERAND();
+            EXPR_W(node, EXPR_RIGHT) = operand;
+            operand = POP_OPERAND();
+            EXPR_W(node, EXPR_LEFT) = operand;
+        }
+        break;
+    case 0x63:
+    case 0x69:
+        node = POP_OPERAND();
+        if (EXPR_W(EXPR_W(OPERAND_LIST_HEAD, EXPR_RIGHT), EXPR_OP) == EOP_DELETE) {
+            right = node;
+            node = POP_OPERAND();
+            EXPR_W(node, EXPR_RIGHT) = right;
+        } else
+            node = MAKE_BINARY_NODE(0x69, MAKE_INT_CONSTANT(INT_TYPE, 1), node);
+        if (op == 0x63)
+            EXPR_B(node, EXPR_NODE_FLAGS) &= 0xDF;
+        break;
+    case 0x61:
+        third = POP_OPERAND();
+        node = POP_OPERAND();
+        EXPR_W(node, EXPR_LEFT) = third;
+        break;
+    case 0x21:
+        if (top() != 0x20) {
+            REPORT_CURRENT_TOKEN(MSG_UNEXPECTED_FOUND);
+            IN_ERROR_RECOVERY = 1;
+        } else {
+            POP_OPERATOR();
+            right = POP_OPERAND();
+            left = POP_OPERAND();
+            third = POP_OPERAND();
+            node = MAKE_CONDITIONAL_NODE(0x20, third, left, right);
+        }
+        break;
+    case 0x2A: case 0x2B: case 0x2C: case 0x2D: case 0x2E: case 0x6C:
+        node = MAKE_UNARY_NODE(op, POP_OPERAND());
+        break;
+    case 0x59:
+        node = MAKE_UNARY_NODE(0x2D, POP_OPERAND());
+        EXPR_B(node, EXPR_NODE_FLAGS) |= 2;
+        break;
+    case 0x5A:
+        node = MAKE_UNARY_NODE(0x2E, POP_OPERAND());
+        EXPR_B(node, EXPR_NODE_FLAGS) |= 2;
+        break;
+    case 0x5B:
+        node = MAKE_UNARY_NODE(0x16, POP_OPERAND());
+        break;
+    case 0x5C:
+        node = MAKE_UNARY_NODE(0x1B, POP_OPERAND());
+        break;
+    case 0x5D:
+        node = MAKE_UNARY_NODE(0x18, POP_OPERAND());
+        break;
+    case 0x5E:
+        node = MAKE_UNARY_NODE(0x17, POP_OPERAND());
+        break;
+    case 0x5F:
+        op = 1;
+        /* fall through */
+    case 0x08: case 0x0B: case 0x0C: case 0x0D: case 0x0E: case 0x0F: case 0x10: case 0x11:
+    case 0x12: case 0x13: case 0x14: case 0x15: case 0x18: case 0x19: case 0x1A: case 0x22:
+    case 0x23: case 0x2F: case 0x30: case 0x64: case 0x66:
+        right = POP_OPERAND();
+        left = POP_OPERAND();
+        node = MAKE_BINARY_NODE(op, left, right);
+        break;
+    case 0x16:
+    case 0x17:
+        right = POP_OPERAND();
+        left = POP_OPERAND();
+        if (floatop(right) || floatop(left))
+            REPORT_CURRENT_TOKEN(MSG_AMBIGUOUS_OPERATORS);
+        node = MAKE_BINARY_NODE(op, left, right);
+        break;
+    case 0x1E:
+    case 0x1F:
+        right = POP_OPERAND();
+        left = POP_OPERAND();
+        if (((EXPR_W(right, EXPR_OP) == EOP_ADD || EXPR_W(right, EXPR_OP) == EOP_SUB || mixed(right, op)) && !parenthesised(right)) ||
+            ((EXPR_W(left, EXPR_OP) == EOP_ADD || EXPR_W(left, EXPR_OP) == EOP_SUB || mixed(left, op)) && !parenthesised(left)))
+            REPORT_CURRENT_TOKEN(MSG_AMBIGUOUS_OPERATORS);
+        node = MAKE_BINARY_NODE(op, left, right);
+        break;
+    case 0x1B: case 0x1C: case 0x1D: case 0x24: case 0x25: case 0x26: case 0x27: case 0x28: case 0x29:
+        right = POP_OPERAND();
+        left = POP_OPERAND();
+        if ((mixed(right, op) && !parenthesised(right) && EXPR_W(right, EXPR_OP) != EOP_ADDR) ||
+            (EXPR_W(left, EXPR_OP) != EOP_ADDR && mixed(left, op) && !parenthesised(left)))
+            REPORT_CURRENT_TOKEN(MSG_AMBIGUOUS_OPERATORS);
+        node = MAKE_BINARY_NODE(op, left, right);
+        break;
+    case 1:
+        REPORT_CURRENT_TOKEN(MSG_NO_MATCHING);
+        IN_ERROR_RECOVERY = 1;
+        break;
+    case 3:
+        REPORT_DIAGNOSTIC(MSG_MISSING, (i32)STR_SUBSCRIPTING_P, 0);
+        IN_ERROR_RECOVERY = 1;
+        break;
+    case 0x20:
+        REPORT_CURRENT_TOKEN(MSG_NO_FOLLOWING);
+        IN_ERROR_RECOVERY = 1;
+        break;
+    case TOK_NONE:
+        IN_ERROR_RECOVERY = 1;
+        break;
+    default:
+        REPORT_CURRENT_TOKEN(MSG_EXPRESSION_SYNTAX);
+        IN_ERROR_RECOVERY = 1;
+    }
+    if (node)
+        OPERAND_LIST_HEAD = MAKE_LIST_NODE(node, OPERAND_LIST_HEAD);
 }

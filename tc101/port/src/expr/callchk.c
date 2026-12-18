@@ -11,13 +11,21 @@
    Carried from bc20/port/src/expr/callchk.c, TCC.EXE's code being close to BCC.EXE's
    (carry.tsv: similar; tools/carrylist.py): REPORT_ARGUMENT_MISMATCH (the source the same);
    C5VALUE (the same but for names and constants); the file's other functions are not
-   translated yet. */
+   translated yet.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   ANALYZE_CALL, C5ARG, C5WRAP (the same but for names and constants).
+
+   1.01: MSG_TYPE_MISMATCH_77 4Ch (2.0: 4Dh). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
 #include "kind.h"
 #include "msg.h"
 #include "protos.h"
+#include "fields.h"
+#include "token.h"
+#include "exprop.h"
 
 /* a call returning a structure (other than a plain 1, 2 or 4 byte one) or a member
    function pointer: the address of a place for the result goes in as a hidden first
@@ -78,4 +86,65 @@ void REPORT_ARGUMENT_MISMATCH(u16 expression, u16 formal, u16 symbol, i16 positi
         error += 2;
     }
     REPORT_DIAGNOSTIC_AT((i16)error, first, second, EXPR_W(expression, EXPR_SRC_LINE), 0);
+}
+
+/* the entry point for a call node; other as in CHECK_CALL_ARGUMENTS */
+u16 ANALYZE_CALL(u16 expression, u16 other)
+{
+    u16 node = expression;
+    u16 left = ANALYZE_EXPRESSION(EXPR_W(node, EXPR_LEFT), 0, 0);
+    EXPR_W(node, EXPR_LEFT) = left;
+    u16 selected = 0;
+    if (CPP_MODE) {
+        u16 mark = scratch_mark();
+        farptr sp = scratch_alloc(2);
+        W(sp) = 0;
+        node = PREPARE_CALL(node, sp);
+        selected = W(sp);
+        scratch_release(mark);
+    }
+    u16 type = EXPR_W(EXPR_W(node, EXPR_LEFT), EXPR_TYPE);
+    if (TYPE_W(type, TYPE_KIND) != TK_FUNCTION &&
+        !((EXPR_FLAGS_AT(TYPE_W(type, TYPE_KIND)) & 0x14) && TYPE_W(TYPE_W(type, TYPE_TARGET), TYPE_KIND) == TK_FUNCTION) &&
+        TYPE_W(type, TYPE_KIND) != TK_UNDEFINED)
+        return REPORT_EXPR_ERROR_PLAIN(MSG_CALL_NONFUNCTION, node);
+    if (EXPR_W(node, EXPR_OP) == 0x36)
+        node = CHECK_CALL_ARGUMENTS(node, other);
+    return ANALYZE_EXPRESSION(JOIN_COMMA_EXPR(selected, node), 0, 0);
+}
+
+#define KIND_OF(node) TYPE_W(EXPR_W((node), EXPR_TYPE), TYPE_KIND)
+
+/* (C) one argument, analysed with its parameter's type as the wanted type and converted
+   to it; void values and incompatible types are errors */
+u16 C5ARG(u16 expression, u16 formal, u16 symbol, i16 position)
+{
+    u16 type = FORMAL_W(formal, FORMAL_TYPE);
+    u16 node = CONVERT_TO_RVALUE(ANALYZE_EXPRESSION(expression, type, 0));
+    if (KIND_OF(node) == TK_VOID)
+        return REPORT_EXPR_ERROR_PLAIN(MSG_VALUE_TYPE_VOID_NOT, node);
+    node = NULL_CONSTANT_TO_POINTER(type, node);
+    if (C7_TYPE_COMPAT(type, EXPR_W(node, EXPR_TYPE), 1))
+        return CONVERT_EXPR_TO_TYPE(type, NODE_ENUM_TO_INT(node), 0);
+    REPORT_ARGUMENT_MISMATCH(node, formal, symbol, position, MSG_TYPE_MISMATCH_77);
+    return REPORT_EXPR_ERROR_PLAIN(0, node);
+}
+
+#define FLAGS_OF(node) EXPR_FLAGS_AT(KIND_OF(node))
+
+/* the default argument promotions for an argument with no parameter to match: void and
+   classes that need a constructor (TYPE_ATTRS bit 4) are errors, enums and small integers
+   become int (long for the long kinds), float becomes double */
+u16 C5WRAP(u16 expression)
+{
+    u16 node = NODE_ENUM_TO_INT(CONVERT_TO_RVALUE(ANALYZE_EXPRESSION(expression, 0, 0)));
+    if (KIND_OF(node) == TK_VOID)
+        node = REPORT_EXPR_ERROR_PLAIN(MSG_VALUE_TYPE_VOID_NOT, node);
+    else if ((FLAGS_OF(node) & 0x40) && (TYPE_B(EXPR_W(node, EXPR_TYPE), TYPE_ATTRS) & 4))
+        node = REPORT_EXPR_ERROR(MSG_ITEMS_TYPE_NEED, (farptr)FORMAT_TYPE(EXPR_W(node, EXPR_TYPE)), 0, node);
+    else if (FLAGS_OF(node) & 1)
+        node = CONVERT_EXPR_TO_TYPE((i16)KIND_OF(node) > TK_UINT ? LONG_TYPE : INT_TYPE, node, 0);
+    else if ((FLAGS_OF(node) & 2) && (i16)KIND_OF(node) < TK_LDOUBLE)
+        node = CONVERT_EXPR_TO_TYPE(DOUBLE_TYPE, node, 0);
+    return node;
 }

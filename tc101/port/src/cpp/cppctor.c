@@ -30,7 +30,13 @@
    BUILD_VBASE_DTORS, BUILD_VBASE_INITS (the same but for names and constants).
 
    1.01: BUILD_VBASE_INITS reports MSG_NOT_ACCESSIBLE, 181 in 1.01 (bc20/port wrote 2.0's
-   B6h). */
+   B6h).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   ALLOC_TEMP_ENTRY, BCC_TYPE_PRED, BUILD_INIT_CALL, BUILD_SINGLE_DTOR_CALL,
+   BUILD_THIS_ALLOC_IF_NULL, BUILD_THIS_NODE, BUILD_VBASE_ADDRESS, CANNOT_CONVERT_TYPES,
+   LIST_CONTAINS_VALUE, SAME_SIGNATURE (the same but for names and constants);
+   FREE_PARAM_LIST (the source the same). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -39,6 +45,8 @@
 #include "exprop.h"
 #include "protos.h"
 #include "calls.h"
+#include "fields.h"
+#include "token.h"
 
 #define E(n, o) EXPR_W((n), (o))
 
@@ -264,4 +272,155 @@ void ADD_HIDDEN_PARAMETER(u16 type, u16 kind)
     FORMAL_W(symbol, FORMAL_NEXT) = TYPE_W(type, TYPE_PARAMS);
     FORMAL_B(symbol, FORMAL_IMPLICIT) = 1;
     TYPE_W(type, TYPE_PARAMS) = symbol;
+}
+
+/* a 6-byte temporary-destructor record; FREE_TEMP_ENTRY frees one */
+u16 ALLOC_TEMP_ENTRY(void)
+{
+    return POOL_ALLOC_REUSE(TEMP_ENTRY_POOL_SEG_P, 6);
+}
+
+#define KIND(type) TYPE_W((type), TYPE_KIND)
+
+#define KIND_FLAGS(type) EXPR_FLAGS_AT(KIND(type))
+
+/* 1 if left (arrays decayed to pointers) and right are compatible types, also when one of
+   them is a reference to a type compatible with the other */
+u8 BCC_TYPE_PRED(u16 left, u16 right)
+{
+    if (KIND(left) == TK_ARRAY)
+        left = MAKE_POINTER_TYPE(TYPE_W(left, TYPE_TARGET), 0, 0);
+    u8 same = TYPES_COMPATIBLE(left, right, 0);
+    if (!same) {
+        if ((KIND_FLAGS(left) & 0x14) && (TYPE_B(left, TYPE_ATTRS) & 0x20))
+            same = TYPES_COMPATIBLE(TYPE_W(left, TYPE_TARGET), right, 0);
+        if (!same && (KIND_FLAGS(right) & 0x14) && (TYPE_B(right, TYPE_ATTRS) & 0x20))
+            same = TYPES_COMPATIBLE(left, TYPE_W(right, TYPE_TARGET), 0);
+    }
+    return same;
+}
+
+/* initializes tree of type from the argument list node: a constructor call when force is
+   set or the class has constructors (flag selects the base-subobject form); otherwise a
+   plain initialization from the first argument, more than one argument, or none, being
+   an error (the extra arguments are freed) */
+u16 BUILD_INIT_CALL(u16 tree, u16 type, u16 node, u8 force, u8 flag)
+{
+    if (force || ((KIND_FLAGS(type) & 0x40) && (TYPE_B(type, TYPE_ATTRS) & 4)))
+        return flag ? BUILD_BASE_CONSTRUCTOR_CALL(tree, type, node) : BUILD_CONSTRUCTOR_CALL(tree, type, node);
+    if (!node)
+        return REPORT_EXPR_ERROR_PLAIN(MSG_EXTERN_VARIABLE_CANNOT, tree);
+    u16 result = MAKE_BINARY_NODE(5, tree, E(node, EXPR_RIGHT));
+    u16 next = E(node, EXPR_LEFT);
+    FREE_EXPR_NODE(node);
+    if (next)
+        REPORT_DIAGNOSTIC_AT(MSG_EXTERN_VARIABLE_CANNOT, 0, 0, E(E(next, EXPR_RIGHT), EXPR_SRC_LINE), 0);
+    while (next) {
+        FREE_EXPR_TREE(E(next, EXPR_RIGHT));
+        node = next;
+        next = E(next, EXPR_LEFT);
+        FREE_EXPR_NODE(node);
+    }
+    return result;
+}
+
+/* tree.~type(flags) for one object.  Unless flags bit 2 is set, the destructor name is
+   qualified by type, which makes the call non-virtual */
+u16 BUILD_SINGLE_DTOR_CALL(u16 tree, u16 type, i16 flags)
+{
+    u16 count = MAKE_LIST_NODE(MAKE_INT_CONSTANT(INT_TYPE, flags), 0);
+    u16 node = BUILD_SPECIAL_MEMBER_CALL(6, tree, count);
+    if (!(flags & 2))
+        E(E(E(node, EXPR_LEFT), EXPR_RIGHT), EXPR_RIGHT) = type;
+    return node;
+}
+
+/* the start of a constructor: this ? 0 : (this = new ...), so a constructor called with a
+   null this allocates its own object.  The allocation stores to CTOR_THIS_SYMBOL; the test
+   reads symbol */
+u16 BUILD_THIS_ALLOC_IF_NULL(u16 symbol, u16 type)
+{
+    u16 node = BUILD_THIS_ALLOCATION(CTOR_THIS_SYMBOL, type);
+    u16 name = BUILD_THIS_NODE(symbol);
+    return MAKE_CONDITIONAL_NODE(0x6B, name, MAKE_INT_CONSTANT(INT_TYPE, 0), node);
+}
+
+/* a symbol node for the this parameter symbol, typed as a pointer to the class
+   (const-qualified when the this type has attribute bit 1), with node flag 1 set */
+u16 BUILD_THIS_NODE(u16 symbol)
+{
+    u16 node = MAKE_SYMBOL_NODE(symbol);
+    u16 type = MAKE_POINTER_TYPE(TYPE_W(SYM_W(symbol, SYM_TYPE), TYPE_TARGET), KIND(SYM_W(symbol, SYM_TYPE)), 0);
+    E(node, EXPR_TYPE) = type;
+    if (TYPE_B(SYM_W(symbol, SYM_TYPE), TYPE_ATTRS) & 1) {
+        type = ADD_CV_QUALIFIERS(E(node, EXPR_TYPE), 0, 1);
+        E(node, EXPR_TYPE) = type;
+    }
+    EXPR_B(node, EXPR_NODE_FLAGS) = 1;
+    return node;
+}
+
+/* *(type **)((char *)&tree + offset), the virtual base pointer stored at offset inside the
+   object tree */
+u16 BUILD_VBASE_ADDRESS(u16 tree, i16 offset, u16 type)
+{
+    u16 node = MAKE_CAST_NODE(CHAR_POINTER_TYPE, MAKE_UNARY_NODE(0x1D, tree));
+    node = MAKE_BINARY_NODE(0x16, node, MAKE_INT_CONSTANT(INT_TYPE, offset));
+    u16 pointer = MAKE_POINTER_TYPE(type, 0, 0);
+    return MAKE_UNARY_NODE(0x18, MAKE_CAST_NODE(MAKE_POINTER_TYPE(pointer, 0, 0), node));
+}
+
+/* 1 when a value of type right cannot be converted to type left: not compatible directly,
+   nor through a reference on either side, and no user conversion is found */
+u8 CANNOT_CONVERT_TYPES(u16 right, u16 left)
+{
+    if (C7_TYPE_COMPAT(right, left, 0)
+        || ((KIND_FLAGS(right) & 0x14) && (TYPE_B(right, TYPE_ATTRS) & 0x20) && C7_TYPE_COMPAT(TYPE_W(right, TYPE_TARGET), left, 0)))
+        return 0;
+    if ((KIND_FLAGS(left) & 0x14) && (TYPE_B(left, TYPE_ATTRS) & 0x20))
+        left = TYPE_W(left, TYPE_TARGET);
+    return FIND_USER_CONVERSION(right, left, 0, 0, 0) == 0;
+}
+
+/* frees a whole list of BASE records (for example the copy made by COLLECT_VBASES) */
+void FREE_PARAM_LIST(u16 node)
+{
+    while (node) {
+        u16 cur = node;
+        node = BASE_W(node, BASE_NEXT);
+        POOL_FREE_ITEM(BASE_LIST_SEG_P, cur);
+    }
+}
+
+/* 1 if the list of cells starting at node holds value (record 0 is the sentinel) */
+u8 LIST_CONTAINS_VALUE(u16 value, u16 node)
+{
+    if (node == 0)
+        return 0;
+    CONS_W(0, CONS_VALUE) = value;
+    while (CONS_W(node, CONS_VALUE) != value)
+        node = CONS_W(node, CONS_NEXT);
+    return node != 0;
+}
+
+/* 1 if two member function types take the same parameters after this, with the same
+   ellipsis flag and the same const/volatile of this.  A function without a prototype
+   (flag 8) matches anything */
+u8 SAME_SIGNATURE(u16 left, u16 right)
+{
+    u8 same = 0;
+    if ((TYPE_B(left, TYPE_FUNC_FLAGS) | TYPE_B(right, TYPE_FUNC_FLAGS)) & 8)
+        same = 1;
+    else if ((TYPE_B(left, TYPE_FUNC_FLAGS) & 4) == (TYPE_B(right, TYPE_FUNC_FLAGS) & 4) && (TYPE_B(left, TYPE_ATTRS) & 3) == (TYPE_B(right, TYPE_ATTRS) & 3)) {
+        u16 a = FORMAL_W(TYPE_W(left, TYPE_PARAMS), FORMAL_NEXT);
+        u16 b = FORMAL_W(TYPE_W(right, TYPE_PARAMS), FORMAL_NEXT);
+        same = 1;
+        while (a && b && same) {
+            same = TYPES_COMPATIBLE(FORMAL_W(a, FORMAL_TYPE), FORMAL_W(b, FORMAL_TYPE), 0);
+            a = FORMAL_W(a, FORMAL_NEXT);
+            b = FORMAL_W(b, FORMAL_NEXT);
+        }
+        same = same && a == b;
+    }
+    return same;
 }

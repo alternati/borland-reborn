@@ -13,7 +13,11 @@
 
    Carried from bc20/port/src/cpp/cppcast.c, TCC.EXE's code being close to BCC.EXE's
    (carry.tsv: similar; tools/carrylist.py): CONVERT_CLASS_TO_SCALAR (the same but for names
-   and constants); the file's other functions are not translated yet. */
+   and constants); the file's other functions are not translated yet.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   ANALYZE_TEMP_OBJECT_NODE (the source the same); CONVERT_CLASS_TO_INTEGRAL,
+   RESOLVE_SYMBOL_NODE (the same but for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -21,6 +25,9 @@
 #include "msg.h"
 #include "protos.h"
 #include "calls.h"
+#include "fields.h"
+#include "token.h"
+#include "exprop.h"
 
 #define E(n, o) EXPR_W((n), (o))
 #define KIND(t) TYPE_W((t), TYPE_KIND)
@@ -64,4 +71,86 @@ u16 CONVERT_CLASS_TO_SCALAR(u16 input)
     u16 result = W(expression);
     scratch_release(mark);
     return result;
+}
+
+/* a node standing for type(args) (EXPR_TYPE the class, EXPR_RIGHT the arguments) becomes a
+   constructed temporary; context is the object to construct into if it fits */
+u16 ANALYZE_TEMP_OBJECT_NODE(u16 expression, u16 context)
+{
+    u16 result = CONSTRUCT_TEMP_OBJECT(E(expression, EXPR_TYPE), E(expression, EXPR_RIGHT), context);
+    FREE_EXPR_NODE(expression);
+    return result;
+}
+
+/* an expression wanted as an int; a class value is converted with a conversion function
+   (APPLY_CONVERSION_FUNCTION mask 1, integral types).  Used for switch selectors */
+u16 CONVERT_CLASS_TO_INTEGRAL(u16 expression)
+{
+    expression = CONVERT_TO_RVALUE(ANALYZE_EXPRESSION(expression, INT_TYPE, 0));
+    if (CPP_MODE && (EXPR_FLAGS_AT(KIND(E(expression, EXPR_TYPE))) & 0x40))
+        expression = APPLY_CONVERSION_FUNCTION(expression, 1, 0);
+    return expression;
+}
+
+#define IS_POINTER(t) (EXPR_FLAGS_AT(KIND(t)) & 0x14)
+
+#define TO_FUNCTION(t) (IS_POINTER(t) && KIND(TYPE_W((t), TYPE_TARGET)) == TK_FUNCTION)
+
+/* finishes symbol node expression (EXPR_LEFT is the symbol); type is the type the value is
+   wanted as, or 0.  A parameter of a class with constructors gets a reference type.  An
+   overloaded function name is resolved with FIND_MATCHING_OVERLOAD when type is a function
+   or pointer to function; without such a type the name is ambiguous.  Marks the result with
+   node flag 1 */
+u16 RESOLVE_SYMBOL_NODE(u16 expression, u16 type)
+{
+    u16 symbol = E(expression, EXPR_LEFT);
+    u16 base = SYM_W(symbol, SYM_TYPE);
+    switch (SYM_B(symbol, SYM_STORAGE_CLASS) >> 3) {
+    case 6:
+        if ((EXPR_FLAGS_AT(KIND(base)) & 0x40) && (TYPE_B(base, TYPE_ATTRS) & 4)) {
+            u16 reference = MAKE_POINTER_TYPE(base, 0, 1);
+            E(expression, EXPR_TYPE) = reference;
+        }
+        break;
+    case 15:
+        expression = MAKE_INT_CONSTANT(base, (i16)SYM_W(symbol, SYM_CONST_VALUE));
+        break;
+    case 9:
+        FREE_EXPR_NODE(expression);
+        if (EXPR_FLAGS_AT(KIND(base)) & 1)
+            expression = MAKE_INT_CONSTANT(base, SYM_L(symbol, SYM_CONST_VALUE));
+        else {
+            u16 mark = scratch_mark();
+            farptr real = scratch_alloc(10);
+            RTL_MEMMOVE(real, MK_FP(SYMBOL_POOL_SEG, symbol + SYM_CONST_VALUE), 10);
+            expression = MAKE_REAL_CONSTANT(base, real);
+            scratch_release(mark);
+        }
+        break;
+    case 1: case 2: case 3: case 4: case 5:
+        if (KIND(SYM_W(symbol, SYM_TYPE)) == TK_FUNCTION && SYM_W(symbol, SYM_NEXT_OVERLOAD) && type) {
+            if (TO_FUNCTION(type) || KIND(type) == TK_FUNCTION) {
+                symbol = FIND_MATCHING_OVERLOAD(E(expression, EXPR_LEFT), type);
+                if (!symbol)
+                    expression = REPORT_EXPR_ERROR(MSG_COULD_NOT_FIND_MATCH, (farptr)FORMAT_TYPE(type), 0, expression);
+                else {
+                    E(expression, EXPR_LEFT) = symbol;
+                    E(expression, EXPR_TYPE) = SYM_W(symbol, SYM_TYPE);
+                }
+            } else {
+                farptr first = FORMAT_SYMBOL(symbol);       /* pascal: left to right */
+                farptr second = FORMAT_SYMBOL(SYM_W(symbol, SYM_NEXT_OVERLOAD));
+                expression = REPORT_EXPR_ERROR(MSG_AMBIGUITY_BETWEEN, first, (i32)second, expression);
+            }
+        }
+        break;
+    case 14: {
+        E(expression, EXPR_LEFT) = SYM_W(symbol, SYM_ALIAS_OBJECT);
+        u16 field = MAKE_FIELD_REF_NODE(SYM_W(symbol, SYM_ALIAS_MEMBER));
+        expression = MAKE_BINARY_NODE(0x2F, expression, field);
+        return ANALYZE_EXPRESSION(expression, 0, 0);
+    }
+    }
+    EXPR_B(expression, EXPR_NODE_FLAGS) |= 1;
+    return expression;
 }

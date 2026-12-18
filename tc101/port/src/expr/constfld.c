@@ -10,7 +10,10 @@
 
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    LOG2_POWER_OF_TWO, REPORT_CONSTANT_TOO_LARGE (the source the same); FOLD_ADDRESS_OFFSET,
-   HOIST_SIDE_EFFECTS (the same but for names and constants). */
+   HOIST_SIDE_EFFECTS (the same but for names and constants).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   NARROW_FAR_POINTER (the same but for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -22,6 +25,8 @@
 #include "calls.h"
 #include "overflow.h"
 #include "longops.h"
+#include "fields.h"
+#include "token.h"
 
 #define KIND(n) EXPR_W((n), EXPR_KIND)
 
@@ -181,4 +186,22 @@ i16 LOG2_POWER_OF_TWO(u32 value)
     if (value)
         return -1;
     return bit;
+}
+
+#define TYPE_OF(n) EXPR_W((n), EXPR_TYPE)
+
+/* when every value the far pointer expression can have lies in one known segment
+   (FAR_POINTER_NARROW_MASK gives its near pointer mode), the tree retyped to a near
+   pointer of that mode and folded again; not when DATA and BSS are in different groups */
+u16 NARROW_FAR_POINTER(u16 node)
+{
+    if (DATA_BSS_GROUPS_DIFFER)
+        return node;
+    i16 mask = FAR_POINTER_NARROW_MASK(node);
+    if (mask) {
+        u16 near_type = NEW_POINTER_TYPE(TYPE_W(TYPE_OF(node), TYPE_C_TARGET), 13, 0, 0, mask);
+        RETYPE_POINTER_TREE(node, near_type);
+        node = FOLD_EXPRESSION(node);
+    }
+    return node;
 }

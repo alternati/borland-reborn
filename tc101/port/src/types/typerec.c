@@ -19,7 +19,16 @@
 
    1.01: ARRAY_DATA_LENGTH is a static far function with no row in the target table;
    tools/record.py's INNER_BODIES gives its offset (ovr133:06FD), so that
-   ALLOC_ARRAY_SEGMENTS' and RESERVE_ARRAY_STORAGE's recordings stop at it. */
+   ALLOC_ARRAY_SEGMENTS' and RESERVE_ARRAY_STORAGE's recordings stop at it.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   TYPE_ALIGNMENT_OR_HUGE_PAD, RESERVE_ARRAY_REMAINDER, KIND_TIMES_10, MAKE_ENUM_TYPE,
+   NEW_FUNCTION_TYPE (the same but for names and constants).
+
+   1.01: the C layout by its names (TYPE_C_KIND 0, TYPE_C_ELEMENT 8, TYPE_C_ARRAY_HUGE 0Ah);
+   KIND_TIMES_10 multiplies by 12 (2.0: 10); MAKE_ENUM_TYPE's and NEW_FUNCTION_TYPE's
+   records (struct Cell10, Cell10_STOVR101) are 12 bytes under -a, their words at 4 and 6
+   and their bytes at 8 and 9 (2.0: 10 bytes; 3, 5, 7, 8). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -147,4 +156,83 @@ void ADVANCE_IF_SEGMENT_FULL(void)
         i16 stream = (i16)CALL_FAR(STREAM_HOOK, A16(0));
         CALL_FAR(STREAM_HOOK, A16(stream + 1));
     }
+}
+
+#define KIND_INFO(i) SB(fp_add(KIND_INFO_TABLE_P, (i)))
+
+/* for a huge array its padding byte count, else the alignment of its innermost kind */
+i16 TYPE_ALIGNMENT_OR_HUGE_PAD(u16 node)
+{
+    if (TYPE_B(node, TYPE_C_KIND) == TK_ARRAY && TYPE_B(node, TYPE_C_ARRAY_HUGE) != 0) {
+        u16 mark = scratch_mark();
+        farptr result = scratch_alloc(2);
+        ARRAY_DATA_LENGTH(node, result);
+        i16 value = (i16)W(result);
+        scratch_release(mark);
+        return value;
+    }
+    while (TYPE_B(node, TYPE_C_KIND) == TK_ARRAY)
+        node = TYPE_W(node, TYPE_C_ELEMENT);
+    return KIND_INFO(TYPE_B(node, TYPE_C_KIND) * 4 + 2);
+}
+
+/* after an initialiser filled the first offset elements of the huge array type, reserve
+   the rest, filling the current segment first */
+void RESERVE_ARRAY_REMAINDER(u16 node, u16 offset)
+{
+    u16 mark = scratch_mark();
+    farptr adjustment_p = scratch_alloc(2);
+    i32 remaining = ARRAY_DATA_LENGTH(TYPE_W(node, TYPE_C_ELEMENT), adjustment_p);
+    remaining -= W(adjustment_p);
+    scratch_release(mark);
+    remaining = (i32)((u32)remaining * (u32)(TYPE_L(node, TYPE_C_SIZE) - offset));
+    i32 chunk = 0x10000 - CURRENT_SEGMENT_SIZE();
+    for (;;) {
+        if (chunk > remaining)
+            chunk = remaining;
+        reserve(chunk);
+        remaining -= chunk;
+        if (!remaining)
+            break;
+        chunk = 0x10000;
+        ADVANCE_IF_SEGMENT_FULL();
+    }
+}
+
+/* probably the offset of a kind's 10-byte entry in some per-kind table */
+i16 KIND_TIMES_10(u8 kind)
+{
+    return (i16)(kind * 12);    /* 1.01: 12 (2.0: 10), whatever the name says */
+}
+
+/* a fresh 10-byte record in TYPE_POOL, zeroed */
+/* 1.01: TYPEREC.C's struct Cell10 and Cell10_STOVR101, padded under -a: 12 bytes (2.0: 10),
+   their words at +4 and +6 (2.0: +3 and +5), the bytes after them at +8 and +9 (2.0: +7, +8) */
+static u16 new_record(void)
+{
+    u16 node = POOL_ALLOC_REUSE(TYPE_POOL_P, 12);
+    RTL_MEMSET(TP(node), 0, 12);
+    return node;
+}
+
+/* a new enum type (kind 15h, size 2) with value in the word at +6 */
+u16 MAKE_ENUM_TYPE(u16 value)
+{
+    u16 node = new_record();
+    B(TP(node)) = 0x15;
+    W(TP(node + 6)) = value;
+    W(TP(node + 4)) = 2;
+    return node;
+}
+
+/* a function type: return type, parameter list, calling convention, flags */
+u16 NEW_FUNCTION_TYPE(u16 first, u16 second, u8 third, i16 fourth)
+{
+    u16 node = new_record();
+    B(TP(node)) = 0x12;
+    W(TP(node + 4)) = first;
+    W(TP(node + 6)) = second;
+    B(TP(node + 9)) = (u8)fourth;
+    B(TP(node + 8)) = third;
+    return node;
 }

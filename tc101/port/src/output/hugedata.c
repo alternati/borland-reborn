@@ -14,7 +14,10 @@
 
    Carried from bc20/port/src/output/hugedata.c, TCC.EXE's code being close to BCC.EXE's
    (carry.tsv: similar; tools/carrylist.py): DEFINE_HUGE_DATA_SEGMENTS, EMIT_DATA_SPANS,
-   NEXT_DATA_BANK (the source the same); the file's other functions are not translated yet. */
+   NEXT_DATA_BANK (the source the same); the file's other functions are not translated yet.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   C17MEASURE, BEGIN_ARRAY_DATA (the same but for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -84,4 +87,52 @@ void EMIT_DATA_SPANS(i32 remaining, u8 advance)
         chunk = 0x10000L;
         NEXT_DATA_BANK(advance);
     }
+}
+
+/* the size in bytes of the (possibly multi-dimensional) array type type, plus the padding
+   described above; adjustment receives the padding (0 if none or if the object fits in 64
+   KB).  For arrays the long at TYPE_PARAMS holds the element count */
+i32 C17MEASURE(u16 type, farptr adjustment)
+{
+    i32 length = 1;
+    while (TYPE_W(type, TYPE_KIND) == 0x11) {
+        length *= TYPE_L(type, TYPE_PARAMS);
+        type = TYPE_W(type, TYPE_TARGET);
+    }
+    i32 element_size = TYPE_SIZE(type);
+    length *= element_size;
+    W(adjustment) = 0;
+    if (length <= 0x10000L)
+        return length;
+    i32 padding = LOG2_POWER_OF_TWO((u32)element_size);
+    if (padding < 0) {
+        padding = 0x10000L % element_size;
+        if (length + padding > 0x20000L)
+            REPORT_CURRENT_TOKEN(MSG_ARRAY_SIZE_TOO_LARGE);
+        length += padding;
+        W(adjustment) = (u16)padding;
+    }
+    return length;
+}
+
+static u16 symbol_segment(u16 prepared) { return (u16)CALL_FAR(GET_SYMBOL_SEGMENT_HOOK, A16(prepared)); }
+
+/* starts writing the initializer of far array symbol: defines its segments if it has none
+   yet (segment FFFFh), switches output to its first segment, places the label and the
+   padding.  Returns the previously selected stream so the caller can switch back */
+u16 BEGIN_ARRAY_DATA(u16 symbol)
+{
+    if (!NO_ERRORS_YET)
+        return 0;
+    u16 prepared = PREPARE_SYMBOL(symbol);
+    if (symbol_segment(prepared) == 0xFFFF) {
+        u16 segment = DEFINE_HUGE_DATA_SEGMENTS(SYM_W(symbol, SYM_TYPE));
+        CALL_FAR(SET_SYMBOL_SEGMENT_HOOK, A16(prepared), A16(segment));
+    }
+    u16 previous = stream(symbol_segment(prepared));
+    CALL_FAR(DEFINE_SYMBOL_HERE_HOOK, A16(prepared));
+    i32 element_size = TYPE_SIZE(TYPE_W(SYM_W(symbol, SYM_TYPE), TYPE_TARGET));
+    if (LOG2_POWER_OF_TWO((u32)element_size) < 0)
+        reserve((u16)(0x10000L % element_size));
+    return previous;
 }

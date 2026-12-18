@@ -26,7 +26,13 @@
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    EMIT_DB_LINE, EMIT_PUSH_RETURN_ADDRESS_ASM, EMIT_SWITCH_TABLE_LOAD_ASM, EMIT_ASM_HEADER,
    EMIT_DEBUG_B_DIRECTIVE, EMIT_DEBUG_E_DIRECTIVE, EMIT_HEX_BYTE, EMIT_THIS_ADJUST_THUNK_ASM
-   (the source the same). */
+   (the source the same).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   INSN_OPERAND_FORMAT, OPERAND_SIZE (the same but for names and constants).
+
+   1.01: an operand's value at +6, its symbol at +8 (2.0: +5, +7); the code-op entries are
+   OPINFO_RECSIZE, 20 bytes, flags at 4 and sizes at 8 (2.0: 19, 3, 7). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -149,4 +155,71 @@ void EMIT_ASM_HEADER(void)
     EMIT_PROC_BEGIN(BSS_SEGMENT_ID);
     PUT_CODE_STRING(STR_B_LABEL_BYTE_B_W_LABEL_WORD_P);
     LINE_MARK_LAST_FILE = 0;
+}
+
+/* the operand type (a type kind, used for "byte ptr" and register width) of instruction
+   index, from byte 8 of its descriptor through ASM_OPERAND_FORMAT_MAP */
+i16 INSN_OPERAND_FORMAT(i16 index)
+{
+    return ASM_OPERAND_FORMAT_MAP_AT(OPCODE_DESC_BYTE8_AT(index * OPINFO_RECSIZE));
+}
+
+/* an assembler operand (FIRST_ASM_OPERAND, SECOND_ASM_OPERAND: 9 bytes at a DS offset):
+   kind, index (segment register), scale (second address register), reg (register or
+   base), offset, symbol */
+#define OPD_KIND(o) W(DSPTR(o))
+
+#define OPD_INDEX(o) SB(DSPTR((o) + 2))
+
+#define OPD_SCALE(o) SB(DSPTR((o) + 3))
+
+#define OPD_REG(o) SB(DSPTR((o) + 4))
+
+#define OPD_OFFSET(o) W(DSPTR((o) + 6))     /* 1.01: value at +6 (2.0: +5) */
+
+#define OPD_SYMBOL(o) W(DSPTR((o) + 8))     /* 1.01: symbol at +8 (2.0: +7) */
+
+/* an instruction descriptor (OPCODE_DESCRIPTOR_TABLE, 19 bytes): 0 the mnemonic (near), 2
+   the length class, 3 the flags, 7 and on the tail */
+#define DESC(op) fp_add(OPCODE_DESCRIPTOR_TABLE_P, (op) * OPINFO_RECSIZE)   /* 1.01: 20 (2.0: 19) */
+
+#define DESC_FLAGS(op) D(fp_add(DESC(op), OPINFO_FLAGS))
+
+#define DESC_TAIL(op, i) B(fp_add(DESC(op), OPINFO_SIZE + (i)))
+
+/* the bytes an operand adds to instruction type: an immediate (kind 4) 1 or 2 bytes (1
+   when the instruction takes a byte, or a sign-extended byte fits); kinds 2 and 3 (offset
+   or segment of a symbol) 2; a memory operand (kind 5) its displacement, 0, 1 or 2 bytes,
+   plus 1 for a segment override (index set).  Registers (kind 1) add nothing */
+i16 OPERAND_SIZE(u16 operand, u16 type)
+{
+    switch (OPD_KIND(operand)) {
+    case 4:
+        if (DESC_TAIL(type, 0) == 0)
+            return 1;
+        if ((DESC_FLAGS(type) & 0x8000) == 0)
+            return 2;
+        if ((i16)OPD_OFFSET(operand) > 127 || (i16)OPD_OFFSET(operand) < -128)
+            return 2;
+        return 1;
+    case 2:
+    case 3:
+        return 2;
+    case 5: {
+        i16 length = 0;
+        if (OPD_INDEX(operand) != -1)
+            length++;
+        if (OPD_SYMBOL(operand) != 0)
+            length += 2;
+        else if (OPD_REG(operand) == -1 && OPD_SCALE(operand) == -1)
+            length += 2;
+        else if ((i16)OPD_OFFSET(operand) < -128 || (i16)OPD_OFFSET(operand) > 127)
+            length += 2;
+        else if (OPD_OFFSET(operand) != 0)
+            length++;
+        return length;
+    }
+    default:
+        return 0;
+    }
 }

@@ -27,13 +27,22 @@
    names and constants).
 
    1.01: the floating code ops are one less than 2.0's: OPC_FSTP_ST0 8Fh, OPC_FLD_ST 8Bh,
-   OPC_FLD1 8Ah (2.0: 90h, 8Ch, 8Bh). */
+   OPC_FLD1 8Ah (2.0: 90h, 8Ch, 8Bh).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   EMIT_SAVED_REG_PUSHES (the same but for names and constants).
+
+   1.01: OPC_FLDZ is 89h (2.0: 8Ah). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
 #include "protos.h"
 #include "calls.h"
 #include "kind.h"
+#include "fields.h"
+#include "msg.h"
+#include "token.h"
+#include "exprop.h"
 
 /* the operand-reversed form of 8087 op value (29h-2Bh and 38h-3Ah up by 3, 2Ch-2Eh and
    3Bh-3Dh down by 3; probably FSUB/FSUBR and FDIV/FDIVR); other ops unchanged */
@@ -149,4 +158,13 @@ void EMIT_SAVED_REG_POPS(u16 mode)
         EMIT_INSN_NO_OPERANDS(0x8F);     /* 1.01: OPC_FSTP_ST0 is 8Fh (2.0: 90h) */
         count--;
     }
+}
+
+/* one FLDZ (8Ah) per bit of SAVED_REG_MASK, probably reserving 8087 stack slots at
+   function entry */
+void EMIT_SAVED_REG_PUSHES(void)
+{
+    for (u16 state = SAVED_REG_MASK; state != 0; state >>= 1)
+        if (state & 1)
+            EMIT_INSN_NO_OPERANDS(0x89 /* 1.01: OPC_FLDZ (2.0: 8Ah) */);
 }

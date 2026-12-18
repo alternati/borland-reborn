@@ -16,7 +16,12 @@
    ADVANCE_TOKEN (the same but for names and constants).
 
    1.01: a token record is 20 bytes, its words aligned (2.0: 19), so ADVANCE_TOKEN copies
-   20; the empty lookahead is TOK_NONE, 81h in 1.01 (2.0: 82h). */
+   20; the empty lookahead is TOK_NONE, 81h in 1.01 (2.0: 82h).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   PEEK_TOKEN (the same but for names and constants).
+
+   1.01: PEEK_TOKEN tests TOK_NONE, 81h (2.0: 82h). */
 #include "port.h"
 #include "data.h"
 #include "token.h"
@@ -61,4 +66,27 @@ void ADVANCE_TOKEN(void)
     KIND(TOKEN_TYPE_P) = TOK_NONE;      /* 1.01: 81h (2.0: 82h) */
     CURRENT_TOKEN = KIND(CURRENT_TOKEN_RECORD_P);
     STRING_TOKEN_PENDING = CURRENT_TOKEN == 0x34;
+}
+
+/* make sure TOKEN_TYPE holds the next token: from the innermost playback stream (finished
+   streams are popped; when all are, from the lexer), or the lexer, or a 0 token once end of
+   input was seen; recorded if recording is on */
+void PEEK_TOKEN(void)
+{
+    if (KIND(TOKEN_TYPE_P) != TOK_NONE)
+        return;
+    if ((i16)SCOPE_STACK_DEPTH > 0) {
+        for (STREAM_GET_TOKEN(C26_SCOPE_STACK_AT(SCOPE_STACK_DEPTH - 1), TOKEN_TYPE_P);
+             KIND(TOKEN_TYPE_P) == TOK_NONE;
+             STREAM_GET_TOKEN(C26_SCOPE_STACK_AT(SCOPE_STACK_DEPTH - 1), TOKEN_TYPE_P))
+            if (!--SCOPE_STACK_DEPTH)
+                break;
+        if (KIND(TOKEN_TYPE_P) == TOK_NONE)
+            LEX_NEXT_TOKEN();
+    } else if (END_OF_INPUT_SEEN)
+        KIND(TOKEN_TYPE_P) = 0;
+    else
+        LEX_NEXT_TOKEN();
+    if (RECORDING_TOKENS)
+        STREAM_PUT_TOKEN(TOKEN_RECORD_STREAM, TOKEN_TYPE_P);
 }

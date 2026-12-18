@@ -28,7 +28,14 @@
    (carry.tsv: similar; tools/carrylist.py): MORE_TYPE_WORDS, PARSE_OLD_STYLE_PARAMS (the
    same but for names and constants); the file's other functions are not translated yet.
 
-   1.01: MORE_TYPE_WORDS' "no token" is TOK_NONE, 81h (2.0: 82h). */
+   1.01: MORE_TYPE_WORDS' "no token" is TOK_NONE, 81h (2.0: 82h).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   BUILD_BASIC_TYPE, IS_VOID_PARAM_LIST, PARSE_DECL_SPECIFIERS, PARSE_ENUM_SPECIFIER (the
+   same but for names and constants).
+
+   1.01: TOK_NONE 81h; the token record 20 bytes; TYPE_KIND and TYPE_ATTRS at 1.01's
+   offsets. */
 #include <string.h>
 #include "port.h"
 #include "data.h"
@@ -39,6 +46,8 @@
 #include "protos.h"
 #include "calls.h"
 #include "variadic.h"
+#include "fields.h"
+#include "exprop.h"
 #define A(n, o) FORMAL_W((n), (o))
 #define TOKEN_TYPE W(TOKEN_TYPE_P)
 #define CURRENT_TOKEN_VALUE D(CURRENT_TOKEN_VALUE_P)
@@ -101,4 +110,212 @@ u8 MORE_TYPE_WORDS(u16 primary)
            (!CPP_MODE || CURRENT_TOKEN != TOK_IDENT ||
             (peek_kind() != 0x67 &&
              (primary == TOK_NONE || primary == 0x45 || primary == 0x3A || primary == 0x3C || primary == 0x40 || primary == 0x41)));
+}
+
+#define BCC_TYPE_AT(i) W(fp_add(D(BCC_TYPE_PTR_P), (i) * 2))
+
+/* the type-word record */
+struct Words { u16 primary, sign, size; u8 constant, changing; };
+
+/* the collected type words as a type: the basic type indexed in BCC_TYPE_PTR (char kinds
+   1 and 2, or PLAIN_CHAR_KIND for plain char; short 3, int 5, long 7, each +1 for
+   unsigned; float 9, double 10, long double 11, void 12), or type itself for a typedef name
+   or a struct specifier.  0 if no type was given at all.  const and volatile are then
+   added */
+u16 BUILD_BASIC_TYPE(u16 qualifiers, u16 size, u16 sign, u16 primary, u8 named, u16 type)
+{
+    struct Words words = { primary, sign, size, (u8)qualifiers, (u8)(qualifiers >> 8) };
+    u16 index = 0, result;
+    if (!named &&
+        (words.primary == 0x45 || words.primary == 0x3A || words.primary == 0x3C || words.primary == 0x40 ||
+         words.primary == 0x41 || ((words.constant || words.changing) && words.primary == TOK_NONE) ||
+         words.sign != TOK_NONE || words.size != TOK_NONE))
+        result = 0;
+    else {
+        if (!type)
+            return 0;
+        result = type;
+    }
+    if (!result) {
+        if (words.primary == 0x40 || words.primary == 0x41) {
+            if (words.size == 0x3F)
+                index = 11;
+            else if (words.primary == 0x41)
+                index = 10;
+            else
+                index = 9;
+        } else if (words.primary == 0x3A) {
+            if (words.sign == 0x3E)
+                index = 1;
+            else if (words.sign == 0x3D)
+                index = 2;
+            else
+                index = PLAIN_CHAR_KIND;
+        } else if (words.primary != TOK_NONE || words.sign != TOK_NONE || words.constant || words.changing || words.size != TOK_NONE) {
+            if (words.primary == 0x45)
+                index = 12;
+            else if (words.size == 0x3B)
+                index = 3;
+            else if (words.size == 0x3F)
+                index = 7;
+            else
+                index = 5;
+            if (words.sign == 0x3D)
+                ++index;
+        }
+        result = BCC_TYPE_AT(index);
+    }
+    return ADD_CV_QUALIFIERS(result, words.changing, words.constant);
+}
+
+#define T(n, o) TYPE_W((n), (o))
+
+/* nonzero if the current token is void or a typedef name for void (the caller then checks
+   that ')' follows, for "f(void)") */
+u8 IS_VOID_PARAM_LIST(void)
+{
+    return CURRENT_TOKEN == TOK_VOID ||
+           (CURRENT_TOKEN == TOK_IDENT && T(TYPE_LOOKUP((u16)CURRENT_TOKEN_VALUE), TYPE_KIND) == 0x0C);
+}
+
+#define TB(n, o) TYPE_B((n), (o))
+
+struct Spec { i8 first, second, third; };
+
+static struct Spec spec_at(farptr p)
+{
+    struct Spec s = { SB(p), SB(fp_add(p, 1)), SB(fp_add(p, 2)) };
+    return s;
+}
+
+static void store_spec(farptr p, struct Spec s)
+{
+    SB(p) = s.first;
+    SB(fp_add(p, 1)) = s.second;
+    SB(fp_add(p, 2)) = s.third;
+}
+
+#define WP(o) W(fp_add(words, (o)))
+
+#define WB(o) B(fp_add(words, (o)))
+
+#define PRIMARY WP(0)
+
+#define SIGN WP(2)
+
+#define SIZE WP(4)
+
+#define CONSTANT WB(6)
+
+#define CHANGING WB(7)
+
+/* declaration specifiers.  Outputs: *kind the storage-class or function-specifier token
+   (82h if none; static with inline gives inline), *modifier1 friend, *modifier2 virtual,
+   *type the base type (the caller passes a default in *type), *spec the modifiers attached
+   to a typedef name used as the type, *named 1 if the type was a typedef name.  context 0
+   allows a forward declaration "struct S;".  overload is obsolete and only warned about */
+void PARSE_DECL_SPECIFIERS(u16 context, farptr kind, farptr modifier1, farptr modifier2, farptr type, farptr spec,
+                           farptr named)
+{
+    /* the original frame from BP-0Ah: result, words at 2 */
+    u16 mark = scratch_mark();
+    farptr result = scratch_alloc(0x0A), words = fp_add(result, 2);
+    W(result) = W(type);
+    SB(spec) = 0;
+    SB(fp_add(spec, 1)) = 0;
+    SB(fp_add(spec, 2)) = 0;
+    PRIMARY = TOK_NONE;
+    SIGN = TOK_NONE;
+    SIZE = TOK_NONE;
+    CONSTANT = 0;
+    CHANGING = 0;
+    B(named) = 0;
+    W(kind) = TOK_NONE;
+    B(modifier1) = 0;
+    B(modifier2) = 0;
+    ENUM_BODY_TREE_FLAG = 0;
+    while (MORE_TYPE_WORDS(PRIMARY)) {
+        if (TYPE_FLAGS_AT(CURRENT_TOKEN) & 1) {
+            if (CURRENT_TOKEN == TOK_OVERLOAD) {
+                REPORT_CURRENT_TOKEN(MSG_OVERLOAD_NOW);
+                if (W(kind) == TOK_NONE)
+                    W(kind) = CURRENT_TOKEN;
+            } else if (CURRENT_TOKEN == TOK_FRIEND) {
+                if (B(modifier1))
+                    REPORT_CURRENT_TOKEN(MSG_HAS_ALREADY_BEEN);
+                B(modifier1) = 1;
+            } else if (CURRENT_TOKEN == TOK_VIRTUAL) {
+                if (B(modifier2))
+                    REPORT_CURRENT_TOKEN(MSG_HAS_ALREADY_BEEN);
+                B(modifier2) = 1;
+            } else if (CURRENT_TOKEN == TOK_INLINE && W(kind) == 0x35) {
+                W(kind) = CURRENT_TOKEN;
+            } else if (!(CURRENT_TOKEN == TOK_STATIC && W(kind) == 0x6B)) {
+                if (W(kind) != TOK_NONE && W(kind) != 0x6E)
+                    REPORT_CURRENT_TOKEN(MSG_TOO_MANY_STORAGE);
+                else
+                    W(kind) = CURRENT_TOKEN;
+            }
+            ADVANCE_TOKEN();
+        } else if (TYPE_FLAGS_AT(CURRENT_TOKEN) & 2) {
+            if (ACCEPT_TYPE_WORD(context, words, result))
+                break;
+        } else if (CURRENT_TOKEN == TOK_IDENT) {
+            W(result) = TYPE_LOOKUP((u16)CURRENT_TOKEN_VALUE);
+            if (PRIMARY == TOK_NONE && SIGN == TOK_NONE && SIZE == TOK_NONE) {
+                PRIMARY = 0x31;
+                B(named) = 1;
+                u16 symbol = LOOKUP_NAME((u16)CURRENT_TOKEN_VALUE);
+                store_spec(spec, spec_at(MK_FP(SYMBOL_POOL_SEG, symbol + SYM_STORAGE)));
+                if (W(result) && ((CONSTANT && (TB(W(result), TYPE_ATTRS) & 1)) || (CHANGING && (TB(W(result), TYPE_ATTRS) & 2))))
+                    REPORT_CURRENT_TOKEN(MSG_HAS_ALREADY_BEEN);
+                ADVANCE_TOKEN();
+            } else {
+                W(result) = 0;
+                break;
+            }
+        } else
+            REPORT_DIAGNOSTIC(MSG_NOT_LEGAL_HERE, (i32)NAME_TEXT_COPY(TOKEN_NAMES_AT(CURRENT_TOKEN)), 0);
+    }
+    u16 t = BUILD_BASIC_TYPE(CONSTANT | (u16)CHANGING << 8, SIZE, SIGN, PRIMARY, B(named), W(result));
+    W(type) = t;
+    scratch_release(mark);
+}
+
+#define S(n, o) SYM_W((n), (o))
+
+#define TOKEN_RECORD_SIZE 20    /* 1.01: 20 bytes (2.0: 19) */
+
+/* an enum specifier after its keyword: a body is built by ENUM_BUILD; "enum name" must
+   name an existing enum.  Returns the type or 0 */
+u16 PARSE_ENUM_SPECIFIER(void)
+{
+    u16 mark = scratch_mark();
+    farptr token = scratch_alloc(TOKEN_RECORD_SIZE + 1);
+    u8 present = 0;
+    u16 result = 0;
+    if (CURRENT_TOKEN == TOK_IDENT) {
+        for (int i = 0; i < TOKEN_RECORD_SIZE; i++)
+            B(fp_add(token, i)) = B(fp_add(CURRENT_TOKEN_RECORD_P, i));
+        present = 1;
+        ADVANCE_TOKEN();
+    } else
+        UNSET_BYTES(token, TOKEN_RECORD_SIZE);      /* the original passes it unset */
+    if (CURRENT_TOKEN == TOK_LBRACE) {
+        ENUM_BODY_TREE_FLAG = (u8)BCC_TREE_FLAG;
+        result = ENUM_BUILD(token, present);
+        if (PARAM_LIST_DEPTH)
+            REPORT_DIAGNOSTIC(MSG_DECLARE_PRIOR_USE, FORMAT_TYPE(result), 0);
+    } else if (present) {
+        u16 symbol = BCC_TYPE_PRIMARY(W(fp_add(token, 9)));
+        if (!symbol)
+            REPORT_TOKEN_DIAGNOSTIC(token, MSG_UNDEFINED_SYMBOL);
+        else if (T(S(symbol, SYM_TYPE), TYPE_KIND) == 0x15)
+            result = S(symbol, SYM_TYPE);
+        else
+            REPORT_TOKEN_DIAGNOSTIC(token, MSG_MUST_PREVIOUSLY_206);
+    } else
+        REPORT_CURRENT_TOKEN(MSG_IDENTIFIER_EXPECTED);
+    scratch_release(mark);
+    return result;
 }

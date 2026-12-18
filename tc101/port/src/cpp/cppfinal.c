@@ -27,13 +27,22 @@
 
    Carried from bc20/port/src/cpp/cppfinal.c, TCC.EXE's code being close to BCC.EXE's
    (carry.tsv: similar; tools/carrylist.py): C13DECLARATIONS, C13PENDING (the same but for
-   names and constants); the file's other functions are not translated yet. */
+   names and constants); the file's other functions are not translated yet.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   C13BIND, C13BINDINGS, C13WIDTH (the same but for names and constants).
+
+   1.01: C13WIDTH reads KIND_SIZE_TABLE at 38h (2.0: 3Ch). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
 #include "kind.h"
 #include "protos.h"
 #include "calls.h"
+#include "fields.h"
+#include "msg.h"
+#include "token.h"
+#include "exprop.h"
 #define QW(n, o) AT_W(PACKED_EXPR_POOL_SEG, (n) + (o))
 #define DW(n, o) AT_W(CONS_CELL_POOL_SEG, (n) + (o))
 #define CODE_SEGMENT_ID W(CODE_SEGMENT_ID_P)
@@ -89,4 +98,74 @@ void C13DECLARATIONS(void)
         LIST_CELL_FREE(node);
     }
     --SUPPRESS_WARNINGS_DEPTH;
+}
+
+#define BANK_SEGMENT(bank) W(bank)
+
+#define BW(n, o) AT_W(BANK_SEGMENT(C13_BIND_BANK_P), (n) + (o))
+
+/* makes the thunk symbol for a virtual table entry that must adjust this by offset before
+   jumping to function symbol: a temporary symbol (far when the function is far), recorded
+   with offset and function in a 6-byte entry of the bind bank for C13BINDINGS.  The
+   function is queued since its address is now needed */
+u16 C13BIND(u16 offset, u16 symbol)
+{
+    u16 binding = CREATE_TEMP_SYMBOL(INT_TYPE, 1);
+    u16 prepared = PREPARE_SYMBOL(binding);
+    CALL_FAR(SET_SYMBOL_SEGMENT_HOOK, A16(prepared), A16(0xFFFF));
+    if (TYPE_B(SYM_W(symbol, SYM_TYPE), TYPE_FUNC_FLAGS) & 1) {
+        SYM_B(binding, SYM_FLAGS) |= 0x80;
+        CLEAR_PREPARED_FLAGS(prepared, 4);
+        SET_PREPARED_FLAGS(prepared, 0x10);
+    }
+    u16 entry = POOL_ALLOC(C13_BIND_BANK_P, 6);
+    BW(entry, VTHUNK_ADJUST) = offset;
+    BW(entry, VTHUNK_FUNCTION) = symbol;
+    QUEUE_DEFERRED_SYMBOL(symbol);
+    BW(entry, VTHUNK_SYMBOL) = binding;
+    return binding;
+}
+
+#define BANK_USED(bank) W(fp_add((bank), 4))
+
+/* emits each thunk recorded by C13BIND: puts the thunk symbol in a near or far thunk
+   segment (C13LABEL, made on first use) and lets EMIT_THIS_ADJUST_THUNK_HOOK write code
+   that adds the offset to this and jumps to the function */
+void C13BINDINGS(u16 type)
+{
+    u16 normal_label = 0, special_label = 0, label;
+    u16 end = BANK_USED(C13_BIND_BANK_P);
+    for (u16 position = 0; position < end; position += 6) {
+        u16 special = (SYM_B(BW(position, VTHUNK_SYMBOL), SYM_FLAGS) & 0x80) != 0;
+        if (special) {
+            if (!special_label)
+                special_label = C13LABEL(type, 1);
+            label = special_label;
+        } else {
+            if (!normal_label)
+                normal_label = C13LABEL(type, 0);
+            label = normal_label;
+        }
+        u16 prepared = PREPARE_SYMBOL(BW(position, VTHUNK_SYMBOL));
+        CALL_FAR(SET_SYMBOL_SEGMENT_HOOK, A16(prepared), A16(label));
+        u16 saved = SELECT_SYMBOL_STREAM(BW(position, VTHUNK_SYMBOL));
+        prepared = PREPARE_SYMBOL(BW(position, VTHUNK_FUNCTION));                 /* pascal: left to right */
+        u16 offset = BW(position, VTHUNK_ADJUST);
+        i16 width = C13WIDTH(SYM_W(BW(position, VTHUNK_FUNCTION), SYM_TYPE));
+        CALL_FAR(EMIT_THIS_ADJUST_THUNK_HOOK, A16(prepared), A16(offset), A16(special), A16(width));
+        SET_STREAM(saved);
+    }
+}
+
+/* extra stack distance to this for a thunk of function type type: when the function
+   returns a class through a hidden pointer (a class with constructors, or one whose size
+   is not 1, 2 or 4), KIND_SIZE_TABLE[60], else 0 */
+i16 C13WIDTH(u16 type)
+{
+    u16 result_type = TYPE_W(type, TYPE_TARGET);
+    u16 width = (u16)TYPE_SIZE(result_type);
+    if ((EXPR_FLAGS_AT(TYPE_W(result_type, TYPE_KIND)) & 0x40)
+        && ((TYPE_B(result_type, TYPE_ATTRS) & 4) || (width != 1 && width != 2 && width != 4)))
+        return KIND_SIZE_TABLE_AT(0x38 /* 1.01 (2.0: 3Ch) */);
+    return 0;
 }

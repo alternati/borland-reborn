@@ -20,7 +20,10 @@
 
    Carried from bc20/port/src/output/asmsyms.c, TCC.EXE's code being close to BCC.EXE's
    (carry.tsv: similar; tools/carrylist.py): DEBUG_NUMBERS (the source the same); the file's
-   other functions are not translated yet. */
+   other functions are not translated yet.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   C56_EMIT_NAME (the same but for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -55,4 +58,57 @@ void DEBUG_NUMBERS(i16 count)
     }
     PUT_CODE_STRING(DEBUG_SUFFIX_P);
     DEBUG_STATE = saved;
+}
+
+#define OPTION_UNDERSCORES B(OPTION_UNDERSCORES_P)
+
+#define STORAGE_CLASS(node) (SYM_B((node), 7) >> 3)
+
+static i16 symbol_segment(u16 name) { return (i16)CALL_FAR(GET_SYMBOL_SEGMENT_HOOK, A16(name)); }
+
+static u16 symbol_index(u16 name) { return (u16)CALL_FAR(SYMBOL_INDEX_HOOK, A16(name)); }
+
+static u8 element_kind(u16 name) { return (u8)CALL_FAR(SYMBOL_ELEMENT_KIND_HOOK, A16(name)); }
+
+/* the text of name record name */
+static farptr name_text(u16 name)
+{
+    return MK_FP(W(DSPTR(NAME_W(name, 4))), NAME_W(name, 2));
+}
+
+/* writes the assembly spelling of prepared symbol name (see the overview).  Class 3 is
+   written as is (after an optional '@'); class 4 as "d@+n", "b@+n", or with "w+" for kinds
+   above 2; a pascal name (C56_NAME_FLAGS 64) in upper case; else '_' is added under -u
+   unless the name is mangled */
+void C56_EMIT_NAME(u16 name)
+{
+    u16 node = GET_PREPARED_SYMBOL(name);
+    i16 special = NEEDS_CPP_MANGLING(node);
+    farptr text = special ? MANGLE_SYMBOL_NAME(node) : STRING_COPY(BCC_DEBUG_NAME_P, name_text(SYM_W(node, SYM_NAME)));
+    if (GET_PREPARED_FLAGS(name) & 256)
+        PUT_CODE_CHAR('@');
+    if (STORAGE_CLASS(node) == 3) {
+        PUT_CODE_STRING(text);
+        return;
+    }
+    if (STORAGE_CLASS(node) == 4) {
+        if (symbol_segment(name) == (i16)DATA_SEGMENT_ID)
+            PUT_CODE_STRING(C56_DATA_MARK_P);
+        else
+            PUT_CODE_STRING(STR_BSS_BASE_LABEL_P);
+        if (element_kind(name) <= 2)
+            PUT_CODE_STRING(C56_PLUS_P);
+        else
+            PUT_CODE_STRING(C56_WORD_MARK_P);
+        EMIT_DECIMAL(symbol_index(name));
+        return;
+    }
+    if (C56_NAME_FLAGS(name) & 64) {
+        for (; SB(text); text = fp_add(text, 1))
+            PUT_CODE_CHAR((i16)RTL_TOUPPER(SB(text)));
+        return;
+    }
+    if (!special && OPTION_UNDERSCORES)
+        PUT_CODE_CHAR('_');
+    PUT_CODE_STRING(text);
 }

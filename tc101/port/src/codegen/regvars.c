@@ -14,12 +14,23 @@
    Carried from bc20/port/src/codegen/regvars.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): LOWEST_SET_BIT_INDEX (the source the same); MARK_BLOCK_TREE_REGISTERS
    (1.01's source naming fields and constants that 2.0's wrote as offsets and numbers); the
-   file's other functions are not translated yet. */
+   file's other functions are not translated yet.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   ASSIGN_REGISTER_VARIABLES, FIND_OR_ADD_VARIABLE (the same but for names and constants).
+
+   1.01: a variable entry is VAR_RECSIZE, 1Eh (2.0: 1Dh); bc20/port's EXPLAIN tracing is
+   left out. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
 #include "protos.h"
 #include "calls.h"
+#include "fields.h"
+#include "msg.h"
+#include "token.h"
+#include "kind.h"
+#include "exprop.h"
 
 /* the number of the lowest set bit of value (which must not be 0), the first register in a
    register mask */
@@ -41,4 +52,91 @@ void MARK_BLOCK_TREE_REGISTERS(u16 node, u16 flags)
         MARK_BLOCK_TREE_REGISTERS(CNODE_W(node, CNODE_SCOPE_CHILD), flags);
         node = CNODE_W(node, CNODE_SCOPE_SIBLING);
     }
+}
+
+#define MASK_BIT(n) ((u16)(1u << ((n) & 31)))
+
+/* assigns registers to the best-scoring variables of the current function, one at a time,
+   while FREE_REGISTER_MASK leaves registers.  Each winner gets VAR_FLAGS 2 and its
+   register, the front end is told, and the register is added to FUNCTION_CLAIMED_REG_MASK,
+   to the owning scope's own registers, to the register mask of that scope and all enclosing
+   ones, and to every nested scope */
+void ASSIGN_REGISTER_VARIABLES(void)
+{
+    u16 root = FUNCTION_OUTER_SCOPE_BLOCK;
+    if (!FREE_REGISTER_MASK())
+        return;
+    /* the original frame from BP-0Ch: flag at 1, count at 2, symbol at 4, node at 6 */
+    u16 mark = scratch_mark();
+    farptr v = scratch_alloc(0x0C);
+    farptr flag = fp_add(v, 1), count = fp_add(v, 2), symbol = fp_add(v, 4), node = fp_add(v, 6);
+    for (;;) {
+        W(node) = 0;
+        W(symbol) = 0;
+        W(count) = 1;
+        SB(flag) = 0;
+        FIND_BEST_REGISTER_VARIABLE(root, count, symbol, node, flag);
+        u16 entry = W(symbol);
+        if (!entry)
+            break;
+        VAR_B(entry, VAR_FLAGS) |= 2;
+        VAR_B(entry, VAR_REGISTER) = B(flag);
+        if (VAR_W(entry, VAR_SYMBOL))
+            CALL_FAR(REGVAR_ASSIGNED_HOOK, A16(VAR_W(entry, VAR_SYMBOL)), A16((i16)SB(flag)));
+        u16 bit = MASK_BIT(SB(flag));
+        FUNCTION_CLAIMED_REG_MASK |= bit;
+        CNODE_W(W(node), CNODE_SCOPE_OWN_REGS) |= bit;
+        for (u16 scope = W(node); scope; scope = CNODE_W(scope, CNODE_SCOPE_PARENT))
+            CNODE_W(scope, CNODE_SCOPE_REG_MASK) |= bit;
+        MARK_BLOCK_TREE_REGISTERS(CNODE_W(W(node), CNODE_SCOPE_CHILD), bit);
+    }
+    scratch_release(mark);
+}
+
+/* the variable-table entry of front-end symbol name, created on first use, or a new unnamed
+   temporary of type kind kind when name is 0 (owned by the outermost scope, symbol kind 5).
+   A new named entry records the symbol's type, type kind, segment, symbol kind (3/4 global,
+   5 auto, 6 parameter) and the current scope.  flags: 8 declared register, 2 and 10h set
+   VAR_FLAGS 80h and 1.  Globals, every non-register variable under OPTION_REGISTER_VARS 2,
+   and parameters under calling convention 4 stay in memory (4) */
+u16 FIND_OR_ADD_VARIABLE(u16 name, u8 kind, u8 flags)
+{
+    if (name) {
+        u16 entry = (u16)CALL_FAR(GET_SYMBOL_VARIABLE_HOOK, A16(name));
+        if (entry)
+            return entry;
+    }
+    u16 entry = POOL_ALLOC(VARIABLE_TABLE_SEG_P, VAR_RECSIZE);
+    RTL_MEMSET(MK_FP(VARIABLE_TABLE_SEG, entry), 0, VAR_RECSIZE);
+    VAR_W(entry, VAR_SYMBOL) = name;
+    VAR_B(entry, VAR_PREFERRED_REG) = 0xFF;
+    if (!name) {
+        VAR_W(entry, VAR_SCOPE_BLOCK) = FUNCTION_OUTER_SCOPE_BLOCK;
+        VAR_B(entry, VAR_TYPE_KIND) = kind;
+        VAR_B(entry, VAR_SYMBOL_KIND) = 5;
+        return entry;
+    }
+    CALL_FAR(SET_SYMBOL_VARIABLE_HOOK, A16(name), A16(entry));
+    u16 type = (u16)CALL_FAR(TYPE_HOOK, A16(name));
+    VAR_W(entry, VAR_TYPE) = type;
+    u8 type_kind = (u8)CALL_FAR(GET_TYPE_KIND_HOOK, A16(VAR_W(entry, VAR_TYPE)));
+    VAR_B(entry, VAR_TYPE_KIND) = type_kind;
+    u16 segment = (u16)CALL_FAR(GET_SYMBOL_SEGMENT_HOOK, A16(name));
+    VAR_W(entry, VAR_SEGMENT) = segment;
+    i16 category = (i16)CALL_FAR(GET_SYMBOL_KIND_HOOK, A16(name));
+    VAR_B(entry, VAR_SYMBOL_KIND) = (u8)category;
+    VAR_W(entry, VAR_SCOPE_BLOCK) = CURRENT_SCOPE_BLOCK;
+    if (category == 6 && CODEGEN_CALL_CONV == 4)
+        VAR_B(entry, VAR_FLAGS) = 4;
+    else if (flags & 8)
+        VAR_B(entry, VAR_FLAGS) = 8;
+    else if (OPTION_REGISTER_VARS == 2 || (category != 6 && category != 5))
+        VAR_B(entry, VAR_FLAGS) = 4;
+    if (flags & 2)
+        VAR_B(entry, VAR_FLAGS) |= 0x80;
+    if (flags & 0x10)
+        VAR_B(entry, VAR_FLAGS) |= 1;
+    if (category != 5)
+        VAR_B(entry, VAR_FLAGS) |= 0x20;
+    return entry;
 }

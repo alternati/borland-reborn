@@ -24,7 +24,10 @@
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    EXPAND_WILDCARDS, FILE_APPEND_CALLBACK, FIND_FILE, ADD_DEFAULT_EXTENSION, BCC_READ_FILE,
    C51_EMIT_PATH_CALLBACK, EXPAND_RESPONSE_FILES, HAS_LIB_EXTENSION, LG0A1 (the source the
-   same). */
+   same).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   COMPILE_FILE_REPORT_ERRORS (the source the same). */
 #include "port.h"
 #include "data.h"
 #include "protos.h"
@@ -377,4 +380,16 @@ void EXPAND_RESPONSE_FILES(farptr count, farptr arguments)
         first = D(first);
     }
     scratch_release(mark);
+}
+
+#define ERROR_COUNT W(ERROR_COUNT_P)
+
+/* compiles one C or C++ file and prints "*** n errors in Compile ***" when it failed */
+void COMPILE_FILE_REPORT_ERRORS(farptr path)
+{
+    i16 result = COMPILE_ONE_FILE(path);
+    if (result || ERROR_COUNT) {
+        RTL_DPRINTF(STR_ERRORS_IN_COMPILE_P, ERROR_COUNT);
+        COMPILE_FAILED = 1;
+    }
 }

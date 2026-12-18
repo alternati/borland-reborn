@@ -29,7 +29,17 @@
 
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    COPY_STRING_LITERAL, DUMP_SOURCE_LINES (the source the same); PUSH_ARGUMENT_TEXT,
-   PUSH_ARGUMENT_TOKENS (the same but for names and constants). */
+   PUSH_ARGUMENT_TOKENS (the same but for names and constants).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   INPUT_REFILL, OPEN_SOURCE_FILE, POP_INPUT_CONTEXT, PUSH_MACRO_EXPANSION, SEEK_ECHO_FILE
+   (1.01's source says it in other statements).
+
+   1.01: OPEN_SOURCE_FILE and POP_INPUT_CONTEXT keep a serial node per file only under -y,
+   -v or the compiler mode (OPTION_LINE_NUMBERS, OPTION_SOURCE_DEBUG, COMPILER_MODE), and
+   POP_INPUT_CONTEXT has no REPLAY_PREAMBLE (1.01 has no precompiled headers);
+   SEEK_ECHO_FILE seeks the current file's handle, or handle 0, with no test for a string or
+   macro context. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -37,6 +47,10 @@
 #include "protos.h"
 #include "calls.h"
 #include "variadic.h"
+#include "fields.h"
+#include "token.h"
+#include "kind.h"
+#include "exprop.h"
 #define SEGMENT_OF(w) W(DSPTR(w))                 /* the segment in the variable at DS:w */
 #define NEAR(p) FP_OFF(p)                          /* a global's near address */
 #define C(o, n) FAR_W(CONTEXT_SEG, (o), (n))
@@ -292,4 +306,269 @@ void DUMP_SOURCE_LINES(u16 limit)
         ECHO_NEXT_LINE++;
     }
     BCC_OUTPUT_STRING(STR_BLANK_COMMENT_LINE_P);
+}
+
+#define MACRO_MARK_FC_PENDING B(MACRO_MARK_FC_PENDING_P)
+
+/* the offset in POOL_A of macro argument number (value & 7Fh) of the macro context */
+static u16 find_argument(u16 context, i16 value)
+{
+    u16 argument = C(context, 12);
+    value &= 0x7F;
+    while (value > 1) {
+        argument += 2;
+        argument += STRING_LENGTH(MK_FP(POOL_A, argument)) + 1;
+        --value;
+    }
+    return argument;
+}
+
+/* called when INPUT_INDEX has reached INPUT_LIMIT: the next input byte (consumed), after
+   loading more input.  A file context reads the next 4096 bytes; a macro context acts on
+   the marker byte that ended the chunk; a finished string or macro context is popped and
+   reading goes on in the outer one, until some byte is available. */
+u8 INPUT_REFILL(void)
+{
+    i16 value;
+    do {
+        switch (C(CONTEXT_PTR, 0)) {
+        default:
+            if (SEGMENT_OF(C(CONTEXT_PTR, 6)) == DGROUP)
+                value = 0;
+            else
+                value = RTL_READ((i16)C(CONTEXT_PTR, 0),
+                                 MK_FP(SEGMENT_OF(C(CONTEXT_PTR, 6)), C(CONTEXT_PTR, 8)), 4096);
+            if (value > 0) {
+                C(CONTEXT_PTR, 18) += C(CONTEXT_PTR, 2);
+                C(CONTEXT_PTR, 2) = (u16)value;
+                C(CONTEXT_PTR, 4) = 1;
+                INPUT_INDEX = C(CONTEXT_PTR, 8);
+                INPUT_LIMIT = C(CONTEXT_PTR, 8) + (u16)value;
+                return AT_B(BUFFER_SEGMENT, INPUT_INDEX++);
+            }
+            STRING_DATA = DGROUP;
+            C(CONTEXT_PTR, 6) = NEAR(STRING_DATA_P);
+            C(CONTEXT_PTR, 4) = 1;
+            C(CONTEXT_PTR, 2) = 2;
+            C(CONTEXT_PTR, 8) = NEAR(EOF_BUFFER_TEXT_P);
+            INPUT_BUFFER = NEAR(STRING_DATA_P);
+            INPUT_INDEX = NEAR(EOF_BUFFER_TEXT_P) + 1;
+            INPUT_LIMIT = NEAR(EOF_BUFFER_TEXT_P) + 2;
+            return 10;
+
+        /* a macro chunk is used up: the byte at INPUT_LIMIT is the marker that ended it; 0
+           ends the whole text, which pops the context */
+        case 202: {
+            u16 context = CONTEXT_PTR;
+            if ((value = AT_B(BUFFER_SEGMENT, INPUT_LIMIT)) == 0) {
+                if (C(context, 14))
+                    HLINK_W(C(context, 14), HLINK_MACRO) = C(context, 16);
+                --MACRO_EXPANSION_DEPTH;
+                if (MACRO_EXPANSION_DEPTH == 0) {
+                    POOL_A_USED = 0;
+                    POOL_A_UNIT = 1;
+                    TOKEN_POOL_USED = 0;
+                    TOKEN_POOL_UNIT = 1;
+                    FREE_MACRO_CONTEXT_LIST = 0;
+                    CONTEXT_SEG_USED = 0;
+                    CONTEXT_SEG_UNIT = CONTEXT_PTR;
+                    BCC_INPUT_POP();
+                } else {
+                    BCC_INPUT_POP();
+                    C(context, 10) = FREE_MACRO_CONTEXT_LIST;
+                    FREE_MACRO_CONTEXT_LIST = context;
+                }
+                break;
+            }
+            /* the marker: 254 is ## (the argument after it is used unexpanded), 253 is #
+               (the argument becomes a string: PENDING_STRING_TEXT points at its raw text
+               and a '"' is pushed to start a string literal), 252 a no-expand mark for the
+               next name, 255 a literal byte, other 80h+n a parameter: the expanded argument
+               text, or the raw text if ## follows */
+            u16 cursor = INPUT_LIMIT + 1;
+            switch (value) {
+            case 254:
+                MACRO_MARK_FE_SEEN = 1;
+                value = AT_B(BUFFER_SEGMENT, cursor);
+                if ((value & 0x80) && value < 251) {
+                    ++cursor;
+                    PUSH_ARGUMENT_TOKENS(FAR_W(POOL_A, find_argument(context, value), MARG_TEXT_OFFSET));
+                }
+                value = 0;
+                break;
+            case 253:
+                value = AT_B(BUFFER_SEGMENT, cursor++);
+                if (!(value & 0x80) || value >= 251) {
+                    REPORT_ERROR(MSG_OPERATOR_NOT_FOLLOWED);
+                    --cursor;
+                    value = 0;
+                    break;
+                }
+                PENDING_STRING_TEXT = FAR_W(POOL_A, find_argument(context, value), MARG_TEXT_OFFSET);
+                BCC_INPUT_STRING(STR_DOUBLE_QUOTE_P);
+                value = 0;
+                break;
+            case 252:
+                value = 0;
+                MACRO_MARK_FC_PENDING = 1;
+                break;
+            case 255:
+                value = AT_B(BUFFER_SEGMENT, cursor++);
+                break;
+            case 26:
+                if (C(context, 16) == 0)
+                    value = 0;
+                break;
+            case 251:
+                break;
+            default: {
+                u16 argument = find_argument(context, value);
+                if (AT_B(SEGMENT_OF(C(context, 6)), cursor) == 254)
+                    PUSH_ARGUMENT_TOKENS(FAR_W(POOL_A, argument, MARG_TEXT_OFFSET));
+                else
+                    PUSH_ARGUMENT_TEXT(argument + 2);
+                value = 0;
+                break;
+            }
+            }
+            /* the next chunk, up to the next marker, the end or an end-of-input byte */
+            C(context, 8) = cursor;
+            if (context == CONTEXT_PTR)
+                INPUT_INDEX = cursor;
+            for (;;) {
+                u8 b = AT_B(SEGMENT_OF(C(context, 6)), cursor);
+                if (b == 0 || (b & 0x80) || b == 26)
+                    break;
+                ++cursor;
+            }
+            C(context, 4) = 0;
+            C(context, 2) = cursor - C(context, 8);
+            if (context == CONTEXT_PTR)
+                INPUT_LIMIT = cursor;
+            if (value != 0)
+                return (u8)value;
+            break;
+        }
+        case 201:
+            CONTEXT_SEG_USED = 0;
+            CONTEXT_SEG_UNIT = CONTEXT_PTR;
+            BCC_INPUT_POP();
+            break;
+        }
+    } while (INPUT_INDEX >= INPUT_LIMIT);
+    return AT_B(BUFFER_SEGMENT, INPUT_INDEX++);
+}
+
+/* globals other sources declare differently, as this file declares them */
+#define STRING_POOL_SEG W(STRING_POOL_SEG_P)
+
+/* 1.01: INPUT.C reads these as bytes (extern unsigned char) */
+#define OPTION_LINE_NUMBERS B(OPTION_LINE_NUMBERS_P)
+#define OPTION_SOURCE_DEBUG B(OPTION_SOURCE_DEBUG_P)
+#define COMPILER_MODE B(COMPILER_MODE_P)
+
+/* open a source file and push its context: 0 if it cannot be opened, else 1.  The record
+   (1016h bytes: 22 bytes of context, then the 4096-byte buffer) saves the including file's
+   name, line and conditional state for POP_INPUT_CONTEXT.  A line end is pushed in front of
+   the text, so the first line is line 1 and a '#' on it starts a line.  The file gets its
+   own serial node, which identifies it in token positions. */
+u16 OPEN_SOURCE_FILE(farptr path)
+{
+    i16 handle = RTL_OPEN(path, 0);
+    if (handle == -1)
+        return 0;
+    u16 context = POOL_ALLOC(CONTEXT_SEG_P, 0x1016);
+    CTX_W(context, CTX_FILE_HANDLE) = (u16)handle;
+    CTX_W(context, CTX_LENGTH) = 0;
+    CTX_W(context, CTX_BUFFER_SEG_VAR) = NEAR(CONTEXT_SEG_P);
+    CTX_W(context, CTX_BUFFER_BASE) = context + 22;
+    CTX_W(context, CTX_READ_POS) = 0;
+    CTX_W(context, CTX_SAVED_FILE_NAME) = CURRENT_FILE_NAME;
+    CTX_W(context, CTX_SAVED_LINE) = CURRENT_LINE;
+    CTX_W(context, CTX_SAVED_LINE_RECORD) = LINE_RECORD;
+    BCC_INPUT_PUSH(context);
+    CURRENT_FILE_CONTEXT = context;
+    u16 name = POOL_ALLOC(STRING_POOL_SEG_P, STRING_LENGTH(path) + 1);
+    CURRENT_FILE_NAME = name;
+    STRING_COPY(MK_FP(STRING_POOL_SEG, CURRENT_FILE_NAME), path);
+    CURRENT_LINE = 0;
+    BCC_INPUT_STRING(STR_NEWLINE_INPUT_P);
+    CTX_W(context, CTX_FILE_POS) = 0;
+    if (OPTION_LINE_NUMBERS || OPTION_SOURCE_DEBUG || COMPILER_MODE) {    /* 1.01 */
+        CTX_W(context, CTX_SAVED_SERIAL_NODE) = LEX_FILE_SERIAL_NODE;
+        LEX_FILE_SERIAL_NODE = NEW_SERIAL_NODE(CURRENT_FILE_NAME);
+    }
+    return 1;
+}
+
+/* pop the current context: 1 if reading can go on, 0 at the end of the main file (or with
+   an empty stack).  String and macro contexts are just popped.  For a file: an #if left open
+   in it is reported unless quiet, the file is closed and the including file's name, line
+   and serial node come back; back in the main file, REPLAY_PREAMBLE runs (precompiled
+   headers).  quiet is set when unwinding after a fatal error. */
+u16 POP_INPUT_CONTEXT(u16 quiet)
+{
+    if (CONTEXT_PTR == 0)
+        return 0;
+    if (C(CONTEXT_PTR, 0) == 201 || C(CONTEXT_PTR, 0) == 202) {
+        CONTEXT_SEG_USED = 0;
+        CONTEXT_SEG_UNIT = CONTEXT_PTR;
+        BCC_INPUT_POP();
+        return 1;
+    }
+    u16 context = CONTEXT_PTR;
+    if (C(context, 20) != LINE_RECORD && !quiet)
+        REPORT_ERROR(MSG_UNEXPECTED_END_FILE_42, FAR_W(LINE_POOL, LINE_RECORD, -2));
+    LINE_RECORD = C(context, 20);
+    RTL_CLOSE((i16)C(CONTEXT_PTR, 0));
+    if (C(CONTEXT_PTR, 10) == 0)
+        return 0;
+    CURRENT_LINE = C(context, 14);
+    if (!quiet && (OPTION_LINE_NUMBERS || OPTION_SOURCE_DEBUG || COMPILER_MODE))   /* 1.01 */
+        LEX_FILE_SERIAL_NODE = CLONE_NODE_NEW_SERIAL(C(context, 16));
+    LOGICAL_LINE = CURRENT_LINE;
+    CURRENT_FILE_NAME = C(context, 12);
+    CONTEXT_SEG_USED = 0;
+    CONTEXT_SEG_UNIT = CONTEXT_PTR;
+    BCC_INPUT_POP();
+    CURRENT_FILE_CONTEXT = CONTEXT_PTR;
+    FREE_MACRO_CONTEXT_LIST = 0;
+    /* 1.01: no REPLAY_PREAMBLE (no precompiled headers) */
+    return 1;
+}
+
+/* push a macro expansion: macro is the name record (HASH_CHAIN_LINK_SEG) whose definition
+   is disabled meanwhile, or 0 for anonymous text; arguments the POOL_A list of collected
+   arguments, or 0; token the offset of the macro text (odd in POOL_F, even in POOL_E), whose
+   first byte, the parameter count, is skipped.  The first chunk runs to the first marker. */
+void PUSH_MACRO_EXPANSION(u16 macro, u16 arguments, u16 token)
+{
+    if (macro)
+        HLINK_W(macro, HLINK_MACRO) = 0;
+    u16 context = macro_context();
+    C(context, 4) = 0;
+    C(context, 6) = (token & 1) ? NEAR(POOL_F_P) : NEAR(POOL_E_P);
+    C(context, 2) = chunk_length(MK_FP((token & 1) ? POOL_F : POOL_E, token + 1));
+    C(context, 14) = macro;
+    C(context, 16) = token;
+    C(context, 12) = arguments;
+    C(context, 8) = token + 1;
+    BCC_INPUT_PUSH(context);
+}
+
+/* prepare to echo source lines from line: if the current file is the one with serial node
+   source, its handle (INPUT_ACTIVE) is moved to position, its old position kept in
+   INPUT_FILE_POS; otherwise echoing is off (INPUT_ACTIVE 0) */
+void SEEK_ECHO_FILE(u16 line, u16 source, i32 position)
+{
+    ECHO_NEXT_LINE = line - 1;
+    /* 1.01: seeks even when the file is not the current one (handle 0) and does not test
+       for a string or macro context */
+    if (LEX_FILE_SERIAL_NODE == source)
+        INPUT_ACTIVE = CTX_W(CURRENT_FILE_CONTEXT, CTX_FILE_HANDLE);
+    else
+        INPUT_ACTIVE = 0;
+    INPUT_FILE_POS = RTL_LSEEK((i16)INPUT_ACTIVE, 0, 1);
+    RTL_LSEEK((i16)INPUT_ACTIVE, position, 0);
+    INPUT_UNGET_FLAG = 0;
 }

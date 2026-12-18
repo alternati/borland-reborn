@@ -6,7 +6,10 @@
 
    Carried from bc20/port/src/cpp/baseconv.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): BUILD_BASE_ADJUST_EXPR (1.01's source naming fields and constants that
-   2.0's wrote as offsets and numbers); the file's other functions are not translated yet. */
+   2.0's wrote as offsets and numbers); the file's other functions are not translated yet.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   MAKE_REFERENCE, MAKE_VBASE_POINTER_EXPR (the same but for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -15,6 +18,8 @@
 #include "exprop.h"
 #include "protos.h"
 #include "calls.h"
+#include "fields.h"
+#include "token.h"
 
 #define E(n, o) EXPR_W((n), (o))
 #define OP_CAST 0x35
@@ -35,4 +40,30 @@ u16 BUILD_BASE_ADJUST_EXPR(u16 node, i16 value, u16 third)
         node = E(node, EXPR_LEFT);
     E(node, EXPR_LEFT) = third;
     return original;
+}
+
+#define KIND(type) TYPE_W((type), TYPE_KIND)
+
+#define KIND_FLAGS(type) EXPR_FLAGS_AT(KIND(type))
+
+/* if node value has a (non-reference) pointer type, retypes it in place as a reference to
+   the same target, keeping the pointer mode and word 9 */
+u16 MAKE_REFERENCE(u16 value)
+{
+    if ((KIND_FLAGS(E(value, EXPR_TYPE)) & 0x14) && !(TYPE_B(E(value, EXPR_TYPE), TYPE_ATTRS) & 0x20)) {
+        u16 type = E(value, EXPR_TYPE);
+        u16 reference = MAKE_POINTER_TYPE(TYPE_W(type, TYPE_TARGET), KIND(type), 1);
+        E(value, EXPR_TYPE) = reference;
+        TYPE_B(E(value, EXPR_TYPE), TYPE_PTR_MODE) = TYPE_B(type, TYPE_PTR_MODE);
+        TYPE_W(E(value, EXPR_TYPE), TYPE_PARAMS) = TYPE_W(type, TYPE_PARAMS);
+    }
+    return value;
+}
+
+/* *(value **)<hole>: reads a virtual base pointer of class value.  The cast's operand is
+   left 0; BUILD_BASE_ADJUST_EXPR fills it in */
+u16 MAKE_VBASE_POINTER_EXPR(u16 value)
+{
+    u16 intermediate = MAKE_POINTER_TYPE(MAKE_POINTER_TYPE(value, 0, 0), 0, 0);
+    return MAKE_UNARY_NODE(0x18, MAKE_CAST_NODE(intermediate, 0));
 }

@@ -13,13 +13,20 @@
 
    Carried from bc20/port/src/cpp/access.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): MEMBER_RESULT_TYPE (the source the same but for names and constants);
-   the file's other functions are not translated yet. */
+   the file's other functions are not translated yet.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   SYMBOL_ACCESSIBLE (the source the same). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
 #include "msg.h"
 #include "protos.h"
 #include "calls.h"
+#include "fields.h"
+#include "token.h"
+#include "kind.h"
+#include "exprop.h"
 
 /* the class a member belongs to: MEMB_CLASS for a data member or enumerator, the owner
    class of the symbol for a static member or a function */
@@ -32,4 +39,13 @@ u16 MEMBER_RESULT_TYPE(u16 value)
     default:
         return SYM_W(SYM_W(MEMBER_W(value, MEMB_VALUE), SYM_OWNER_CLASS), SYM_TYPE);
     }
+}
+
+/* the same for a member symbol value1 (a member function or static member): its member
+   record is found in its owner class and the access code kept in SYM_INLINE_ACCESS is
+   checked */
+u8 SYMBOL_ACCESSIBLE(u16 value1, u16 value2)
+{
+    u16 intermediate = FIND_MEMBER_BY_NAME(SYM_W(value1, SYM_NAME), SYM_W(SYM_W(value1, SYM_OWNER_CLASS), SYM_TYPE));
+    return ACCESS_ALLOWED(intermediate, SYM_B(value1, SYM_INLINE_ACCESS) >> 2, SYM_W(SYM_W(value1, SYM_OWNER_CLASS), SYM_TYPE), value2);
 }

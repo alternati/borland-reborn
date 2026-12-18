@@ -34,7 +34,15 @@
 
    1.01: the expected-token messages are 1.01's numbers (MSG_STATEMENT_MISSING,
    MSG_STATEMENT_MISSING_63, MSG_STATEMENT_MISSING_234, MSG_EXPECTED_AFTER), one less than
-   the 2.0 numbers bc20/port wrote. */
+   the 2.0 numbers bc20/port wrote.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   CHECK_CONDITION_EXPR, CHECK_SWITCH_SELECTOR, GUARD_STATIC_LOCAL_INIT, PARSE_BREAK,
+   PARSE_CASE, PARSE_COMPOUND_STATEMENT, PARSE_DEFAULT, PARSE_FOR, PARSE_GOTO,
+   PARSE_IF_STATEMENT, PARSE_LABELS, PARSE_STATEMENT_CPP (the same but for names and
+   constants).
+
+   1.01: message numbers one lower, by name; TOK_NONE 81h. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -44,6 +52,7 @@
 #include "token.h"
 #include "protos.h"
 #include "calls.h"
+#include "fields.h"
 
 /* destructor calls for the objects registered in the current scope's SCOPE_TEMPS list
    down to marker (an earlier list head), as one comma expression; the entries are freed.
@@ -485,4 +494,489 @@ void PARSE_STATEMENT_LIST(void)
         }
     } while ((TYPE_FLAGS_AT(CURRENT_TOKEN) & 0x100) || (TYPE_FLAGS_AT(CURRENT_TOKEN) & 8));
     SWITCH_OUTER = saved;
+}
+
+/* a condition (if, while, for, do): a class object becomes a scalar in C++, the type must
+   be scalar, and an assignment used as the condition is "possibly incorrect" */
+u16 CHECK_CONDITION_EXPR(u16 expression)
+{
+    if (expression == 0)
+        return expression;
+    expression = ANALYZE_AND_DECAY(expression, 0);
+    if (CPP_MODE)
+        expression = CONVERT_CLASS_TO_SCALAR(expression);
+    expression = SIMPLIFY_EXPRESSION(expression, 0);
+    if (!(EXPR_FLAGS_AT(TYPE_W(EXPR_W(expression, EXPR_TYPE), TYPE_KIND)) & 7))
+        return REPORT_EXPR_ERROR_PLAIN(MSG_EXPRESSION_SCALAR_TYPE, expression);
+    if (EXPR_W(expression, EXPR_OP) == EOP_ASSIGN)
+        REPORT_DIAGNOSTIC_AT(MSG_POSSIBLY_INCORRECT, 0, 0, EXPR_W(expression, EXPR_SRC_LINE), 0);
+    return expression;
+}
+
+/* a switch selector: a class object is converted to an integral type in C++; the result
+   must be integral */
+u16 CHECK_SWITCH_SELECTOR(u16 expression)
+{
+    if (expression == 0)
+        return expression;
+    if (CPP_MODE)
+        expression = CONVERT_CLASS_TO_INTEGRAL(expression);
+    expression = SIMPLIFY_EXPRESSION(expression, 0);
+    if (!(EXPR_FLAGS_AT(TYPE_W(EXPR_W(expression, EXPR_TYPE), TYPE_KIND)) & 1))
+        REPORT_CURRENT_TOKEN(MSG_SWITCH_SELECTION);
+    return expression;
+}
+
+/* a static local whose initialisation needs code runs it only the first time: "flag ? 0 :
+   (flag++, initialisers)" with a hidden int flag (a temporary static symbol).  If the type
+   has a destructor, a matching "flag ? destructor : 0" is registered on
+   TEMP_DESTRUCTOR_LIST */
+u16 GUARD_STATIC_LOCAL_INIT(u16 first, u16 type)
+{
+    u16 result = REVERSE_LIST_TO_COMMA(LOCAL_INIT_EXPR_LIST);
+    u16 symbol = CREATE_TEMP_SYMBOL(INT_TYPE, 1);
+    u16 saved = SELECT_SYMBOL_STREAM(symbol);
+    EMIT_ZERO_BYTES((u16)TYPE_SIZE(INT_TYPE));
+    SET_STREAM(saved);
+    C0MARK(1);
+    u16 increment = MAKE_UNARY_NODE(0x2D, MAKE_SYMBOL_NODE(symbol));
+    result = JOIN_COMMA_EXPR(increment, result);
+    u16 test = MAKE_SYMBOL_NODE(symbol);
+    u16 zero = MAKE_INT_CONSTANT(VOID_TYPE, 0);
+    result = MAKE_CONDITIONAL_NODE(0x6B, test, zero, result);
+    if (!NO_ERRORS_YET)
+        return result;
+    u16 temporary = BUILD_DESTRUCTOR_CALL(MAKE_SYMBOL_NODE(first), type, 0, 2);
+    if (temporary == 0)
+        return result;
+    test = MAKE_SYMBOL_NODE(symbol);
+    zero = MAKE_INT_CONSTANT(VOID_TYPE, 0);
+    temporary = MAKE_CONDITIONAL_NODE(0x6B, test, temporary, zero);
+    DESTRUCTOR_ENTRY_SERIAL++;
+    u16 link = ALLOC_TEMP_ENTRY();
+    TDTOR_W(link, TDTOR_NEXT) = TEMP_DESTRUCTOR_LIST;
+    TDTOR_W(link, TDTOR_SERIAL) = DESTRUCTOR_ENTRY_SERIAL;
+    temporary = SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(temporary, VOID_TYPE), 1);
+    u16 packed = PACK_EXPR_TREE(temporary);
+    TDTOR_W(link, TDTOR_EXPR) = packed;
+    TEMP_DESTRUCTOR_LIST = link;
+    return result;
+}
+
+#define SWITCH_DEPTH W(SW_P(0))
+
+#define SWITCH_BREAK W(SW_P(8))
+
+#define SWITCH_NO_FALL B(SW_P(0x10))
+
+/* break;  jumps to the break label of the innermost loop or switch, destroying the
+   objects being left first */
+void PARSE_BREAK(void)
+{
+    if (ENCLOSING_STATEMENT_KIND == 2) {
+        IN_ERROR_RECOVERY = 0;
+        if (CPP_MODE && !CODE_UNREACHABLE)
+            APPEND_ANALYZED_EXPRESSION(BUILD_TEMP_DESTRUCTORS(SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS), LOOP_SCOPE));
+        jump_block(LOOP_BREAK, nowhere());
+        LOOP_CONTINUED = 1;
+    } else if (ENCLOSING_STATEMENT_KIND == 1) {
+        IN_ERROR_RECOVERY = 0;
+        if (CPP_MODE) {
+            if (SWITCH_DEPTH == STATEMENT_NEST_DEPTH)
+                RELEASE_SCOPE_OBJECTS(SWITCH_SCOPE);
+            else if (!CODE_UNREACHABLE)
+                APPEND_ANALYZED_EXPRESSION(BUILD_TEMP_DESTRUCTORS(SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS), SWITCH_SCOPE));
+        }
+        SWITCH_HAS_DEFAULT = 1;
+        SWITCH_NO_FALL = 1;
+        jump_block(SWITCH_BREAK, nowhere());
+    } else
+        REPORT_CURRENT_TOKEN(MSG_MISPLACED_BREAK);
+    ADVANCE_TOKEN();
+    CODE_UNREACHABLE = 1;
+    REQUIRE_TOKEN_BODY(7, MSG_STATEMENT_MISSING_234);
+}
+
+#define TOKEN_CONVERT D(TOKEN_CONVERT_P)
+
+#define RANGE_MIN(kind) SD(fp_add(TYPE_RANGE_TABLE_P, (kind) * 8))
+
+#define RANGE_MAX(kind) SD(fp_add(TYPE_RANGE_TABLE_P, (kind) * 8 + 4))
+
+#define SWITCH_CASES W(SW_P(2))
+
+#define SWITCH_KIND W(SW_P(0x0C))
+
+#define SWITCH_ACTIVE B(SW_P(0x0E))
+
+/* "case constant:": the value is converted to the selector's type, must be in its range,
+   and is inserted into the sorted case list with a new label placed here */
+void PARSE_CASE(void)
+{
+    u16 mark = scratch_mark();
+    farptr value = scratch_alloc(4);
+    if (SWITCH_ACTIVE)
+        CHECK_CASE_BYPASS();
+    ADVANCE_TOKEN();
+    CONST_EXPR_VALUE_BODY(0x21, value);
+    if (EXPR_FLAGS_AT(SWITCH_KIND) & 0x20)
+        SD(value) = (i32)CALL_FAR(TOKEN_CONVERT, A32((u32)SD(value)), A16(SWITCH_KIND));
+    if (RANGE_MIN(SWITCH_KIND) > SD(value) || RANGE_MAX(SWITCH_KIND) < SD(value))
+        REPORT_CURRENT_TOKEN(MSG_CASE_CONSTANT_OUT);
+    u16 entry = POOL_ALLOC_REUSE(CASE_ENTRY_POOL_SEG_P, 8);
+    SWCASE_L(entry, SWCASE_VALUE) = SD(value);
+    u16 target = NEW_LABEL_IF_ENABLED();
+    SWCASE_W(entry, SWCASE_TARGET) = target;
+    APPEND_BLOCK_IF_NONZERO(SWCASE_W(entry, SWCASE_TARGET));
+    u16 cur, prev;
+    for (cur = SWITCH_CASES, prev = 0; cur && SWCASE_L(cur, SWCASE_VALUE) < SD(value); cur = SWCASE_W(cur, SWCASE_NEXT))
+        prev = cur;
+    if (cur && SWCASE_L(cur, SWCASE_VALUE) == SD(value))
+        REPORT_CURRENT_TOKEN(MSG_DUPLICATE_CASE);
+    if (prev == 0) {
+        SWCASE_W(entry, SWCASE_NEXT) = SWITCH_CASES;
+        SWITCH_CASES = entry;
+    } else {
+        SWCASE_W(entry, SWCASE_NEXT) = SWCASE_W(prev, SWCASE_NEXT);
+        SWCASE_W(prev, SWCASE_NEXT) = entry;
+    }
+    REQUIRE_TOKEN_BODY(0x21, MSG_CASE_STATEMENT_MISSING);
+    scratch_release(mark);
+}
+
+/* { statements }  If declarations opened a scope for this block, its objects are
+   destroyed and the scope is closed at the '}' */
+void PARSE_COMPOUND_STATEMENT(void)
+{
+    REQUIRE_TOKEN_BODY(5, MSG_EXPECTED_216);
+    BLOCK_NEST_LEVEL++;
+    PARSE_STATEMENT_LIST();
+    if (SCOPE_W(CURRENT_SCOPE, SCOPE_NEST_LEVEL) == BLOCK_NEST_LEVEL) {
+        if (CPP_MODE)
+            RELEASE_SCOPE_OBJECTS(SCOPE_W(SCOPE_W(CURRENT_SCOPE, SCOPE_PARENT), SCOPE_TEMPS));
+        APPEND_SCOPE_EXIT_BLOCK();
+        POP_SCOPE(0);
+    }
+    REQUIRE_TOKEN_BODY(6, MSG_COMPOUND_STATEMENT);
+    BLOCK_NEST_LEVEL--;
+}
+
+#define SWITCH_DEFAULT W(SW_P(4))
+
+/* "default:": places the default label (one per switch) */
+void PARSE_DEFAULT(void)
+{
+    if (SWITCH_ACTIVE) {
+        if (SWITCH_DEFAULT)
+            REPORT_CURRENT_TOKEN(MSG_TOO_MANY_DEFAULT_CASES);
+        CHECK_CASE_BYPASS();
+        SWITCH_DEFAULT = NEW_LABEL_IF_ENABLED();
+        APPEND_BLOCK_IF_NONZERO(SWITCH_DEFAULT);
+    }
+    ADVANCE_TOKEN();
+    REQUIRE_TOKEN_BODY(0x21, MSG_INCORRECT_USE_DEFAULT);
+}
+
+
+/* for (init; condition; step) statement.  In C++ init may be a declaration.  Laid out as
+   for while, with the step block after the continue label.  token is the statement's
+   declaration permission flag, unused here */
+void PARSE_FOR(u8 token)
+{
+    (void)token;
+    u8 saved[LOOP_SIZE];
+    u16 scope = 0;
+    IN_ERROR_RECOVERY = 0;
+    ++STATEMENT_NEST_DEPTH;
+    ADVANCE_TOKEN();
+    expect_token(1, MSG_STATEMENT_MISSING, STR_FOR_P);
+    save_bytes(saved, LOOP_CONTEXT_P, LOOP_SIZE);
+    LOOP_BREAK = NEW_LABEL_IF_ENABLED();
+    LOOP_CONTINUE = NEW_LABEL_IF_ENABLED();
+    LOOP_CONTINUED = 0;
+    if (CURRENT_TOKEN == TOK_SEMICOLON)
+        ADVANCE_TOKEN();
+    else if (CPP_MODE && TOKEN_IS_TYPE_START_BODY(CURRENT_TOKEN_RECORD_P) && IS_DECLARATION_AHEAD()) {
+        IN_ERROR_RECOVERY = 0;
+        PARSE_DECLARATION(0);
+    } else
+        PARSE_EXPRESSION_STATEMENT();
+    LOOP_NEST_FACTOR *= 3;
+    struct Where location = here();
+    if (CPP_MODE)
+        scope = SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS);
+    u16 expr = CURRENT_TOKEN == TOK_SEMICOLON ? 0 : CHECK_CONDITION_EXPR(PARSE_COMMA_EXPRESSION(2));
+    if (CPP_MODE)
+        expr = APPEND_TEMP_DESTRUCTORS(expr, scope);
+    u16 top = NEW_LABEL_IF_ENABLED();
+    u16 kind = expr == 0 ? 1 : CONSTANT_TRUTH_VALUE(expr);
+    u16 exit_jump = kind == 2 ? MAKE_JUMP_IF_TRUE_BLOCK(expr, top, location.third, location.second, location.first) : 0;
+    if (CURRENT_TOKEN == TOK_SEMICOLON)
+        ADVANCE_TOKEN();
+    else
+        REPORT_DIAGNOSTIC(MSG_STATEMENT_MISSING_64, (i32)STR_FOR_P, 0);
+    location = here();
+    if (CPP_MODE)
+        scope = SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS);
+    expr = CURRENT_TOKEN == TOK_RPAREN ? 0 : ANALYZE_AND_DECAY(PARSE_COMMA_EXPRESSION(2), VOID_TYPE);
+    if (CPP_MODE)
+        expr = APPEND_TEMP_DESTRUCTORS(expr, scope);
+    if (expr && IS_SIDE_EFFECT_FREE(expr) && EXPR_W(expr, EXPR_TYPE) != VOID_TYPE)
+        REPORT_CURRENT_TOKEN(MSG_CODE_HAS_NO_EFFECT);
+    expr = SIMPLIFY_EXPRESSION(expr, 1);
+    u16 step = expr == 0 ? 0 : MAKE_EXPRESSION_BLOCK(expr, location.third, location.second, location.first);
+    expect_token(2, MSG_STATEMENT_MISSING_63, STR_FOR_P);
+    u16 saved_enclosing_kind = ENCLOSING_STATEMENT_KIND;
+    ENCLOSING_STATEMENT_KIND = 2;
+    u16 next = NEW_LABEL_IF_ENABLED();
+    if (kind != 1)
+        jump_block(next, nowhere());
+    if (kind)
+        APPEND_BLOCK_AND_MARK(top);
+    if (!kind)
+        CODE_UNREACHABLE = 1;
+    if (CPP_MODE) {
+        LOOP_SCOPE = SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS);
+        LOOP_BREAK_SCOPE = SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS);
+    }
+    PARSE_STATEMENT_CPP(0);
+    CODE_UNREACHABLE = 0;
+    if (CPP_MODE)
+        RELEASE_SCOPE_OBJECTS(LOOP_BREAK_SCOPE);
+    APPEND_BLOCK_IF_NONZERO(LOOP_CONTINUE);
+    APPEND_BLOCK_IF_NONZERO(step);
+    APPEND_BLOCK_IF_NONZERO(next);
+    switch (kind) {
+    case 1:
+        jump_block(top, nowhere());
+        CODE_UNREACHABLE = !LOOP_CONTINUED;
+        break;
+    case 2:
+        APPEND_BLOCK_IF_NONZERO(exit_jump);
+        break;
+    }
+    APPEND_BLOCK_IF_NONZERO(LOOP_BREAK);
+    restore_bytes(LOOP_CONTEXT_P, saved, LOOP_SIZE);
+    LOOP_NEST_FACTOR /= 3;
+    ENCLOSING_STATEMENT_KIND = saved_enclosing_kind;
+    --STATEMENT_NEST_DEPTH;
+}
+
+/* goto name;  A backward goto to a defined label checks for jumps past initialisations and
+   (C++) destroys the objects the jump leaves behind.  A forward goto is recorded in
+   PENDING_GOTO_LIST with the objects alive now, finished by RESOLVE_PENDING_GOTOS when the
+   label appears */
+void PARSE_GOTO(void)
+{
+    struct Where where = here();
+    ADVANCE_TOKEN();
+    STMT_NO_GOTO_OR_LABEL_FLAG = 0;
+    if (CURRENT_TOKEN != TOK_IDENT) {
+        REPORT_CURRENT_TOKEN(MSG_GOTO_STATEMENT_MISSING);
+        IN_ERROR_RECOVERY = 1;
+    } else {
+        IN_ERROR_RECOVERY = 0;
+        u16 target, label = find_label();
+        if (!label) {
+            label = ALLOC_LABEL_RECORD();
+            target = NEW_LABEL_IF_ENABLED();
+            LABEL_W(label, LABEL_NAME) = CURRENT_TOKEN_VALUE;
+            LABEL_W(label, LABEL_BLOCK) = target;
+            LABEL_W(label, LABEL_TEMPS) = 0;
+            LABEL_W(label, LABEL_SERIAL_LOW) = 0;
+            LABEL_W(label, LABEL_SERIAL_HIGH) = 0x7FFF;
+        }
+        if (!LABEL_B(label, LABEL_DEFINED)) {
+            u16 jump = ALLOC_JUMP_RECORD();
+            LABEL_W(jump, LABEL_BLOCK) = LABEL_W(label, LABEL_BLOCK);
+            target = LABEL_W(jump, LABEL_BLOCK);
+            LABEL_W(jump, GOTO_INIT_SERIAL) = DECL_INIT_SERIAL;
+            if (CPP_MODE) {
+                u16 temps = COPY_NODE_LIST(SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS));
+                LABEL_W(jump, GOTO_TEMPS) = temps;
+                if (SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS) != SCOPE_W(GLOBAL_SCOPE, SCOPE_TEMPS))
+                    target = NEW_LABEL_IF_ENABLED();
+            }
+            LABEL_W(jump, GOTO_TARGET) = target;
+        } else {
+            target = LABEL_W(label, LABEL_BLOCK);
+            if (LABEL_I(label, LABEL_SERIAL_HIGH) < (i16)DECL_INIT_SERIAL || LABEL_I(label, LABEL_SERIAL_LOW) > (i16)DECL_INIT_SERIAL)
+                REPORT_CURRENT_TOKEN(CPP_MODE ? MSG_GOTO_BYPASSES : MSG_GOTO_BYPASSES_358);
+            if (CPP_MODE)
+                APPEND_ANALYZED_EXPRESSION(BUILD_TEMP_DESTRUCTORS(SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS), LABEL_W(label, LABEL_TEMPS)));
+        }
+        jump_block(target, where);
+    }
+    ADVANCE_TOKEN();
+    if (CURRENT_TOKEN == TOK_SEMICOLON)
+        ADVANCE_TOKEN();
+    else
+        REPORT_DIAGNOSTIC(MSG_STATEMENT_MISSING_64, (i32)STR_GOTO_P, 0);
+    CODE_UNREACHABLE = 1;
+}
+
+/* if (condition) statement [else statement].  A constant condition makes the branch not
+   taken unreachable.  The point after the if is unreachable only if both branches end
+   unreachable */
+void PARSE_IF_STATEMENT(void)
+{
+    u16 scope = 0;
+    IN_ERROR_RECOVERY = 0;
+    STATEMENT_NEST_DEPTH++;
+    struct Where where = here();
+    ADVANCE_TOKEN();
+    expect_token(1, MSG_STATEMENT_MISSING, STR_IF_P);
+    if (CPP_MODE)
+        scope = SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS);
+    u16 expr = CHECK_CONDITION_EXPR(PARSE_COMMA_EXPRESSION(2));
+    if (CPP_MODE)
+        expr = APPEND_TEMP_DESTRUCTORS(expr, scope);
+    u16 truth = CONSTANT_TRUTH_VALUE(expr);
+    u8 saved_flag = STMT_NO_GOTO_OR_LABEL_FLAG;
+    STMT_NO_GOTO_OR_LABEL_FLAG = LOOP_NEST_FACTOR == 1;
+    if (CPP_MODE)
+        scope = SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS);
+    u16 end_label = NEW_LABEL_IF_ENABLED();
+    APPEND_JUMP_IF_FALSE_BLOCK(expr, end_label, where.third, where.second, where.first);
+    expect_token(2, MSG_STATEMENT_MISSING_63, STR_IF_P);
+    if (truth == 0)
+        CODE_UNREACHABLE = 1;
+    PARSE_STATEMENT_CPP(0);
+    u8 then_flag = CODE_UNREACHABLE;
+    if (CPP_MODE)
+        RELEASE_SCOPE_OBJECTS(scope);
+    CODE_UNREACHABLE = 0;
+    if (CURRENT_TOKEN == TOK_ELSE) {
+        u16 else_label = NEW_LABEL_IF_ENABLED();
+        jump_block(else_label, nowhere());
+        APPEND_BLOCK_IF_NONZERO(end_label);
+        end_label = else_label;
+        ADVANCE_TOKEN();
+        if (CPP_MODE)
+            scope = SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS);
+        if (truth == 1)
+            CODE_UNREACHABLE = 1;
+        PARSE_STATEMENT_CPP(0);
+        if (CPP_MODE)
+            RELEASE_SCOPE_OBJECTS(scope);
+    }
+    CODE_UNREACHABLE = CODE_UNREACHABLE && then_flag;
+    APPEND_BLOCK_IF_NONZERO(end_label);
+    STMT_NO_GOTO_OR_LABEL_FLAG = saved_flag;
+    STATEMENT_NEST_DEPTH--;
+}
+
+/* any labels, case and default prefixes in front of a statement; afterwards the point is
+   reachable again */
+void PARSE_LABELS(void)
+{
+    u8 reported = 0;
+    while ((CURRENT_TOKEN == TOK_IDENT && peek_kind() == 0x21) || CURRENT_TOKEN == TOK_CASE || CURRENT_TOKEN == TOK_DEFAULT ||
+           CURRENT_TOKEN == TOK_COLON) {
+        if (CURRENT_TOKEN == TOK_COLON) {
+            REPORT_CURRENT_TOKEN(MSG_UNEXPECTED_FOUND);
+            ADVANCE_TOKEN();
+        } else if (CURRENT_TOKEN == TOK_IDENT)
+            PARSE_LABEL();
+        else {
+            if (!SWITCH_ACTIVE && !reported) {
+                reported = 1;
+                REPORT_CURRENT_TOKEN(CURRENT_TOKEN == TOK_CASE ? MSG_CASE_OUTSIDE_SWITCH : MSG_DEFAULT_OUTSIDE_SWITCH);
+            }
+            if (CURRENT_TOKEN == TOK_CASE)
+                PARSE_CASE();
+            else
+                PARSE_DEFAULT();
+        }
+    }
+    CODE_UNREACHABLE = 0;
+}
+
+/* one statement (with its labels).  flag nonzero means a declaration is allowed here
+   (directly in a block); in C, declarations after statements are also reported.  Tokens
+   that can start an expression go to PARSE_EXPRESSION_STATEMENT; anything else is
+   "statement missing" and skipped to ';' */
+void PARSE_STATEMENT_CPP(u8 flag)
+{
+    PARSE_LABELS();
+    if (CPP_MODE && CURRENT_TOKEN == TOK_EXTERN && peek_kind() == 0x34) {
+        REPORT_CURRENT_TOKEN(MSG_LINKAGE_SPECIFICATION);
+        ADVANCE_TOKEN();
+        ADVANCE_TOKEN();
+    }
+    if (TOKEN_IS_TYPE_START_BODY(CURRENT_TOKEN_RECORD_P) && (!CPP_MODE || IS_DECLARATION_AHEAD())) {
+        IN_ERROR_RECOVERY = 0;
+        if (!flag || (!CPP_MODE && SCOPE_W(CURRENT_SCOPE, SCOPE_STMT_LEVEL) >= BLOCK_NEST_LEVEL))
+            REPORT_CURRENT_TOKEN(MSG_DECLARATION_NOT);
+        PARSE_DECLARATION(0);
+        return;
+    }
+    SCOPE_W(CURRENT_SCOPE, SCOPE_STMT_LEVEL) = BLOCK_NEST_LEVEL;
+    switch (CURRENT_TOKEN) {
+    case TOK_ASM:
+        REPORT_UNREACHABLE_CODE();
+        PARSE_ASM_STATEMENT();
+        TOKEN_TYPE = TOK_NONE;
+        ADVANCE_TOKEN();
+        break;
+    case TOK_SEMICOLON:
+        ADVANCE_TOKEN();
+        break;
+    case TOK_GOTO:
+        REPORT_UNREACHABLE_CODE();
+        PARSE_GOTO();
+        break;
+    case TOK_LBRACE:
+        PARSE_COMPOUND_STATEMENT();
+        break;
+    case TOK_IF:
+        REPORT_UNREACHABLE_CODE();
+        PARSE_IF_STATEMENT();
+        break;
+    case TOK_ELSE:
+        REPORT_MISPLACED_ELSE();
+        break;
+    case TOK_SWITCH:
+        REPORT_UNREACHABLE_CODE();
+        PARSE_SWITCH();
+        break;
+    case TOK_WHILE:
+        REPORT_UNREACHABLE_CODE();
+        PARSE_WHILE();
+        break;
+    case TOK_DO:
+        REPORT_UNREACHABLE_CODE();
+        PARSE_DO();
+        break;
+    case TOK_FOR:
+        REPORT_UNREACHABLE_CODE();
+        PARSE_FOR(flag);
+        break;
+    case TOK_CONTINUE:
+        REPORT_UNREACHABLE_CODE();
+        PARSE_CONTINUE();
+        break;
+    case TOK_BREAK:
+        REPORT_UNREACHABLE_CODE();
+        PARSE_BREAK();
+        break;
+    case TOK_RETURN:
+        REPORT_UNREACHABLE_CODE();
+        PARSE_RETURN();
+        break;
+    case TOK_LPAREN: case TOK_ELLIPSIS: case TOK_PLUS: case TOK_MINUS: case TOK_STAR: case TOK_AMPERSAND:
+    case TOK_COLON: case TOK_NOT: case TOK_TILDE: case TOK_SIZEOF: case TOK_INC: case TOK_DEC:
+    case TOK_IDENT: case 0x32: case 0x33: case 0x34: case TOK_SHORT: case TOK_INT:
+    case TOK_LONG: case TOK_FLOAT: case TOK_DOUBLE: case TOK_DEFAULT: case TOK_CASE: case 0x65:
+    case TOK_SCOPE: case TOK_DELETE: case TOK_NEW: case TOK_OPERATOR: case TOK_THIS:
+        REPORT_UNREACHABLE_CODE();
+        PARSE_EXPRESSION_STATEMENT();
+        break;
+    default:
+        REPORT_CURRENT_TOKEN(MSG_STATEMENT_REQUIRED);
+        IN_ERROR_RECOVERY = 1;
+        ADVANCE_TOKEN();
+        SKIP_TO_SYNC_TOKEN(TOK_SEMICOLON);
+        break;
+    }
 }

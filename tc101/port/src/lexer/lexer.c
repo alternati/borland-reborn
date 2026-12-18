@@ -30,7 +30,17 @@
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    LEX_DEFINED, LEX_COMPARE, LEX_ERROR, LEX_IDENTIFIER, LEX_NEWLINE, LEX_STRING_ESCAPE,
    LEX_WARNING (the source the same); CONVERT_NUMBER_TOKEN (the same but for names and
-   constants). */
+   constants).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   LEX_READ (the same but for names and constants); SCAN_NUMBER_TEXT (the source the same);
+   LEX_CHARACTER, NAME_VALIDATE, READ_MACRO_ARGUMENT (1.01's source says it in other
+   statements).
+
+   1.01: LEX_READ, SCAN_NUMBER_TEXT: message numbers by name; NAME_VALIDATE takes __STDC__-
+   like name 1 in any language mode but 0 (2.0: ANSI only); LEX_CHARACTER builds the value
+   in a long, cut to an int unless KIND_SIZE_TABLE[20] is 4; READ_MACRO_ARGUMENT does not
+   test for room before marking an unexpanded name, nor end the text with a 0 at the end. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -38,6 +48,10 @@
 #include "protos.h"
 #include "calls.h"
 #include "variadic.h"
+#include "fields.h"
+#include "token.h"
+#include "kind.h"
+#include "exprop.h"
 #undef PENDING_POOL
 
 /* a line end (value is its first character): counts the line, skips blanks at the start
@@ -295,4 +309,394 @@ i8 LEX_STRING_ESCAPE(farptr position)
     default:
         return (i8)c;
     }
+}
+
+#define CHAR_CLASS_PTR W(CHAR_CLASS_PTR_P)          /* near pointer into a class table */
+
+#define CHAR_CLASS (FP_OFF(CHAR_CLASS_P))            /* the table's near address */
+
+/* read the rest of the line as text into TOKEN_TEXT_BUFFER: mode 0 a #define body without
+   expanding macros, mode 1 with macros expanded.  context is the POOL_A offset of the
+   macro's parameter names (0 for none); a name found there becomes the marker 80h + its
+   number.  Leaves INPUT_INDEX on the line end and reports an expansion that overflowed. */
+void LEX_READ(i16 context, i16 mode)
+{
+    CHAR_CLASS_PTR = mode != 0 ? FP_OFF(LEX_READ_MODE1_CLASSES_P) + 1 : FP_OFF(LEX_READ_MODE0_CLASSES_P) + 1;
+    B(DS(TOKEN_PTR)) = 0;
+    MACRO_MODE = 1;
+    for (;;) {
+        i16 t = LEX_NEXT_TOKEN();
+        if (t == 0)
+            goto finish;
+        if (t == 10)
+            break;
+        if (t != 49)
+            continue;
+        i16 value = MACRO_LOOKUP(context);
+        if (value != 0)
+            SCAN_WRITE((i8)(value + 128));
+        else
+            TOKEN_PTR += STRING_LENGTH(DS(TOKEN_PTR));
+    }
+    INPUT_INDEX--;
+finish:
+    CHAR_CLASS_PTR = CHAR_CLASS + 1;
+    if (TOKEN_PTR >= FP_OFF(EMIT_LIMIT_P))
+        REPORT_ERROR(MSG_MACRO_EXPANSION_TOO);
+    MACRO_MODE = 0;
+    TOKEN_PTR = TOKEN_TEXT;
+}
+
+#define MACRO_MARK_FC_PENDING SB(MACRO_MARK_FC_PENDING_P)
+
+#define ANSI_CLASS (CHAR_CLASS_PTR == CHAR_CLASS + 1)
+
+/* scan the rest of a number into the token buffer: the radix (10, 8, 16) for an integer, 0
+   for a real; TOKEN_AUX gets its type */
+i16 SCAN_NUMBER_TEXT(i8 c)
+{
+    i16 dot = 0, exp = 0, base;
+    if (c == '0') {
+        SCAN_EMIT_FAR('0');
+        c = (i8)getbyte();
+        if (c == 'x' || c == 'X') {
+            MACRO_MARK_FC_PENDING = 0;
+            SCAN_EMIT_FAR(c);
+            c = (i8)getbyte();
+            i16 cls = BASE_CLASS((u8)c);
+            if (cls != -11 && ANSI_CLASS && (cls != -10 || (i16)TOLOWER(c) > 'f'))
+                REPORT_ERROR(MSG_INCORRECT_NUMBER);
+            base = 16;
+        } else
+            base = 8;
+    } else
+        base = 10;
+    for (;;) {
+        switch (c) {
+        case '8':
+        case '9':
+            if (base == 8) {
+                if (!ANSI_CLASS) {
+                emit:
+                    SCAN_EMIT_FAR(c);
+                    break;
+                }
+                REPORT_ERROR(MSG_ILLEGAL_OCTAL_DIGIT);
+                break;
+            }
+            /* fall through */
+        case '0': case '1': case '2': case '3':
+        case '4': case '5': case '6': case '7':
+            SCAN_EMIT_FAR(c);
+            break;
+        case '.':
+            if (ANSI_CLASS) {
+                if (dot)
+                    REPORT_ERROR(MSG_TOO_MANY_DECIMAL);
+                if (exp)
+                    REPORT_ERROR(MSG_MISPLACED_DECIMAL);
+                if (base == 16)
+                    REPORT_ERROR(MSG_INCORRECT_NUMBER);
+            }
+            dot = 1;
+            base = 0;
+            SCAN_EMIT_FAR(c);
+            break;
+        case 'E':
+        case 'e':
+            MACRO_MARK_FC_PENDING = 0;
+            if (base != 16) {
+                if (ANSI_CLASS && exp)
+                    REPORT_ERROR(MSG_TOO_MANY_EXPONENTS);
+                exp = 1;
+                base = 0;
+                SCAN_EMIT_FAR(c);
+                c = (i8)getbyte();
+                if (c == '-' || c == '+') {
+                    SCAN_EMIT_FAR(c);
+                    c = (i8)getbyte();
+                }
+                if (BASE_CLASS((u8)c) == -11)
+                    goto emit;
+                if (ANSI_CLASS)
+                    REPORT_ERROR(MSG_INCORRECT_NUMBER);
+                INPUT_INDEX--;
+                TOKEN_AUX = 10;
+                return 0;
+            }
+            SCAN_EMIT_FAR(c);
+            break;
+        case 'A': case 'B': case 'C': case 'D':
+        case 'a': case 'b': case 'c': case 'd':
+            if (base != 16)
+                goto int_end;
+            MACRO_MARK_FC_PENDING = 0;
+            SCAN_EMIT_FAR(c);
+            break;
+        case 'F':
+        case 'f':
+            if (ANSI_CLASS && base != 16 && dot == 0 && exp == 0)
+                REPORT_ERROR(MSG_INCORRECT_NUMBER);
+            MACRO_MARK_FC_PENDING = 0;
+            SCAN_EMIT_FAR(c);
+            if (base == 16)
+                break;
+            TOKEN_AUX = 9;
+            return 0;
+        case 'L':
+        case 'l':
+            MACRO_MARK_FC_PENDING = 0;
+            SCAN_EMIT_FAR(c);
+            if (dot || exp) {
+                TOKEN_AUX = 11;
+                return 0;
+            }
+            TOKEN_AUX = 7;
+            c = (i8)getbyte();
+            if (c == 'u' || c == 'U') {
+                TOKEN_AUX = 8;
+                SCAN_EMIT_FAR(c);
+            } else
+                INPUT_INDEX--;
+            return base;
+        case 'U':
+        case 'u':
+            if (dot || exp) {
+                INPUT_INDEX--;
+                TOKEN_AUX = 10;
+                return 0;
+            }
+            MACRO_MARK_FC_PENDING = 0;
+            SCAN_EMIT_FAR(c);
+            TOKEN_AUX = 6;
+            c = (i8)getbyte();
+            if (c == 'l' || c == 'L') {
+                TOKEN_AUX = 8;
+                SCAN_EMIT_FAR(c);
+            } else
+                INPUT_INDEX--;
+            return base;
+        default:
+            if (dot || exp) {
+                INPUT_INDEX--;
+                TOKEN_AUX = 10;
+                return 0;
+            }
+        int_end:
+            INPUT_INDEX--;
+            TOKEN_AUX = 5;
+            return base;
+        }
+        c = (i8)getbyte();
+    }
+}
+
+#define UNSIGNED_CHAR SB(UNSIGNED_CHAR_P)
+
+#define TOKEN_CONVERT D(TOKEN_CONVERT_P)
+
+#define TOKEN_TYPE_WORD W(TOKEN_TYPE_P)
+
+/* a character constant after its opening quote: one character gives token 65h, its value
+   sign- or zero-extended as plain char is (-K); two give an int constant (32h) holding both
+   bytes; more is an error.  The value goes through TOKEN_CONVERT with type TK_INT. */
+i16 LEX_CHARACTER(void)
+{
+    u8 bytes[2] = {0, 0};
+    i16 c, count = 0;
+    while ((c = DECODE_ESCAPE_CHAR(39)) != -1) {
+        if (count < 2)
+            bytes[count] = (u8)c;
+        count++;
+    }
+    if (count > 2)
+        REPORT_ERROR(MSG_CHARACTER_CONSTANT_TOO);
+    /* 1.01: the bytes in a long, cut to an int unless KIND_SIZE_TABLE[20] is 4 */
+    i32 value = (i32)(bytes[0] | bytes[1] << 8);
+    if (count == 1) {
+        TOKEN_TYPE_WORD = 101;
+        value = UNSIGNED_CHAR != 0 ? (u8)value : (i8)value;
+    }
+    if (KIND_SIZE_TABLE_AT(20) != 4)
+        value = (i16)value;
+    TOKEN_CONST_VALUE = CALL_FAR(TOKEN_CONVERT, A32(value), A16(5));
+    TOKEN_AUX = 5;
+    return count == 1 ? 101 : 50;
+}
+
+#define OPTION_FLAGS SB(OPTION_FLAGS_P)
+
+/* the predefined macro names: 0 for any other name, 1 for __STDC__ (strict ANSI only) or
+   __cplusplus (C++ only, OPTION_FLAGS bit 0), 2 __FILE__, 3 __LINE__, 4 __DATE__, 5
+   __TIME__.  Also used by #define and #undef to refuse redefining them. */
+i16 NAME_VALIDATE(farptr text)
+{
+    if (SB(text) != 95 || SB(fp_add(text, 1)) != 95)
+        return 0;
+    text = fp_add(text, 2);
+    if (COMPARE_NAME(text, PRED_NAME_1_P) == 0 && LANGUAGE_MODE != 0)    /* 1.01: any mode but 0 (2.0: ANSI only) */
+        return 1;
+    if (COMPARE_NAME(text, PRED_NAME_2_P) == 0 && (OPTION_FLAGS & 1))
+        return 1;
+    if (COMPARE_NAME(text, PRED_NAME_3_P) == 0)
+        return 2;
+    if (COMPARE_NAME(text, PRED_NAME_4_P) == 0)
+        return 3;
+    if (COMPARE_NAME(text, PRED_NAME_5_P) == 0)
+        return 4;
+    if (COMPARE_NAME(text, PRED_NAME_6_P) == 0)
+        return 5;
+    return 0;
+}
+
+#define LITERAL_CHAR_EMIT_PTR D(LITERAL_CHAR_EMIT_PTR_P)
+
+#define MACRO_EXPANSION_DEPTH W(MACRO_EXPANSION_DEPTH_P)
+
+#define TOKEN_END FP_OFF(TOKEN_LIMIT_P)              /* &TOKEN_LIMIT */
+
+#define TOKEN_PREV SB(DS(TOKEN_PTR - 1))             /* TOKEN_PTR[-1] */
+
+/* read one macro argument (up to ',' or ')' at depth 0): its raw text goes to TOKEN_POOL
+   (the offset to *offset); a copy in POOL_F is pushed as input and lexed again with macros
+   expanded, which leaves the expanded text in the token buffer where the argument started.
+   Returns the character that ended it, or 26 at the end of input or an unterminated
+   string. */
+i16 READ_MACRO_ARGUMENT(farptr offset)
+{
+    i16 c;
+    u16 saved_ptr = TOKEN_PTR, start = TOKEN_PTR;
+    B(DS(TOKEN_PTR)) = 0;
+    i16 depth = 0;
+    for (;;) {
+        switch (c = getbyte()) {
+        case ')':
+            depth--;
+            if (depth < 0)
+                goto done;
+            SCAN_EMIT_FAR((i8)c);
+            break;
+        case ',':
+            if (depth == 0)
+                goto done;
+            SCAN_EMIT_FAR((i8)c);
+            break;
+        case '(':
+            depth++;
+            SCAN_EMIT_FAR((i8)c);
+            break;
+        case '/':
+            if (getbyte() != '*') {
+                INPUT_INDEX--;
+                SCAN_EMIT_FAR((i8)c);
+                break;
+            }
+            COMMENT_BLOCK();
+            if (!(TOKEN_PTR > start && TOKEN_PREV == ' '))
+                SCAN_EMIT_FAR(' ');
+            continue;
+        case '\\':
+            c = getbyte();
+            if (c == 13 || c == 10) {
+                LEX_NEWLINE((i8)c);
+                if (!(TOKEN_PTR > start && TOKEN_PREV == ' '))
+                    SCAN_EMIT_FAR(' ');
+                continue;
+            }
+            INPUT_INDEX--;
+            SCAN_EMIT_FAR('\\');
+            break;
+        case '"':
+        case '\'':
+            if (COPY_STRING_LITERAL((i8)c, LITERAL_CHAR_EMIT_PTR, 1))
+                continue;
+            SCAN_EMIT_FAR((i8)c);
+            return 26;
+        case 10:
+        case 13:
+            LEX_NEWLINE((i8)c);
+            /* fall through */
+        case 9:
+        case ' ':
+            if (!(TOKEN_PTR > start && TOKEN_PREV == ' '))
+                SCAN_EMIT_FAR(' ');
+            continue;
+        case 0xFB:
+        case 0xFC:
+            SCAN_WRITE((i8)c);
+            break;
+        case 26:
+            goto done;
+        case 0xFF:
+            c = getbyte();
+            /* fall through */
+        default:
+            if (MACRO_MARK_FC_PENDING) {
+                SCAN_WRITE((i8)0xFC);
+                MACRO_MARK_FC_PENDING = 0;
+            }
+            if (BASE_CLASS(c) == -10) {
+                LEX_WHITESPACE((i8)c);
+                u16 symbol = BCC_SYMBOL_CREATE(DS(TOKEN_PTR), 0);
+                if (HLINK_W(symbol, HLINK_MACRO) == 0 && NAME_VALIDATE(DS(TOKEN_PTR)) == 0 &&
+                    TOKEN_PTR < TOKEN_END) {
+                    RTL_MEMMOVE(DS(TOKEN_PTR + 1), DS(TOKEN_PTR), STRING_LENGTH(DS(TOKEN_PTR)) + 1);
+                    B(DS(TOKEN_PTR)) = 0xFC;
+                }
+                TOKEN_PTR += STRING_LENGTH(DS(TOKEN_PTR));
+                continue;
+            }
+            SCAN_EMIT_FAR((i8)c);
+            break;
+        }
+    }
+done:
+    while (SB(DS(start)) == ' ')
+        start++;
+    while (TOKEN_PTR > start) {
+        if (TOKEN_PREV == ' ')
+            TOKEN_PREV = 0;
+        else
+            break;
+        TOKEN_PTR--;
+    }
+    SCAN_EMIT_FAR(26);
+    u16 raw = POOL_ALLOC(TOKEN_POOL_P, STRING_LENGTH(DS(start)) + 1);
+    W(offset) = raw;
+    STRING_COPY(MK_FP(TOKEN_POOL, W(offset)), DS(start));
+    u16 saved_unit = POOL_F_UNIT;
+    u16 length = STRING_LENGTH(DS(start)) + 1;
+    length += length & 1;
+    u16 expansion = POOL_ALLOC(POOL_F_P, length);
+    STRING_COPY(MK_FP(POOL_F, expansion + MACDEF_TEXT), DS(start));
+    MACRO_EXPANSION_DEPTH++;
+    PUSH_MACRO_EXPANSION(0, 0, expansion);
+    u16 saved_class = CHAR_CLASS_PTR;
+    CHAR_CLASS_PTR = FP_OFF(LEX_READ_MODE1_CLASSES_P) + 1;
+    TOKEN_PTR = saved_ptr;
+    B(DS(TOKEN_PTR)) = 0;
+    for (;;) {
+        i16 t = LEX_NEXT_TOKEN();
+        if (t == 8)
+            break;
+        if (t != 49)
+            continue;
+        if (MACRO_NAME_UNEXPANDED) {    /* 1.01: no room test here (2.0: TOKEN_PTR < &TOKEN_LIMIT) */
+            RTL_MEMMOVE(DS(TOKEN_PTR + 1), DS(TOKEN_PTR), STRING_LENGTH(DS(TOKEN_PTR)) + 1);
+            B(DS(TOKEN_PTR)) = 0xFC;
+            TOKEN_PTR++;
+        }
+        TOKEN_PTR += STRING_LENGTH(DS(TOKEN_PTR));
+    }
+    if (TOKEN_PTR >= TOKEN_END)
+        REPORT_ERROR(MSG_MACRO_EXPANSION_TOO);
+    CHAR_CLASS_PTR = saved_class;
+    /* 1.01: the text is not ended with a 0 here */
+    TOKEN_PTR = saved_ptr;
+    (void)getbyte();
+    INPUT_INDEX--;
+    MACRO_MARK_FC_PENDING = 0;
+    POOL_F_USED = 0;
+    POOL_F_UNIT = saved_unit;
+    return c;
 }

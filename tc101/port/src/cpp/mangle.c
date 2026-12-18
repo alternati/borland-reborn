@@ -24,13 +24,20 @@
    C14LENGTH marks its buffer's text UNSET_BYTES for the stand-in C14SYMBOL (below).
 
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
-   APPEND_DECIMAL, C14SYMBOL (the source the same). */
+   APPEND_DECIMAL, C14SYMBOL (the source the same).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   C14SHORT, C14SPECIAL, MANGLE_FUNCTION_PREFIX (the same but for names and constants). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
 #include "kind.h"
 #include "protos.h"
 #include "calls.h"
+#include "fields.h"
+#include "msg.h"
+#include "token.h"
+#include "exprop.h"
 
 #define LENGTH(out) W(out)
 #define TEXT(out, i) SB(fp_add((out), 2 + (i)))
@@ -124,4 +131,85 @@ void APPEND_DECIMAL(u32 value, farptr out)
     } while (value != 0);
     while (index <= 11)
         C14CHAR((i8)digits[index++], out);
+}
+
+#define ENCODING(kind) D(fp_add(C14_TYPE_ENCODINGS_P, (kind) * 4))
+
+/* 1 when type is a basic type whose encoding, with a qualifier letter, is at most two
+   characters: repeating it is shorter than a 't' back-reference */
+u8 C14SHORT(u16 type)
+{
+    u16 qualifier = (TYPE_B(type, TYPE_ATTRS) & 3) != 0;
+    return (i16)TYPE_W(type, TYPE_KIND) <= TK_VOID && STRING_LENGTH(ENCODING(TYPE_W(type, TYPE_KIND))) + qualifier <= 2;
+}
+
+static void put_text(farptr text, farptr out)
+{
+    while (SB(text)) {
+        C14CHAR(SB(text), out);
+        text = fp_add(text, 1);
+    }
+}
+
+/* the same for the one-operand forms: unary operators, constructors (ctr, operation 5),
+   destructors (dtr, 6), new and delete */
+void C14SPECIAL(u16 owner, u16 operation, farptr out)
+{
+    farptr text;
+    C14PREFIX(owner, out);
+    C14CHAR('$', out);
+    C14CHAR('b', out);
+    switch (operation) {
+    case 22: text = STR_ADD_P; break;
+    case 23: text = STR_SUB_P; break;
+    case 24: text = STR_IND_P; break;
+    case 27: text = STR_ADR_P; break;
+    case 43: text = STR_CMP_P; break;
+    case 42: text = STR_NOT_P; break;
+    case 45: text = STR_INC_P; break;
+    case 46: text = STR_DEC_P; break;
+    case 5: text = STR_CTR_P; break;
+    case 6: text = STR_DTR_P; break;
+    case 108: text = STR_NEW_2_P; break;
+    case 105: text = STR_DELE_P; break;
+    default: text = STR_QUEST_P; break;
+    }
+    put_text(text, out);
+}
+
+/* out = the part of a function's mangled name before its argument types, ending in $q
+   (with x/w for const/volatile functions), by SYM_FUNC_KIND: 0 plain name, 1 operator
+   function (unary when it has a single parameter, counting this), 2 conversion function, 3
+   constructor, 4 destructor.  owner is the class's tag symbol or 0 */
+void MANGLE_FUNCTION_PREFIX(u16 owner, u16 symbol, farptr out)
+{
+    LENGTH(out) = 0;
+    switch (SYM_W(symbol, SYM_FUNC_KIND)) {
+    case 0:
+        MANGLE_PLAIN_NAME(owner, symbol, out);
+        break;
+    case 1: {
+        u16 parameter = TYPE_W(SYM_W(symbol, SYM_TYPE), TYPE_PARAMS);
+        if (FORMAL_W(parameter, FORMAL_NEXT) == 0)
+            C14SPECIAL(owner, TOKEN_FROM_NAME(SYM_W(symbol, SYM_NAME)), out);
+        else
+            C14OPERATOR(owner, TOKEN_FROM_NAME(SYM_W(symbol, SYM_NAME)), out);
+        break;
+    }
+    case 2:
+        C14CONVERSION(owner, TYPE_W(SYM_W(symbol, SYM_TYPE), TYPE_TARGET), out);
+        break;
+    case 3:
+        C14SPECIAL(owner, 5, out);
+        break;
+    case 4:
+        C14SPECIAL(owner, 6, out);
+        break;
+    }
+    C14CHAR('$', out);
+    if (TYPE_B(SYM_W(symbol, SYM_TYPE), TYPE_ATTRS) & 1)
+        C14CHAR('x', out);
+    if (TYPE_B(SYM_W(symbol, SYM_TYPE), TYPE_ATTRS) & 2)
+        C14CHAR('w', out);
+    C14CHAR('q', out);
 }

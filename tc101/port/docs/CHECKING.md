@@ -31,10 +31,11 @@ python3 tools/inject.py NAME ... --variants 120   # those TCC.EXE never calls: m
 make check
 ```
 
-Measured on 12 cores with the 642 carried functions (stage 10c part 2): `record.py --all
---max 200` took about 27 min over all 1759 compile steps; `inject.py` for 33 functions with
-120 variants about 19 min. `make check` replays 97360 calls of 637 functions, every one
-matching: 606 reached by the corpus, 31 only by injected calls. `make check` also runs
+Measured on 12 cores with the 873 carried functions (stage 10c part 3): `record.py --all
+--max 200` took about 33 min over all 1759 compile steps; `inject.py` for the functions the
+corpus does not reach, with 120 variants, about 28 min. `make check` replays 135301 calls
+of 868 functions, every one matching: 828 reached by the corpus, 40 only by injected
+calls. `make check` also runs
 `tools/aliascheck.py` and `tools/segorder.py`; both find nothing.
 
 Not checked: PARSE_ERROR_DIRECTIVE. TCC.EXE runs it (`#error`, in a gcc test), but no call
@@ -54,8 +55,8 @@ As in bc20/port ([its CHECKING.md](../../../bc20/port/docs/CHECKING.md#functions
 table index) that it does run, or through their far entry from anywhere, with the trigger's
 own arguments, small constants and random words. Calls TCC.EXE does not finish sanely are
 left out (cut short, through a null pointer, or with the stack below TCC's STACK_LIMIT,
-892Ch). Over the corpus 33 carried functions are never run; inject recorded calls for 31
-(19 to 200 different calls each in the stage 10c part 2 run), among them HIGH_BIT_INDEX (74 calls;
+892Ch). Over the corpus 42 carried functions are never run; inject recorded calls for 40
+(the stage 10c part 3 run), among them HIGH_BIT_INDEX (74 calls in part 2;
 a planted error below fails 34 of an earlier 42), the FOLD_* arithmetic SIMPLIFY never
 reaches with those operators, FATAL_EXIT and LINE_HOOK (calls that end the program, recorded
 up to their exit).
@@ -109,6 +110,12 @@ replayed against its records, then the error removed (`make check` passes again)
 | ALLOC_SCOPE (cpp, stage 10c part 2) | a scope record of 2.0's 15h bytes (1.01: 16h) | 0 of 200: `byte 11A5A is 17, TCC.EXE left 18` |
 | ADD_STRUCT_MEMBER (types, stage 10c part 2) | a member record of 2.0's 11 bytes (1.01: 0Ch) | 0 of 200: `byte 11ACC is 0D, TCC.EXE left 0E` |
 | LEAVE_LOOP_WEIGHT (parser, stage 10c part 2) | the weight divided by 2 | 147 of 200: `byte 11A20 is 0D, TCC.EXE left 09` |
+| REPORT_DIAGNOSTIC_AT (diag, stage 10c part 3) | warnings from 2.0's 14Dh (1.01: 136h) | 104 of 200 (108 before its callees were recorded again; 200 after) |
+| STREAM_PUT_END (lexer, stage 10c part 3) | 2.0's TOK_NONE, 82h (1.01: 81h) | 0 of 200 |
+| TALLY_WEIGHTED_USES (codegen, stage 10c part 3) | code-op entries of 2.0's 19 bytes (1.01: 20) | 6 of 200 |
+| KIND_TIMES_10 (types, stage 10c part 3) | `kind * 10` (1.01: 12) | 0 of 200 |
+| SCAN_ASM_OPERANDS (parser, stage 10c part 3) | a pseudo-register entry of 2.0's 7 bytes (1.01: 8) | 175 of 200 |
+| PRAGMA_CODESEG (preproc, stage 10c part 3) | a class 2 segment, 2.0's Windows test left in | 5 of 15 |
 
 COMPARE_NAME's is not caught: no recorded call compares two bytes that differ by more than 127,
 where the two forms part. Nor STREAM_PUT_INT's first: no recorded call writes the value 254.

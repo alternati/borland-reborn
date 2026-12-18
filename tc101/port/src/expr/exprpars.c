@@ -23,7 +23,16 @@
 
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    REPORT_INCOMPATIBLE_TYPE (the source the same); BUILD_SUBSCRIPT, PROMOTE_CALL_ARGS,
-   STBIN3, STBIN7, STCVTA, STDEFARG (the same but for names and constants). */
+   STBIN3, STBIN7, STCVTA, STDEFARG (the same but for names and constants).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   APPLY_BASED_POINTER_C, BUILD_FUNCTION_CALL, PARSE_TYPE_NAME_PAREN,
+   POINTER_KIND_COMPATIBLE, POINTER_TARGETS_COMPATIBLE, RESOLVE_IDENTIFIER, STCVT5, STCVT6,
+   STCVTB, STCVTC (the same but for names and constants); STCVT9 (the source the same).
+
+   1.01: the C layout by its names (TYPE_C_KIND, TYPE_C_ELEMENT, TYPE_C_ARRAY_HUGE) where
+   bc20/port's C named 2.0's TYPE_KIND, TYPE_TARGET, TYPE_PARAMS; the token record 20 bytes;
+   the based pointer's base text is in STRING_POOL_SEG (2.0: POOL_HASH). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -33,6 +42,8 @@
 #include "protos.h"
 #include "variadic.h"
 #include "calls.h"
+#include "fields.h"
+#include "token.h"
 #undef READ_UNARY
 
 #define OP(n) EXPR_W((n), EXPR_OP)
@@ -257,4 +268,232 @@ i16 STBIN7(u16 type, u16 mask)
 void REPORT_INCOMPATIBLE_TYPE(void)
 {
     REPORT_ERROR(MSG_INCOMPATIBLE_TYPE);
+}
+
+#define TOKEN_RECORD_SIZE 20    /* 1.01: 20 bytes (2.0: 19) */
+
+/* the next token: the pushed-back one, or a new one from the lexer */
+static u16 next_token(void)
+{
+    if (TOKEN_PUSHED_BACK) {
+        TOKEN_PUSHED_BACK = 0;
+        return TOKEN_TYPE;
+    }
+    return (u16)LEX_NEXT_TOKEN();
+}
+
+/* the C version of APPLY_BASED_POINTER: the based pointer's base text (from POOL_HASH)
+   parsed, base + pointer returned; the node unchanged on a syntax error */
+u16 APPLY_BASED_POINTER_C(u16 node)
+{
+    u8 saved[TOKEN_RECORD_SIZE];
+    for (int i = 0; i < TOKEN_RECORD_SIZE; i++)
+        saved[i] = B(fp_add(TOKEN_TYPE_P, i));
+    BCC_INPUT_STRING_PTR(FP_OFF(STRING_POOL_SEG_P), TYPE_W(TYPE_OF(node), TYPE_C_PTR_BASE));
+    next_token();
+    u16 base = PARSE_EXPRESSION(0, 0);
+    if (!base)
+        return node;
+    if (TOKEN_TYPE != 7) {
+        REPORT_AND_SKIP(MSG_EXPRESSION_SYNTAX, 0);
+        return node;
+    }
+    POP_INPUT_CONTEXT(1);
+    for (int i = 0; i < TOKEN_RECORD_SIZE; i++)
+        B(fp_add(TOKEN_TYPE_P, i)) = saved[i];
+    return TYPECHECK_OPERATOR(8, base, node);
+}
+
+/* the call of expression (a function or a pointer to one) with the argument list value.
+   A direct call: an intrinsic (class 10) checks its arguments with CHECK_EMIT_ARGUMENTS;
+   a far function outside the current code segment gets CSYM flag 100h.  With a prototype
+   the arguments are checked and converted (STCVT3); without one they get the default
+   promotions and "call to function with no prototype".  A struct result other than 1, 2
+   or 4 bytes comes through a temporary whose address is a hidden first argument; the call
+   then reads (call, temp) */
+u16 BUILD_FUNCTION_CALL(u16 expression, u16 value)
+{
+    u16 status, special = 0;
+    if (KIND(expression) == TK_UNDEFINED)
+        return expression;
+    u16 item = TYPE_OF(expression);
+    if (!((EXPR_FLAGS_AT(TYPE_B(item, TYPE_C_KIND)) & 20) && TYPE_B(TYPE_W(item, TYPE_C_TARGET), TYPE_C_KIND) == TK_FUNCTION)) {
+        REPORT_ERROR(MSG_CALL_NONFUNCTION);
+        return STCVT8();
+    }
+    item = TYPE_W(item, TYPE_C_TARGET);
+    if (OP(expression) == EOP_ADDR && OP(LEFT(expression)) == 1) {
+        expression = LEFT(expression);
+        u16 record = LEFT(expression);
+        status = CSYM_W(record, CSYM_NAME);
+        if (CSYM_B(record, CSYM_CLASS) == 10)
+            special = 1;
+        else if ((TYPE_B(item, TYPE_C_FUNC_FLAGS) & 1) && CSYM_W(record, CSYM_SEGMENT) != CODE_SEGMENT_ID)
+            CSYM_W(record, CSYM_FLAGS) |= 256;
+    } else {
+        expression = new_node(49, item, expression, 0);
+        status = 0;
+    }
+    u16 type = TYPE_W(item, TYPE_C_PARAMS);
+    CALL_ARGUMENT_NUMBER = 1;
+    CALL_FUNCTION_EXPR = expression;
+    value = FOLD_EXPRESSION(value);
+    if (!(TYPE_B(item, TYPE_C_FUNC_FLAGS) & 8)) {
+        u8 flags = TYPE_B(item, TYPE_C_FUNC_FLAGS) & 4;
+        value = STCVT3(flags, type, PROMOTE_CALL_ARGS(value), status);
+    } else if (!special) {
+        value = PROMOTE_CALL_ARGS(value);
+        if (OP(expression) == 1) {
+            DIAG_NAME_BUFFER = 0;
+            REPORT_WARNING(MSG_CALL_FUNCTION_NO, NAME_TEXT_COPY(status));
+        } else
+            REPORT_WARNING(MSG_CALL_FUNCTION_NO_360);
+    } else {
+        value = FOLD_EXPRESSION(value);
+        CHECK_EMIT_ARGUMENTS(CSYM_W(LEFT(expression), CSYM_OFFSET), value);
+    }
+    item = TYPE_W(item, TYPE_C_TARGET);
+    if (TYPE_B(item, TYPE_C_KIND) == TK_ENUM)
+        item = TYPE_W(item, TYPE_C_SIZE) == 1 ? mode_type(1) : PLAIN_INT_TYPE;
+    else if (TYPE_B(item, TYPE_C_KIND) == TK_STRUCT) {
+        u16 size = TYPE_W(item, TYPE_C_SIZE);
+        if (size != 1 && size != 2 && size != 4) {
+            u16 temporary = (u16)CALL_FAR(NEW_TEMPORARY_HOOK, A16(item));
+            value = ADD_HIDDEN_RETURN_ARG(item, value, temporary);
+            expression = new_node(54, PLAIN_INT_TYPE, expression, value);
+            value = (u16)CALL_FAR(NEW_SYMBOL_NODE_HOOK, A16(5), A16(item), A16(temporary), A16(0), A16(0));
+            return new_node(42, item, expression, value);
+        }
+    }
+    return new_node(54, item, expression, value);
+}
+
+/* "type-name )" after a '(' (casts and sizeof); a storage class is an error */
+u16 PARSE_TYPE_NAME_PAREN(void)
+{
+    u16 stmt = BCC_STMT_BUILD();
+    if (C_DECL_STORAGE_CLASS)
+        REPORT_ERROR(MSG_STORAGE_CLASS_NOT_258, DSPTR(STORAGE_CLASS_NAMES_AT(C_DECL_STORAGE_CLASS)));
+    if (!stmt)
+        return 0;
+    u16 type = PARSE_ABSTRACT_DECLARATOR();
+    if (!type)
+        return 0;
+    if (TOKEN_TYPE != 2) {
+        REPORT_AND_SKIP(MSG_EXPRESSION_SYNTAX, 0);
+        return 0;
+    }
+    next_token();
+    return BCC_STMT_BIND_TYPE(type, stmt);
+}
+
+/* 1 when a pointer of type right may be used as left as far as pointer kinds go:
+   anything to huge, far to anything but huge, _seg only to _seg, near only to near with
+   the same segment mode */
+i16 POINTER_KIND_COMPATIBLE(u16 left, u16 right)
+{
+    switch (TYPE_B(right, TYPE_C_KIND)) {
+    case 14: return TYPE_B(left, TYPE_C_KIND) == TK_SEG_PTR;
+    case 16: return 1;
+    case 15: return TYPE_B(left, TYPE_C_KIND) != TK_HUGE_PTR;
+    case 13: return TYPE_B(left, TYPE_C_KIND) == TK_NEAR_PTR && TYPE_B(left, TYPE_C_FUNC_FLAGS) == TYPE_B(right, TYPE_C_FUNC_FLAGS);
+    }
+    return 0;
+}
+
+/* 1 when two C pointer types have compatible kinds and targets (void * matches anything);
+   mode goes to TYPE_RECORDS_COMPATIBLE */
+i16 POINTER_TARGETS_COMPATIBLE(u16 left, u16 right, i16 mode)
+{
+    if (!POINTER_KIND_COMPATIBLE(left, right))
+        return 0;
+    if (TYPE_B(TYPE_W(left, TYPE_C_TARGET), TYPE_C_KIND) == TK_VOID || TYPE_B(TYPE_W(right, TYPE_C_TARGET), TYPE_C_KIND) == TK_VOID)
+        return 1;
+    return TYPE_RECORDS_COMPATIBLE(TYPE_W(left, TYPE_C_TARGET), TYPE_W(right, TYPE_C_TARGET), (i8)mode);
+}
+
+/* the expression for a name: a symbol leaf (arrays and functions decayed by STCVTC).  An
+   undefined name is 0 inside #if; else it is reported and entered as a class-9 symbol of
+   MODE_HOOK(0) type, probably so that it is reported once */
+u16 RESOLVE_IDENTIFIER(u16 name)
+{
+    u16 found = BUILD_SYMBOL_OPERAND(name, C_DECL_SCOPE, 0);
+    if (!found) {
+        if (MACRO_MODE)
+            return new_const(PLAIN_INT_TYPE, 0);
+        DIAG_NAME_BUFFER = 0;
+        REPORT_ERROR(MSG_UNDEFINED_SYMBOL, NAME_TEXT_COPY(name));
+        DECLARE_SYMBOL(name, C_DECL_SCOPE, 0, 9, mode_type(0), 0, 0);
+        return STCVT8();
+    }
+    return STCVTC(found);
+}
+static u16 size_of_type(u16 type) { return (u16)CALL_FAR(SIZE_OF_TYPE_CHECKED_HOOK, A16(type)); }
+
+/* the element size of a pointer node (or the size of another node's type) as a constant
+   of PTR_SCALE_TYPE; an unknown size is an error */
+u16 STCVT5(u16 node)
+{
+    u16 converted = size_of_type((FLAGS(node) & 0x14) ? TYPE_W(TYPE_OF(node), TYPE_C_TARGET) : TYPE_OF(node));
+    if (!converted)
+        REPORT_ERROR(MSG_SIZE_TYPE_UNKNOWN_ZERO);
+    u16 scale_type = PTR_SCALE_TYPE(node);
+    return new_const(scale_type, converted);
+}
+
+/* integral promotion: kinds listed in INTEGRAL_PROMOTION_KIND converted to the kind given
+   there (char and short to int); an enum gets its int or char type in place */
+u16 STCVT6(u16 node)
+{
+    u16 kind = KIND(node);
+    if (INTEGRAL_PROMOTION_KIND_AT(kind))
+        node = CONVERT_EXPRESSION_TYPE(node, mode_type(INTEGRAL_PROMOTION_KIND_AT(kind)));
+    else if (kind == 0x15) {
+        u16 type = TYPE_W(TYPE_OF(node), TYPE_C_TARGET) == 1 ? mode_type(1) : PLAIN_INT_TYPE;
+        EXPR_W(node, EXPR_TYPE) = type;
+        EXPR_W(node, EXPR_KIND) = TYPE_B(TYPE_OF(node), TYPE_C_KIND);
+    }
+    return node;
+}
+
+/* p->name: the member found with LOOKUP_MEMBER in the struct p points to (left the name,
+   right the scope) and its access built (STCVTA), or 0 */
+u16 STCVT9(u16 node, u16 left, u16 right)
+{
+    u16 result = LOOKUP_MEMBER(left, right, TYPE_W(TYPE_OF(node), TYPE_C_TARGET));
+    if (!result)
+        return 0;
+    return STCVTA(node, result);
+}
+
+/* an operand kind (floating and up) the operator's flag mask does not allow, rejected with
+   the message from OPERAND_KIND_MESSAGE; 1 after an error */
+i16 STCVTB(u16 node, u16 mask)
+{
+    u16 kind = KIND(node);
+    if ((i16)kind < 9 || !OPERAND_KIND_MASK_AT(kind))
+        return 0;
+    if (!(mask & OPERAND_KIND_MASK_AT(kind))) {
+        REPORT_ERROR((i16)OPERAND_KIND_MESSAGE_AT(kind));
+        return 1;
+    }
+    return 0;
+}
+
+static u16 decay(u16 type, u16 node, i16 flag)
+{
+    return (u16)CALL_FAR(DECAY_TO_POINTER_HOOK, A16(type), A16(node), A16((u16)flag));
+}
+
+/* an array value decays to a pointer to its first element (its symbol marked "address
+   taken", CSYM flag 100h), a function value to a function pointer */
+u16 STCVTC(u16 node)
+{
+    if (KIND(node) == 0x11) {
+        CSYM_W(LEFT(node), CSYM_FLAGS) |= 0x100;
+        node = decay(TYPE_W(TYPE_OF(node), TYPE_C_ELEMENT), node, TYPE_SC(TYPE_OF(node), TYPE_PARAMS));
+    }
+    if (KIND(node) == 0x12)
+        node = decay(TYPE_OF(node), node, 0);
+    return node;
 }

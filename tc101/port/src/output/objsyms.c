@@ -29,7 +29,13 @@
 
    1.01: EMIT_ENUM_DEBUG_INFO and EMIT_STRUCT_DEBUG_INFO walk the C layout's member list,
    TYPE_C_MEMBERS (6), and its offset word MEMB_C_OFFSET, where bc20/port's names
-   (TYPE_TAG_BODY, MEMB_FLAGS) are another field in 1.01's fields.h. */
+   (TYPE_TAG_BODY, MEMB_FLAGS) are another field in 1.01's fields.h.
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   EMIT_LOCALS_DEBUG_INFO (the same but for names and constants).
+
+   1.01: EMIT_LOCALS_DEBUG_INFO steps VAR_RECSIZE, 1Eh (2.0: 1Dh), and reads the C layout's
+   TYPE_C_KIND. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -230,4 +236,34 @@ void EMIT_SCOPE_DEBUG_INFO(i16 list)
         OBJ_WRITE_RECORD(0x88);
     if (!COMPILER_MODE)
         EMIT_DEBUG_SYMBOLS_END();
+}
+
+/* writes the parameters of the current function (variable table entries of kind 6 in the
+   outer scope block, walked from the end) as an E6h list with storage 10 and their frame
+   offsets.  A float parameter of a function without prototype list is given type index
+   15, probably double, since it is passed as a double */
+void EMIT_LOCALS_DEBUG_INFO(void)
+{
+    for (u16 item = 2; item < VARIABLE_TABLE_END; item += VAR_RECSIZE)
+        if (VAR_B(item, VAR_SYMBOL_KIND) == 6 && CSYM_W(VAR_W(item, VAR_SYMBOL), CSYM_NAME))
+            EMIT_TYPE_DEBUG_INFO(VAR_W(item, VAR_TYPE));
+    begin_symbol_list();
+    i16 count = 1;
+    for (u16 item = VARIABLE_TABLE_END; item > 2;) {
+        item -= VAR_RECSIZE;
+        if (VAR_B(item, VAR_SYMBOL_KIND) != 6 || !CSYM_W(VAR_W(item, VAR_SYMBOL), CSYM_NAME) ||
+            VAR_W(item, VAR_SCOPE_BLOCK) != FUNCTION_OUTER_SCOPE_BLOCK)
+            continue;
+        list_room(&count);
+        count++;
+        WRITE_DEBUG_NAME(CSYM_W(VAR_W(item, VAR_SYMBOL), CSYM_NAME));
+        if (TYPE_B(VAR_W(item, VAR_TYPE), TYPE_C_KIND) == 9 && !CODEGEN_PARAM_LIST)
+            OBJ_PUT_BYTE(15);
+        else
+            OBJ_PUT_INDEX(TYPE_W(VAR_W(item, VAR_TYPE), TYPE_C_DEBUG_INDEX));
+        OBJ_PUT_BYTE(10);
+        OBJ_PUT_WORD(VAR_W(item, VAR_FRAME_OFFSET));
+    }
+    if (count > 1)
+        OBJ_WRITE_RECORD(0x88);
 }

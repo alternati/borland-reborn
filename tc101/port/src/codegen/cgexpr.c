@@ -24,7 +24,13 @@
    that 2.0's wrote as offsets and numbers); the file's other functions are not translated yet.
 
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
-   GENERATE_INDIRECT_LOAD, RESULT_SETS_FLAGS (the same but for names and constants). */
+   GENERATE_INDIRECT_LOAD, RESULT_SETS_FLAGS (the same but for names and constants).
+
+   Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
+   DEFAULT_SEGMENT_NODE, GEN_DEREF_FAR_ADD_ASSIGN, SEGMENT_REGISTER_CODE (the same but for
+   names and constants).
+
+   1.01: OPC_COPY_W 97h, OPC_COPY_ANY_W 98h (2.0: 98h, 99h). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -34,6 +40,8 @@
 #include "exprop.h"
 #include "msg.h"
 #include "variadic.h"
+#include "fields.h"
+#include "token.h"
 
 #define OP(n) EXPR_W((n), EXPR_OP)
 #define KIND(n) EXPR_W((n), EXPR_KIND)
@@ -164,5 +172,54 @@ u32 GENERATE_INDIRECT_LOAD(u16 node, u16 high, u16 low)
             return PAIR(constant(10, 0), low);
         return PAIR(low, high);
     }
+    }
+}
+
+/* for a dereference node through a near pointer whose type names a segment (type flags 1
+   ES, 2 CS, 3 SS), a register op for that segment register; else 0 (the default DS) */
+u16 DEFAULT_SEGMENT_NODE(u16 node)
+{
+    if (KIND(LEFT(node)) == 13) {
+        u16 kind = (u16)CALL_FAR(GET_TYPE_FLAGS_ALT_HOOK, A16(EXPR_W(LEFT(node), EXPR_TYPE)));
+        switch (kind) {
+        case 2: return NEW_CODE_NODE(8, 0, 14, 0);
+        case 3: return NEW_CODE_NODE(8, 0, 15, 0);
+        case 1: return NEW_CODE_NODE(8, 0, 12, 0);
+        }
+    }
+    return 0;
+}
+
+#define LO(v) ((u16)(v))
+
+#define HI(v) ((u16)((v) >> 16))
+
+/* for *(p += n) or *(p -= n) with a far pointer p, adds in place and returns a copy of
+   p's new value as the address; returns low word 0 when node is not that shape (the high
+   word is then left unset, as in the original, and not compared) */
+u32 GEN_DEREF_FAR_ADD_ASSIGN(u16 node)
+{
+    if (KIND(node) != 15 || (OP(node) != 0x13 && OP(node) != 0x14)) {
+        UNSET_RETURN(1u << R_DX);
+        return 0;
+    }
+    u32 right = GENERATE_EXPRESSION(RIGHT(node), 1);
+    u32 left = GENERATE_EXPRESSION(LEFT(node), 1);
+    NEW_CODE_NODE(CODE_OP_FOR_NODE(node), 2, LO(left), LO(right));
+    u16 high = NEW_CODE_NODE(0x97 /* 1.01: OPC_COPY_W (2.0: 98h) */, 0, HI(left), 0);
+    u16 low = NEW_CODE_NODE(0x98 /* 1.01: OPC_COPY_ANY_W (2.0: 99h) */, 0, LO(left), 0);
+    return PAIR(low, high);
+}
+
+/* the segment register a pointer of segment kind value (from the type flags) is relative
+   to: 1 ES (12), 2 CS (14), 3 SS (15), 4 DS (13), else FFh */
+i8 SEGMENT_REGISTER_CODE(u16 value)
+{
+    switch (value) {
+    case 2: return 0x0E;
+    case 4: return 0x0D;
+    case 1: return 0x0C;
+    case 3: return 0x0F;
+    default: return (i8)0xFF;
     }
 }
