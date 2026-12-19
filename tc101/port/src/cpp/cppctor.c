@@ -43,7 +43,13 @@
    BUILD_VPTR_INITS, COPY_PARAM_QUALIFIERS, ADD_THIS_PARAMETER, BUILD_BASE_CONSTRUCTOR_CALL,
    BUILD_SPECIAL_MEMBER_CALL, BUILD_THIS_ALLOCATION, COLLECT_VBASES_REC, CREATE_PARAM_RECORD,
    DESTRUCTOR_CALL_FLAGS, IS_UNIQUE_BASE, IS_UNIQUE_NONVIRTUAL_BASE, REGISTER_TEMP_DESTRUCTOR,
-   BCC_MEMBER_LOOKUP (1.01's differences in the comment above each). */
+   BCC_MEMBER_LOOKUP (1.01's differences in the comment above each).
+
+   Stage 10c part 7 writes from 1.01's source, bc20/port's C read beside it:
+   QUEUE_DEFERRED_SYMBOL, BUILD_BASE_ADDRESS, BUILD_DESTRUCTOR_CALL, BUILD_SUBOBJECT_DTORS,
+   COUNT_BASE_PATHS, IS_BASE_CLASS, MERGE_VBASE_LIST, BUILD_MEMBER_INITS, BUILD_BASE_INITS,
+   BUILD_VBASE_POINTER_INITS, BUILD_VPTR_INITS_REC (1.01's differences in the comment above
+   each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -766,6 +772,348 @@ u16 REGISTER_TEMP_DESTRUCTOR(u16 tree, u16 type, u16 next)
     TDTOR_W(node, TDTOR_EXPR) = packed;
     FREE_EXPR_TREE(expr);
     return node;
+}
+
+/* ---- stage 10c part 7 ---- */
+
+#define TA_DTOR_101 8
+#define SYF_FAR_101 0x80
+
+/* called when a function without an ordinary body is used in a way that needs a real one:
+   an inline function with a recorded body (inline kind 1) or a compiler-declared special
+   member (kind 2).  The first time (SYM_FUNC_FLAGS bit 2 marks it queued) the symbol is
+   pushed on PENDING_DEFINITION_LIST, which CPPFINAL.C drains at the end of the file.  With
+   VTABLE_MODE 3, for near code or a far or flagged symbol, the function gets its own code
+   segment named after its mangled name, numbered from OBJ_EXTERN_INDEX.  Nothing once code
+   generation is off.  1.01: SYM_FUNC_FLAGS a byte */
+void QUEUE_DEFERRED_SYMBOL(u16 symbol)
+{
+    if (!NO_ERRORS_YET)
+        return;
+    if ((SYM_B(symbol, SYM_INLINE_ACCESS) & 3) != 1 && (SYM_B(symbol, SYM_INLINE_ACCESS) & 3) != 2)
+        return;
+    if (SYM_B(symbol, SYM_FUNC_FLAGS) & 2)
+        return;
+    if (VTABLE_MODE == 3 && (!B(MODEL_FAR_CODE_P) || (SYM_B(symbol, SYM_FLAGS) & 0x90))) {
+        u16 bits = DEFAULT_CODE_SEGMENT_ID;
+        if (SYM_B(symbol, SYM_FLAGS) & SYF_FAR_101)
+            bits |= 0x8000;
+        u16 id = (u16)(OBJ_EXTERN_INDEX + 0x4000);                     /* pascal: left to right */
+        u16 name = DEFINE_SEGMENT_FIXED_ID(id, bits, 2, BCC_INTERN_STRING(MANGLE_SYMBOL_NAME(symbol)));
+        u16 record = PREPARE_SYMBOL(symbol);
+        CALL_FAR(SET_SYMBOL_SEGMENT_HOOK, A16(record), A16(name));
+        CALL_FAR(SET_SYMBOL_OFFSET_HOOK, A16(record), A16(OBJ_EXTERN_INDEX++));
+        SET_PREPARED_FLAGS(record, 0x100);
+    }
+    SYM_B(symbol, SYM_FUNC_FLAGS) |= 2;
+    PENDING_DEFINITION_LIST = LIST_CONS(PENDING_DEFINITION_LIST, symbol);
+}
+
+/* the lvalue *(type *)((char *)&tree + offset), the subobject of class type that lies
+   offset bytes into the object tree.  1.01: through CHAR_POINTER_TYPE (2.0: a char pointer
+   of the kind of the type's pointer) */
+u16 BUILD_BASE_ADDRESS(u16 tree, i16 offset, u16 type)
+{
+    u16 node = MAKE_CAST_NODE(CHAR_POINTER_TYPE, MAKE_UNARY_NODE(TOK_OP_ADDRESS, tree));
+    node = MAKE_BINARY_NODE(TOK_PLUS, node, MAKE_INT_CONSTANT(INT_TYPE, offset));
+    return MAKE_UNARY_NODE(TOK_STAR, MAKE_CAST_NODE(MAKE_POINTER_TYPE(type, 0, 0), node));
+}
+
+/* the call that destroys tree, an object of type (or an array of them; dim is an extra
+   element count for new[]-style arrays, or 0).  0 (tree and dim freed) when the type has
+   no destructor.  Arrays are flattened: the count multiplies the extents and a constant
+   dim; one object uses BUILD_SINGLE_DTOR_CALL, more use the vector delete helper with
+   (address, element size, count, mode, &destructor).  An error when the destructor is not
+   accessible from CURRENT_CLASS_TYPE.  1.01: the class symbol read from the record */
+u16 BUILD_DESTRUCTOR_CALL(u16 tree, u16 type, u16 dim, i16 flags)
+{
+    u32 count = 1;
+    u8 simple;
+    if (!(TYPE_B(type, TYPE_ATTRS) & TA_DTOR_101)) {
+        FREE_EXPR_TREE(tree);
+        FREE_EXPR_TREE(dim);
+        return 0;
+    }
+    while (KIND(type) == TK_ARRAY) {
+        count *= (u32)TYPE_L(type, TYPE_ARRAY_COUNT);
+        tree = MAKE_UNARY_NODE(TOK_STAR, tree);
+        type = TYPE_W(type, TYPE_TARGET);
+    }
+    if (IS_LINK_TIME_CONSTANT(dim) && dim) {
+        dim = SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(dim, INT_TYPE), 0);
+        if (E(dim, EXPR_OP) == EOP_CONST) {
+            count *= (u32)(i32)EXPR_I(dim, EXPR_VALUE);
+            FREE_EXPR_NODE(dim);
+            dim = 0;
+        }
+    }
+    if (dim == 0) {
+        if (!(simple = count == 1))
+            dim = MAKE_INT_CONSTANT(INT_TYPE, (i32)count);
+    } else {
+        simple = 0;
+        dim = MAKE_BINARY_NODE(TOK_STAR, dim, MAKE_INT_CONSTANT(INT_TYPE, (i32)count));
+    }
+    u16 member = FIND_MEMBER_BY_NAME(DTOR_NAME, type);
+    if (!MEMBER_ACCESSIBLE(member, CURRENT_CLASS_TYPE)) {
+        REPORT_DIAGNOSTIC_LINE(MSG_DESTRUCTOR_NOT, (i32)SYMBOL_NAME_TEXT(TYPE_W(type, TAG_SYMBOL)), 0);
+        FREE_EXPR_TREE(tree);
+        return 0;
+    }
+    if (simple)
+        return BUILD_SINGLE_DTOR_CALL(tree, type, flags);
+    /* pascal: the arguments are built left to right */
+    u16 function = MAKE_SYMBOL_NODE(VECTOR_DELETE_SYMBOL);
+    u16 address = MAKE_CAST_NODE(FAR_VOID_PTR_TYPE, MAKE_UNARY_NODE(TOK_OP_ADDRESS, tree));
+    u16 size = MAKE_INT_CONSTANT(SIZE_T_TYPE, TYPE_SIZE(type));
+    u16 mode = MAKE_INT_CONSTANT(INT_TYPE, (i16)(((flags & 1) << 3) | DESTRUCTOR_CALL_FLAGS(type, MEMBER_W(member, MEMB_VALUE))));
+    u16 code = MAKE_UNARY_NODE(TOK_OP_ADDRESS, MAKE_SYMBOL_NODE(MEMBER_W(member, MEMB_VALUE)));
+    return MAKE_CALL_NODE(function, address, size, dim, mode, code);
+}
+
+/* comma list of destructor calls for the non-virtual bases and the data members of type
+   that have destructors, given the object tree (copies are used and tree is freed).  Each
+   new call is put in front, so members are destroyed in reverse order of declaration,
+   then bases.  1.01: bases and members read from the record itself */
+u16 BUILD_SUBOBJECT_DTORS(u16 tree, u16 type)
+{
+    u16 result = 0;
+    for (u16 param = TYPE_W(type, TAG_BASES); param; param = BASE_W(param, BASE_NEXT)) {
+        if (!BASE_B(param, BASE_VIRTUAL) && (TYPE_B(BASE_W(param, BASE_TYPE), TYPE_ATTRS) & TA_DTOR_101)) {
+            u16 node = BUILD_SINGLE_DTOR_CALL(COPY_EXPR_TREE(tree), BASE_W(param, BASE_TYPE), 0);
+            result = JOIN_COMMA_EXPR(node, result);
+        }
+    }
+    for (u16 member = TYPE_W(type, TAG_MEMBERS); member; member = MEMBER_W(member, MEMB_NEXT)) {
+        if ((MEMBER_B(member, MEMB_FLAGS) & 3) == 0 && (TYPE_B(MEMBER_W(member, MEMB_TYPE), TYPE_ATTRS) & TA_DTOR_101)) {
+            u16 copy = COPY_EXPR_TREE(tree);                             /* pascal: left to right */
+            u16 node = MAKE_BINARY_NODE(TOK_DOT_101, copy, MAKE_FIELD_REF_NODE(member));
+            result = JOIN_COMMA_EXPR(BUILD_DESTRUCTOR_CALL(node, MEMBER_W(member, MEMB_TYPE), 0, 2), result);
+        }
+    }
+    FREE_EXPR_TREE(tree);
+    return result;
+}
+
+/* counts how many times target occurs as a base class of type, searching the whole base
+   graph.  A shared virtual base is counted once: when a path already found and the new one
+   are both virtual, the count is not raised.  *ambiguous is set when the last path found
+   goes through a virtual base.  1.01: the types passed are tag bodies, a base matching
+   when its type is target itself; the search stops at two paths; *ambiguous is stored
+   whatever found is */
+void COUNT_BASE_PATHS(u16 target, u16 type, farptr ambiguous, farptr count)
+{
+    /* the original frame from BP-4: virt at 1, found at 2 */
+    u16 mark = scratch_mark();
+    farptr v = scratch_alloc(4);
+    farptr virt = fp_add(v, 1), found = fp_add(v, 2);
+    u16 param = TYPE_W(type, TAG_BASES);
+    W(count) = 0;
+    B(ambiguous) = 0;
+    while (param && W(count) < 2) {
+        if (BASE_W(param, BASE_TYPE) == target) {
+            W(found) = 1;
+            B(virt) = BASE_B(param, BASE_VIRTUAL);
+        } else {
+            COUNT_BASE_PATHS(target, BASE_W(param, BASE_TYPE), virt, found);
+            if (W(found) > 0)
+                B(virt) = B(virt) != 0 || BASE_B(param, BASE_VIRTUAL) != 0;
+        }
+        if (W(count) != 1 || W(found) != 1 || B(ambiguous) == 0 || B(virt) == 0) {
+            W(count) += W(found);
+            B(ambiguous) = B(virt);
+        }
+        param = BASE_W(param, BASE_NEXT);
+    }
+    scratch_release(mark);
+}
+
+/* 1 if the first class is the same as the second or a base class of it (both must be class
+   types; COUNT_BASE_PATHS(derived, base) counts derived among the bases of base, so
+   "derived" is really the base class).  With strict, the base must also be unique and
+   accessible: public through the derivation, or the current code is a friend of the first
+   class; or else, when the current class is one of the two or a friend of the second, any
+   access except 3.  1.01: both replaced by their tag bodies, compared and passed on;
+   ACCESS_MODE_VIA_BASES called at its far entry (ACCESS_MODE_VIA_BASES_FAR, the same
+   function) */
+u8 IS_BASE_CLASS(u16 derived, u16 base, u8 strict)
+{
+    if (!(KIND_FLAGS(base) & KF_STRUCT_101) || !(KIND_FLAGS(derived) & KF_STRUCT_101))
+        return 0;
+    base = TYPE_W(base, TYPE_TAG_BODY);
+    derived = TYPE_W(derived, TYPE_TAG_BODY);
+    if (base == derived)
+        return 1;
+    /* the original frame from BP-6: virt at 3, count at 4 */
+    u16 mark = scratch_mark();
+    farptr v = scratch_alloc(6);
+    COUNT_BASE_PATHS(derived, base, fp_add(v, 3), fp_add(v, 4));
+    u16 count = W(fp_add(v, 4));
+    scratch_release(mark);
+    if (!strict)
+        return count > 0;
+    if (count != 1)
+        return 0;
+    u16 access = (u16)ACCESS_MODE_VIA_BASES(0, 0, derived, base);
+    if (IS_FRIEND(TYPE_W(derived, TAG_SYMBOL)) || access == 0)
+        return 1;
+    if (CURRENT_CLASS_TYPE == base || CURRENT_CLASS_TYPE == derived || IS_FRIEND(TYPE_W(base, TAG_SYMBOL)))
+        return access != 3;
+    return 0;
+}
+
+/* appends the BASE records of list to head, freeing the ones whose class is already there.
+   Each one added is placed right after the previous last entry: its offset is that entry's
+   offset plus its TAG_OWN_SIZE.  1.01: the base types themselves compared, the size read
+   from the type record */
+u16 MERGE_VBASE_LIST(u16 head, u16 list)
+{
+    while (list) {
+        u16 next = BASE_W(list, BASE_NEXT);
+        if (!head) {
+            head = list;
+            BASE_W(list, BASE_NEXT) = 0;
+            BASE_W(list, BASE_OFFSET) = 0;
+        } else {
+            u16 cur = head;
+            while (BASE_W(cur, BASE_NEXT) && BASE_W(cur, BASE_TYPE) != BASE_W(list, BASE_TYPE))
+                cur = BASE_W(cur, BASE_NEXT);
+            if (BASE_W(cur, BASE_TYPE) == BASE_W(list, BASE_TYPE))
+                POOL_FREE_ITEM(BASE_LIST_SEG_P, list);
+            else {
+                BASE_W(list, BASE_NEXT) = 0;
+                BASE_W(list, BASE_OFFSET) = (u16)(BASE_W(cur, BASE_OFFSET) + TYPE_W(BASE_W(cur, BASE_TYPE), TAG_OWN_SIZE));
+                BASE_W(cur, BASE_NEXT) = list;
+            }
+        }
+        list = next;
+    }
+    return head;
+}
+
+/* this->member */
+static u16 this_member(u16 member)
+{
+    u16 object = MAKE_SYMBOL_NODE(CTOR_THIS_SYMBOL);
+    return MAKE_BINARY_NODE(TOK_DOT_101, object, MAKE_FIELD_REF_NODE(member));
+}
+
+/* the member part of a constructor of CURRENT_CLASS_TYPE, in declaration order: each data
+   member with an entry in the mem-initializer list keys uses that expression; a member of
+   class type with constructors is default constructed (arrays element by element), or an
+   error when it has no default constructor.  Reference and const members without an
+   initializer are reported.  1.01: the members read from the record; the base form of the
+   constructor call (2.0: BUILD_CONSTRUCTOR_CALL) */
+u16 BUILD_MEMBER_INITS(u16 keys)
+{
+    u16 result = 0;
+    for (u16 member = TYPE_W(CURRENT_CLASS_TYPE, TAG_MEMBERS); member; member = MEMBER_W(member, MEMB_NEXT)) {
+        if (MEMBER_B(member, MEMB_FLAGS) & 3)
+            continue;
+        u16 found = FIND_INIT_BY_MEMBER(member, keys);
+        if (found)
+            result = JOIN_COMMA_EXPR(result, MINIT_W(found, MINIT_EXPR));
+        else if (TYPE_B(MEMBER_W(member, MEMB_TYPE), TYPE_ATTRS) & 4) {
+            if (KIND(MEMBER_W(member, MEMB_TYPE)) == TK_ARRAY) {
+                u16 expr = this_member(member);
+                result = JOIN_COMMA_EXPR(result, INIT_VECTOR_ELEMENTS(expr, MEMBER_W(member, MEMB_TYPE)));
+            } else if (FIND_DEFAULT_CTOR(MEMBER_W(member, MEMB_TYPE), 0)) {
+                u16 expr = this_member(member);
+                result = JOIN_COMMA_EXPR(result, BUILD_BASE_CONSTRUCTOR_CALL(expr, MEMBER_W(member, MEMB_TYPE), 0));
+            } else {
+                i32 constructor = FORMAT_SPECIAL_MEMBER(TOK_CTOR_101, 0, MEMBER_W(member, MEMB_TYPE));  /* pascal: left to right */
+                REPORT_DIAGNOSTIC(MSG_CANNOT_FIND_INITIALIZE_224, constructor, (i32)MEMBER_NAME_TEXT(member));
+            }
+        } else if ((KIND_FLAGS(MEMBER_W(member, MEMB_TYPE)) & 0x14) && (TYPE_B(MEMBER_W(member, MEMB_TYPE), TYPE_ATTRS) & 0x20))
+            REPORT_NAME_DIAGNOSTIC(MSG_REFERENCE_MEMBER_NOT, MEMBER_W(member, MEMB_NAME));
+        else if (TYPE_B(MEMBER_W(member, MEMB_TYPE), TYPE_ATTRS) & 1)
+            REPORT_NAME_DIAGNOSTIC(MSG_CONSTANT_MEMBER_NOT, MEMBER_W(member, MEMB_NAME));
+    }
+    return result;
+}
+
+/* the non-virtual base part of a constructor of CURRENT_CLASS_TYPE: each base uses its
+   mem-initializer from keys, or its default constructor (access-checked), or is an error
+   when it has constructors but no default one.  With adjust set and a base constructor
+   that assigns to this, its result is stored back into this.  Frees keys.  1.01: the bases
+   read from the record */
+u16 BUILD_BASE_INITS(u8 adjust, u16 keys)
+{
+    u16 result = 0;
+    for (u16 param = TYPE_W(CURRENT_CLASS_TYPE, TAG_BASES); param; param = BASE_W(param, BASE_NEXT)) {
+        if (BASE_B(param, BASE_VIRTUAL))
+            continue;
+        u16 found = FIND_INIT_BY_BASE(BASE_W(param, BASE_TYPE), keys);
+        u8 made;
+        if (found)
+            result = JOIN_COMMA_EXPR(result, MINIT_W(found, MINIT_EXPR));
+        else {
+            u16 expr = default_base_init(param, adjust, &made);
+            if (made)
+                result = JOIN_COMMA_EXPR(result, expr);
+        }
+    }
+    FREE_INIT_LIST(keys);
+    return result;
+}
+
+/* stores of the virtual base pointer for the virtual base target in every subobject of
+   type that derives virtually from it.  context is the this symbol, list the
+   COLLECT_VBASES list, offset the position of type's subobject.  Each store is
+   *(T **)((char *)this + offset + pointer offset) = &virtual base subobject.  1.01: the
+   base types themselves compared, the bases read from the record */
+u16 BUILD_VBASE_POINTER_INITS(u16 type, u16 context, u16 list, u16 offset, u16 target)
+{
+    u16 result = 0, base = 0;
+    for (u16 param = TYPE_W(type, TAG_BASES); param; param = BASE_W(param, BASE_NEXT)) {
+        if (BASE_B(param, BASE_VIRTUAL) && BASE_W(param, BASE_TYPE) == BASE_W(target, BASE_TYPE)) {
+            u16 left = BUILD_VBASE_ADDRESS(MAKE_SYMBOL_NODE(context), (i16)(offset + BASE_W(param, BASE_OFFSET)), BASE_W(param, BASE_TYPE));
+            u16 right = BUILD_BASE_ADDRESS(MAKE_SYMBOL_NODE(context), (i16)BASE_W(target, BASE_OFFSET), BASE_W(target, BASE_TYPE));
+            result = JOIN_COMMA_EXPR(result, MAKE_BINARY_NODE(5, left, MAKE_UNARY_NODE(TOK_OP_ADDRESS, right)));
+        }
+        if (BASE_B(param, BASE_VIRTUAL)) {
+            for (u16 cur = list;; cur = BASE_W(cur, BASE_NEXT))
+                if (BASE_W(cur, BASE_TYPE) == BASE_W(param, BASE_TYPE)) {
+                    base = BASE_W(cur, BASE_OFFSET);
+                    break;
+                }
+        } else
+            base = (u16)(offset + BASE_W(param, BASE_OFFSET));
+        u16 sub = BUILD_VBASE_POINTER_INITS(BASE_W(param, BASE_TYPE), context, list, base, target);
+        result = JOIN_COMMA_EXPR(result, sub);
+    }
+    return result;
+}
+
+/* stores of the virtual table pointer of type's subobject at offset in context, and
+   recursively of its non-virtual bases.  Each class with a table gets
+   vptr = &vtable_symbol[*size]; *size then moves past its entries, so the classes share
+   one table symbol (scope) laid out in walk order.  nested skips a base whose pointer is
+   shared with its derived class.  1.01: no header for dynamically dispatched functions;
+   the bases walked only when type has a table */
+u16 BUILD_VPTR_INITS_REC(u16 type, u16 context, u16 offset, u16 scope, farptr size, u8 nested)
+{
+    u16 result = 0;
+    if (TYPE_W(type, TAG_VTABLE_SIZE) > 0) {
+        u16 param = TYPE_W(type, TAG_BASES);
+        u16 base = TYPE_W(type, TAG_VTABLE_SIZE);
+        if (!nested) {
+            u16 member = BCC_MEMBER_LOOKUP(type);
+            result = BUILD_BASE_ADDRESS(COPY_EXPR_TREE(context), (i16)offset, type);
+            result = MAKE_BINARY_NODE(TOK_DOT_101, result, MAKE_FIELD_REF_NODE(member));
+            u16 table = MAKE_SYMBOL_NODE(scope);                        /* pascal: left to right */
+            u16 expr = MAKE_UNARY_NODE(TOK_OP_ADDRESS, MAKE_BINARY_NODE(3, table, MAKE_INT_CONSTANT(INT_TYPE, SW(size))));
+            result = MAKE_BINARY_NODE(TOK_ASSIGN_101, result, expr);
+            SW(size) = (i16)(SW(size) + (i16)base);
+        }
+        for (; param; param = BASE_W(param, BASE_NEXT)) {
+            if (!BASE_B(param, BASE_VIRTUAL)) {
+                u16 expr = BUILD_VPTR_INITS_REC(BASE_W(param, BASE_TYPE), context, (u16)(BASE_W(param, BASE_OFFSET) + offset), scope, size, BASE_B(param, BASE_USED));
+                result = JOIN_COMMA_EXPR(result, expr);
+            }
+        }
+    }
+    return result;
 }
 
 /* the hidden virtual table pointer member of a class with virtual functions, searched in

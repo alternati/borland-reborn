@@ -26,7 +26,10 @@
    Stage 10c part 4 carries DEFINE_SEGMENT, EMIT_DATA_BYTE, RESERVE_BYTES,
    SET_SYMBOL_AT_CURRENT_POS and ALLOCATE_DATA_BLOCK. 1.01: a segment record is 1Ch bytes
    (2.0 1Bh), the group and block records SEGGRP_RECSIZE and SEGBLK_RECSIZE; a data buffer
-   grows by delta+400h with no clamp at FFFFh. */
+   grows by delta+400h with no clamp at FFFFh.
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it:
+   DEFINE_SEGMENT_FIXED_ID, FIND_SEGMENT. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -296,4 +299,29 @@ u16 ALLOCATE_DATA_BLOCK(u16 value)
         SEGDEF_W(value, SEGDEF_FIRST_BLOCK) = block;
     SEGDEF_W(value, SEGDEF_LAST_BLOCK) = block;
     return block;
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: no row) ---- */
+
+/* adds a segment record named name with alignment align (no group, class offset 0) and
+   gives it the caller's id and parent (SEGDEF_PARENT_ID), without using up a segment
+   number.  For virtual segments (4000h + OBJ_EXTERN_INDEX), written as B0h records inside
+   their parent.  Returns id */
+u16 DEFINE_SEGMENT_FIXED_ID(u16 id, u16 parent, u16 align, u16 name)
+{
+    u16 saved = SEGMENT_COUNT;
+    DEFINE_SEGMENT(align, name, 0, 0);
+    SEGMENT_COUNT = saved;
+    SEGDEF_W(SEGMENT_LIST_TAIL, SEGDEF_INDEX) = id;
+    SEGDEF_W(SEGMENT_LIST_TAIL, SEGDEF_PARENT_ID) = parent;
+    return id;
+}
+
+/* the record of segment id value, or 0 */
+u16 FIND_SEGMENT(u16 value)
+{
+    for (u16 cursor = SEGMENT_LIST_HEAD; cursor; cursor = SEGDEF_W(cursor, SEGDEF_NEXT))
+        if (SEGDEF_W(cursor, SEGDEF_INDEX) == value)
+            return cursor;
+    return 0;
 }

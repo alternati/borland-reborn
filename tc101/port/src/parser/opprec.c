@@ -37,7 +37,11 @@
    1.01: message numbers one lower, by name; TOK_NONE 81h; the token record 20 bytes.
 
    Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
-   IS_CAST_AHEAD, PARSE_SIZEOF_TYPE (1.01: no TOKEN_CONVERT of the size). */
+   IS_CAST_AHEAD, PARSE_SIZEOF_TYPE (1.01: no TOKEN_CONVERT of the size).
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it:
+   BUILD_IDENTIFIER_NODE, PARSE_ASSIGNMENT_EXPR, PARSE_TYPE_NAME (the original frames checked
+   by disassembly; the token's name at 10 in 1.01's 20-byte token). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -192,7 +196,10 @@ u16 PARSE_CAST_TYPE(void)
     return result;
 }
 
-static u16 top(void) { return OPERATOR_STACK_DEPTH <= 0 ? 0x82 : STK(OPERATOR_STACK_DEPTH - 1); }
+/* the operator on top, TOK_NONE when the stack is empty (1.01's 81h; 2.0's no-token code is
+   82h, which bc20/port's C wrote here as a number: stage 10e's native build found it, since
+   STACK_PRECEDENCE_BY_OP[82h] is the next table's first byte, 7Eh, where [81h] is 7Fh) */
+static u16 top(void) { return OPERATOR_STACK_DEPTH <= 0 ? TOK_NONE : STK(OPERATOR_STACK_DEPTH - 1); }
 
 /* one expression; returns its tree.  flag nonzero allows the comma operator at the top
    level; otherwise a comma outside parentheses, brackets and ?: ends the expression.  stop
@@ -804,4 +811,94 @@ u16 PARSE_SIZEOF_TYPE(void)
     } else
         node = 0;
     return node;
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: no row) ---- */
+
+#define SC_TYPEDEF 8            /* ../tcc/src/include/SYMKIND.H */
+#define SC_TAG 11
+#define TOKEN_NAME 10           /* struct C24Token's name word (1.01 under -a: 10; 2.0: 9) */
+
+/* the expression node for an identifier.  type is the symbol name lookup found (0 if
+   none), token the identifier's token record and where its source position (passed as its
+   words, third first).  An undeclared name followed by '(' is a call of an undeclared
+   function: reported (an error in C++, a warning in C), declared as extern "int name()" and
+   moved into the file scope's name chain.  Inside #if (MACRO_MODE) an unknown name is 0L
+   (and in strict ANSI mode every name is).  A typedef or tag name is an error here */
+u16 BUILD_IDENTIFIER_NODE(u16 type_in, farptr token, u16 third, u16 second, u16 first)
+{
+    /* the original frame from BP-2 to the parameter type at BP+10h: created at 1, type at
+       12h */
+    u16 mark = scratch_mark();
+    farptr v = scratch_alloc(0x14);
+    farptr created = fp_add(v, 1), type = fp_add(v, 0x12);
+    u16 node, result;
+    W(type) = type_in;
+    if (MACRO_MODE && B(LANGUAGE_MODE_P))
+        W(type) = 0;
+    else if (!W(type) && W(token) == TOK_IDENT && CURRENT_TOKEN == TOK_LPAREN) {
+        REPORT_DIAGNOSTIC(CPP_MODE ? MSG_FUNCTION_SHOULD_HAVE : MSG_NO_DECLARATION,
+                          (i32)NAME_TEXT_COPY(W(fp_add(token, TOKEN_NAME))), 0);
+        u16 saved = CURRENT_LINKAGE;
+        CURRENT_LINKAGE = 2;
+        DECLARE_FUNCTION(IMPLICIT_FUNC_TYPE, W(fp_add(token, TOKEN_NAME)), 0, TOK_EXTERN, type, created);
+        if (SCOPE_W(CURRENT_SCOPE, SCOPE_NAMES) != GLOBAL_SCOPE_NAMES) {
+            u16 t = W(type);
+            SCOPE_W(CURRENT_SCOPE, SCOPE_NAMES) = SYM_W(t, SYM_NEXT);
+            SYM_W(t, SYM_NEXT) = NAME_W(SYM_W(t, SYM_NAME), NAME_SYMBOLS);
+            NAME_W(SYM_W(t, SYM_NAME), NAME_SYMBOLS) = t;
+        }
+        CURRENT_LINKAGE = saved;
+    }
+    u16 t = W(type);
+    if (!t) {
+        if (MACRO_MODE)
+            result = MAKE_INT_CONSTANT(LONG_TYPE, 0);
+        else {
+            REPORT_TOKEN_DIAGNOSTIC(token, MSG_UNDEFINED_SYMBOL);
+            result = REPORT_EXPR_ERROR_PLAIN(0, 0);
+        }
+    } else if ((SYM_B(t, SYM_STORAGE_CLASS) >> 3) == SC_TYPEDEF || (SYM_B(t, SYM_STORAGE_CLASS) >> 3) == SC_TAG) {
+        if (!SYM_W(t, SYM_NAME))
+            result = REPORT_EXPR_ERROR_PLAIN(MSG_IMPROPER_USE_TYPEDEF, 0);
+        else
+            result = REPORT_EXPR_ERROR(MSG_IMPROPER_USE_TYPEDEF_262, NAME_TEXT_COPY(SYM_W(t, SYM_NAME)), 0, 0);
+    } else {
+        node = MAKE_SYMBOL_NODE(t);
+        EXPR_W(node, EXPR_SRC_FILE) = first;
+        EXPR_W(node, EXPR_SRC_FILE + 2) = second;
+        EXPR_W(node, EXPR_SRC_FILE + 4) = third;
+        result = node;
+    }
+    scratch_release(mark);
+    return result;
+}
+
+/* an expression without a top-level comma operator */
+u16 PARSE_ASSIGNMENT_EXPR(u16 stop)
+{
+    return PARSE_EXPRESSION_PREC(0, stop);
+}
+
+/* a type name (specifiers and an abstract declarator, as in a cast or sizeof); returns the
+   type.  Storage classes, friend and virtual are not allowed.  mode goes to the declaration
+   parsers (3 for a type name).  1.01: "no storage class" is TOK_NONE, 81h (2.0: 82h);
+   PARSE_DECLARATOR takes one spec pointer (2.0: two) */
+u16 PARSE_TYPE_NAME(u16 mode)
+{
+    /* the original frame from BP-14h */
+    u16 mark = scratch_mark();
+    farptr v = scratch_alloc(0x14);
+    farptr third = fp_add(v, 1), second = fp_add(v, 2), first = fp_add(v, 3), spec = fp_add(v, 4);
+    farptr fourth_value = fp_add(v, 8), third_value = fp_add(v, 0x0A), second_value = fp_add(v, 0x0C);
+    farptr code = fp_add(v, 0x0E), value = fp_add(v, 0x10), context = fp_add(v, 0x12);
+    W(context) = INT_TYPE;
+    PARSE_DECL_SPECIFIERS(mode, code, first, second, context, spec, third);
+    if (W(code) != TOK_NONE || B(first) || B(second))
+        REPORT_DIAGNOSTIC(MSG_STORAGE_CLASS_NOT_258,
+                          (i32)(B(first) ? STR_FRIEND_3_P : B(second) ? STR_VIRTUAL_3_P : NAME_TEXT_COPY(TOKEN_NAMES_AT(W(code)))), 0);
+    PARSE_DECLARATOR(W(context), mode, value, second_value, third_value, fourth_value, spec);
+    u16 result = W(value);
+    scratch_release(mark);
+    return result;
 }

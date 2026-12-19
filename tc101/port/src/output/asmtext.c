@@ -39,7 +39,11 @@
    EMIT_LOAD_DATA_SEGMENT_ASM, EMIT_ASM_TRAILER, INSTRUCTION_SIZE and CREATE_ASM_OUTPUT.
    1.01: CREATE_ASM_OUTPUT allocates no pool copy of the path, and copies the path back to
    ASM_OUTPUT_PATH after CREATE_OUTPUT_FILE; INSTRUCTION_SIZE reads the descriptor's length
-   class at byte 2 (the -a pad of struct Descriptor). */
+   class at byte 2 (the -a pad of struct Descriptor).
+
+   Stage 10c part 9 writes EMIT_ASM_INSTRUCTION and EMIT_ASM_OPERAND from 1.01's source
+   (carry.tsv: similar), with CODEOP.H's and BACKEND.H's names for the code ops and operand
+   kinds (1.01's code ops from 7Dh up are one lower than 2.0's). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -47,6 +51,9 @@
 #include "calls.h"
 #include "msg.h"
 #include "variadic.h"
+#include "kind.h"
+#include "codeop.h"
+#include "backend.h"
 
 /* assembly-output hook entries that just pass on to the common code */
 void DEFINE_LABEL_ASM(u16 value)
@@ -402,6 +409,267 @@ i16 INSTRUCTION_SIZE(u16 kind)
         return count + 2;
     }
     return count + length;
+}
+
+#define FORMAT(n) EMIT_ASM_OPERAND(FIRST, (n))
+#define DESC_NAME(op) DSPTR(W(DESC(op)))   /* the mnemonic, a near pointer */
+
+/* writes one instruction line "\tmnemonic\toperands" for opcode, and adds its length to the
+   selected segment's size.  Before the normal form: OPC_CALL_FAR to a function in the same
+   code segment becomes "push cs / call" (always in the tiny model); OPC_RETF in a near
+   function is written "db 0cbh"; the REP ops are prefixes written with a space and no line
+   end; x87 forms (OPDF_FPU) are "fcompp" or "namep st(n),st(0)".  Operands follow, by
+   opcode.  Stage 10c part 9, from 1.01's source: 1.01's code-op numbers (CODEOP.H), the
+   20-byte descriptor (flags at 4, its byte 8 tail), "),st(0)" with ")" at +6 (2.0 +8) */
+void EMIT_ASM_INSTRUCTION(i16 opcode)
+{
+    SEGDEF_L(SELECTED_SEGDEF_ENTRY, SEGDEF_SIZE) += INSTRUCTION_SIZE((u16)opcode);
+    PUT_CODE_CHAR(9);
+    if (opcode == OPC_CALL_FAR) {
+        u16 symbol = OPD_SYMBOL(FIRST);
+        if (B(OPTION_MEMORY_MODEL_P)) {
+            if (symbol == 0)
+                goto normal;
+            if ((u16)CALL_FAR(GET_SYMBOL_KIND_HOOK, A16(symbol)) == 2)   /* SC_EXTERN */
+                goto normal;
+            if ((u16)CALL_FAR(GET_SYMBOL_SEGMENT_HOOK, A16(symbol)) != FUNCTION_CODE_SEGMENT)
+                goto normal;
+        }
+        PUT_CODE_STRING(STR_PUSH_CS_CALL_P);
+        FORMAT(0x12);
+        goto newline;
+    }
+    if (opcode == OPC_RETF && !(CODEGEN_FUNCTION_FLAGS & 1)) {   /* FF_FAR */
+        PUT_CODE_STRING(STR_DB_0CBH_P);
+        return;
+    }
+    if (opcode >= OPC_REP && opcode <= OPC_REPNZ) {
+        PUT_CODE_STRING(DESC_NAME(opcode));
+        PUT_CODE_CHAR(' ');
+        return;
+    }
+    if (DESC_FLAGS(opcode) & OPDF_FPU) {
+        if (opcode >= OPC_FCOMP_FLT && opcode <= OPC_FCOMP_LDBL && OPD_KIND(FIRST) == OPK_NONE) {
+            PUT_CODE_STRING(STR_FCOMPP_P);
+            return;
+        }
+        if (OPD_KIND(SECOND) == OPK_REGISTER) {
+            PUT_CODE_STRING(DESC_NAME(opcode));
+            PUT_CODE_STRING(STR_P_ST_P);
+            EMIT_DECIMAL((u16)(i16)OPD_REG(FIRST));
+            PUT_CODE_STRING(STR_ST_0_P);
+            return;
+        }
+    }
+normal:
+    PUT_CODE_STRING(DESC_NAME(opcode));
+    PUT_CODE_CHAR(9);
+    switch (opcode) {
+    case OPC_RETF:
+    case OPC_RET:
+        if (OPD_KIND(SECOND)) {
+            EMIT_DECIMAL(OPD_OFFSET(SECOND));
+            goto newline;
+        }
+        break;
+    case OPC_DW_ADDR:
+    case OPC_DD:
+    case OPC_DW_SEG:
+    case OPC_DW_OFF:
+        if (OPD_KIND(FIRST) != OPK_IMMEDIATE)
+            EMIT_GROUP_PREFIX(OPD_SYMBOL(FIRST));
+        FORMAT(0);
+        break;
+    case OPC_FLD_ST:
+    case OPC_FFREE:
+        PUT_CODE_STRING(fp_add(STR_P_ST_P, 2));
+        EMIT_DECIMAL((u16)(i16)OPD_REG(FIRST));
+        PUT_CODE_STRING(fp_add(STR_ST_0_P, 6));
+        return;
+    case OPC_FDIVR_LDBL: case OPC_FCOMP_FLT: case OPC_FCOMP_DBL: case OPC_FCOMP_LDBL:
+    case OPC_FADD_FLT: case OPC_FADD_DBL: case OPC_FADD_LDBL:
+    case OPC_FSUB_FLT: case OPC_FSUB_DBL: case OPC_FSUB_LDBL:
+    case OPC_FSUBR_FLT: case OPC_FSUBR_DBL: case OPC_FSUBR_LDBL:
+    case OPC_FMUL_FLT: case OPC_FMUL_DBL: case OPC_FMUL_LDBL:
+    case OPC_FDIV_FLT: case OPC_FDIV_DBL: case OPC_FDIV_LDBL: case OPC_FDIVR_FLT: case OPC_FDIVR_DBL:
+        if (OPD_KIND(FIRST) != OPK_REGISTER)
+            goto fallback;
+        PUT_CODE_STRING(STR_ST_0_ST_P);
+        EMIT_DECIMAL((u16)(i16)OPD_REG(FIRST));
+        PUT_CODE_STRING(fp_add(STR_ST_0_P, 6));
+        return;
+    case OPC_ENTER:
+        EMIT_DECIMAL(OPD_OFFSET(SECOND));
+        PUT_CODE_STRING(STR_0_P);
+        return;
+    case OPC_INT:
+        EMIT_DECIMAL(OPD_OFFSET(FIRST));
+        break;
+    case OPC_IMUL_W:
+        if (OPD_KIND(FIRST) == OPK_IMMEDIATE)
+            PUT_CODE_STRING(STR_AX_AX_P);
+        /* fall through */
+    case OPC_IMUL_B: case OPC_IDIV_B: case OPC_IDIV_W:
+    case OPC_DIV_W: case OPC_DIV_REM_W: case OPC_IDIV_REM_B: case OPC_IDIV_REM_W:
+        EMIT_ASM_OPERAND(SECOND, INSN_OPERAND_FORMAT(opcode));
+        break;
+    case OPC_CALL_IND_FAR:
+        FORMAT(7);
+        break;
+    case OPC_CALL_FAR:
+        FORMAT(0x15);
+        break;
+    case OPC_CALL_NEAR:
+        FORMAT(0x12);
+        break;
+    default:
+    fallback: {
+        i16 format = opcode == OPC_FILD_DW ? 7 : INSN_OPERAND_FORMAT(opcode);
+        if (DESC_TAIL(opcode, 2) == 1)
+            FORMAT(1);
+        else
+            FORMAT(format);
+        if (OPD_KIND(SECOND)) {
+            PUT_CODE_CHAR(',');
+            if (DESC_TAIL(opcode, 3) == 7 || DESC_TAIL(opcode, 3) == 1)
+                format = 1;
+            EMIT_ASM_OPERAND(SECOND, format);
+        }
+        break;
+    }
+    }
+newline:
+    PUT_CODE_STRING(STR_DB_LINE_CRLF_P);
+}
+#undef FORMAT
+
+/* writes one operand (FIRST or SECOND): a register (or "st(n)" for a floating type); an
+   immediate (its low byte for a byte type); "offset [group:]name[+n]"; the segment of a
+   symbol (its group's or segment's name for static data, else "seg [group:]name"); memory,
+   with "byte/word/dword/qword/tbyte/far/near ptr" when type is given, a segment override or
+   group prefix, then the name, [base+index+disp], or "ds:[n]" for an absolute address.
+   Stage 10c part 9, from 1.01's source: no test for segment -1, the segment hook called
+   twice; "seg" names written with their group prefix */
+void EMIT_ASM_OPERAND(u16 operand, i16 type)
+{
+    i16 printed = 0;
+    switch (OPD_KIND(operand)) {
+    case OPK_REGISTER:
+        if (EXPR_FLAGS_AT(type) & KF_FLOATING) {
+            PUT_CODE_STRING(fp_add(STR_P_ST_P, 2));
+            EMIT_DECIMAL((u16)(i16)OPD_REG(operand));
+            PUT_CODE_STRING(STR_RPAREN_P);
+        } else
+            PUT_CODE_STRING(REGISTER_NAME(OPD_REG(operand), type <= 2 ? 2 : 6));
+        break;
+    case OPK_IMMEDIATE:
+        if (type > 2)
+            EMIT_DECIMAL(OPD_OFFSET(operand));
+        else
+            EMIT_DECIMAL(OPD_OFFSET(operand) & 255);
+        break;
+    case OPK_OFFSET:
+        PUT_CODE_STRING(fp_add(STR_MOV_BX_OFFSET_P, 8));
+        EMIT_GROUP_PREFIX(OPD_SYMBOL(operand));
+        if (OPD_SYMBOL(operand) != 0) {
+            CALL_FAR(NAME_HOOK, A16(OPD_SYMBOL(operand)));
+            printed = 1;
+        }
+        if (OPD_OFFSET(operand) != 0) {
+            if (printed)
+                PUT_CODE_CHAR('+');
+            EMIT_DECIMAL(OPD_OFFSET(operand));
+        }
+        break;
+    case OPK_SEGMENT: {
+        u16 symbol = OPD_SYMBOL(operand);
+        if ((u16)CALL_FAR(GET_SYMBOL_KIND_HOOK, A16(symbol)) == 3 &&            /* SC_STATIC */
+            (u8)CALL_FAR(SYMBOL_ELEMENT_KIND_HOOK, A16(symbol)) != 0x12) {      /* TK_FUNCTION */
+            u16 node;
+            if ((u16)CALL_FAR(GET_SYMBOL_SEGMENT_HOOK, A16(symbol)) == 0)
+                node = FIND_SEGMENT(DATA_SEGMENT_ID);
+            else
+                node = FIND_SEGMENT((u16)CALL_FAR(GET_SYMBOL_SEGMENT_HOOK, A16(symbol)));
+            put_pool_string(group_or_segment_name(node));
+            return;
+        }
+        PUT_CODE_STRING(STR_SEG_P);
+        EMIT_GROUP_PREFIX(symbol);
+        if (symbol != 0)
+            CALL_FAR(NAME_HOOK, A16(symbol));
+        break;
+    }
+    case OPK_MEMORY:
+        if (type != 0) {
+            switch (type) {
+            case 1:
+            case 2:
+                PUT_CODE_STRING(STR_BYTE_2_P);
+                break;
+            case 10:
+                PUT_CODE_STRING(STR_QWORD_P);
+                break;
+            case 9:
+            case 7:
+                PUT_CODE_STRING(STR_DWORD_P);
+                break;
+            case 11:
+                PUT_CODE_STRING(STR_TBYTE_P);
+                break;
+            case 21:
+                PUT_CODE_STRING(STR_FAR_5_P);
+                break;
+            case 18:
+                PUT_CODE_STRING(STR_NEAR_6_P);
+                break;
+            default:
+                PUT_CODE_STRING(fp_add(STR_QWORD_P, 1));
+                break;
+            }
+            PUT_CODE_STRING(fp_add(STR_JMP_FAR_PTR_P, 10));
+        }
+        if (OPD_INDEX(operand) != -1) {
+            PUT_CODE_STRING(REGISTER_NAME(OPD_INDEX(operand), 6));
+            PUT_CODE_CHAR(':');
+        } else
+            EMIT_GROUP_PREFIX(OPD_SYMBOL(operand));
+        if (OPD_SYMBOL(operand) != 0) {
+            CALL_FAR(NAME_HOOK, A16(OPD_SYMBOL(operand)));
+            printed = 1;
+        } else if (OPD_REG(operand) == -1 && OPD_SCALE(operand) == -1) {
+            if (OPD_INDEX(operand) == -1)
+                PUT_CODE_STRING(fp_add(STR_DS_P, 1));
+            PUT_CODE_CHAR('[');
+            EMIT_DECIMAL(OPD_OFFSET(operand));
+            PUT_CODE_CHAR(']');
+            break;
+        }
+        if (OPD_REG(operand) != -1 || OPD_SCALE(operand) != -1) {
+            PUT_CODE_CHAR('[');
+            printed = 0;
+            if (OPD_REG(operand) != -1) {
+                PUT_CODE_STRING(REGISTER_NAME(OPD_REG(operand), 6));
+                printed = 1;
+            }
+            if (OPD_SCALE(operand) != -1) {
+                if (printed)
+                    PUT_CODE_CHAR('+');
+                PUT_CODE_STRING(REGISTER_NAME(OPD_SCALE(operand), 6));
+                printed = 1;
+            }
+            if (OPD_OFFSET(operand) != 0) {
+                if (printed && (i16)OPD_OFFSET(operand) > 0)
+                    PUT_CODE_CHAR('+');
+                EMIT_SIGNED_DECIMAL((i16)OPD_OFFSET(operand));
+            }
+            PUT_CODE_CHAR(']');
+        } else if (OPD_OFFSET(operand) != 0) {
+            if (printed)
+                PUT_CODE_CHAR('+');
+            EMIT_DECIMAL(OPD_OFFSET(operand));
+        }
+        break;
+    }
 }
 
 /* installs the assembly hook table and opens the .asm file.  ASM_OUTPUT_PATH gets ".asm"

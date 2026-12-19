@@ -31,7 +31,8 @@
 
    A read of a byte the original never read finds poison, which almost always shows up as a
    difference.  A call that has not returned after 2 seconds stops the run (a translation
-   that loops, often on poison it should never have read).
+   that loops, often on poison it should never have read); one that crashes the replay (an
+   endless recursion on such poison overflows the host stack) fails, and the run goes on.
    Exit status 0 only if every call matched. */
 #define _POSIX_C_SOURCE 200809L
 #include "hostjmp.h"
@@ -44,6 +45,7 @@
 #include "port.h"
 #include "replay.h"
 #include "data.h"
+#include "stack.h"
 
 u8 *mem;
 u16 DGROUP;   /* data.h: set from each call's DS */
@@ -72,6 +74,44 @@ static void on_alarm(int sig)
     if (write(1, hung, strlen(hung)) < 0)
         _exit(1);
     _exit(1);
+}
+
+/* a translation that crashes the replay (a recursion with no end, which overflows the host
+   stack, or a host pointer out of bounds) fails its call, like any other difference: on an
+   alternate stack, so that a stack overflow can be caught, the handler says so and jumps
+   back to the call's start (replay), and the next call goes on.  Such a call always took a
+   path TCC.EXE did not: TCC.EXE's own call returned (an injected one that recursed past
+   TCC's stack limit is left out by tools/inject.py) */
+static char crashed[512];   /* what to say if a call crashes */
+static int crash_verbose;
+static jmp_buf *crash_jump;
+
+static void on_crash(int sig)
+{
+    (void)sig;
+    if (crash_verbose && write(1, crashed, strlen(crashed)) < 0)
+        _exit(1);
+    if (!crash_jump) {
+        static const char outside[] = "replay: crashed outside a replayed call\n";
+        if (write(1, outside, sizeof outside - 1) < 0)
+            _exit(1);
+        _exit(1);
+    }
+    longjmp(*crash_jump, 1);
+}
+
+static void catch_crashes(void)
+{
+    static char alternate[1 << 16];
+    stack_t ss = {.ss_sp = alternate, .ss_size = sizeof alternate, .ss_flags = 0};
+    sigaltstack(&ss, 0);
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_crash;
+    sa.sa_flags = SA_ONSTACK | SA_NODEFER;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGSEGV, &sa, 0);
+    sigaction(SIGBUS, &sa, 0);
 }
 
 static void regs(const char *s, u16 *r)
@@ -212,9 +252,16 @@ static u32 mapped(u32 a)
     int above = a >= entry;
     if (above && a >= now.args_hi)
         return 0;
+    /* the nearest pointer at or below a: the scratch area grows up where the stack grows
+       down, so a child's local (1.01's C13WALK count) lies below its caller's buffer (the
+       slot table of C13BUILD) in the original but above it in the scratch area */
+    unsigned best = now.n_map;
     for (unsigned i = 0; i < now.n_map; i++)
-        if (a >= now.map[i].orig && a < now.map[i].orig + 256 && (now.map[i].orig >= entry) == above)
-            return now.map[i].port + (a - now.map[i].orig);
+        if (a >= now.map[i].orig && a < now.map[i].orig + 256 && (now.map[i].orig >= entry) == above
+            && (best == now.n_map || now.map[i].orig > now.map[best].orig))
+            best = i;
+    if (best < now.n_map)
+        return now.map[best].port + (a - now.map[best].orig);
     return 0;
 }
 
@@ -226,6 +273,78 @@ static int in_live_near_scratch(u32 a)
 {
     u32 lo = LIN(DGROUP, near_scratch_top), hi = LIN(DGROUP, near_scratch_base);
     return a >= lo && a < hi;
+}
+
+/* ---- C45_SETJUMP and the long jumps back to it (setjump.h) ----
+   A translation that calls C45_SETJUMP expands the host's setjmp in its own frame; its first
+   return is the recorded call (replay_setjump).  When TCC.EXE's C45_LONGJUMP went back to it
+   inside the replayed call (the long jump's record is NORETURN and more calls follow), the
+   stand-in jumps back to the frame that set the same buffer, if the buffer still holds what
+   that C45_SETJUMP's record left there (OVRMGR.ASM: BP, the caller's BP, the return address,
+   DI, DS, SI: 14 bytes), and the setjmp returns the value TCC.EXE's did (1 for 0).  The
+   calls and memory from there on are compared as before; the scratch areas are put back
+   where they were at the C45_SETJUMP, as native.c's C45_LONGJUMP does. */
+#define JUMP_BUFFER_SIZE 14
+i16 C45_SETJUMP(farptr);          /* the stand-in (generated/adapters.c) */
+static struct {
+    u32 buffer;                   /* the buffer's linear address */
+    int set;                      /* its C45_SETJUMP returned in this replayed call */
+    u8 saved[JUMP_BUFFER_SIZE];   /* the buffer as that call left it */
+    u16 scratch, near_scratch;
+    unsigned stack_depth;         /* native/stack.c's shadow stack at the C45_SETJUMP */
+    jmp_buf jump;
+} jumps[8];
+static unsigned n_jumps;
+
+static unsigned jump_slot(u32 buffer)
+{
+    unsigned i;
+    for (i = 0; i < n_jumps && jumps[i].buffer != buffer; i++)
+        ;
+    if (i == n_jumps) {
+        if (n_jumps == 8)
+            fail("%s sets more than 8 jump buffers", now.fn->name);
+        jumps[n_jumps++].buffer = buffer;
+    }
+    return i;
+}
+
+jmp_buf *replay_jump_slot(farptr buffer)
+{
+    unsigned i = jump_slot(LIN(FP_SEG(buffer), FP_OFF(buffer)));
+    jumps[i].set = 0;
+    jumps[i].scratch = scratch_mark();
+    jumps[i].near_scratch = near_scratch_mark();
+    jumps[i].stack_depth = native_stack_depth();
+    return &jumps[i].jump;
+}
+
+i16 replay_setjump(farptr buffer, int jumped)
+{
+    if (jumped)
+        return (i16)jumped;       /* back through a long jump: not a call */
+    i16 result = C45_SETJUMP(buffer);
+    unsigned i = jump_slot(LIN(FP_SEG(buffer), FP_OFF(buffer)));
+    memcpy(jumps[i].saved, mem + jumps[i].buffer, JUMP_BUFFER_SIZE);
+    jumps[i].set = 1;
+    return result;
+}
+
+/* a long jump of TCC.EXE's that landed inside the replayed call: back to its C45_SETJUMP */
+static void long_jump_back(const char *name, const StandInArg *args, unsigned n)
+{
+    if (strcmp(name, "C45_LONGJUMP") || n != 2 || now.next >= now.n_children)
+        return;
+    u32 buffer = LIN(FP_SEG(args[0].value), FP_OFF(args[0].value));
+    for (unsigned i = 0; i < n_jumps; i++)
+        if (jumps[i].buffer == buffer && jumps[i].set &&
+            !memcmp(jumps[i].saved, mem + buffer, JUMP_BUFFER_SIZE)) {
+            i16 value = (i16)args[1].value;
+            scratch_release(jumps[i].scratch);
+            near_scratch_release(jumps[i].near_scratch);
+            native_stack_unwind(jumps[i].stack_depth);
+            longjmp(jumps[i].jump, value ? value : 1);
+        }
 }
 
 u32 stand_in(const char *name, unsigned outs, const StandInArg *args, unsigned n)
@@ -353,6 +472,7 @@ u32 stand_in(const char *name, unsigned outs, const StandInArg *args, unsigned n
     /* a call that never returns (a long jump, the program's exit): the call being replayed
        ends here, as the original's did */
     if (c->noreturn) {
+        long_jump_back(name, args, n);
         if (!now.call->noreturn)
             fail("%s calls %s, which did not return in TCC.EXE, though the call did", now.fn->name, name);
         if (now.next < now.n_children)
@@ -415,6 +535,7 @@ static int replay(const Function *fn, Record *c, Record *children, unsigned n_ch
     now.verbose = verbose;
     if (setjmp(now.fail)) {
         alarm(0);
+        crash_jump = 0;
         return 0;
     }
 
@@ -427,8 +548,18 @@ static int replay(const Function *fn, Record *c, Record *children, unsigned n_ch
     unset_results_clear();
     unset_returns = 0;
     unset_returns_owner = 0;
+    n_jumps = 0;
+    /* TCC.EXE's stack model (include/stack.h): the call starts at the SP it was entered with,
+       and its translated callees go down by the drops measured over the corpus */
+    native_stack_unwind(0);
+    native_stack_set_root(r[R_SP]);
     snprintf(hung, sizeof hung, "  %s call %u: %s did not return within 2 seconds\n", file,
              c->seq, fn->name);
+    snprintf(crashed, sizeof crashed, "  %s call %u: %s crashed the replay (a path TCC.EXE did "
+             "not take: an endless recursion or a host pointer out of bounds)\n", file, c->seq,
+             fn->name);
+    crash_verbose = verbose;
+    crash_jump = &now.fail;
     alarm(2);
     if (!c->noreturn || !setjmp(now.noreturn)) {
         fn->call(r);
@@ -440,6 +571,7 @@ static int replay(const Function *fn, Record *c, Record *children, unsigned n_ch
         }
     }
     alarm(0);
+    crash_jump = 0;
     /* registers the translation says the original returns unset (port.h), for itself only */
     if (!unset_returns_owner || strcmp(unset_returns_owner, fn->name) != 0)
         unset_returns = 0;
@@ -544,6 +676,7 @@ int main(int argc, char **argv)
         return 2;
     }
     signal(SIGALRM, on_alarm);
+    catch_crashes();
     mem = malloc(MEM_SIZE);
     expect = malloc(MEM_SIZE);
     unsigned calls = 0, matched = 0, failed_shown = 0, with_children = 0;

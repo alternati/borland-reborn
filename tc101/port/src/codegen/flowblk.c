@@ -41,6 +41,8 @@
 #include "token.h"
 #include "kind.h"
 #include "exprop.h"
+#include "codeop.h"
+#include "backend.h"
 
 /* a zeroed flow block (kind 0) whose op run starts at the next op number, with no code
    fragment yet (CNODE_FRAGMENT FFFFh) */
@@ -368,4 +370,220 @@ void SPLICE_BLOCK_CHAIN(u16 after, u16 chain, u16 weight)
     }
     CNODE_W(chain, CNODE_NEXT) = previous;
     CNODE_W(previous, CNODE_PREV) = chain;
+}
+
+
+/* Stage 10c part 8, written from 1.01's source with bc20/port's C beside it (carry.tsv:
+   similar): NEW_ASM_STATEMENT_BLOCK, NEW_SWITCH_BLOCK, NEW_EXPRESSION_BLOCK, NEW_JUMP_BLOCK,
+   SET_BLOCK_1C_FLAG_1, NEW_RETURN_JUMP_BLOCK, NEW_BRANCH_BLOCK, LABEL_REGISTER_NEED and its
+   near static EXPR_REGISTER_NEED (no TCC.EXE symbol by that name: record.py's RUN_THROUGH,
+   replayed inside LABEL_REGISTER_NEED).  1.01: NEW_ASM_STATEMENT_BLOCK makes the block
+   before it measures the text; the operator classes of EXPR_REGISTER_NEED are 1.01's own
+   table, OPERATOR_CLASS_TABLE (DS:4EFB). */
+
+#define OPTION_SOURCE_DEBUG SB(OPTION_SOURCE_DEBUG_P)
+#define OPTION_LINE_NUMBERS SB(OPTION_LINE_NUMBERS_P)
+#define COMPILER_MODE SB(COMPILER_MODE_P)
+#define STRING_POOL_SEG W(STRING_POOL_SEG_P)
+
+static void reset_expr_pool(void) { CALL_FAR0(RESET_EXPR_POOL_HOOK); }
+
+/* the line-mark ops at the start of a new block: the statement's position, then the
+   current token's when it differs */
+static void line_marks(u16 file, u16 line, u16 token_file, u16 token_line)
+{
+    if (OPTION_SOURCE_DEBUG || OPTION_LINE_NUMBERS || COMPILER_MODE) {
+        if (file)
+            NEW_CODE_NODE(OPC_LINE, COPF_DEAD, file, line);
+        if (token_file && (token_file != file || token_line != line))
+            NEW_CODE_NODE(OPC_LINE, COPF_DEAD, token_file, token_line);
+    }
+}
+
+/* a kind 5 (inline assembler) block whose CNODE_ASM_TEXT is a text record in
+   STRING_POOL_SEG: FFh, 1, the four hex digits of line as letters 'a' to 'p', '1' when file
+   is the function's own source file (else '0'), then the text at segment:offset */
+u16 NEW_ASM_STATEMENT_BLOCK(u16 segment, u16 offset, u16 unused, u16 file, u16 line)
+{
+    (void)unused;
+    u16 node = NEW_BLOCK();
+    CNODE_W(node, CNODE_KIND) = CNK_ASM_LABEL;
+    u16 size = STRING_LENGTH(MK_FP(segment, offset)) + 1;
+    u16 text = POOL_ALLOC(STRING_POOL_SEG_P, size + 7);
+    CNODE_W(node, CNODE_ASM_TEXT) = text;
+    CNODE_W(node, CNODE_JUMP_KIND) = 0;
+    farptr record = MK_FP(STRING_POOL_SEG, text);
+    B(record) = 0xFF;
+    B(fp_add(record, 1)) = 1;
+    B(fp_add(record, 2)) = ((line >> 12) & 0xF) + 'a';
+    B(fp_add(record, 3)) = ((line >> 8) & 0xF) + 'a';
+    B(fp_add(record, 4)) = ((line >> 4) & 0xF) + 'a';
+    B(fp_add(record, 5)) = (line & 0xF) + 'a';
+    B(fp_add(record, 6)) = (file == FUNCTION_SOURCE_FILE) + '0';
+    RTL_MEMMOVE(fp_add(record, 7), MK_FP(segment, offset), size);
+    return node;
+}
+
+/* the switch block (kind 4, the new CURRENT_CODE_BLOCK) for selector expression
+   selector: generated (after LABEL_REGISTER_NEED) with its result ops kept in
+   CNODE_SWITCH_LOW_OP/HIGH_OP.  CNF_LONG_SWITCH marks a long selector, CNF_UNSIGNED_SWITCH
+   an unsigned one.  The case list and default come later */
+u16 NEW_SWITCH_BLOCK(u16 selector, u16 file, u16 line, u16 token_file, u16 token_line)
+{
+    u16 block = NEW_BLOCK();
+    CURRENT_CODE_BLOCK = block;
+    line_marks(file, line, token_file, token_line);
+    u32 value = 0;
+    if (ERROR_COUNT == 0)
+        value = GENERATE_EXPRESSION(LABEL_REGISTER_NEED(selector), 1);
+    block = CURRENT_CODE_BLOCK;
+    D(MK_FP(FLOW_BLOCK_POOL_SEG, block + CNODE_SWITCH_LOW_OP)) = value;
+    close_ops(block);
+    i16 kind = EXPR_I(selector, EXPR_KIND);
+    if (kind >= TK_LONG)
+        CNODE_W(block, CNODE_FLAGS) |= CNF_LONG_SWITCH;
+    else if (kind == TK_UCHAR || kind == TK_USHORT || kind == TK_UINT)
+        CNODE_W(CURRENT_CODE_BLOCK, CNODE_FLAGS) |= CNF_UNSIGNED_SWITCH;
+    CNODE_W(CURRENT_CODE_BLOCK, CNODE_KIND) = CNK_SWITCH;
+    reset_expr_pool();
+    return CURRENT_CODE_BLOCK;
+}
+
+/* a code block (the new CURRENT_CODE_BLOCK) that evaluates expression expr for its side
+   effects (skipped after errors) */
+u16 NEW_EXPRESSION_BLOCK(u16 expr, u16 file, u16 line, u16 token_file, u16 token_line)
+{
+    u16 result = NEW_BLOCK();
+    CURRENT_CODE_BLOCK = result;
+    line_marks(file, line, token_file, token_line);
+    if (expr && ERROR_COUNT == 0)
+        GENERATE_EXPRESSION(LABEL_REGISTER_NEED(expr), 0);
+    close_ops(CURRENT_CODE_BLOCK);
+    reset_expr_pool();
+    return result;
+}
+
+/* a block that only jumps unconditionally to block target (after its line marks) */
+u16 NEW_JUMP_BLOCK(u16 target, u16 file, u16 line, u16 token_file, u16 token_line)
+{
+    u16 result = NEW_BLOCK();
+    if (OPTION_SOURCE_DEBUG || OPTION_LINE_NUMBERS || COMPILER_MODE) {
+        line_marks(file, line, token_file, token_line);
+        close_ops(result);
+    }
+    CNODE_W(result, CNODE_JUMP_KIND) = JMP_ALWAYS;
+    CNODE_W(result, CNODE_TARGET) = target;
+    return result;
+}
+
+/* sets bit 1 of node's CNODE_FLAGS (used by APPEND_BLOCK_AND_MARK and the switch statement
+   parser; what the bit means is not visible here) */
+void SET_BLOCK_1C_FLAG_1(u16 node)
+{
+    CNODE_W(node, CNODE_FLAGS) |= 1;
+}
+
+/* return expr: a code block that loads the return value followed by a jump to
+   FUNCTION_RETURN_LABEL.  Returns the first block */
+u16 NEW_RETURN_JUMP_BLOCK(u16 expr, u16 file, u16 line, u16 token_file, u16 token_line)
+{
+    u16 result = NEW_BLOCK();
+    CURRENT_CODE_BLOCK = result;
+    line_marks(file, line, token_file, token_line);
+    if (expr && ERROR_COUNT == 0)
+        EMIT_RETURN_VALUE(expr);
+    close_ops(CURRENT_CODE_BLOCK);
+    reset_expr_pool();
+    JOIN_BLOCK_CHAINS(result, NEW_JUMP_BLOCK(FUNCTION_RETURN_LABEL, 0, 0, 0, 0));
+    return result;
+}
+
+/* the blocks for: if condition is true (when_true set) or false, jump to block target.
+   Returns the first block, or 0 after errors (the new block is freed when nothing was
+   made) */
+u16 NEW_BRANCH_BLOCK(u16 when_true, u16 condition, u16 target, u16 file, u16 line,
+                     u16 token_file, u16 token_line)
+{
+    u16 result = NEW_BLOCK();
+    CURRENT_CODE_BLOCK = result;
+    line_marks(file, line, token_file, token_line);
+    if (ERROR_COUNT != 0)
+        return 0;
+    u16 found = when_true ? EMIT_COND_JUMP_TRUE(condition, target)
+                          : EMIT_COND_JUMP_FALSE(condition, target);
+    if (found == 0)
+        POOL_FREE_ITEM(FLOW_BLOCK_POOL_SEG_P, result);
+    return found;
+}
+
+/* the register need of node, from REGISTER_NEED_TABLE indexed by the operator's class
+   (OPERATOR_CLASS_TABLE by EXPR_OP, counted from 1) times 21 plus the value kind */
+i16 EXPR_REGISTER_NEED(u16 node)
+{
+    i8 op_class = SB(fp_add(OPERATOR_CLASS_TABLE_P, EXPR_W(node, EXPR_OP) - 1));
+    return REGISTER_NEED_TABLE_AT((i16)(op_class * 21 + EXPR_W(node, EXPR_KIND)));
+}
+
+static i16 imax(i16 a, i16 b) { return a > b ? a : b; }
+static i16 imin(i16 a, i16 b) { return a < b ? a : b; }
+static i16 iabs(i16 a) { return a < 0 ? -a : a; }
+
+/* labels expression tree node bottom-up with the number of registers each node needs, in
+   its EXPR_NODE_FLAGS byte.  For a binary node the need is the larger of each operand's
+   need and the cheaper of the two evaluation orders; the sign records which operand needs
+   more (negative unless the right operand needs strictly more, or equally for an
+   assignment); GENERATE_OPERATOR generates the left operand first when it is negative.
+   Returns node */
+u16 LABEL_REGISTER_NEED(u16 node)
+{
+    if (!node || EXPR_I(node, EXPR_KIND) == 0)
+        return node;
+    switch (EXPR_I(node, EXPR_OP)) {
+    case EOP_SYMBOL:
+        if (EXPR_I(node, EXPR_QUAL_FLAGS) & 0x10)
+            EXPR_SC(node, EXPR_NODE_FLAGS) = 1;
+        return node;
+    case EOP_CONST: case EOP_REAL: case EOP_REGISTER: case EOP_AUTO: case EOP_ELLIPSIS:
+        return node;
+    case EOP_BITFIELD: {
+        u16 left = LABEL_REGISTER_NEED(EXPR_W(node, EXPR_LEFT));
+        EXPR_W(node, EXPR_LEFT) = left;
+        EXPR_SC(node, EXPR_NODE_FLAGS) = (i8)-EXPR_SC(EXPR_W(node, EXPR_LEFT), EXPR_NODE_FLAGS);
+        return node;
+    }
+    case EOP_ADDR: {
+        u16 left = LABEL_REGISTER_NEED(EXPR_W(node, EXPR_LEFT));
+        EXPR_W(node, EXPR_LEFT) = left;
+        i16 op = EXPR_I(EXPR_W(node, EXPR_LEFT), EXPR_OP);
+        if (op == EOP_AUTO || op == EOP_PARAM)
+            EXPR_SC(node, EXPR_NODE_FLAGS) = 1;
+        else
+            EXPR_SC(node, EXPR_NODE_FLAGS) = EXPR_SC(EXPR_W(node, EXPR_LEFT), EXPR_NODE_FLAGS);
+        return node;
+    }
+    }
+    u16 left = LABEL_REGISTER_NEED(EXPR_W(node, EXPR_LEFT));
+    EXPR_W(node, EXPR_LEFT) = left;
+    if (EXPR_W(node, EXPR_RIGHT)) {
+        u16 right = LABEL_REGISTER_NEED(EXPR_W(node, EXPR_RIGHT));
+        EXPR_W(node, EXPR_RIGHT) = right;
+    }
+    i16 a = EXPR_REGISTER_NEED(node);
+    i16 b = EXPR_REGISTER_NEED(EXPR_W(node, EXPR_LEFT));
+    i16 d = iabs(EXPR_SC(EXPR_W(node, EXPR_LEFT), EXPR_NODE_FLAGS));
+    if (EXPR_I(node, EXPR_OP) == EOP_POSTINC || EXPR_I(node, EXPR_OP) == EOP_POSTDEC)
+        d += a;
+    if (!EXPR_W(node, EXPR_RIGHT)) {
+        EXPR_SC(node, EXPR_NODE_FLAGS) = (i8)-imax(a, d);
+        return node;
+    }
+    i16 c = EXPR_REGISTER_NEED(EXPR_W(node, EXPR_RIGHT));
+    i16 e = iabs(EXPR_SC(EXPR_W(node, EXPR_RIGHT), EXPR_NODE_FLAGS));
+    EXPR_SC(node, EXPR_NODE_FLAGS) = (i8)imax(e, imax(d, imax(a, imin(e + b, d + c))));
+    if (d < e)
+        return node;
+    if (d == e && EXPR_I(node, EXPR_OP) >= EOP_ASSIGN && EXPR_I(node, EXPR_OP) <= EOP_XOR_ASSIGN)
+        return node;
+    EXPR_SC(node, EXPR_NODE_FLAGS) = (i8)-EXPR_SC(node, EXPR_NODE_FLAGS);
+    return node;
 }

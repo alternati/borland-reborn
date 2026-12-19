@@ -30,7 +30,10 @@
    BCC_NODE_ERROR, BCC_PARSE_DIAGNOSTIC (the source the same).
 
    Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it: SCAN_ASM_TOKEN,
-   BCC_LEX_TOKEN, PARSE_ASM_STATEMENT (1.01's differences in the comment above each). */
+   BCC_LEX_TOKEN, PARSE_ASM_STATEMENT (1.01's differences in the comment above each).
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it:
+   PARSE_ASM_MNEMONIC. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -450,4 +453,55 @@ expression:
     } else if (phase == 1)
         goto outer;
     MACRO_MODE = 0;
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: absent) ---- */
+
+/* reads a jump's mnemonic operand prefix ("short", "near ptr" and "far ptr" add 100h, 200h
+   and 400h to ASM_MNEMONIC_FLAGS).  Inside a function, when the next token is a name or a
+   keyword class listed, the instruction goes to ASM_INSTRUCTION_HOOK (jumps to C labels)
+   and 0 is returned; otherwise the token is copied to the statement and 1 returned.
+   1.01: a static near function; no call class in the list; the asm tokens one lower */
+i16 PARSE_ASM_MNEMONIC(void)
+{
+    u16 flags = ASM_MNEMONIC_FLAGS;
+    i16 token;
+    BCC_LEX_SPECIAL(9);
+    switch (token = SCAN_ASM_TOKEN()) {
+    case TOK_ASM_SHORT:
+        flags |= 0x100;
+        BCC_LEX_ADVANCE();
+        token = SCAN_ASM_TOKEN();
+        break;
+    case TOK_ASM_NEAR:
+        if ((token = SCAN_ASM_TOKEN()) != TOK_ASM_PTR) {
+            BCC_LEX_ADVANCE();
+            break;
+        }
+        flags |= 0x200;
+        BCC_LEX_ADVANCE();
+        token = SCAN_ASM_TOKEN();
+        break;
+    case TOK_ASM_FAR:
+        if ((token = SCAN_ASM_TOKEN()) != TOK_ASM_PTR) {
+            BCC_LEX_ADVANCE();
+            break;
+        }
+        flags |= 0x400;
+        BCC_LEX_ADVANCE();
+        token = SCAN_ASM_TOKEN();
+        break;
+    }
+    switch (token) {
+    case TOK_IDENT: case TOK_ASM_MNEMONIC: case TOK_ASM_REP: case TOK_ASM_STRING_OP: case TOK_ASM_JUMP:
+    case TOK_ASM_OTHER: case TOK_ASM_EOL: case TOK_ASM_LOCK: case TOK_ASM_FAR: case TOK_ASM_NEAR: case TOK_ASM_SHORT:
+        if (CURRENT_SCOPE != GLOBAL_SCOPE) {
+            CALL_FAR(ASM_INSTRUCTION_HOOK, A16(flags));
+            if (SCAN_ASM_OPERANDS())
+                --INPUT_INDEX;
+            return 0;
+        }
+    }
+    BCC_LEX_ADVANCE();
+    return 1;
 }

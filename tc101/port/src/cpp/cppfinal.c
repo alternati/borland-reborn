@@ -35,7 +35,15 @@
    1.01: C13WIDTH reads KIND_SIZE_TABLE at 38h (2.0: 3Ch).
 
    Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it:
-   PROCESS_DEFERRED_DECLS, C13VALUES (1.01's differences in the comment above each). */
+   PROCESS_DEFERRED_DECLS, C13VALUES (1.01's differences in the comment above each).
+
+   Stage 10c part 7 writes from 1.01's source, bc20/port's C read beside it: C13NEW,
+   C13INITIALIZE, FLUSH_PENDING_INITIALIZERS, C13EMIT, C13WALK, C13LABEL, C13BUILD,
+   C13CLASSES (1.01's differences in the comment above each).
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it: C13SLOT,
+   C13COLLECT, C13INHERITED, C13OVERRIDE, C13PATH, C13VIRTUAL (1.01's differences in the
+   comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -219,4 +227,359 @@ void C13VALUES(u16 node)
     }
     END_FUNCTION_BODY();
     STARTUP_BODY_ACTIVE = 0;
+}
+
+/* ---- stage 10c part 7 ---- */
+
+#define FW_101(n, o) AT_W(INIT_RECORD_POOL_SEG, (n) + (o))
+#define NOWHERE_101 W(fp_add(NO_SOURCE_LOCATION_P, 4)), W(fp_add(NO_SOURCE_LOCATION_P, 2)), W(NO_SOURCE_LOCATION_P)
+/* a 6-byte slot record of the caller's table: key 0, symbol 2, offset 4 */
+#define SLOT_SYMBOL_101(table, i) W(fp_add((table), (i) * 6 + 2))
+#define SLOT_OFFSET_101(table, i) W(fp_add((table), (i) * 6 + 4))
+
+/* declares a static function void name(void) (one of the start-up and exit functions),
+   marks it defined and used, opens its body with no source position and returns its
+   prepared storage record.  1.01: SYM_FUNC_FLAGS a byte; FUNCTION_DEF_POSITION one long
+   (2.0 clears another word first) */
+u16 C13NEW(farptr name)
+{
+    u16 symbol = DECLARE_GLOBAL_SYMBOL(name, VOID_NOARG_FUNC_TYPE, 0, 0);
+    SYM_B(symbol, SYM_STORAGE_CLASS) = (SYM_B(symbol, SYM_STORAGE_CLASS) & 7) | 0x18;
+    SYM_B(symbol, SYM_FLAGS) |= 5;
+    SYM_B(symbol, SYM_FUNC_FLAGS) |= 8;
+    CURRENT_TOKEN_FILE = 0;
+    CURRENT_TOKEN_LINE = 0;
+    CURRENT_SOURCE_FILE = 0;
+    FUNCTION_DEF_LINE = 0;
+    W(FUNCTION_DEF_POSITION_P) = 0;
+    W(fp_add(FUNCTION_DEF_POSITION_P, 2)) = 0;
+    BEGIN_FUNCTION_BODY(symbol, VOID_NOARG_FUNC_TYPE);
+    return PREPARE_SYMBOL(symbol);
+}
+
+/* compiles the body of a special member that the compiler declared for a class (default
+   or copy constructor, assignment, destructor): the expression comes from
+   BUILD_SPECIAL_MEMBER_BODY.  A function returning a value gets a return statement: a
+   constructor returns this, an assignment *this.  Warnings are suppressed.  1.01: the
+   return node goes in as built (no ANALYZE_AND_DECAY or SIMPLIFY_EXPRESSION);
+   FUNCTION_DEF_POSITION one long */
+void C13INITIALIZE(u16 symbol)
+{
+    ++SUPPRESS_WARNINGS_DEPTH;
+    u8 member = SYM_W(symbol, SYM_FUNC_KIND) == 3;
+    CURRENT_SOURCE_FILE = 0;
+    FUNCTION_DEF_LINE = 0;
+    W(FUNCTION_DEF_POSITION_P) = 0;
+    W(fp_add(FUNCTION_DEF_POSITION_P, 2)) = 0;
+    if (SYM_B(symbol, SYM_FLAGS) & 0x10)
+        CURRENT_CLASS_TYPE = SYM_W(SYM_W(symbol, SYM_OWNER_CLASS), SYM_TYPE);
+    BEGIN_FUNCTION_BODY(symbol, SYM_W(symbol, SYM_TYPE));
+    CTOR_THIS_SYMBOL = LOOKUP_NAME(THIS_NAME);
+    u16 result_type = TYPE_W(CURRENT_FUNCTION_TYPE, TYPE_TARGET);
+    u16 expression = BUILD_SPECIAL_MEMBER_BODY(symbol);
+    if (result_type == VOID_TYPE)
+        APPEND_ANALYZED_EXPRESSION(expression);
+    else {
+        if (member)
+            expression = JOIN_COMMA_EXPR(expression, BUILD_THIS_NODE(CTOR_THIS_SYMBOL));
+        else
+            expression = MAKE_UNARY_NODE(TOK_STAR, expression);
+        expression = MAKE_BINARY_NODE(TOK_RETURN, 0, expression);
+        EXPR_W(expression, EXPR_TYPE) = result_type;
+        APPEND_RETURN_JUMP_BLOCK(expression, NOWHERE_101);
+    }
+    END_FUNCTION_BODY();
+    CURRENT_CLASS_TYPE = 0;
+    --SUPPRESS_WARNINGS_DEPTH;
+}
+
+/* writes the initial data of each temporary on PENDING_INIT_LIST into its symbol's segment
+   and removes it from the list.  With partial set only symbols of storage class 4 are
+   done; the others stay queued */
+void FLUSH_PENDING_INITIALIZERS(u8 partial)
+{
+    u16 previous = 0;
+    for (u16 node = PENDING_INIT_LIST; node; node = FW_101(node, MINIT_NEXT)) {
+        if (partial && (SYM_B(FW_101(node, MINIT_TARGET), SYM_STORAGE_CLASS) >> 3) != 4) {
+            previous = node;
+            continue;
+        }
+        u16 saved = SELECT_SYMBOL_STREAM(FW_101(node, MINIT_TARGET));
+        for (u16 expression = FW_101(node, MINIT_EXPR); expression; expression = QW(expression, PEXPR_LEFT))
+            EMIT_CONST_INIT_VALUE(UNPACK_EXPR_TREE(QW(expression, PEXPR_RIGHT)));
+        SET_STREAM(saved);
+        if (!previous)
+            PENDING_INIT_LIST = FW_101(node, MINIT_NEXT);
+        else
+            FW_101(previous, MINIT_NEXT) = FW_101(node, MINIT_NEXT);
+    }
+}
+
+/* writes the count+1 entries of slot table table as constant data into the current
+   stream; *size gets the bytes written.  1.01: the table a far pointer parameter; a
+   positive offset is cleared before the entry is looked at; the function flags a byte */
+void C13EMIT(i16 count, farptr table, farptr size)
+{
+    W(size) = 0;
+    for (i16 index = 0; index <= count; ++index) {
+        if ((i16)SLOT_OFFSET_101(table, index) > 0)
+            SLOT_OFFSET_101(table, index) = 0;
+        u16 symbol = SLOT_SYMBOL_101(table, index);
+        if (SYM_B(symbol, SYM_FUNC_FLAGS) & 0x20)
+            symbol = (TYPE_B(SYM_W(symbol, SYM_TYPE), TYPE_FUNC_FLAGS) & 1) ? FAR_PURE_ERROR_SYMBOL : NEAR_PURE_ERROR_SYMBOL;
+        else if (SLOT_OFFSET_101(table, index))
+            symbol = C13BIND(SLOT_OFFSET_101(table, index), symbol);
+        u16 expression = BUILD_SYMBOL_EXPR(symbol);
+        W(size) += (u16)TYPE_SIZE(EXPR_W(expression, EXPR_TYPE));
+        EMIT_CONST_INIT_VALUE(expression);
+    }
+}
+
+/* emits the table parts of class type (at offset in the complete class) and recursively
+   of its non-virtual bases.  A base that shares its derived class's table pointer
+   (indirect) emits nothing itself.  *size adds up the bytes emitted.  1.01: no root or
+   virtual base list (virtual bases are C13VIRTUAL's); the slot table the caller's.  The
+   original frame from BP-4: emitted at 0, count at 2 */
+void C13WALK(u16 type, u16 offset, u16 parent, u8 indirect, farptr table, farptr size)
+{
+    if (!indirect) {
+        u16 mark = scratch_mark();
+        farptr v = scratch_alloc(4);
+        farptr emitted = v, count = fp_add(v, 2);
+        C13INHERITED(type, offset, count, table);
+        C13OVERRIDE(parent, offset, SW(count), table);
+        C13EMIT(SW(count), table, emitted);
+        W(size) += W(emitted);
+        scratch_release(mark);
+    }
+    u16 base = TYPE_W(type, TAG_BASES);
+    if (base) {
+        u16 path = POOL_ALLOC_REUSE(BASE_PATH_POOL_SEG_P, BPATH_RECSIZE);
+        BPATH_W(path, BPATH_PARENT) = parent;
+        BPATH_W(path, BPATH_CHILD) = 0;
+        BPATH_W(path, BPATH_OFFSET) = offset;
+        BPATH_W(path, BPATH_TYPE) = type;
+        if (parent)
+            BPATH_W(parent, BPATH_CHILD) = path;
+        while (base) {
+            if (!BASE_B(base, BASE_VIRTUAL))
+                C13WALK(BASE_W(base, BASE_TYPE), (u16)(BASE_W(base, BASE_OFFSET) + offset), path, BASE_B(base, BASE_USED), table, size);
+            base = BASE_W(base, BASE_NEXT);
+        }
+        POOL_FREE_ITEM(BASE_PATH_POOL_SEG_P, path);
+        if (parent)
+            BPATH_W(parent, BPATH_CHILD) = 0;
+    }
+}
+
+/* the code segment for the class's thunks: a new segment named after the mangled table
+   symbol plus "@VSF" (far thunks, special set) or "@VSN" (near).  1.01: always; no
+   VTABLE_MODE test */
+u16 C13LABEL(u16 type, u8 special)
+{
+    u16 segment = DEFAULT_CODE_SEGMENT_ID;
+    if (special)
+        segment |= 0x8000;
+    farptr name = MANGLE_SYMBOL_NAME(TYPE_W(type, TAG_VTABLE_SYMBOL));
+    name = STRING_APPEND(name, special ? STR_VSF_P : STR_VSN_P);
+    u16 id = (u16)(OBJ_EXTERN_INDEX++ + 0x4000);                   /* pascal: left to right */
+    return DEFINE_SEGMENT_FIXED_ID(id, segment, 2, BCC_INTERN_STRING(name));
+}
+
+/* emits the whole virtual table of class type: in mode 3 gives the table symbol its own
+   named segment, selects that stream and writes the parts of the class and its
+   non-virtual bases, then those of the virtual bases, and finally the thunks.  *size gets
+   the table size.  1.01: the slot table a local array (128 records); one bank; no far
+   table segment or dispatch header; segment 0 is unset (2.0: FFFFh).  The original frame
+   from BP-306h: the table at 0 */
+void C13BUILD(u16 type, farptr size)
+{
+    u16 mark = scratch_mark();
+    farptr table = scratch_alloc(0x306);
+    BANK_LIMIT_101(C13_BIND_BANK_P) = 0;
+    BANK_USED(C13_BIND_BANK_P) = 0;
+    if (VTABLE_MODE == 3) {
+        u16 symbol = TYPE_W(type, TAG_VTABLE_SYMBOL);
+        u16 prepared = PREPARE_SYMBOL(symbol);
+        if (!(u16)CALL_FAR(GET_SYMBOL_SEGMENT_HOOK, A16(prepared))) {
+            u16 id = (u16)(OBJ_EXTERN_INDEX + 0x4000);               /* pascal: left to right */
+            u16 label = DEFINE_SEGMENT_FIXED_ID(id, DATA_SEGMENT_ID, 2, BCC_INTERN_STRING(MANGLE_SYMBOL_NAME(symbol)));
+            CALL_FAR(SET_SYMBOL_SEGMENT_HOOK, A16(prepared), A16(label));
+            CALL_FAR(SET_SYMBOL_OFFSET_HOOK, A16(prepared), A16(OBJ_EXTERN_INDEX++));
+            SET_PREPARED_FLAGS(prepared, 0x100);
+        }
+    }
+    u16 saved = SELECT_SYMBOL_STREAM(TYPE_W(type, TAG_VTABLE_SYMBOL));
+    W(size) = 0;
+    C13WALK(type, 0, 0, 0, table, size);
+    C13VIRTUAL(type, table, size);
+    SET_STREAM(saved);
+    C13BINDINGS(type);
+    scratch_release(mark);
+}
+
+/* emits the virtual table of each class on VTABLE_CLASS_LIST whose table symbol is used
+   (SYM_FLAGS 4) or always in mode 2, once (SYM_FLAGS 1 marks it done), and stores the size
+   in the table symbol's array type.  1.01: the table symbol in the class record.  The
+   original frame from BP-4: size at 0 */
+void C13CLASSES(void)
+{
+    for (u16 node = VTABLE_CLASS_LIST; node; node = DW(node, 0)) {
+        u16 type = SYM_W(DW(node, 2), SYM_TYPE);
+        u16 symbol = TYPE_W(type, TAG_VTABLE_SYMBOL);
+        if (((SYM_B(symbol, SYM_FLAGS) & 4) || CPU_IS_286) && !(SYM_B(symbol, SYM_FLAGS) & 1)) {
+            SYM_B(symbol, SYM_FLAGS) |= 1;
+            u16 mark = scratch_mark();
+            farptr size = scratch_alloc(4);
+            C13BUILD(type, size);
+            TYPE_UL(SYM_W(symbol, SYM_TYPE), TYPE_ARRAY_COUNT) = W(size);
+            scratch_release(mark);
+        }
+    }
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: absent) ---- */
+
+#define SLOT_KEY_101(table, i) W(fp_add((table), (i) * 6))
+#define MBF_KIND 3              /* SYMKIND.H */
+#define MBK_FUNCTION 3
+
+/* finds or inserts the slot record with virtual index key in the sorted table (binary
+   search over *count+1 records, *count the last index); a new record gets key and symbol 0
+   and *count grows.  1.01: the table is the caller's array, so the record is a far
+   pointer, and the new record's offset is not cleared */
+farptr C13SLOT(u16 key, farptr table, farptr count)
+{
+    i16 high = SW(count), low = 0, middle = 0;
+    while (low <= high) {
+        middle = (i16)((low + high) / 2);
+        if (SLOT_KEY_101(table, middle) == key)
+            return fp_add(table, (u16)middle * 6);
+        if (SLOT_KEY_101(table, middle) > key)
+            high = (i16)(middle - 1);
+        else
+            low = (i16)(middle + 1);
+    }
+    i16 position = (i16)(high + 1);
+    i16 end = ++SW(count);
+    for (; end > position; --end)
+        for (int i = 0; i < 6; i += 2)
+            W(fp_add(table, (u16)end * 6 + i)) = W(fp_add(table, (u16)(end - 1) * 6 + i));
+    SLOT_KEY_101(table, position) = key;
+    SLOT_SYMBOL_101(table, position) = 0;
+    return fp_add(table, (u16)position * 6);
+}
+
+/* enters every virtual function of class type into its slot unless the slot already has
+   one: classes are visited most derived first, so the overrider wins.  1.01: the slot
+   gets the class's offset */
+void C13COLLECT(u16 type, u16 offset, farptr count, farptr table)
+{
+    for (u16 member = TYPE_W(type, TAG_MEMBERS); member; member = MEMBER_W(member, MEMB_NEXT)) {
+        if ((MEMBER_B(member, MEMB_FLAGS) & MBF_KIND) != MBK_FUNCTION)
+            continue;
+        for (u16 symbol = MEMBER_W(member, MEMB_VALUE); symbol; symbol = SYM_W(symbol, SYM_NEXT_OVERLOAD)) {
+            if ((i16)SYM_W(symbol, SYM_VIRTUAL_INDEX) > 0) {
+                farptr slot = C13SLOT(SYM_W(symbol, SYM_VIRTUAL_INDEX), table, count);
+                if (!W(fp_add(slot, 2))) {
+                    W(fp_add(slot, 2)) = symbol;
+                    W(fp_add(slot, 4)) = offset;
+                }
+            }
+        }
+    }
+}
+
+/* fills the slot table for class type and the chain of bases sharing its table pointer
+   (BASE_USED); *count is the last slot index, -1 when the class has no virtual table.
+   1.01: offset follows the chain */
+void C13INHERITED(u16 type, u16 offset, farptr count, farptr table)
+{
+    SW(count) = -1;
+    if ((i16)TYPE_W(type, TAG_VTABLE_SIZE) <= 0)
+        return;
+    while (type) {
+        C13COLLECT(type, offset, count, table);
+        u16 base = TYPE_W(type, TAG_BASES);
+        type = 0;
+        for (; base; base = BASE_W(base, BASE_NEXT))
+            if (BASE_B(base, BASE_USED)) {
+                type = BASE_W(base, BASE_TYPE);
+                offset = (u16)(offset + BASE_W(base, BASE_OFFSET));
+            }
+    }
+}
+
+/* path is the chain of classes from the complete object down to the subobject at offset
+   whose table is being filled.  For each slot the classes are searched from the top down
+   for a function of the same name and signature; the first found replaces the slot's
+   function, and the slot's offset becomes that class's offset less the subobject's */
+void C13OVERRIDE(u16 path, u16 offset, i16 count, farptr table)
+{
+    if (!path)
+        return;
+    for (i16 index = 0; index <= count; ++index) {
+        u16 name = SYM_W(SLOT_SYMBOL_101(table, index), SYM_NAME);
+        u16 type = SYM_W(SLOT_SYMBOL_101(table, index), SYM_TYPE);
+        u16 node = path;
+        while (BPATH_W(node, BPATH_PARENT))
+            node = BPATH_W(node, BPATH_PARENT);
+        while (node) {
+            u16 member = FIND_MEMBER_BY_NAME(name, BPATH_W(node, BPATH_TYPE));
+            u16 symbol;
+            for (symbol = MEMBER_W(member, MEMB_VALUE); symbol; symbol = SYM_W(symbol, SYM_NEXT_OVERLOAD))
+                if (SAME_SIGNATURE(SYM_W(symbol, SYM_TYPE), type)) {
+                    SLOT_SYMBOL_101(table, index) = symbol;
+                    SLOT_OFFSET_101(table, index) = (u16)(BPATH_W(node, BPATH_OFFSET) - offset);
+                    break;
+                }
+            if (symbol)
+                break;
+            node = BPATH_W(node, BPATH_CHILD);
+        }
+    }
+}
+
+/* for virtual base target, walks every derivation path from class type (at offset) down
+   to it, extending the path chain, and runs C13OVERRIDE for each path that reaches target
+   as a virtual base.  1.01: offsets relative to the virtual base, no C13BASE lookup */
+void C13PATH(u16 type, u16 offset, u16 target, u16 parent, i16 count, farptr table)
+{
+    u16 path = POOL_ALLOC_REUSE(BASE_PATH_POOL_SEG_P, BPATH_RECSIZE);
+    BPATH_W(path, BPATH_PARENT) = parent;
+    BPATH_W(path, BPATH_CHILD) = 0;
+    BPATH_W(path, BPATH_OFFSET) = offset;
+    BPATH_W(path, BPATH_TYPE) = type;
+    if (parent)
+        BPATH_W(parent, BPATH_CHILD) = path;
+    for (u16 base = TYPE_W(type, TAG_BASES); base; base = BASE_W(base, BASE_NEXT)) {
+        if (BASE_B(base, BASE_VIRTUAL) && BASE_W(base, BASE_TYPE) == target)
+            C13OVERRIDE(path, 0, count, table);
+        else
+            C13PATH(BASE_W(base, BASE_TYPE), (u16)(BASE_W(base, BASE_OFFSET) + offset), target, path, count, table);
+    }
+    POOL_FREE_ITEM(BASE_PATH_POOL_SEG_P, path);
+    if (parent)
+        BPATH_W(parent, BPATH_CHILD) = 0;
+}
+
+/* emits the table part of each virtual base of type, filled here (C13INHERITED, then
+   C13PATH from type at minus the base's offset) and emitted at once; the list is freed as
+   it is walked.  The original frame from BP-4: emitted at 0, count at 2 */
+void C13VIRTUAL(u16 type, farptr table, farptr size)
+{
+    u16 mark = scratch_mark();
+    farptr v = scratch_alloc(4);
+    farptr emitted = v, count = fp_add(v, 2);
+    u16 bases = COLLECT_VBASES(type);
+    while (bases) {
+        C13INHERITED(BASE_W(bases, BASE_TYPE), 0, count, table);
+        C13PATH(type, (u16)-BASE_W(bases, BASE_OFFSET), BASE_W(bases, BASE_TYPE), 0, SW(count), table);
+        C13EMIT(SW(count), table, emitted);
+        W(size) += W(emitted);
+        u16 node = bases;
+        bases = BASE_W(bases, BASE_NEXT);
+        POOL_FREE_ITEM(BASE_LIST_SEG_P, node);
+    }
+    scratch_release(mark);
 }

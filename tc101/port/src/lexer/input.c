@@ -333,11 +333,11 @@ u8 INPUT_REFILL(void)
     do {
         switch (C(CONTEXT_PTR, 0)) {
         default:
-            if (SEGMENT_OF(C(CONTEXT_PTR, 6)) == DGROUP)
-                value = 0;
-            else
-                value = RTL_READ((i16)C(CONTEXT_PTR, 0),
-                                 MK_FP(SEGMENT_OF(C(CONTEXT_PTR, 6)), C(CONTEXT_PTR, 8)), 4096);
+            /* 1.01: no test for a buffer already in DGROUP (2.0 reads nothing there): a
+               file context whose end was reached and whose handle was closed is read again,
+               and the read fails (inline1.C) */
+            value = RTL_READ((i16)C(CONTEXT_PTR, 0),
+                             MK_FP(SEGMENT_OF(C(CONTEXT_PTR, 6)), C(CONTEXT_PTR, 8)), 4096);
             if (value > 0) {
                 C(CONTEXT_PTR, 18) += C(CONTEXT_PTR, 2);
                 C(CONTEXT_PTR, 2) = (u16)value;

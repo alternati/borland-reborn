@@ -29,7 +29,11 @@
    RESOLVE_CONVERSION_MEMBER (the same but for names and constants).
 
    Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it:
-   FIND_DELETE_OPERATOR (1.01's differences in the comment above each). */
+   FIND_DELETE_OPERATOR (1.01's differences in the comment above each).
+
+   Stage 10c part 7 writes from 1.01's source, bc20/port's C read beside it:
+   CHECK_CPP_INITIALIZATION, CHECK_CPP_RETURN_VALUE, ANALYZE_MEMBER_SELECT,
+   ANALYZE_NEW_EXPRESSION (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -355,6 +359,428 @@ u16 RESOLVE_CONVERSION_MEMBER(u16 node)
     FREE_EXPR_NODE(right);
     E(node, EXPR_RIGHT) = result;
     return node;
+}
+
+/* ---- stage 10c part 7 ---- */
+
+#define IS_REFERENCE(type) ((KIND_FLAGS(type) & 0x14) && (TYPE_B((type), TYPE_ATTRS) & 0x20))
+#define TEMPS_OF(scope) SCOPE_W((scope), SCOPE_TEMPS)
+
+/* the member name of the '.' node on the left of node, for messages */
+static farptr member_name(u16 node)
+{
+    return NAME_TEXT_COPY(E(E(E(node, EXPR_LEFT), EXPR_RIGHT), EXPR_MEMBER_NAME));
+}
+
+/* TRY_BINARY_OPERATOR_CALL on *node from CHECK_CPP_INITIALIZATION's frame (BP-6 to the
+   parameter node at BP+6) */
+static u8 try_constructor(u16 *node)
+{
+    u16 mark = scratch_mark();
+    farptr slot = fp_add(scratch_alloc(0x0E), 0x0C);
+    W(slot) = *node;
+    u8 result = TRY_BINARY_OPERATOR_CALL(slot, 0);
+    *node = W(slot);
+    scratch_release(mark);
+    return result;
+}
+
+/* finishes initialization node (operator 47h; EXPR_LEFT the object, EXPR_RIGHT the value,
+   EXPR_TYPE the object's type).  A reference is bound: a compatible pointer value by plain
+   assignment; an lvalue (not a bit field) of the referred type or a class derived from it
+   by its address; a reference member may not be bound to a temporary; otherwise a local
+   temporary initialized from the value is made and bound, with a warning for a reference
+   to non-const.  When FIND_USER_CONVERSION picks a constructor, the node becomes a
+   constructor call through TRY_BINARY_OPERATOR_CALL, except when the value is a call
+   result (op 36h) of the same class or a derived one and the class has a copy constructor.
+   Otherwise the node is checked like an assignment and ELIDE_COPY_ASSIGN may simplify it.
+   1.01: no check of an array of unknown size, nor of a reference member bound to a
+   parameter; the abstract flag a byte of the target's own record; TRY_BINARY_OPERATOR_CALL
+   with two parameters */
+u16 CHECK_CPP_INITIALIZATION(u16 node)
+{
+    u16 type = E(node, EXPR_TYPE);
+    u16 right = E(node, EXPR_RIGHT);
+    u16 rtype = E(right, EXPR_TYPE);
+    u16 value;
+    if (IS_REFERENCE(type)) {
+        E(node, EXPR_OP) = EOP_ASSIGN;
+        right = APPLY_CONVERSION_FUNCTION(right, 0, type);
+        E(node, EXPR_RIGHT) = right;
+        rtype = E(right, EXPR_TYPE);
+        if (C7_TYPE_COMPAT(type, rtype, 0))
+            return node;
+        right = REWRITE_FOR_REFERENCE_BIND(right);
+        if ((IS_LVALUE(right) || IS_NAMED_OBJECT_EXPR(right)) && !IS_BIT_FIELD_NODE(right)
+            && (TYPES_COMPATIBLE(TYPE_W(type, TYPE_TARGET), rtype, 1) || IS_BASE_CLASS(TYPE_W(type, TYPE_TARGET), rtype, 1))) {
+            right = MAKE_REFERENCE(MAKE_ADDRESS_OF(right));
+            value = CONVERT_EXPR_TO_TYPE(type, right, E(node, EXPR_LEFT));
+            E(node, EXPR_RIGHT) = value;
+            return node;
+        }
+        right = DEREF_REFERENCE_EXPR(right);
+        E(node, EXPR_RIGHT) = right;
+        if (E(E(node, EXPR_LEFT), EXPR_OP) == EOP_DOT)
+            return REPORT_EXPR_ERROR(MSG_REFERENCE_MEMBER_NEEDS, member_name(node), 0, node);
+        u16 target = TYPE_W(type, TYPE_TARGET);
+        if ((KIND_FLAGS(target) & 0x40) && (TYPE_B(target, TAG_CLASS_FLAGS) & TAGF_ABSTRACT))
+            return REPORT_EXPR_ERROR(MSG_CANNOT_CREATE_VARIABLE, (farptr)CLASS_NAME_OF_TYPE(target), 0, node);
+        if (IS_LVALUE(right) && !(TYPE_B(target, TYPE_ATTRS) & 1)) {
+            farptr text = E(E(node, EXPR_LEFT), EXPR_OP) == 1 ? SYMBOL_NAME_TEXT(E(E(node, EXPR_LEFT), EXPR_LEFT)) : STR_REFERENCE_P;
+            REPORT_DIAGNOSTIC_AT(MSG_TEMPORARY_USED, (i32)text, 0, E(node, EXPR_SRC_LINE), E(node, EXPR_SRC_WORD3));
+        }
+        u16 item = CREATE_LOCAL_TEMP(target);
+        u16 temp = MAKE_BINARY_NODE(TOK_OP_INIT, E(node, EXPR_LEFT), MAKE_SYMBOL_NODE(item));
+        copy_location(temp, E(node, EXPR_LEFT));
+        value = MAKE_SYMBOL_NODE(item);
+        E(node, EXPR_LEFT) = value;
+        EXPR_B(node, EXPR_NODE_FLAGS) &= 0xFE;
+        E(node, EXPR_OP) = EOP_INIT;
+        return ANALYZE_EXPRESSION(JOIN_COMMA_EXPR(node, temp), 0, 0);
+    }
+    right = DEREF_REFERENCE_EXPR(right);
+    E(node, EXPR_RIGHT) = right;
+    rtype = E(right, EXPR_TYPE);
+    if (KIND(E(node, EXPR_TYPE)) == TK_ENUM && !TYPES_COMPATIBLE(type, rtype, 1))
+        warning_types(MSG_INITIALIZING, type, rtype, E(node, EXPR_SRC_LINE), 0);
+    u16 item = FIND_USER_CONVERSION(type, rtype, 1, E(node, EXPR_SRC_LINE), E(node, EXPR_SRC_WORD3));
+    if (item && SYM_W(item, SYM_FUNC_KIND) == 3
+        && ((E(E(node, EXPR_RIGHT), EXPR_OP) != EOP_CALL
+             && (!FIND_COPY_CTOR(type, 0) || IS_LVALUE(E(node, EXPR_RIGHT)) || IS_NAMED_OBJECT_EXPR(E(node, EXPR_RIGHT))))
+            || (TYPES_COMPATIBLE(type, rtype, 2) == 0 && IS_BASE_CLASS(type, rtype, 1) == 0))
+        && try_constructor(&node))
+        return node;
+    if (IS_BASE_CLASS(type, rtype, 1)) {
+        value = to_base(E(node, EXPR_RIGHT), rtype, type);
+        E(node, EXPR_RIGHT) = value;
+    }
+    E(node, EXPR_OP) = EOP_ASSIGN;
+    if ((KIND_FLAGS(E(node, EXPR_TYPE)) & 7) && (KIND_FLAGS(E(E(node, EXPR_RIGHT), EXPR_TYPE)) & 0x40)) {
+        value = APPLY_CONVERSION_FUNCTION(E(node, EXPR_RIGHT), 7, type);
+        E(node, EXPR_RIGHT) = value;
+        rtype = E(E(node, EXPR_RIGHT), EXPR_TYPE);
+    }
+    if (KIND(type) == TK_FUNCTION || (!(KIND_FLAGS(type) & 0x40) && !C7_TYPE_COMPAT(type, rtype, 0)))
+        return error_types(MSG_CANNOT_INITIALIZE, type, rtype, node);
+    value = CONVERT_EXPR_TO_TYPE(type, NODE_ENUM_TO_INT(E(node, EXPR_RIGHT)), E(node, EXPR_LEFT));
+    E(node, EXPR_RIGHT) = value;
+    elide(&node, 0x0E, 0x0C);
+    return node;
+}
+
+/* finishes the return of a value: node is an assignment-like node whose EXPR_TYPE is the
+   function's return type, EXPR_LEFT the place for a class result (0 when none) and
+   EXPR_RIGHT the value; scope is the temporary-destructor list position at the function's
+   start.  A reference result must be an lvalue that is not a local or a named object.  A
+   class result is built with a conversion function or a constructor call on the result
+   place.  When destructors must run after a scalar value is computed, the value is first
+   saved in a temporary: (tmp = value, destructors, tmp).  1.01: no early
+   ELIDE_COPY_ASSIGN for a class result */
+u16 CHECK_CPP_RETURN_VALUE(u16 node, u16 scope)
+{
+    u16 type = E(node, EXPR_TYPE);
+    u16 right = E(node, EXPR_RIGHT);
+    u16 rtype = E(right, EXPR_TYPE);
+    u16 value;
+    /* ELIDE_COPY_ASSIGN gets node from the original frame: BP-0Ch to the parameter at BP+8 */
+    if (IS_REFERENCE(type)) {
+        right = APPLY_CONVERSION_FUNCTION(right, 0, type);
+        E(node, EXPR_RIGHT) = right;
+        rtype = E(right, EXPR_TYPE);
+    }
+    if (IS_REFERENCE(type) && !C7_TYPE_COMPAT(type, rtype, 0)) {
+        right = REWRITE_FOR_REFERENCE_BIND(DEREF_REFERENCE_EXPR(right));
+        if (!IS_LVALUE(right))
+            return REPORT_EXPR_ERROR_PLAIN(MSG_VARIABLE_NAME_EXPECTED, node);
+        u16 temp = right;
+        while (E(temp, EXPR_OP) == EOP_COMMA)
+            temp = E(temp, EXPR_RIGHT);
+        if (IS_NAMED_OBJECT_EXPR(right))
+            return REPORT_EXPR_ERROR_PLAIN(MSG_ATTEMPTING_RETURN_301, node);
+        if (E(temp, EXPR_OP) == 1 && (SYM_B(E(temp, EXPR_LEFT), SYM_STORAGE_CLASS) >> 3) == 5)
+            return REPORT_EXPR_ERROR(MSG_ATTEMPTING_RETURN, SYMBOL_NAME_TEXT(E(temp, EXPR_LEFT)), 0, node);
+        if (TYPES_COMPATIBLE(TYPE_W(type, TYPE_TARGET), rtype, 1)
+            || ((KIND_FLAGS(rtype) & 0x14) && C7_TYPE_COMPAT(TYPE_W(type, TYPE_TARGET), rtype, 0))
+            || IS_BASE_CLASS(TYPE_W(type, TYPE_TARGET), rtype, 1)) {
+            value = CONVERT_EXPR_TO_TYPE(type, MAKE_REFERENCE(MAKE_ADDRESS_OF(right)), 0);
+            E(node, EXPR_RIGHT) = value;
+        } else
+            return REPORT_EXPR_ERROR_PLAIN(MSG_EXPRESSION_TYPE_DOES, node);
+    } else {
+        if (!IS_REFERENCE(type)) {
+            right = CONVERT_TO_RVALUE(E(node, EXPR_RIGHT));
+            E(node, EXPR_RIGHT) = right;
+            rtype = E(right, EXPR_TYPE);
+        }
+        if (KIND(type) == TK_ENUM && !TYPES_COMPATIBLE(rtype, type, 1))
+            warning_types(MSG_INITIALIZING, type, rtype, E(node, EXPR_SRC_LINE), 0);
+        if ((KIND_FLAGS(type) & 0x40) || (KIND_FLAGS(rtype) & 0x40)) {
+            if ((KIND_FLAGS(type) & 7) && (KIND_FLAGS(rtype) & 0x40))
+                right = APPLY_CONVERSION_FUNCTION(right, 7, type);
+            else {
+                u16 item = FIND_USER_CONVERSION(type, rtype, 1, E(node, EXPR_SRC_LINE), E(node, EXPR_SRC_WORD3));
+                if (item && SYM_W(item, SYM_FUNC_KIND) != 3)
+                    right = CONVERT_EXPR_TO_TYPE(type, right, E(node, EXPR_LEFT));
+                else if ((KIND_FLAGS(type) & 0x40) && (TYPE_B(type, TYPE_ATTRS) & 4)) {
+                    u16 place = E(node, EXPR_LEFT);                   /* pascal: left to right */
+                    u16 temp = BUILD_CONSTRUCTOR_CALL(place, type, MAKE_LIST_NODE(right, 0));
+                    FREE_EXPR_NODE(node);
+                    temp = JOIN_COMMA_EXPR(temp, BUILD_TEMP_DESTRUCTORS(TEMPS_OF(CURRENT_SCOPE), scope));
+                    return ANALYZE_EXPRESSION(temp, 0, 0);
+                }
+            }
+        }
+        if (KIND(type) != TK_VOID && !C7_TYPE_COMPAT(type, E(right, EXPR_TYPE), 0))
+            return REPORT_EXPR_ERROR_PLAIN(MSG_EXPRESSION_TYPE_DOES, node);
+        value = CONVERT_EXPR_TO_TYPE(type, right, E(node, EXPR_LEFT));
+        E(node, EXPR_RIGHT) = value;
+    }
+    E(node, EXPR_OP) = EOP_ASSIGN;
+    if (E(node, EXPR_LEFT) == 0) {
+        u16 temp = node;
+        node = E(node, EXPR_RIGHT);
+        FREE_EXPR_NODE(temp);
+    } else
+        elide(&node, 0x16, 0x14);
+    u16 extra = BUILD_TEMP_DESTRUCTORS(TEMPS_OF(CURRENT_SCOPE), scope);
+    if (extra) {
+        if (!(KIND_FLAGS(type) & 0x40) && E(node, EXPR_OP) != EOP_ASSIGN) {
+            u16 info = CREATE_LOCAL_TEMP(E(node, EXPR_TYPE));
+            u16 added = MAKE_BINARY_NODE(TOK_OP_INIT, MAKE_SYMBOL_NODE(info), node);
+            added = JOIN_COMMA_EXPR(added, extra);
+            node = JOIN_COMMA_EXPR(added, MAKE_SYMBOL_NODE(info));
+        } else
+            node = JOIN_COMMA_EXPR(node, extra);
+        node = ANALYZE_EXPRESSION(node, type, 0);
+    }
+    return node;
+}
+
+/* an error naming a member and a class; pascal: the member is formatted first */
+static u16 error_member(u16 message, u16 name, u16 kind, u16 scope, u16 class, u16 node)
+{
+    farptr text = FORMAT_MEMBER_NAME(name, kind, 0, scope);
+    return REPORT_EXPR_ERROR(message, text, CLASS_NAME_OF_TYPE(class), node);
+}
+
+/* finishes a '.' node: EXPR_LEFT is the object, EXPR_RIGHT a member-name node (or an
+   already found member node, op 4Ah, or a symbol).  Looks the name up in the class or in
+   the qualifying class X of obj.X::m (which must be a base, and unique unless the member
+   is a constructor), checks ambiguity and access (except for overloaded functions, checked
+   later).  Then by member kind: 0 data member: converts the object to the declaring base
+   class if needed and makes a member node whose type carries the object's
+   const/volatile; with mode set, a qualified name used for its address (node flag 2)
+   gives a bare field reference; 1 enumerator: an int constant; 2 static member: a symbol
+   node; 3 member function: a symbol node on the right of the '.', qualified by X when
+   given.  1.01: the lookup given the class's body record (also in the messages);
+   MEMB_CLASS compared with the object type's body record, which the conversion starts
+   from */
+u16 ANALYZE_MEMBER_SELECT(u16 node, u8 mode)
+{
+    u16 member = 0, qualifier = 0, scope, result, value;
+    u16 right = E(node, EXPR_RIGHT);
+    u16 left = E(node, EXPR_LEFT);
+    u16 ltype = E(left, EXPR_TYPE);
+    if (E(right, EXPR_OP) == EOP_ERROR)
+        return REPORT_EXPR_ERROR_PLAIN(0, node);
+    if (E(right, EXPR_OP) == 1) {
+        value = RESOLVE_SYMBOL_REFERENCE(E(node, EXPR_RIGHT), 0);
+        E(node, EXPR_RIGHT) = value;
+        return node;
+    }
+    if (E(right, EXPR_OP) == EOP_FIELD_REF) {
+        qualifier = E(right, EXPR_RIGHT);
+        scope = ltype;
+        member = E(right, EXPR_LEFT);
+    } else {
+        if (E(right, EXPR_NAME_KIND) == 2)
+            return RESOLVE_CONVERSION_MEMBER(node);
+        qualifier = E(right, EXPR_RIGHT);
+        scope = qualifier == 0 ? ltype : qualifier;
+        scope = TYPE_W(scope, TYPE_TAG_BODY);
+        /* the original frame from BP-10h: access at 6, bad at 8, member at 0Eh */
+        u16 mark = scratch_mark();
+        farptr v = scratch_alloc(0x10);
+        farptr access = fp_add(v, 6), bad = fp_add(v, 8), found = fp_add(v, 0x0E);
+        W(bad) = 0;
+        W(found) = 0;
+        FIND_MEMBER_IN_BASES(E(right, EXPR_LEFT), scope, bad, found, access);
+        u16 ambiguous = W(bad);
+        member = W(found);
+        scratch_release(mark);
+        if (ambiguous)
+            return error_member(MSG_FIELD_AMBIGUOUS, E(right, EXPR_LEFT), E(right, EXPR_NAME_KIND), scope, ambiguous, right);
+        if (!member)
+            return error_member(MSG_NOT_MEMBER, E(right, EXPR_LEFT), E(right, EXPR_NAME_KIND), scope, scope, right);
+    }
+    if (qualifier && !IS_BASE_CLASS(qualifier, ltype, 0)) {
+        i32 name = CLASS_NAME_OF_TYPE(qualifier);                       /* pascal: left to right */
+        return REPORT_EXPR_ERROR(MSG_NOT_BASE_CLASS, (farptr)name, CLASS_NAME_OF_TYPE(ltype), node);
+    }
+    if (qualifier && !IS_UNIQUE_BASE(qualifier, ltype)
+        && !((MEMBER_B(member, MEMB_FLAGS) & 3) == 3 && SYM_W(MEMBER_W(member, MEMB_VALUE), SYM_FUNC_KIND) == 3)) {
+        i32 name = FORMAT_MEMBER(member);
+        return REPORT_EXPR_ERROR(MSG_FIELD_AMBIGUOUS, (farptr)name, CLASS_NAME_OF_TYPE(ltype), node);
+    }
+    if (!((MEMBER_B(member, MEMB_FLAGS) & 3) == 3 && SYM_W(MEMBER_W(member, MEMB_VALUE), SYM_NEXT_OVERLOAD)) && !MEMBER_ACCESSIBLE(member, ltype))
+        return REPORT_EXPR_ERROR(MSG_NOT_ACCESSIBLE, (farptr)FORMAT_MEMBER(member), 0, node);
+    switch (MEMBER_B(member, MEMB_FLAGS) & 3) {
+    case 0:
+        if (mode && (EXPR_B(node, EXPR_NODE_FLAGS) & 2) && qualifier) {
+            result = MAKE_FIELD_REF_NODE(member);
+            E(result, EXPR_RIGHT) = qualifier;
+            E(result, EXPR_TYPE) = MEMBER_W(member, MEMB_TYPE);
+            copy_location(result, right);
+            EXPR_B(result, EXPR_NODE_FLAGS) |= 1;
+            FREE_EXPR_TREE(node);
+            return result;
+        }
+        if (MEMBER_W(member, MEMB_CLASS) != TYPE_W(ltype, TYPE_TAG_BODY)) {
+            left = CONVERT_DERIVED_TO_BASE(MAKE_ADDRESS_OF(left), TYPE_W(ltype, TYPE_TAG_BODY), qualifier, MEMBER_W(member, MEMB_CLASS), 0, 0);
+            value = MAKE_DEREFERENCE(left);
+            E(node, EXPR_LEFT) = value;
+        }
+        value = MAKE_MEMBER_NODE(member, E(right, EXPR_SRC_WORD3), E(right, EXPR_SRC_LINE), E(right, EXPR_SRC_FILE));
+        E(node, EXPR_RIGHT) = value;
+        value = ADD_CV_QUALIFIERS(E(E(node, EXPR_RIGHT), EXPR_TYPE), (TYPE_B(ltype, TYPE_ATTRS) & 2) != 0, (TYPE_B(ltype, TYPE_ATTRS) & 1) != 0);
+        E(E(node, EXPR_RIGHT), EXPR_TYPE) = value;
+        break;
+    case 1:
+        result = MAKE_INT_CONSTANT(MEMBER_W(member, MEMB_TYPE), (i16)MEMBER_W(member, MEMB_VALUE));
+        FREE_EXPR_TREE(node);
+        return result;
+    case 2:
+    case 3:
+        result = MAKE_SYMBOL_NODE(MEMBER_W(member, MEMB_VALUE));
+        copy_location(result, right);
+        E(result, EXPR_TYPE) = SYM_W(MEMBER_W(member, MEMB_VALUE), SYM_TYPE);
+        E(result, EXPR_SCOPE_CLASS) = qualifier;
+        EXPR_B(result, EXPR_NODE_FLAGS) |= 1;
+        if ((MEMBER_B(member, MEMB_FLAGS) & 3) == 2) {
+            FREE_EXPR_TREE(node);
+            return result;
+        }
+        E(node, EXPR_RIGHT) = result;
+        break;
+    }
+    E(node, EXPR_TYPE) = E(E(node, EXPR_RIGHT), EXPR_TYPE);
+    FREE_EXPR_NODE(right);
+    EXPR_B(node, EXPR_NODE_FLAGS) |= 1;
+    return node;
+}
+
+/* finishes a new node: EXPR_TYPE the allocated type, EXPR_LEFT the element count (0 for
+   one object), EXPR_RIGHT a node with the placement arguments and the initializer list.
+   For a class with constructors an array uses the vector new helper (the virtual one for
+   a class with virtual bases) and takes no initializers; one object becomes a constructor
+   call on *(type *)alloc, where alloc is 0 unless ::new or placement new is used.  Other
+   types are allocated with operator new and, when initializers are given, assigned
+   through a temporary pointer.  An abstract class cannot be created.  1.01: placement new
+   counts as global, and also looks for the class's operator new; the class flags a byte
+   of the type's own record */
+u16 ANALYZE_NEW_EXPRESSION(u16 node)
+{
+    u16 symbol = 0, work, value;
+    u8 special = 0;
+    u16 type = E(node, EXPR_TYPE);
+    if (E(node, EXPR_LEFT) == 0) {
+        value = MAKE_INT_CONSTANT(INT_TYPE, 1);
+        E(node, EXPR_LEFT) = value;
+    }
+    /* the original frame from BP-1Ah: list at 4, count at 18h */
+    u16 mark = scratch_mark();
+    farptr v = scratch_alloc(0x1A);
+    farptr list = fp_add(v, 4), count = fp_add(v, 0x18);
+    W(count) = E(node, EXPR_LEFT);
+    work = E(node, EXPR_RIGHT);
+    u16 placement = E(work, EXPR_LEFT);
+    u16 init = E(work, EXPR_RIGHT);
+    u8 global = !(EXPR_B(node, EXPR_NODE_FLAGS) & 0x20) || placement;
+    u16 ptype = MAKE_POINTER_TYPE(type, 0, 0);
+    if (TYPE_B(type, TYPE_ATTRS) & 4) {
+        while (KIND(type) == TK_ARRAY) {
+            u16 c = W(count);
+            W(count) = MAKE_BINARY_NODE(TOK_STAR, c, MAKE_INT_CONSTANT(INT_TYPE, TYPE_L(type, TYPE_ARRAY_COUNT)));
+            type = TYPE_W(type, TYPE_TARGET);
+        }
+    }
+    W(count) = CONVERT_TO_RVALUE(ANALYZE_EXPRESSION(W(count), INT_TYPE, 0));
+    u8 array = 1;
+    if (IS_LINK_TIME_CONSTANT(W(count))) {
+        W(count) = SIMPLIFY_EXPRESSION(W(count), 0);
+        if (E(W(count), EXPR_OP) == EOP_CONST)
+            array = EXPR_L(W(count), EXPR_VALUE) != 1;
+    }
+    global = global || array;
+    u16 size = (u16)TYPE_SIZE(type);
+    if (global)
+        symbol = NEW_OPERATOR_SYMBOL;
+    if (KIND_FLAGS(type) & 0x40) {
+        if (TYPE_B(type, TAG_CLASS_FLAGS) & TAGF_ABSTRACT) {
+            scratch_release(mark);
+            return REPORT_EXPR_ERROR(MSG_CANNOT_CREATE_VARIABLE, (farptr)FORMAT_TYPE(type), 0, node);
+        }
+        special = (TYPE_B(type, TAG_CLASS_FLAGS) & TAGF_VIRTUAL_BASES) != 0;
+        if (!global || placement) {
+            u16 member = FIND_MEMBER_REPORT(OPERATOR_NEW_NAME, type);
+            if (member)
+                symbol = MEMBER_W(member, MEMB_VALUE);
+        }
+    }
+    if (!size) {
+        scratch_release(mark);
+        return REPORT_EXPR_ERROR_PLAIN(MSG_SIZE_THIS_EXPRESSION, node);
+    }
+    if (TYPE_B(type, TYPE_ATTRS) & 4) {
+        if (array) {
+            u16 ctor = FIND_DEFAULT_CTOR(type, 1);
+            if (init) {
+                scratch_release(mark);
+                return REPORT_EXPR_ERROR_PLAIN(MSG_NO_CONSTRUCTOR, node);
+            }
+            if (!ctor) {
+                scratch_release(mark);
+                return REPORT_EXPR_ERROR(MSG_CANNOT_FIND_INITIALIZE_225, (farptr)FORMAT_SPECIAL_MEMBER(5, 0, type), 0, node);
+            }
+            W(list) = 0;
+            u16 alloc = special ? VECTOR_VNEW_SYMBOL : VECTOR_NEW_SYMBOL;
+            ptype = MAKE_POINTER_TYPE(TYPE_W(ptype, TYPE_TARGET), TK_FAR_PTR, 0);
+            if (global || placement)
+                SAVE_EXPR_IN_TEMP(count, list);
+            /* pascal: the arguments are built left to right */
+            u16 function = MAKE_SYMBOL_NODE(alloc);
+            u16 address = BUILD_ALLOC_CALL(symbol, placement, ptype, W(count), global);
+            u16 bytes = MAKE_INT_CONSTANT(SIZE_T_TYPE, size);
+            u16 number = W(count);
+            u16 flags = MAKE_INT_CONSTANT(INT_TYPE, DESTRUCTOR_CALL_FLAGS(type, ctor));
+            u16 code = MAKE_UNARY_NODE(TOK_OP_ADDRESS, MAKE_SYMBOL_NODE(ctor));
+            work = MAKE_CALL_NODE(function, address, bytes, number, flags, code);
+            work = JOIN_COMMA_EXPR(W(list), work);
+        } else {
+            work = BUILD_ALLOC_CALL(symbol, placement, ptype, W(count), global);
+            work = BUILD_CONSTRUCTOR_CALL(MAKE_UNARY_NODE(TOK_STAR, work), type, init);
+            copy_location(work, node);
+        }
+    } else {
+        work = BUILD_ALLOC_CALL(symbol, placement, ptype, W(count), 1);
+        if (init) {
+            u16 values = 0;
+            while (init) {
+                values = JOIN_COMMA_EXPR(values, E(init, EXPR_RIGHT));
+                u16 old = init;
+                init = E(init, EXPR_LEFT);
+                FREE_EXPR_NODE(old);
+            }
+            u16 item = CREATE_LOCAL_TEMP(ptype);
+            u16 place = MAKE_SYMBOL_NODE(item);                         /* pascal: left to right */
+            work = MAKE_BINARY_NODE(TOK_OP_INIT, place, MAKE_CAST_NODE(ptype, work));
+            u16 store = MAKE_BINARY_NODE(0x0B, MAKE_UNARY_NODE(TOK_STAR, MAKE_SYMBOL_NODE(item)), values);
+            work = JOIN_COMMA_EXPR(work, store);
+            work = JOIN_COMMA_EXPR(work, MAKE_SYMBOL_NODE(item));
+        }
+    }
+    scratch_release(mark);
+    return ANALYZE_EXPRESSION(MAKE_CAST_NODE(ptype, work), ptype, 0);
 }
 
 /* ---- stage 10c part 6 ---- */

@@ -26,7 +26,12 @@
    byte (set to 5, or-ed with 1); TYPE_OFFSET is TYPE_OFFSET_FAR's code.
 
    Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it: C12FINISH,
-   C12DESTROY, C12SCAN8 (1.01's differences in the comment above each). */
+   C12DESTROY, C12SCAN8 (1.01's differences in the comment above each).
+
+   Stage 10c part 7 writes from 1.01's source, bc20/port's C read beside it: C12SCAN,
+   C12HIDDEN, C12INHERITED, DECLARE_IMPLICIT_MEMBERS, and the file's near static IMPLMEMB
+   (implmemb_101: no TCC.EXE symbol, so tools/record.py runs it through) (1.01's differences
+   in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -173,4 +178,236 @@ u8 C12SCAN8(void)
         if ((MEMBER_B(member, MEMB_FLAGS) & 3) == 0)
             valid = valid & C12CHECK8(MEMBER_W(member, MEMB_TYPE));
     return valid;
+}
+
+/* ---- stage 10c part 7 ---- */
+
+#define TYPE_SIZE_LOW_101 W(TYPE_SIZE_LOW_P)
+
+/* for an implicit default constructor: a base (member 0) or data member of class type with
+   constructors must have an accessible default constructor.  0 when not.  Arrays are
+   checked by their element type.  1.01: MSG_NOT_ACCESSIBLE B5h */
+static u8 implmemb_101(u16 type, u16 member)
+{
+    if (!(TYPE_B(type, TYPE_ATTRS) & 4))
+        return 1;
+    while (TYPE_W(type, TYPE_KIND) == TK_ARRAY)
+        type = TYPE_W(type, TYPE_TARGET);
+    u16 symbol = FIND_DEFAULT_CTOR(type, 0);
+    if (!symbol) {
+        i32 constructor = FORMAT_SPECIAL_MEMBER(5, 0, type);   /* pascal: left to right */
+        farptr name = MEMBER_NAME_TEXT(member);
+        REPORT_DIAGNOSTIC(member == 0 ? MSG_CANNOT_FIND_INITIALIZE : MSG_CANNOT_FIND_INITIALIZE_224, constructor, (i32)name);
+        return 0;
+    }
+    if (!SYMBOL_ACCESSIBLE(symbol, STRUCT_BODY_TYPE)) {
+        REPORT_DIAGNOSTIC(MSG_NOT_ACCESSIBLE, (i32)FORMAT_SYMBOL(symbol), 0);
+        return 0;
+    }
+    return 1;
+}
+
+/* all bases and data members checked for an implicit default constructor; reference and
+   const data members cannot be default initialised.  1 when all is well.  1.01: bases and
+   members in the class record */
+u8 C12SCAN(void)
+{
+    u8 valid = 1;
+    for (u16 parameter = TYPE_W(STRUCT_BODY_TYPE, TAG_BASES); parameter; parameter = BASE_W(parameter, BASE_NEXT))
+        valid = valid & implmemb_101(BASE_W(parameter, BASE_TYPE), 0);
+    for (u16 member = TYPE_W(STRUCT_BODY_TYPE, TAG_MEMBERS); member; member = MEMBER_W(member, MEMB_NEXT)) {
+        if ((MEMBER_B(member, MEMB_FLAGS) & 3) == 0) {
+            valid = valid & implmemb_101(MEMBER_W(member, MEMB_TYPE), member);
+            if ((EXPR_FLAGS_AT(TYPE_W(MEMBER_W(member, MEMB_TYPE), TYPE_KIND)) & 0x14) && (TYPE_B(MEMBER_W(member, MEMB_TYPE), TYPE_ATTRS) & 0x20)) {
+                REPORT_NAME_DIAGNOSTIC(MSG_REFERENCE_MEMBER_NOT, MEMBER_W(member, MEMB_NAME));
+                valid = 0;
+            }
+            if (TYPE_B(MEMBER_W(member, MEMB_TYPE), TYPE_ATTRS) & 1) {
+                REPORT_NAME_DIAGNOSTIC(MSG_CONSTANT_MEMBER_NOT, MEMBER_W(member, MEMB_NAME));
+                valid = 0;
+            }
+        }
+    }
+    return valid;
+}
+
+/* the class's virtual table symbol: an unnamed static member of type char[] (its size
+   filled in when the table is emitted), with storage class 1 or 2 by the virtual table
+   mode.  Stored as TAG_VTABLE_SYMBOL, given a segment, and the class queued on
+   VTABLE_CLASS_LIST for CPPFINAL.C.  1.01: never far (no OPTION_FLAG or huge class test),
+   segment 0 in mode 3 (2.0: FFFFh), otherwise always the data segment */
+void C12HIDDEN(void)
+{
+    u16 type = CREATE_TYPE(TK_ARRAY);
+    TYPE_W(type, TYPE_TARGET) = CHAR_TYPE;
+    TYPE_W(type, TYPE_PARAMS) = 1;
+    TYPE_W(type, TYPE_CALL_CONV) = 0;
+    u16 symbol = CREATE_TEMP_SYMBOL(type, 0);
+    u16 name = BCC_SYMBOL_CREATE(STR_EMPTY_2_P, 0);
+    SYM_W(symbol, SYM_NAME) = name;
+    SYM_W(symbol, SYM_OWNER_CLASS) = ACTIVE_LIST;
+    SYM_B(symbol, SYM_FLAGS) |= 0x10;
+    if (CPU_IS_286)
+        SYM_B(symbol, SYM_STORAGE_CLASS) = (SYM_B(symbol, SYM_STORAGE_CLASS) & 7) | 8;
+    else if (CPU_LEVEL_1_FLAG)
+        SYM_B(symbol, SYM_STORAGE_CLASS) = (SYM_B(symbol, SYM_STORAGE_CLASS) & 7) | 0x10;
+    u16 member = DECLARE_MEMBER(0, 2);
+    MEMBER_W(member, MEMB_VALUE) = symbol;
+    MEMBER_B(member, MEMB_FLAGS) |= 0x80;
+    TYPE_W(STRUCT_BODY_TYPE, TAG_VTABLE_SYMBOL) = symbol;
+    u16 expression = PREPARE_SYMBOL(symbol);
+    if (VTABLE_MODE == 3) {
+        SET_PREPARED_FLAGS(expression, 0x100);
+        CALL_FAR(SET_SYMBOL_SEGMENT_HOOK, A16(expression), A16(0));
+    } else
+        CALL_FAR(SET_SYMBOL_SEGMENT_HOOK, A16(expression), A16(DATA_SEGMENT_ID));
+    VTABLE_CLASS_LIST = LIST_CONS(VTABLE_CLASS_LIST, ACTIVE_LIST);
+}
+
+/* base type is abstract (class flag 80h): each of its pure virtual functions (function
+   flag 20h) must have a function of the same name and signature in STRUCT_BODY_TYPE.  The
+   symbol record 0 ends the overload search.  1.01: the members in the class record, the
+   function flags a byte */
+void C12INHERITED(u16 type)
+{
+    for (u16 member = TYPE_W(type, TAG_MEMBERS); member; member = MEMBER_W(member, MEMB_NEXT)) {
+        u16 peer = 0;
+        if ((MEMBER_B(member, MEMB_FLAGS) & 3) != 3)
+            continue;
+        for (u16 symbol = MEMBER_W(member, MEMB_VALUE); symbol; symbol = SYM_W(symbol, SYM_NEXT_OVERLOAD)) {
+            u16 signature = SYM_W(symbol, SYM_TYPE);
+            if (!(SYM_B(symbol, SYM_FUNC_FLAGS) & 0x20))
+                continue;
+            if (!peer)
+                peer = FIND_MEMBER_BY_NAME(MEMBER_W(member, MEMB_NAME), STRUCT_BODY_TYPE);
+            SYM_W(0, SYM_TYPE) = signature;
+            u16 found;
+            for (found = MEMBER_W(peer, MEMB_VALUE); !SAME_SIGNATURE(signature, SYM_W(found, SYM_TYPE)); found = SYM_W(found, SYM_NEXT_OVERLOAD))
+                ;
+            if (!found) {
+                farptr name = FORMAT_SYMBOL(symbol);    /* pascal: left to right */
+                i32 class_name = FORMAT_TYPE(STRUCT_BODY_TYPE);
+                REPORT_DIAGNOSTIC(MSG_PURE_FUNCTION_NOT, (i32)name, class_name);
+            }
+        }
+    }
+}
+
+/* the end-of-class processing (see the file comment).  hidden means the class needs a
+   virtual table; valid and valid8 collect the cv qualifiers the implicit copy constructor
+   and operator= may take their argument by.  1.01: the class flags a byte in the class
+   record; no 0xC00 flags (a virtual destructor or operator=), no huge flag 100h passed on;
+   the sizes in the class record */
+void DECLARE_IMPLICIT_MEMBERS(void)
+{
+    u16 owner = STRUCT_BODY_TYPE;
+    u8 hidden = CLASS_VTABLE_SIZE > 0;
+    u16 attributes = TYPE_B(owner, TYPE_ATTRS);
+    u8 flags = TYPE_B(owner, TAG_CLASS_FLAGS);
+    u16 valid = 1, valid8 = 1;
+    if (hidden) {
+        attributes |= 0x14;
+        flags |= 0x41;
+    }
+    u16 size = TYPE_SIZE_LOW_101, ownsize = size;
+    /* virtual bases are laid out after the class's own part */
+    u16 bases = COLLECT_VBASES(owner);
+    if (bases) {
+        attributes |= 0x14;
+        flags |= 0x45;
+    }
+    while (bases) {
+        size = size + TYPE_W(BASE_W(bases, BASE_TYPE), TAG_OWN_SIZE);
+        if (TYPE_W(BASE_W(bases, BASE_TYPE), TAG_VTABLE_SIZE) > 0)
+            hidden = 1;
+        u16 oldparameter = bases;
+        bases = BASE_W(bases, BASE_NEXT);
+        FREE_PARAM_ITEM(oldparameter);
+    }
+    if (!hidden && size == 0) {
+        size = 2;
+        ownsize = size;
+    }
+    /* direct bases: attributes and model flags inherited; copy qualifiers needed */
+    u16 parameter = TYPE_W(STRUCT_BODY_TYPE, TAG_BASES);
+    u8 simple = BASE_W(parameter, BASE_NEXT) == 0 && !(flags & 4);
+    for (; parameter; parameter = BASE_W(parameter, BASE_NEXT)) {
+        u16 type = BASE_W(parameter, BASE_TYPE);
+        if (TYPE_B(type, TAG_CLASS_FLAGS) & 0x80)
+            C12INHERITED(type);
+        attributes |= TYPE_B(type, TYPE_ATTRS) & 0x1C;
+        flags |= 0x41 | (TYPE_B(type, TAG_CLASS_FLAGS) & 0x18);
+        simple = simple && (TYPE_B(type, TAG_CLASS_FLAGS) & 2);
+        if (TYPE_B(type, TYPE_ATTRS) & 4)
+            valid &= COPY_PARAM_QUALIFIERS(5, type);
+        if (TYPE_B(type, TYPE_ATTRS) & 0x10)
+            valid8 &= COPY_PARAM_QUALIFIERS(11, type);
+    }
+    /* members: access other than public, statics and functions make it a C++ class; user
+       constructors, destructors and operator= set the attribute bits */
+    for (u16 member = TYPE_W(owner, TAG_MEMBERS); member; member = MEMBER_W(member, MEMB_NEXT)) {
+        if ((MEMBER_B(member, MEMB_FLAGS) >> 2) & 7)
+            flags |= 0x41;
+        if ((MEMBER_B(member, MEMB_FLAGS) & 3) == 2)
+            flags |= 1;
+        if ((MEMBER_B(member, MEMB_FLAGS) & 3) == 3) {
+            u16 symbol = MEMBER_W(member, MEMB_VALUE);
+            flags |= 1;
+            switch (SYM_W(symbol, SYM_FUNC_KIND)) {
+            case 3:
+                attributes |= 4;
+                break;
+            case 4:
+                attributes |= 8;
+                break;
+            case 1:
+                if (MEMBER_W(member, MEMB_NAME) == TOKEN_NAMES_AT(TOK_ASSIGN))
+                    attributes |= 0x10;
+                break;
+            }
+        } else if ((MEMBER_B(member, MEMB_FLAGS) & 3) == 0 && MEMBER_W(member, MEMB_TYPE) != 0) {
+            u16 fieldtype = MEMBER_W(member, MEMB_TYPE);
+            attributes |= TYPE_B(fieldtype, TYPE_ATTRS) & 0x1C;
+            if (((EXPR_FLAGS_AT(TYPE_W(fieldtype, TYPE_KIND)) & 0x14) && (TYPE_B(fieldtype, TYPE_ATTRS) & 0x20)) ||
+                ((flags & 1) && (TYPE_B(fieldtype, TYPE_ATTRS) & 1))) {
+                attributes |= 4;
+                flags |= 0x41;
+            }
+            if (EXPR_FLAGS_AT(TYPE_W(fieldtype, TYPE_KIND)) & 0x40)
+                flags |= TYPE_B(fieldtype, TAG_CLASS_FLAGS) & 0x59;
+            if (TYPE_B(fieldtype, TYPE_ATTRS) & 4)
+                valid &= COPY_PARAM_QUALIFIERS(5, fieldtype);
+            if (TYPE_B(fieldtype, TYPE_ATTRS) & 0x10)
+                valid8 &= COPY_PARAM_QUALIFIERS(11, fieldtype);
+        }
+    }
+    /* whatever special members the class needs but does not have */
+    SCOPE_STATE = 0;
+    u16 saved = CURRENT_CLASS_TYPE;
+    CURRENT_CLASS_TYPE = owner;
+    if (hidden)
+        C12HIDDEN();
+    if ((attributes & 0x10) && !FIND_MEMBER_BY_NAME(TOKEN_NAMES_AT(TOK_ASSIGN), owner))
+        C12COPY(valid8);
+    if (attributes & 4) {
+        if (!FIND_MEMBER_BY_NAME(CTOR_NAME, owner)) {
+            C12SCAN();
+            C12DEFAULT((flags & 4) != 0);
+        }
+        if (!FIND_COPY_CTOR(owner, 0))
+            C12CONSTRUCT((flags & 4) != 0, valid);
+    }
+    if ((attributes & 8) && !FIND_MEMBER_BY_NAME(DTOR_NAME, owner)) {
+        if (C12SCAN8())
+            C12DESTROY();
+    }
+    if (simple)
+        flags |= 2;
+    TYPE_B(owner, TYPE_ATTRS) = (u8)attributes;
+    TYPE_B(owner, TAG_CLASS_FLAGS) = flags;
+    TYPE_W(owner, TAG_OWN_SIZE) = ownsize;
+    TYPE_W(owner, TAG_SIZE) = size;
+    C0MARK(1);
+    CURRENT_CLASS_TYPE = saved;
+    C12FINISH();
 }

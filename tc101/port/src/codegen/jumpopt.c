@@ -24,7 +24,12 @@
    INVERT_JUMP_CONDITION (the source the same); IS_BLOCK_EMPTY (the same but for names and
    constants).
 
-   1.01: the code-op information entries are 20 bytes (2.0: 19). */
+   1.01: the code-op information entries are 20 bytes (2.0: 19).
+
+   Stage 10c part 8 carries, written from 1.01's source with bc20/port's C beside it
+   (carry.tsv: similar; near statics in 1.01): ADD_TARGET_REF, DROP_TARGET_REF,
+   MOVE_TARGET_AFTER_JUMP, MERGE_JUMP_OVER_JUMP.  1.01 says what 2.0 says (only the
+   registers differ). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -34,8 +39,83 @@
 #include "token.h"
 #include "kind.h"
 #include "exprop.h"
+#include "backend.h"
 
 #define JUMP_OPT_CHANGED W(JUMP_OPT_CHANGED_P)
+
+/* one more reference on the jump target of block node */
+void ADD_TARGET_REF(u16 node)
+{
+    u16 linked = CNODE_W(node, CNODE_TARGET);
+    CNODE_W(linked, CNODE_JUMP_REFS)++;
+}
+
+/* one reference less on the jump target of block node */
+void DROP_TARGET_REF(u16 node)
+{
+    CNODE_W(CNODE_W(node, CNODE_TARGET), CNODE_JUMP_REFS)--;
+}
+
+/* block stop jumps unconditionally to node, its only reference.  If the block of code
+   before node ends with an unconditional jump (so nothing falls into node), the run of
+   unreferenced blocks from node up to the first one ending in an unconditional jump is moved
+   to just after stop, which then falls into it instead of jumping.  If that run ends at stop
+   itself, the whole run is a loop nothing else reaches, and its blocks are unlinked */
+void MOVE_TARGET_AFTER_JUMP(u16 stop, u16 node)
+{
+    u16 previous = PREV_CODE_NODE(node);
+    if (previous == 0 || CNODE_W(previous, CNODE_JUMP_KIND) != JMP_ALWAYS)
+        return;
+    u16 cursor;
+    for (cursor = CNODE_W(node, CNODE_NEXT); cursor != 0; cursor = CNODE_W(cursor, CNODE_NEXT)) {
+        if (CNODE_W(cursor, CNODE_JUMP_REFS) != 0)
+            return;
+        if (CNODE_W(cursor, CNODE_JUMP_KIND) == JMP_ALWAYS)
+            break;
+    }
+    if (cursor == 0)
+        return;
+    if (cursor == stop) {
+        for (;;) {
+            cursor = NEXT_CODE_NODE(node);
+            if (CNODE_W(node, CNODE_JUMP_KIND) != JMP_NONE && CNODE_W(node, CNODE_JUMP_KIND) != JMP_ALWAYS)
+                CNODE_W(CNODE_W(node, CNODE_TARGET), CNODE_JUMP_REFS)--;
+            UNLINK_NODE(node);
+            if (node == stop)
+                break;
+            node = cursor;
+        }
+    } else {
+        u16 after = CNODE_W(stop, CNODE_NEXT);
+        u16 next = CNODE_W(cursor, CNODE_NEXT);
+        previous = CNODE_W(node, CNODE_PREV);
+        CNODE_W(previous, CNODE_NEXT) = next;
+        if (next != 0)
+            CNODE_W(next, CNODE_PREV) = previous;
+        CNODE_W(cursor, CNODE_NEXT) = after;
+        CNODE_W(after, CNODE_PREV) = cursor;
+        CNODE_W(stop, CNODE_NEXT) = node;
+        CNODE_W(node, CNODE_PREV) = stop;
+        CNODE_W(stop, CNODE_JUMP_KIND) = JMP_NONE;
+        CNODE_W(stop, CNODE_TARGET) = 0;
+    }
+}
+
+/* first jumps conditionally to the block after second, an empty block with an
+   unconditional jump.  The condition of first is inverted and it now jumps to the target
+   of second, which is unlinked (jcc L1; jmp L2; L1: becomes jncc L2; L1:) */
+void MERGE_JUMP_OVER_JUMP(u16 first, u16 second)
+{
+    u16 current = NEXT_CODE_NODE(second);
+    if (!current || CNODE_W(first, CNODE_TARGET) != current)
+        return;
+    --CNODE_W(current, CNODE_JUMP_REFS);
+    CNODE_W(first, CNODE_TARGET) = CNODE_W(second, CNODE_TARGET);
+    ++CNODE_W(CNODE_W(first, CNODE_TARGET), CNODE_JUMP_REFS);
+    u16 kind = (u16)INVERT_JUMP_CONDITION(CNODE_W(first, CNODE_JUMP_KIND));
+    CNODE_W(first, CNODE_JUMP_KIND) = kind;
+    UNLINK_NODE(second);
+}
 
 /* takes block value out of the function's list (fixing the head and tail) and, if it was a
    jump-only block, drops its reference on its target.  The block is not freed */

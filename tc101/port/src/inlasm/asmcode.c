@@ -39,7 +39,12 @@
    statements).
 
    1.01: struct Descriptor is 20 bytes under -a: flags at 4, opcode at 16, mode at 18 (2.0:
-   3, 15, 17); OPC_TEST_B is 84h (2.0: 85h). */
+   3, 15, 17); OPC_TEST_B is 84h (2.0: 85h).
+
+   Stage 10c part 9 writes ENCODE_ASM_INSTRUCTION (set aside before) from 1.01's source,
+   bc20/port's C read beside it.  1.01: the prefix word at descriptor offset 14; in and out
+   have only their byte forms here; the right operand copied over the left as a 10-byte
+   record. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -51,6 +56,8 @@
 #include "token.h"
 #include "kind.h"
 #include "exprop.h"
+#include "codeop.h"
+#include "backend.h"
 
 /* an operand record (9 bytes at a DS offset): kind (1 register, 2 offset of a symbol, 3
    segment of a symbol, 4 immediate, 5 memory), index (segment override register), scale
@@ -366,6 +373,383 @@ void ADD_NAMED_FIXUP(u16 name)
 {
     ADD_FIXUP_KIND(11, (u16)CALL_FAR(DECLARE_NAMED_GLOBAL_HOOK, A16(name), A16(1)));
 }
+
+#define DESC_PREFIX(d) W(fp_add((d), 14))   /* 1.01: prefix at 14 (2.0: 13) */
+#define CODE(n) EMIT_CODE_BYTE((u8)(n))
+#define COMMENT(s) ADD_NAMED_FIXUP(FP_OFF(s))
+
+/* encodes instruction number instruction with the operands LEFT and RIGHT into the code
+   buffer.  A memory operand's segment override becomes a prefix byte (26h + offset), and
+   the descriptor's own prefix follows, except for x87 instructions, which handle their
+   prefixes in their own case.  The switch has one case group per encoding pattern.
+   COMMENT(s) adds an emulator fixup named by the string s (FIARQQ..FIWRQQ).  Stage 10c part
+   9, from 1.01's source: 1.01's code-op numbers (CODEOP.H; from 75h up one lower than
+   2.0's); the 20-byte descriptor (prefix 14, opcode 16, mode 18); in and out always in
+   their byte forms (E4h/ECh, E6h/EEh: no test of the instruction) */
+void ENCODE_ASM_INSTRUCTION(i16 instruction)
+{
+    farptr description = fp_add(OPCODE_DESCRIPTOR_TABLE_P, instruction * OPINFO_RECSIZE);
+    i8 segment = OPERAND_SEGMENT_OVERRIDE(LEFT);
+    if (segment == -1)
+        segment = OPERAND_SEGMENT_OVERRIDE(RIGHT);
+    if (!(DESC_FLAGS(description) & OPDF_FPU)) {
+        if (segment != -1)
+            CODE(SEGMENT_PREFIX_OFFSET(segment) + 0x26);
+        if (DESC_PREFIX(description))
+            CODE(DESC_PREFIX(description));
+    }
+    i16 value, bits;
+    u16 symbol;
+    switch (instruction) {
+    case 0x0:
+        CODE(0x90);
+        break;
+    case OPC_DW_SEG:
+    case OPC_DW_OFF:
+        EMIT_IMMEDIATE_OPERAND(1);
+        break;
+    case OPC_DW_ADDR:
+        EMIT_WORD_RELOC(OPD_SYMBOL(LEFT), OPD_OFFSET(LEFT));
+        break;
+    case OPC_DD:
+        EMIT_DWORD_RELOC(OPD_SYMBOL(LEFT), OPD_OFFSET(LEFT));
+        break;
+    case OPC_DB:
+        CODE(OPD_OFFSET(LEFT));
+        break;
+    case OPC_INT:
+        if (OPD_OFFSET(LEFT) == 3)
+            CODE(0xCC);
+        else {
+            CODE(0xCD);
+            CODE(OPD_OFFSET(LEFT));
+        }
+        break;
+    case OPC_IN_B:
+    case OPC_IN_W:
+        if (OPD_KIND(RIGHT) == OPK_IMMEDIATE) {
+            CODE(0xE4);
+            CODE(OPD_OFFSET(RIGHT));
+        } else
+            CODE(0xEC);
+        break;
+    case OPC_OUT_B:
+    case OPC_OUT_W:
+        if (OPD_KIND(LEFT) != OPK_REGISTER) {
+            CODE(0xE6);
+            CODE(OPD_OFFSET(LEFT));
+        } else
+            CODE(0xEE);
+        break;
+    case OPC_FADD_FLT: case OPC_FADD_DBL: case OPC_FADD_LDBL: case OPC_FSUB_FLT: case OPC_FSUB_DBL:
+    case OPC_FSUB_LDBL: case OPC_FSUBR_FLT: case OPC_FSUBR_DBL: case OPC_FSUBR_LDBL: case OPC_FMUL_FLT:
+    case OPC_FMUL_DBL: case OPC_FMUL_LDBL: case OPC_FDIV_FLT: case OPC_FDIV_DBL: case OPC_FDIV_LDBL:
+    case OPC_FDIVR_FLT: case OPC_FDIVR_DBL: case OPC_FDIVR_LDBL: case OPC_FCHS: case OPC_FILD_W:
+    case OPC_FILD_DW: case OPC_FILD_QW: case OPC_FISTP_W: case OPC_FISTP_DW: case OPC_FISTP_QW:
+    case OPC_FIST_W: case OPC_FIST_DW: case OPC_FIST_QW: case OPC_FLD_FLT: case OPC_FLD_DBL:
+    case OPC_FLD_LDBL: case OPC_FST_FLT: case OPC_FST_DBL: case OPC_FSTP_FLT: case OPC_FSTP_DBL:
+    case OPC_FSTP_LDBL: case OPC_FCOMP_FLT: case OPC_FCOMP_DBL: case OPC_FCOMP_LDBL: case OPC_FTST_FLT:
+    case OPC_FTST_DBL: case OPC_FTST_LDBL: case OPC_FLDZ: case OPC_FLD1: case OPC_FLD_ST: case OPC_FFREE:
+    case OPC_FDECSTP: case OPC_FSTSW: case OPC_FSTP_ST0: case OPC_FXCH: case OPC_FABS:
+        switch (segment) {
+        case REG_DS:
+            COMMENT(STR_FIARQQ_P);
+            CODE(0x9B);
+            COMMENT(STR_FJARQQ_P);
+            CODE(0x3E);
+            break;
+        case REG_ES:
+            COMMENT(STR_FIERQQ_P);
+            CODE(0x9B);
+            CODE(0x26);
+            break;
+        case REG_SS:
+            COMMENT(STR_FISRQQ_P);
+            CODE(0x9B);
+            COMMENT(STR_FJSRQQ_P);
+            CODE(0x36);
+            break;
+        case REG_CS:
+            COMMENT(STR_FICRQQ_P);
+            CODE(0x9B);
+            COMMENT(STR_FJCRQQ_P);
+            CODE(0x2E);
+            break;
+        default:
+            COMMENT(STR_FIDRQQ_P);
+            CODE(0x9B);
+            break;
+        }
+        if (OPD_KIND(LEFT) == 0)
+            EMIT_CODE_WORD(DESC_PREFIX(description));
+        else if (OPD_KIND(LEFT) == OPK_REGISTER) {
+            if (OPD_KIND(RIGHT) == OPK_REGISTER)
+                EMIT_CODE_WORD((u16)(DESC_PREFIX(description) - 0x100 + (OPD_REG(LEFT) << 8)));
+            else
+                EMIT_CODE_WORD((u16)(DESC_OPCODE(description) + (OPD_REG(LEFT) << 8)));
+        } else {
+            CODE(DESC_MODE(description));
+            EMIT_MODRM(LEFT, DESC_MODE(description) >> 8);
+        }
+        break;
+    case OPC_FWAIT:
+        COMMENT(STR_FIWRQQ_P);
+        EMIT_CODE_WORD(0x9B90);
+        break;
+    case OPC_ENTER:
+        EMIT_CODE_WORD(OPD_OFFSET(RIGHT));
+        CODE(0);
+        break;
+    case OPC_DEC_B:
+        CODE(0xFE);
+        EMIT_MODRM(LEFT, 8);
+        break;
+    case OPC_DEC_W:
+        if (OPD_KIND(LEFT) == OPK_REGISTER)
+            CODE(REGISTER_ENCODING(OPD_REG(LEFT)) + 0x48);
+        else {
+            CODE(0xFF);
+            EMIT_MODRM(LEFT, 8);
+        }
+        break;
+    case OPC_INC_B:
+        CODE(0xFE);
+        EMIT_MODRM(LEFT, 0);
+        break;
+    case OPC_INC_W:
+        if (OPD_KIND(LEFT) == OPK_REGISTER)
+            CODE(REGISTER_ENCODING(OPD_REG(LEFT)) + 0x40);
+        else {
+            CODE(0xFF);
+            EMIT_MODRM(LEFT, 0);
+        }
+        break;
+    case OPC_POP:
+        if (OPD_KIND(LEFT) == OPK_REGISTER) {
+            if (OPD_REG(LEFT) >= REG_ES && OPD_REG(LEFT) <= REG_SS)
+                CODE(SEGMENT_PREFIX_OFFSET(OPD_REG(LEFT)) + 7);
+            else
+                CODE(REGISTER_ENCODING(OPD_REG(LEFT)) + 0x58);
+        } else {
+            CODE(0x8F);
+            EMIT_MODRM(LEFT, 0);
+        }
+        break;
+    case OPC_PUSH_W:
+        if (OPD_KIND(LEFT) == OPK_REGISTER) {
+            if (OPD_REG(LEFT) >= REG_ES && OPD_REG(LEFT) <= REG_SS)
+                CODE(SEGMENT_PREFIX_OFFSET(OPD_REG(LEFT)) + 6);
+            else
+                CODE(REGISTER_ENCODING(OPD_REG(LEFT)) + 0x50);
+        } else if (OPD_KIND(LEFT) == OPK_IMMEDIATE) {
+            value = (i16)OPD_OFFSET(LEFT);
+            if (value <= 127 && value >= -128) {
+                CODE(0x6A);
+                CODE(value & 0xFF);
+            } else {
+                CODE(0x68);
+                EMIT_CODE_WORD((u16)value);
+            }
+        } else if (OPD_KIND(LEFT) == OPK_OFFSET || OPD_KIND(LEFT) == OPK_SEGMENT) {
+            CODE(0x68);
+            memmove(at(DSPTR(RIGHT)), at(DSPTR(LEFT)), 10);
+            EMIT_IMMEDIATE_OPERAND(0);
+        } else {
+            CODE(0xFF);
+            EMIT_MODRM(LEFT, 0x30);
+        }
+        break;
+    case OPC_NEG_B: case OPC_NEG_W: case OPC_NOT_B: case OPC_NOT_W:
+        EMIT_MODRM(LEFT, DESC_OPCODE(description));
+        break;
+    case OPC_IMUL_B: case OPC_IDIV_B: case OPC_IDIV_W: case OPC_DIV_B: case OPC_DIV_W:
+    case OPC_DIV_REM_B: case OPC_DIV_REM_W: case OPC_IDIV_REM_B: case OPC_IDIV_REM_W:
+        EMIT_MODRM(RIGHT, DESC_OPCODE(description));
+        break;
+    case OPC_IMUL_W:
+        if (OPD_KIND(LEFT) == OPK_IMMEDIATE) {
+            value = (i16)OPD_OFFSET(LEFT);
+            if (value <= 127 && value >= -128) {
+                CODE(0x6B);
+                CODE(0xC0);
+                CODE(value & 0xFF);
+            } else {
+                CODE(0x69);
+                CODE(0xC0);
+                EMIT_CODE_WORD((u16)value);
+            }
+        } else {
+            CODE(0xF7);
+            EMIT_MODRM(RIGHT, DESC_OPCODE(description));
+        }
+        break;
+    case OPC_MOV_B:
+        if (OPD_KIND(RIGHT) == OPK_IMMEDIATE) {
+            if (OPD_KIND(LEFT) == OPK_REGISTER)
+                CODE(REGISTER_ENCODING(OPD_REG(LEFT)) + 0xB0);
+            else {
+                CODE(0xC6);
+                EMIT_MODRM(LEFT, 0);
+            }
+            EMIT_IMMEDIATE_OPERAND(0);
+        } else {
+            value = 0x88;
+            if (OPD_KIND(LEFT) == OPK_REGISTER) {
+                if (OPD_KIND(RIGHT) == OPK_REGISTER && OPD_REG(RIGHT) >= REG_ES && OPD_REG(RIGHT) <= REG_SS) {
+                    CODE(0x8C);
+                    EMIT_MODRM(LEFT, SEGMENT_PREFIX_OFFSET(OPD_REG(RIGHT)));
+                    break;
+                }
+                if (OPD_REG(LEFT) == 0 && OPD_KIND(RIGHT) != OPK_REGISTER && OPD_REG(RIGHT) == -1 &&
+                    OPD_SCALE(RIGHT) == -1) {
+                    EMIT_MODRM(RIGHT, 0x9A);
+                    break;
+                }
+                value += 2;
+                bits = REGISTER_ENCODING(OPD_REG(LEFT)) << 3;
+            } else {
+                if (OPD_REG(RIGHT) == 0 && OPD_REG(LEFT) == -1 && OPD_SCALE(LEFT) == -1) {
+                    EMIT_MODRM(LEFT, 0x9C);
+                    break;
+                }
+                bits = REGISTER_ENCODING(OPD_REG(RIGHT)) << 3;
+                memmove(at(DSPTR(RIGHT)), at(DSPTR(LEFT)), 10);
+            }
+            CODE(value);
+            EMIT_MODRM(RIGHT, (u16)bits);
+        }
+        break;
+    case OPC_MOV_W:
+        if (OPD_KIND(RIGHT) == OPK_IMMEDIATE || OPD_KIND(RIGHT) == OPK_OFFSET || OPD_KIND(RIGHT) == OPK_SEGMENT) {
+            if (OPD_KIND(LEFT) == OPK_REGISTER) {
+                value = REGISTER_ENCODING(OPD_REG(LEFT)) + 0xB8;
+                CODE(value);
+            } else {
+                CODE(0xC7);
+                EMIT_MODRM(LEFT, 0);
+            }
+            EMIT_IMMEDIATE_OPERAND(1);
+        } else {
+            value = 0x89;
+            if (OPD_KIND(LEFT) == OPK_REGISTER) {
+                if (OPD_REG(LEFT) >= REG_ES && OPD_REG(LEFT) <= REG_SS) {
+                    CODE(0x8E);
+                    EMIT_MODRM(RIGHT, SEGMENT_PREFIX_OFFSET(OPD_REG(LEFT)));
+                    break;
+                }
+                if (OPD_KIND(RIGHT) == OPK_REGISTER && OPD_REG(RIGHT) >= REG_ES && OPD_REG(RIGHT) <= REG_SS) {
+                    CODE(0x8C);
+                    EMIT_MODRM(LEFT, SEGMENT_PREFIX_OFFSET(OPD_REG(RIGHT)));
+                    break;
+                }
+                if (OPD_REG(LEFT) == 0 && OPD_KIND(RIGHT) != OPK_REGISTER && OPD_REG(RIGHT) == -1 &&
+                    OPD_SCALE(RIGHT) == -1) {
+                    EMIT_MODRM(RIGHT, 0x9B);
+                    break;
+                }
+                value += 2;
+                bits = REGISTER_ENCODING(OPD_REG(LEFT)) << 3;
+            } else {
+                if (OPD_REG(RIGHT) >= REG_ES && OPD_REG(RIGHT) <= REG_SS) {
+                    CODE(0x8C);
+                    EMIT_MODRM(LEFT, SEGMENT_PREFIX_OFFSET(OPD_REG(RIGHT)));
+                    break;
+                }
+                if (OPD_REG(RIGHT) == 0 && OPD_REG(LEFT) == -1 && OPD_SCALE(LEFT) == -1) {
+                    EMIT_MODRM(LEFT, 0x9D);
+                    break;
+                }
+                bits = REGISTER_ENCODING(OPD_REG(RIGHT)) << 3;
+                memmove(at(DSPTR(RIGHT)), at(DSPTR(LEFT)), 10);
+            }
+            CODE(value);
+            EMIT_MODRM(RIGHT, (u16)bits);
+        }
+        break;
+    case OPC_TEST_B:
+    case OPC_TEST_W:
+        if (ENCODE_IMMEDIATE_FORM(instruction, description))
+            break;
+        CODE(DESC_OPCODE(description));
+        if (OPD_KIND(LEFT) == OPK_REGISTER)
+            EMIT_MODRM(RIGHT, (u16)(REGISTER_ENCODING(OPD_REG(LEFT)) << 3));
+        else
+            EMIT_MODRM(LEFT, (u16)(REGISTER_ENCODING(OPD_REG(RIGHT)) << 3));
+        break;
+    case OPC_ADD_LOW_B: case OPC_ADD_LOW_W: case OPC_ADD_B: case OPC_ADD_W: case OPC_ADC_B:
+    case OPC_ADC_W: case OPC_SUB_LOW_B: case OPC_SUB_LOW_W: case OPC_SUB_B: case OPC_SUB_W:
+    case OPC_SBB_B: case OPC_SBB_W: case OPC_AND_B: case OPC_AND_W: case OPC_OR_B: case OPC_OR_W:
+    case OPC_XOR_B: case OPC_XOR_W: case OPC_CMP_B: case OPC_CMP_W: case OPC_XCHG:
+        if (ENCODE_IMMEDIATE_FORM(instruction, description))
+            break;
+        value = (i16)DESC_OPCODE(description);
+        if (OPD_KIND(LEFT) == OPK_REGISTER) {
+            CODE(value + 2);
+            EMIT_MODRM(RIGHT, (u16)(REGISTER_ENCODING(OPD_REG(LEFT)) << 3));
+        } else {
+            CODE(value);
+            EMIT_MODRM(LEFT, (u16)(REGISTER_ENCODING(OPD_REG(RIGHT)) << 3));
+        }
+        break;
+    case OPC_LEA:
+    case OPC_LES:
+        EMIT_MODRM(RIGHT, (u16)(REGISTER_ENCODING(OPD_REG(LEFT)) << 3));
+        break;
+    case OPC_SHL_B: case OPC_SHL_W: case OPC_SHR_B: case OPC_SHR_W: case OPC_SAR_B: case OPC_SAR_W:
+    case OPC_RCR: case OPC_RCL: case OPC_ROL: case OPC_ROR:
+        if (OPD_KIND(RIGHT) == OPK_IMMEDIATE && OPD_OFFSET(RIGHT) != 1)
+            value = 0xC0;
+        else {
+            value = 0xD0;
+            if (OPD_KIND(RIGHT) != OPK_IMMEDIATE)
+                value += 2;
+        }
+        CODE(value + DESC_OPCODE(description));
+        EMIT_MODRM(LEFT, DESC_MODE(description));
+        if (OPD_KIND(RIGHT) == OPK_IMMEDIATE && OPD_OFFSET(RIGHT) != 1)
+            CODE(OPD_OFFSET(RIGHT) & 0xFF);
+        break;
+    case OPC_RETF:
+    case OPC_RET:
+        if (OPD_KIND(RIGHT) != 0) {
+            CODE(DESC_OPCODE(description));
+            EMIT_CODE_WORD(OPD_OFFSET(RIGHT));
+        } else
+            CODE(DESC_MODE(description));
+        break;
+    case OPC_CALL_IND_NEAR:
+    case OPC_CALL_IND_FAR:
+        if (OPD_KIND(LEFT) == OPK_REGISTER)
+            CODE(REGISTER_ENCODING(OPD_REG(LEFT)) + 0xD0);
+        else
+            EMIT_MODRM(LEFT, DESC_OPCODE(description));
+        break;
+    case OPC_CALL_NEAR:
+        symbol = OPD_SYMBOL(LEFT);
+        CODE(0xE8);
+        ADD_NEAR_CALL_FIXUP(symbol);
+        EMIT_CODE_WORD(0);
+        break;
+    case OPC_CALL_FAR:
+        symbol = OPD_SYMBOL(LEFT);
+        if (OPTION_MEMORY_MODEL &&
+            (!symbol || (u16)CALL_FAR(GET_SYMBOL_KIND_HOOK, A16(symbol)) == 2 ||      /* SC_EXTERN */
+             (u16)CALL_FAR(GET_SYMBOL_SEGMENT_HOOK, A16(symbol)) != FUNCTION_CODE_SEGMENT)) {
+            CODE(0x9A);
+            ADD_FAR_CALL_FIXUP(symbol);
+            EMIT_CODE_WORD(0);
+            EMIT_CODE_WORD(0);
+        } else {
+            CODE(0x0E);
+            CODE(0xE8);
+            ADD_NEAR_CALL_FIXUP(symbol);
+            EMIT_CODE_WORD(0);
+        }
+        break;
+    }
+}
+#undef CODE
+#undef COMMENT
 
 /* a little-endian word to the code buffer; the segment's size grows by 2 */
 void EMIT_CODE_WORD(u16 value)

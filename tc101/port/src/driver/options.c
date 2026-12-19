@@ -45,13 +45,16 @@
    1.01: no ADD_PCH_DEPENDENCY; COMPILE_ONE_FILE takes the whole OPTION_FLAGS byte for C++,
    folds no Windows mode in, keeps 6250 paragraphs free (2.0 100000 bytes) and passes the
    region marks at TCC's stub paragraphs 091Dh, 0994h, 08DAh, 0991h; the option block is 86h
-   bytes (2.0 90h); COMMAND_OPTION_TABLE is TCC's DS:1704.  HANDLE_SUBTABLE_OPTION is left: a
-   recorded call reaches an option handler at 0000:0DC2 that names no known function, which
-   the replay cannot answer for.
+   bytes (2.0 90h); COMMAND_OPTION_TABLE is TCC's DS:1704.  HANDLE_SUBTABLE_OPTION was left: a
+   recorded call reached an option handler at 0000:0DC2 that named no known function.
 
    Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it: APPLY_OPTION,
    HANDLE_EXT_MEMORY_OPTION, BCC_SET_OPTION_LIBRARY (1.01's differences in the comment above
-   each). */
+   each).
+
+   Stage 10c part 9 adds HANDLE_SUBTABLE_OPTION and HANDLE_EMS_OPTION: the handler at
+   0000:0DC2 is HANDLE_EMS_OPTION (ovr100:0DC2, DGROUP.ASM's option table), which has no
+   target table row; tools/record.py's INNER_BODIES gives its offset. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -114,6 +117,33 @@ i16 DISPATCH_OPTION_TABLE(u16 option, farptr argument)
             found = 1;
         }
     return found;
+}
+
+/* for multi-letter options: the row's variable is a second option table, searched with
+   the next letter.  Stage 10c part 9: part 4 set it aside because a recorded call reached
+   a handler at 0000:0DC2 the replay knew no function for; that is HANDLE_EMS_OPTION
+   (ovr100:0DC2), a handler with no target table row, now in record.py's INNER_BODIES */
+i16 HANDLE_SUBTABLE_OPTION(u16 option, farptr argument)
+{
+    return DISPATCH_OPTION_TABLE(ROW_VARIABLE(option), argument);
+}
+
+/* EMS use: "-" no EMS (EMS_PAGE_LIMIT -1), empty all of it (0).  Stage 10c part 9, from
+   1.01's source (carry.tsv: absent): 1.01 has no "=n" form */
+i16 HANDLE_EMS_OPTION(u16 option, farptr argument)
+{
+    (void)option;
+    switch (SB(argument)) {
+    case '-':
+        EMS_PAGE_LIMIT = -1;
+        break;
+    case 0:
+        EMS_PAGE_LIMIT = 0;
+        break;
+    default:
+        return 0;
+    }
+    return 1;
 }
 
 /* stores the row's fixed value into its byte variable (for example a memory model) */
@@ -672,6 +702,26 @@ i16 BCC_SET_OPTION_LIBRARY(u16 option, farptr argument)
         B(fp_add(LINKER_SWITCH_FLAGS_P, index)) = (u8)value;
         if (B(fp_add(LINKER_SWITCH_FLAGS_P, 12)) != 0 || B(fp_add(LINKER_SWITCH_FLAGS_P, 18)) != 0)
             B(fp_add(LINKER_SWITCH_FLAGS_P, 23)) = 0;
+    }
+    return 1;
+}
+
+/* ---- stage 10c part 9, from 1.01's source (no row; INNER_BODIES) ---- */
+
+/* as HANDLE_FLAG_OPTION for an option whose flag means the opposite: "x" or "x+" clears the
+   byte, "x-" sets it.  No "." form */
+i16 HANDLE_NEGATED_FLAG_OPTION(u16 option, farptr argument)
+{
+    switch (SB(argument)) {
+    case '-':
+        VARIABLE_BYTE(option) = 1;
+        break;
+    case 0:
+    case '+':
+        VARIABLE_BYTE(option) = 0;
+        break;
+    default:
+        return 0;
     }
     return 1;
 }

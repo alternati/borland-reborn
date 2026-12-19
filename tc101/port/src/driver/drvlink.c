@@ -576,16 +576,20 @@ void RUN_LINKER(i16 count, farptr arguments)
     i16 overlay_emitted = 0;
     i16 overlay_requested = OPTION_LINK_OVERLAY_101;
     /* the object files; before a file whose -Y state differs from what was last written,
-       "+", a line break and /o or /o-.  Any option counts as a -Y option */
-    for (; count > 0; arguments = fp_add(arguments, 4), --count) {
-        if (ARG(arguments, 0) == '-')
-            overlay_requested = !ARG(arguments, 3);
+       "+", a line break and /o or /o-.  Any option counts as a -Y option.  (Walked with
+       copies: the parameters, live across the C45_SETJUMP, stay as they came, which the
+       native build's compiler, -finstrument-functions, otherwise warns may be clobbered) */
+    i16 left = count;
+    farptr argument = arguments;
+    for (; left > 0; argument = fp_add(argument, 4), --left) {
+        if (ARG(argument, 0) == '-')
+            overlay_requested = !ARG(argument, 3);
         else {
             if (overlay_requested != overlay_emitted) {
                 overlay_emitted = overlay_requested;
                 PUT_STRING(overlay_emitted != 0 ? STR_PLUS_CRLF_O_P : STR_PLUS_CRLF_O_2_P);
             }
-            BCC_STRING_FILE_APPEND(D(arguments));
+            BCC_STRING_FILE_APPEND(D(argument));
         }
     }
     /* STR_COLON_CRLF is ":\r\n"; +1 writes just the line break that ends a field */

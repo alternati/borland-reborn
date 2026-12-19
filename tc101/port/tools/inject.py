@@ -18,7 +18,14 @@ pointer is one of the trigger's or a DGROUP address.  A variant that hangs or cr
 TCC.EXE gives no record (a call cut short with no long jump or exit to end it is left out,
 and so is one that ran bytes the program never loaded, a call through a null pointer, or
 whose stack went below TCC's own limit, STACK_LIMIT 892Ch, the value its stack checks
-compare SP with, over its data).
+compare SP with, over its data).  Left out too, as a state the compiler never makes (not
+carried from bc20/port; docs/CHECKING.md): a call whose expression node argument, or the
+node a pointer argument points to, is no node, as TCC.EXE read it (the expression pool not
+made yet, an operator or a kind that is none of 1.01's, an offset outside the pool's bytes
+in use, node 0 where the compiler never passes it, or a pointed word the compiler always
+sets otherwise), one whose pointer arguments point at overlapping words where the compiler
+passes distinct ones, and one whose callee read the target's own return address or saved frame
+pointer (a message number whose text asks for arguments the target does not pass).
 
     python3 tools/inject.py [NAME ...] [--variants N] [--jobs J]
                             (default: the functions build/check.txt lists as not reached)
@@ -45,6 +52,186 @@ WORK = PORT / "build" / f"inject-{os.getpid()}"
 DGROUP_SEG = 0x0A70
 # TCC's stack limit (STACK_LIMIT, DS:892C, ../tcc/docs/LAYOUT.md): BCC's was 8F0Ch
 STACK_LIMIT = 0x892C
+
+
+def node_parameters():
+    """name -> (params, sizes) for the functions whose 1.01 definition takes a parameter named
+    node that its body reads as an expression node (EXPR_W(node, ...) and the like), or a
+    pointer parameter whose target it reads as one (EXPR_W(*left, ...): LOWER_MEMBER_POINTER_CALL
+    and the like): params lists (index, through a pointer) of each, sizes the stack bytes
+    each parameter takes"""
+    genadapters.typedefs()
+    defs = genadapters.definitions()
+    out = {}
+    for path in sorted(genadapters.TCC_SRC.rglob("*.C")):
+        text = re.sub(r"/\*.*?\*/", " ", path.read_text(encoding="latin1"), flags=re.S)
+        for match in genadapters.HEAD.finditer(text):
+            _, name, params = match.groups()
+            depth, end = 1, match.end()
+            while depth and end < len(text):
+                depth += {"{": 1, "}": -1}.get(text[end], 0)
+                end += 1
+            if not defs.get(name):
+                continue
+            body = text[match.end():end]
+            parts = genadapters.split_params(params)
+            names = [(re.findall(r"[A-Za-z_]\w*", p) or [""])[-1] for p in parts]
+            found = []
+            if "node" in names and re.search(r"\bEXPR_[A-Z]+\(\s*node\s*,", body):
+                found.append((names.index("node"), False))
+            for i, (n, p) in enumerate(zip(names, parts)):
+                if "far" in p and "*" in p and re.search(rf"\bEXPR_[A-Z]+\(\s*\*\s*{n}\s*,", body):
+                    found.append((i, True))
+            if not found:
+                continue
+            sizes = []
+            for p in parts:
+                t = genadapters.param_type(p)
+                sizes.append(sum(4 if x in ("farptr", "u32", "i32") else 2
+                                 for x in (t if isinstance(t, list) else [t])))
+            out[name] = (found, sizes)
+    return out
+
+
+def header_values(header, prefix):
+    """the values of an include/ header's #defines with this prefix"""
+    text = (PORT / "include" / header).read_text()
+    return [int(v, 16) for v in re.findall(rf"^#define {prefix}\w+ 0x([0-9A-F]+)", text, re.M)]
+
+
+# the expression pool's segment word (include/data.h's EXPR_POOL_SEG_P) as a linear address
+# in emu2, 1.01's last operator (exprop.h) and last type kind (kind.h)
+EXPR_POOL_SEG_LIN = DGROUP_SEG * 16 + int(re.search(
+    r"EXPR_POOL_SEG_P DSPTR\(0x([0-9A-F]+)\)", (PORT / "include" / "data.h").read_text()).group(1), 16)
+# the pool's bytes in use, POOL_ALLOC's third word of the pool (EXPR_POOL_SEG_P + 4;
+# globals.h names it EXPR_POOL_UNIT)
+EXPR_POOL_USED_LIN = EXPR_POOL_SEG_LIN + 4
+LAST_OP = max(header_values("exprop.h", "EOP_"))
+LAST_KIND = max(header_values("kind.h", "TK_"))
+
+
+def no_node(body, near, cdecl, params, sizes, zero_ok=True):
+    """why the call's expression node argument (or the node a pointer argument points to)
+    is no node the compiler makes, from its record: the expression pool not made yet (its
+    segment word read as 0), or the node's operator or kind none of 1.01's.  Node 0 is the
+    compiler's own "no node", passed for real (cfront's sin.C analyses it: NATIVE.md), and
+    is let through, but for a function the compiler never passes it (zero_ok false:
+    NEVER_NODE_0).  None when the record does not say (the words not read before they were
+    written) or every node is one"""
+    read = {}
+    for a, data in re.findall(r"^R ([0-9A-F]+) ([0-9A-F]+)$", body, re.M):
+        for i in range(len(data) // 2):
+            read.setdefault(int(a, 16) + i, int(data[2 * i:2 * i + 2], 16))
+
+    def word(a):
+        return read[a] | read[a + 1] << 8 if a in read and a + 1 in read else None
+    stack = bytes.fromhex(re.search(r"^S ([0-9A-F]+)$", body, re.M).group(1))
+    seg = word(EXPR_POOL_SEG_LIN)
+    for index, through in params:
+        off = 2 if near else 4              # past the return address
+        for i in (range(len(sizes)) if cdecl else reversed(range(len(sizes)))):
+            if i == index:
+                break
+            off += sizes[i]
+        if off + (4 if through else 2) > len(stack):
+            continue                        # past the stack bytes the record keeps
+        node = stack[off] | stack[off + 1] << 8
+        if through:                         # the far pointer's target, as TCC.EXE read it
+            node = word((stack[off + 2] | stack[off + 3] << 8) * 16 + node)
+            if node is None:
+                continue
+        if node == 0 and not zero_ok:
+            return "no node"
+        if seg is None:
+            continue
+        if seg == 0:
+            return "no pool"
+        op, kind = word(seg * 16 + node), word(seg * 16 + node + 2)
+        if node and ((op is not None and op > LAST_OP) or (kind is not None and kind > LAST_KIND)):
+            return "no node"
+        # past the pool's bytes in use (its records start at 2, after RESET_EXPR_POOL)
+        used = word(EXPR_POOL_USED_LIN)
+        if node and used is not None and (node < 2 or node >= used):
+            return "no node"
+    return None
+
+
+def reads_own_frame(body, kids):
+    """whether a call the target made read the target's own return address or the frame
+    pointer it saved (the two words at and below its entry SP): a variadic callee walking
+    past the arguments it was given, as RTL_DVPRINTF does for a message number whose text
+    asks for a %s the target never passes (BCC_NODE_ERROR and FATAL_EXIT pass a message
+    number alone).  The compiler passes each message the arguments its text asks for, so
+    no call it makes does this; with a random number the text is any message's"""
+    regs = re.search(r"^IN  (.*)$", body, re.M).group(1).split()
+    sp, ss = int(regs[4], 16), int(regs[10], 16)
+    lo, hi = ss * 16 + ((sp - 2) & 0xFFFF), ss * 16 + ((sp + 2) & 0xFFFF)
+    for a, data in re.findall(r"^R ([0-9A-F]+) ([0-9A-F]+)$", kids, re.M):
+        a = int(a, 16)
+        if a < hi and a + len(data) // 2 > lo:
+            return True
+    return False
+
+
+# Functions the compiler never passes node 0, though node 0 is let through elsewhere (cfront's
+# sin.C analyses it, NATIVE.md): GENERATE_REGISTER_ARGUMENT's only caller, GENERATE_CALL,
+# calls it in `while((arg=NEXT_REGISTER_ARGUMENT(child))!=0)` (../tcc/src/codegen/CGCALL.C)
+NEVER_NODE_0 = {"GENERATE_REGISTER_ARGUMENT"}
+
+# Pointer arguments whose target the compiler always sets to one value before the call:
+# name -> [(parameter index, word)].  LOWER_MEMBER_POINTER_CALL's only caller,
+# REWRITE_MEMBER_CALL, sets *sequence=0 on entry and passes it on untouched
+# (../tcc/src/cpp/CPPCALL.C); the function joins it to the comma expression it analyses, so
+# another value is a node the compiler never gave it
+POINTED_WORDS = {"LOWER_MEMBER_POINTER_CALL": [(2, 0)]}
+
+
+def pointed_word_differs(body, near, cdecl, sizes, wanted):
+    """whether one of the words the pointer arguments point to, as TCC.EXE read it, is not
+    the value the compiler always leaves there (POINTED_WORDS)"""
+    read = {}
+    for a, data in re.findall(r"^R ([0-9A-F]+) ([0-9A-F]+)$", body, re.M):
+        for i in range(len(data) // 2):
+            read.setdefault(int(a, 16) + i, int(data[2 * i:2 * i + 2], 16))
+    stack = bytes.fromhex(re.search(r"^S ([0-9A-F]+)$", body, re.M).group(1))
+    for index, value in wanted:
+        off = 2 if near else 4
+        for i in (range(len(sizes)) if cdecl else reversed(range(len(sizes)))):
+            if i == index:
+                break
+            off += sizes[i]
+        if off + 4 > len(stack):
+            continue
+        a = (stack[off + 2] | stack[off + 3] << 8) * 16 + (stack[off] | stack[off + 1] << 8)
+        if a in read and a + 1 in read and (read[a] | read[a + 1] << 8) != value:
+            return True
+    return False
+
+
+# Pointer arguments that the compiler always points at distinct words: name -> parameter
+# indices.  REWRITE_MEMBER_CALL passes LOWER_MEMBER_POINTER_CALL &target and &callee, two
+# locals of its own frame, and sequence, its caller's pointer (PREPARE_CALL's, from
+# ANALYZE_CALL's &selected in ../tcc/src/expr/CALLCHK.C: a local of a frame further up).  When
+# two of the words overlap, a write through one changes the node read through the other
+# (sequence at DS:0001 over right at DS:0000 turns node 0 into node 2000h, past the pool's
+# bytes in use), a node the compiler never made
+DISTINCT_POINTERS = {"LOWER_MEMBER_POINTER_CALL": (0, 1, 2)}
+
+
+def pointers_overlap(body, near, cdecl, sizes, indices):
+    """whether the words two of these far pointer arguments point to overlap"""
+    stack = bytes.fromhex(re.search(r"^S ([0-9A-F]+)$", body, re.M).group(1))
+    where = []
+    for index in indices:
+        off = 2 if near else 4
+        for i in (range(len(sizes)) if cdecl else reversed(range(len(sizes)))):
+            if i == index:
+                break
+            off += sizes[i]
+        if off + 4 > len(stack):
+            continue
+        where.append((stack[off + 2] | stack[off + 3] << 8) * 16 + (stack[off] | stack[off + 1] << 8))
+    return any(abs(a - b) < 2 for i, a in enumerate(where) for b in where[i + 1:])
 
 
 def modules():
@@ -221,7 +408,9 @@ def main():
 
     calls = {t: [] for t in targets}
     keys = {t: set() for t in targets}
-    left = {t: {"cut": 0, "wild": 0, "stack": 0} for t in targets}
+    left = {t: {"cut": 0, "wild": 0, "stack": 0, "no pool": 0, "no node": 0, "overlap": 0, "no args": 0}
+            for t in targets}
+    nodes = node_parameters()
     with ThreadPoolExecutor(args.jobs) as pool:
         for target, texts in pool.map(run, enumerate(plans)):
             for text in texts:
@@ -258,6 +447,33 @@ def main():
                     frame = re.search(r"^FRAME ([0-9A-F]+)$", body, re.M)
                     if frame and int(frame.group(1), 16) < STACK_LIMIT:
                         left[target]["stack"] += 1
+                        continue
+                    # one given an expression node argument that is no node (not in bc20/port):
+                    # the compiler passes only nodes it made (no call over the corpus shows
+                    # another), and on such a value 1.01's code goes where it reads its own
+                    # unset locals (GENERATE_OPERATOR's operands, EMIT_FLOAT_CONSTANT's size)
+                    # or, with no pool, the vector table and the code past DGROUP
+                    if target in nodes:
+                        why = no_node(body, defs[target][2], defs[target][3], *nodes[target],
+                                      zero_ok=target not in NEVER_NODE_0)
+                        if why:
+                            left[target][why] += 1
+                            continue
+                    if target in POINTED_WORDS and pointed_word_differs(
+                            body, defs[target][2], defs[target][3], nodes[target][1],
+                            POINTED_WORDS[target]):
+                        left[target]["no node"] += 1
+                        continue
+                    if target in DISTINCT_POINTERS and pointers_overlap(
+                            body, defs[target][2], defs[target][3], nodes[target][1],
+                            DISTINCT_POINTERS[target]):
+                        left[target]["overlap"] += 1
+                        continue
+                    # one whose callee read the target's own return address or saved frame
+                    # pointer (not in bc20/port): a message number whose text asks for
+                    # arguments the target does not pass (reads_own_frame)
+                    if reads_own_frame(body, kids):
+                        left[target]["no args"] += 1
                         continue
                     key = hashlib.sha1((body + kids).encode()).hexdigest()
                     if key not in keys[target] and len(calls[target]) < args.max:

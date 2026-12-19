@@ -16,7 +16,10 @@
    BEGIN_BACKEND_OUTPUT (1.01: the code segment always kind 1).
 
    Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it:
-   SCAN_FILE_SYMBOLS_C, INIT_COMPILER_TABLES (1.01's differences in the comment above each). */
+   SCAN_FILE_SYMBOLS_C, INIT_COMPILER_TABLES (1.01's differences in the comment above each).
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it: COMPILE_C_SOURCE,
+   BEGIN_SOURCE_FILE (an INNER_BODIES entry gives the static function its offset). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -50,7 +53,6 @@ void FINISH_COMPILATION(u16 status)
 
 /* ---- stage 10c part 5 ---- */
 
-#define STRING_POOL_SEG W(STRING_POOL_SEG_P)
 #define NEAR_HELPER_CALLS B(NEAR_HELPER_CALLS_P)
 #define CODE_SEGMENT_ID W(CODE_SEGMENT_ID_P)
 #define SC_STATIC 3
@@ -294,4 +296,39 @@ void INIT_COMPILER_TABLES(void)
     }
     PLAIN_INT_TYPE = mode_type_101(TK_INT);
     STRING_CHAR_TYPE = mode_type_101(UNSIGNED_CHAR ? TK_UCHAR : TK_CHAR);
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: absent; BEGIN_SOURCE_FILE no
+   row, INNER_BODIES) ---- */
+
+
+/* the C front end's entry for one source file: the C front end's hook table (196 bytes,
+   copied by the run-time's struct copy) installed into OBJ_RECORD_HOOK, the file opened and
+   every table set up, then the whole file parsed.  1.01: no precompiled header */
+void COMPILE_C_SOURCE(farptr name)
+{
+    for (int i = 0; i < 196; i++)
+        B(fp_add(OBJ_RECORD_HOOK_P, i)) = B(fp_add(C_FRONTEND_HOOK_TABLE_P, i));
+    BEGIN_SOURCE_FILE(name);
+    BCC_STATEMENT_MAIN();
+}
+
+/* prepares a C compile of the file name: error state reset, the tables and the lexer set
+   up, the name copied into the string pool as CURRENT_FILE_NAME, the file opened (fatal if
+   it cannot be), its name recorded for the dependency list and the command line's -D
+   macros defined.  1.01: a static near function; no precompiled-header state */
+void BEGIN_SOURCE_FILE(farptr name)
+{
+    NO_ERRORS_YET = 1;
+    C_UNNAMED_GLOBAL_LIST = 0;
+    INIT_COMPILER_TABLES();
+    INIT_LEXER_STATE();
+    CURRENT_FILE_NAME = POOL_ALLOC(STRING_POOL_SEG_P, (u16)(STRING_LENGTH(name) + 1));
+    STRING_COPY(MK_FP(STRING_POOL_SEG, CURRENT_FILE_NAME), name);
+    SOURCE_FILE_LIST = 0;
+    if (!OPEN_SOURCE_FILE(name))
+        REPORT_FATAL(MSG_UNABLE_OPEN_INPUT_FILE, name);
+    SESSION_PHASE = 1;
+    RECORD_SOURCE_NAME();
+    DEFINE_COMMAND_LINE_MACROS();
 }

@@ -33,7 +33,10 @@
    WARN_UNUSED_SYMBOLS, DECLARE_GLOBAL_VARIABLE, DECLARE_NAMED_GLOBAL, MERGE_DECLARED_TYPES,
    WARN_USE_BEFORE_ASSIGN. 1.01: an undefined tag's size word at 4 (-a; 2.0 3);
    DECLARE_NAMED_GLOBAL always gives C_HELPER_FUNC_TYPE (2.0 asked MODE_HOOK for _stklen);
-   MERGE_DECLARED_TYPES takes second whenever first has no parameter list. */
+   MERGE_DECLARED_TYPES takes second whenever first has no parameter list.
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it:
+   SYMBOL_ELEMENT_KIND. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -532,4 +535,16 @@ void WARN_USE_BEFORE_ASSIGN(u16 node)
 {
     DIAG_NAME_BUFFER = 0;
     REPORT_WARNING(MSG_POSSIBLE_USE_BEFORE, NAME_TEXT_COPY(CSYM_W(node, CSYM_NAME)));
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: absent) ---- */
+
+/* the symbol's type kind, through arrays to the element (1.01: the C layout, the kind
+   byte TYPE_C_KIND and the element TYPE_C_ELEMENT) */
+u8 SYMBOL_ELEMENT_KIND(u16 input)
+{
+    u16 node = CSYM_W(input, CSYM_TYPE);
+    while (TYPE_B(node, TYPE_C_KIND) == TK_ARRAY)
+        node = TYPE_W(node, TYPE_C_ELEMENT);
+    return TYPE_B(node, TYPE_C_KIND);
 }

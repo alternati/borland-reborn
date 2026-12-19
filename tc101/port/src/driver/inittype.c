@@ -40,7 +40,9 @@
    declaration; C9POINTER calls no FIND_EQUIVALENT_TYPE.
 
    Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it: C9SCALAR, C9CLASS,
-   C9MEMBER, C9TYPES (1.01's differences in the comment above each). */
+   C9MEMBER, C9TYPES (1.01's differences in the comment above each).
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it: INITTYPE. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -485,4 +487,36 @@ void C9TYPES(void)
         C9TOKENS();
     EMIT_INTRINSIC_SYMBOL = 0;
     C9INTRINSICS();
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: no row; INNER_BODIES) ---- */
+
+#define FIRST_101(segment) W(MK_FP((segment), 0))
+
+/* creates the parser's basic pools, each with the bytes it leaves unused at the front, and
+   allocates the dummy record 0 in most of them (symbol entry, type, cons cell, member,
+   formal, label).  1.01: no free list of duplicate types and no tag body pool, and no class
+   member tables cleared */
+void INITTYPE(void)
+{
+    init_bank(CSYM_POOL_SEG_P, 10);
+    STORAGE_RECORD_COUNT = 0;
+    init_bank(STORAGE_POOL_SEG_P, 2);
+    init_bank(SYMBOL_POOL_SEG_P, 0);
+    ALLOC_SYMBOL_ENTRY(0, 0);
+    init_bank(TYPE_POOL_P, 0);
+    CREATE_TYPE(0);
+    init_bank(CONS_CELL_POOL_SEG_P, 0);
+    LIST_CONS(0, 0);
+    FIRST_101(CONS_CELL_POOL_SEG) = 0;
+    init_bank(MEMBER_SEGMENT_P, 0);
+    C9_ALLOC_MEMBER(0);
+    init_bank(LIST_CELL_POOL_SEG_P, 0);
+    LIST_CONS_ALT(0, 0);
+    init_bank(FORMAL_POOL_SEG_P, 0);
+    ALLOC_FORMAL_RECORD();
+    FIRST_101(FORMAL_POOL_SEG) = 0;
+    init_bank(LABEL_POOL_SEG_P, 0);
+    ALLOC_LABEL_RECORD();
+    FIRST_101(LABEL_POOL_SEG) = 0;
 }

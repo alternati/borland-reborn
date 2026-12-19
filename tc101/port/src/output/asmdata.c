@@ -27,7 +27,9 @@
    Stage 10c part 4 carries ALIGN_ASM_DATA_EVEN, EMIT_DB_DATA, EMIT_DD_ADDRESS,
    EMIT_DW_ADDRESS, EMIT_PROC_BEGIN, EMIT_PROC_OR_LABEL and RESERVE_DATA_BYTES. 1.01:
    EMIT_DB_DATA writes the byte before it tests the line length; the address forms have no
-   64K test; the label-kind table holds near pointers from kind 1. */
+   64K test; the label-kind table holds near pointers from kind 1.
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it: EMIT_DECIMAL. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -264,4 +266,14 @@ void RESERVE_DATA_BYTES(u16 amount)
     PUT_CODE_STRING(STR_DB_2_P);
     EMIT_DECIMAL(amount);
     PUT_CODE_STRING(SEGDEF_W(record, SEGDEF_FIRST_BLOCK) != 0 ? STR_DUP_0_P : STR_DUP_P);
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: no row) ---- */
+
+/* value in decimal (recursive, most significant digit first) */
+void EMIT_DECIMAL(u16 value)
+{
+    if (value / 10)
+        EMIT_DECIMAL(value / 10);
+    PUT_CODE_CHAR(value % 10 + '0');
 }

@@ -42,7 +42,13 @@
 
    Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it:
    ALLOC_SYMBOL_ENTRY, C9_ALLOC_MEMBER, CREATE_TYPE, DECLARE_GLOBAL_SYMBOL, DECLARE_MEMBER,
-   SET_PREPARED_SYMBOL_FLAGS, COPY_TYPE_RECORD (1.01's differences in the comment above each). */
+   SET_PREPARED_SYMBOL_FLAGS, COPY_TYPE_RECORD (1.01's differences in the comment above each).
+
+   Stage 10c part 7 writes from 1.01's source, bc20/port's C read beside it: PREPARE_SYMBOL
+   (1.01's differences in the comment above each).
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it:
+   FIND_MEMBER_BY_NAME (1.01: plain C, no member cache). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -487,4 +493,95 @@ u16 COPY_TYPE_RECORD(u16 type)
     RTL_MEMMOVE(MK_FP(TYPE_POOL, copy), MK_FP(TYPE_POOL, type),
                 SB(fp_add(TYPE_RECORD_SIZE_P, TYPE_W(type, TYPE_KIND) * 2 + CPP_MODE)));
     return copy;
+}
+
+/* ---- stage 10c part 7 ---- */
+
+#define CODE_SEGMENT_ID W(CODE_SEGMENT_ID_P)
+
+/* the storage record of symbol (cached in SYM_STORAGE), made the first time: {head,
+   segment, intrinsic number, symbol, flags}.  A member alias uses its union object's
+   record.  The segment word is CODE_SEGMENT_ID for near functions, 0FFFFh for far
+   functions and externals that need it, a new far segment for far data, DATA_SEGMENT_ID
+   for initialized data and BSS_SEGMENT_ID otherwise.  The flags get 4 (near) or 10h (far),
+   const 1, volatile 2 and the pascal flag 40h.  Autos and parameters (classes 5, 6) go to
+   STORAGE_POOL_SEG with bit 0 set in the returned offset; others to CSYM_POOL_SEG.  1.01:
+   a far array gets 0FFFFh but falls through to the data-segment choice that overwrites it;
+   the intrinsic number is taken for any symbol with inline kind 3; no 200h flag */
+u16 PREPARE_SYMBOL(u16 symbol)
+{
+    if ((SYM_B(symbol, SYM_STORAGE_CLASS) >> 3) == 14)
+        return PREPARE_SYMBOL(SYM_W(symbol, SYM_ALIAS_OBJECT));
+    if (SYM_W(symbol, SYM_STORAGE) != 0)
+        return SYM_W(symbol, SYM_STORAGE);
+    u16 type = SYM_W(symbol, SYM_TYPE);
+    u8 flags = SYM_B(symbol, SYM_FLAGS);
+    i16 kind = SYM_B(symbol, SYM_STORAGE_CLASS) >> 3;
+    /* the original frame from BP-10h: the record at 2 */
+    u16 mark = scratch_mark();
+    farptr record = fp_add(scratch_alloc(0x10), 2);
+#define RECORD(i) W(fp_add(record, (i) * 2))
+    RECORD(0) = 0;
+    RTL_MEMSET(record, 0, 10);
+    if (TYPE_W(type, TYPE_KIND) == TK_FUNCTION)
+        RECORD(1) = flags & 0x80 ? 0xFFFF : CODE_SEGMENT_ID;
+    else
+        switch (kind) {
+        case 2:
+            if ((flags & 0x80) || DATA_BSS_GROUPS_DIFFER) {
+                RECORD(1) = 0xFFFF;
+                break;
+            }
+            /* fall through */
+        case 1:
+        case 3:
+        case 4:
+            if (TYPE_W(type, TYPE_KIND) == TK_ARRAY && (TYPE_B(type, TYPE_ATTRS) & 0x40))
+                RECORD(1) = 0xFFFF;
+            if (flags & 0x80)
+                RECORD(1) = DEFINE_FAR_SEGMENT();
+            else
+                RECORD(1) = flags & 1 ? DATA_SEGMENT_ID : BSS_SEGMENT_ID;
+            break;
+        default:
+            RECORD(1) = BSS_SEGMENT_ID;
+        }
+    RECORD(2) = (SYM_B(symbol, SYM_INLINE_ACCESS) & 3) == 3 ? SYM_W(symbol, SYM_INTRINSIC_NUM) : 0;
+    RECORD(3) = symbol;
+    RECORD(4) = (flags & 0x40) | (flags & 0x80 ? 0x10 : 4);
+    if (TYPE_B(type, TYPE_ATTRS) & 1)
+        RECORD(4) |= 1;
+    if (TYPE_B(type, TYPE_ATTRS) & 2)
+        RECORD(4) |= 2;
+    u16 copy;
+    farptr to;
+    if (kind == 5 || kind == 6) {
+        copy = POOL_ALLOC(STORAGE_POOL_SEG_P, 10);
+        SYM_W(symbol, SYM_STORAGE) = copy | 1;
+        to = MK_FP(STORAGE_POOL_SEG, copy);
+    } else {
+        copy = POOL_ALLOC(CSYM_POOL_SEG_P, 10);
+        STORAGE_RECORD_COUNT++;
+        SYM_W(symbol, SYM_STORAGE) = copy;
+        to = MK_FP(CSYM_POOL_SEG, copy);
+    }
+    for (int i = 0; i < 5; i++)
+        W(fp_add(to, i * 2)) = RECORD(i);
+#undef RECORD
+    scratch_release(mark);
+    return SYM_W(symbol, SYM_STORAGE);
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: absent) ---- */
+
+/* the member called name of class type (no bases), or 0: member record 0's name word is
+   the sentinel.  1.01: plain C with no member cache (2.0: a 32-entry cache in inline
+   assembly) */
+u16 FIND_MEMBER_BY_NAME(u16 name, u16 type)
+{
+    u16 member = TAG_W(TYPE_W(type, TYPE_TAG_BODY), TAG_MEMBERS);
+    MEMBER_W(0, MEMB_NAME) = name;
+    while (MEMBER_W(member, MEMB_NAME) != name)
+        member = MEMBER_W(member, MEMB_NEXT);
+    return member;
 }

@@ -36,6 +36,8 @@
 #include "token.h"
 #include "kind.h"
 #include "exprop.h"
+#include "codeop.h"
+#include "backend.h"
 #define FIRST FP_OFF(FIRST_ASM_OPERAND_P)
 #define SECOND FP_OFF(SECOND_ASM_OPERAND_P)
 #define KIND(o) W(DSPTR(o))
@@ -247,4 +249,238 @@ void EMIT_INSN_OPTIMIZED(i16 kind)
     }
     FLUSH_PENDING_MARKER((u16)kind);
     hook((u16)kind);
+}
+
+
+/* Stage 10c part 8, written from 1.01's source with bc20/port's C beside it (carry.tsv:
+   similar): EMIT_INSN_REG_REG, EMIT_INSN_REG_NODE, EMIT_INSN_LOCAL, FLUSH_PENDING_MARKER,
+   OPERAND_FROM_NODE, ASSIGN_NODE_REGISTER, ADD_NODE_TO_OPERAND, SET_SEGMENT_OVERRIDE.  1.01:
+   a move between two segment registers is always PUSH/POP, even of a register to itself (2.0
+   tests that they differ); EMIT_INSN_REG_NODE emits directly (2.0 sends an operand in a
+   register through EMIT_INSN_REG_REG); the flags long of a code op is at
+   CODE_OP_INFO_TABLE + op*20; a register variable's 8087 register adds the op's class byte as
+   it is (2.0 masks it with 3Fh and also adjusts registers from 16 up). */
+
+#define OP_FLAGS(op) D(fp_add(CODE_OP_INFO_TABLE_P, (u16)(op) * OPINFO_RECSIZE))
+#define SC_AUTO 5
+#define SC_PARAM 6
+
+/* value with register operands second (destination) and third.  When both are segment
+   registers there is no such move on the x86: PUSH third / POP second */
+void EMIT_INSN_REG_REG(u16 value, i8 second, i8 third)
+{
+    if (second >= REG_ES && third >= REG_ES) {
+        EMIT_INSN_REG(OPC_PUSH_W, (u8)third);
+        EMIT_INSN_REG(OPC_POP, (u8)second);
+        return;
+    }
+    KIND(FIRST) = OPK_REGISTER;
+    FIRST_OPERAND_REG = (u8)second;
+    KIND(SECOND) = OPK_REGISTER;
+    SECOND_OPERAND_REG = (u8)third;
+    EMIT_INSN_OPTIMIZED((i16)value);
+}
+
+/* value with register mode and code op flags (an op number) */
+void EMIT_INSN_REG_NODE(u16 value, u8 mode, u16 flags)
+{
+    KIND(FIRST) = OPK_REGISTER;
+    FIRST_OPERAND_REG = mode;
+    OPERAND_FROM_NODE(SECOND, flags);
+    EMIT_INSN_OPTIMIZED((i16)value);
+}
+
+/* value1 with one operand, the frame slot [BP+offset] of variable-table entry value2 (8087
+   spill temporaries) */
+void EMIT_INSN_LOCAL(u16 value1, u16 value2)
+{
+    RTL_MEMSET(FIRST_ASM_OPERAND_P, 0, OPERAND_SIZE);
+    KIND(FIRST) = OPK_MEMORY;
+    FIRST_OPERAND_REG = REG_BP;
+    FIRST_OPERAND_INDEX_REG = 0xFF;
+    FIRST_OPERAND_SEG_REG = 0xFF;
+    FIRST_OPERAND_VALUE = VAR_W(value2, VAR_FRAME_OFFSET);
+    KIND(SECOND) = OPK_NONE;
+    EMIT_INSN_OPTIMIZED((i16)value1);
+}
+
+/* if an FWAIT is pending, decides before instruction kind whether it must be emitted now:
+   when kind touches memory, is LEAVE, POP, IRET, RET or RETF, or uses SP.  The FWAIT itself
+   is skipped when kind is an 8087 op (OPDF_FPU), which waits by itself; either way the
+   pending mark is then cleared */
+void FLUSH_PENDING_MARKER(u16 kind)
+{
+    if (!INSN_57_PENDING)
+        return;
+    if (KIND(FIRST) == OPK_MEMORY || KIND(SECOND) == OPK_MEMORY || kind == OPC_LEAVE || kind == OPC_POP
+        || kind == OPC_IRET || kind == OPC_RET || kind == OPC_RETF
+        || (KIND(FIRST) == OPK_REGISTER && FIRST_OPERAND_REG == REG_SP)) {
+        if ((OP_FLAGS(kind) & OPDF_FPU) == 0) {
+            u16 first = KIND(FIRST), second = KIND(SECOND);
+            KIND(FIRST) = OPK_NONE;
+            KIND(SECOND) = OPK_NONE;
+            hook(OPC_FWAIT);
+            KIND(FIRST) = first;
+            KIND(SECOND) = second;
+        }
+        INSN_57_PENDING = 0;
+    }
+}
+
+/* fills the operand record at output for code op node.  An op with an assigned register is
+   a register operand.  Otherwise by opcode: register ops; OPC_ARG_SLOT a stack slot
+   relative to the frame; the address of a variable (its BP-relative frame slot for autos
+   and parameters, else the symbol's offset); the segment of a symbol; variables and direct
+   calls, a variable with offset or the register of a register variable (adjusted by the op's
+   register class for 8087 forms); the parameter area; indirect operands built from the
+   address op, with the right operand's register as segment override (OPC_IND_W_NEXT reads
+   the word at +2); constants as immediates */
+void OPERAND_FROM_NODE(u16 output, u16 node)
+{
+    RTL_MEMSET(DSPTR(output), 0, OPERAND_SIZE);
+    SEG(output) = -1;
+    REG(output) = -1;
+    INDEX(output) = -1;
+    u16 cell = node * 4;
+    if (COP_B(cell, COP_REGISTER) != REG_NONE) {
+        KIND(output) = OPK_REGISTER;
+        REG(output) = (i8)COP_B(cell, COP_REGISTER);
+        return;
+    }
+    switch (COP_B(cell, COP_OPCODE)) {
+    case OPC_REG_B:
+    case OPC_REG_W:
+        KIND(output) = OPK_REGISTER;
+        REG(output) = (i8)OPND_B(cell, OPND_LEFT);
+        return;
+    case OPC_ARG_SLOT:
+        NUMBER(output) = (i16)(OPND_W(cell, OPND_LEFT) - FRAME_LOCALS_SIZE - FRAME_PUSHED_REG_BYTES);
+        REG(output) = REG_BP;
+        break;
+    case OPC_ADDR_OFF:
+    case OPC_DW_OFF:
+        KIND(output) = OPK_OFFSET;
+        NUMBER(output) = (i16)OPND_W(cell, OPND_RIGHT);
+        if (VAR_B(OPND_W(cell, OPND_LEFT), VAR_SYMBOL_KIND) == SC_AUTO || VAR_B(OPND_W(cell, OPND_LEFT), VAR_SYMBOL_KIND) == SC_PARAM) {
+            REG(output) = REG_BP;
+            NUMBER(output) = (i16)(NUMBER(output) + VAR_W(OPND_W(cell, OPND_LEFT), VAR_FRAME_OFFSET));
+            break;
+        }
+        SYMBOL(output) = VAR_W(OPND_W(cell, OPND_LEFT), VAR_SYMBOL);
+        return;
+    case OPC_ADDR_SEG:
+    case OPC_DW_SEG:
+        KIND(output) = OPK_SEGMENT;
+        SYMBOL(output) = VAR_W(OPND_W(cell, OPND_LEFT), VAR_SYMBOL);
+        return;
+    case OPC_VAR_B: case OPC_VAR_W: case OPC_VAR_HIGH_W: case OPC_VAR_FLT: case OPC_VAR_DBL: case OPC_VAR_LDBL:
+    case OPC_CALL_NEAR: case OPC_CALL_FAR: {
+        u16 symbol = OPND_W(cell, OPND_LEFT);
+        if (VAR_B(symbol, VAR_SYMBOL_KIND) == SC_AUTO || VAR_B(symbol, VAR_SYMBOL_KIND) == SC_PARAM) {
+            if (VAR_B(symbol, VAR_FLAGS) & VARF_IN_REGISTER) {
+                REG(output) = (i8)VAR_B(symbol, VAR_REGISTER);
+                KIND(output) = OPK_REGISTER;
+                if (OP_FLAGS(COP_B(cell, COP_OPCODE)) & OPDF_FPU)
+                    REG(output) = (i8)(COP_B(cell, COP_REG_CLASS) + REG(output) + 0xF0);
+                return;
+            }
+            NUMBER(output) = (i16)(OPND_W(cell, OPND_RIGHT) + VAR_W(symbol, VAR_FRAME_OFFSET));
+            REG(output) = REG_BP;
+            break;
+        }
+        SYMBOL(output) = VAR_W(OPND_W(cell, OPND_LEFT), VAR_SYMBOL);
+        NUMBER(output) = (i16)OPND_W(cell, OPND_RIGHT);
+        break;
+    }
+    case OPC_PARAMS_ADDR:
+        NUMBER(output) = (i16)(CODEGEN_PARAMS_SIZE + PARAM_FRAME_BASE);
+        REG(output) = REG_BP;
+        break;
+    case OPC_IND_B: case OPC_IND_W: case OPC_IND_HIGH_W: case OPC_IND_FLT: case OPC_IND_DBL: case OPC_IND_LDBL:
+    case OPC_IND_W_NEXT:
+        ADD_NODE_TO_OPERAND(output, OPND_W(cell, OPND_LEFT));
+        if (COP_B(cell, COP_OPCODE) == OPC_IND_W_NEXT)
+            NUMBER(output) = (i16)(NUMBER(output) + 2);
+        if (OPND_W(cell, OPND_RIGHT)) {
+            u16 child = OPND_W(cell, OPND_RIGHT) * 4;
+            ASSIGN_NODE_REGISTER(child);
+            SET_SEGMENT_OVERRIDE(output, COP_B(child, COP_REGISTER));
+        }
+        /* a segment override equal to the default dropped: DS unless the base is BP, SS when
+           the base is BP */
+        if (SEG(output) == REG_DS) {
+            if (REG(output) != REG_BP)
+                SEG(output) = -1;
+        } else if (SEG(output) == REG_SS && REG(output) == REG_BP)
+            SEG(output) = -1;
+        break;
+    case OPC_CONST_B:
+    case OPC_CONST_W:
+    case OPC_CONST_DW:
+        KIND(output) = OPK_IMMEDIATE;
+        NUMBER(output) = (i16)OPND_W(cell, OPND_LEFT);
+        return;
+    }
+    KIND(output) = OPK_MEMORY;
+}
+
+/* for op record value (an offset) with no register yet, copies in the register of a
+   register op or of a register variable named by a leaf OPC_VAR_W/OPC_VAR_HIGH_W */
+void ASSIGN_NODE_REGISTER(u16 value)
+{
+    if (COP_B(value, COP_REGISTER) != REG_NONE)
+        return;
+    u8 reg;
+    if (COP_B(value, COP_OPCODE) == OPC_REG_W)
+        reg = OPND_B(value, OPND_REGISTER);
+    else {
+        if (COP_B(value, COP_OPCODE) != OPC_VAR_W && COP_B(value, COP_OPCODE) != OPC_VAR_HIGH_W)
+            return;
+        if ((VAR_B(OPND_W(value, OPND_VARIABLE), VAR_FLAGS) & VARF_IN_REGISTER) == 0)
+            return;
+        reg = VAR_B(OPND_W(value, OPND_VARIABLE), VAR_REGISTER);
+    }
+    COP_B(value, COP_REGISTER) = reg;
+}
+
+/* adds address op node into operand record output: a register op gives the base (BP or BX)
+   or index (SI or DI); a constant adds to the displacement; a variable address adds its
+   frame offset with BP as base, or sets the symbol; OPC_ADD_W adds both sides recursively */
+void ADD_NODE_TO_OPERAND(u16 output, u16 node)
+{
+    u16 cursor = node * 4;
+    ASSIGN_NODE_REGISTER(cursor);
+    u8 reg = COP_B(cursor, COP_REGISTER);
+    if (reg != REG_NONE) {
+        if (reg == REG_BP || reg == REG_BX)
+            REG(output) = (i8)reg;
+        else if (reg == REG_SI || reg == REG_DI)
+            INDEX(output) = (i8)reg;
+        return;
+    }
+    switch (COP_B(cursor, COP_OPCODE)) {
+    case OPC_CONST_B:
+    case OPC_CONST_W:
+    case OPC_CONST_DW:
+        NUMBER(output) = (i16)(NUMBER(output) + OPND_W(cursor, OPND_LEFT));
+        break;
+    case OPC_ADDR_OFF:
+        NUMBER(output) = (i16)(NUMBER(output) + OPND_W(cursor, OPND_RIGHT));
+        if (VAR_B(OPND_W(cursor, OPND_LEFT), VAR_SYMBOL_KIND) == SC_AUTO || VAR_B(OPND_W(cursor, OPND_LEFT), VAR_SYMBOL_KIND) == SC_PARAM) {
+            REG(output) = REG_BP;
+            NUMBER(output) = (i16)(NUMBER(output) + VAR_W(OPND_W(cursor, OPND_LEFT), VAR_FRAME_OFFSET));
+        } else
+            SYMBOL(output) = VAR_W(OPND_W(cursor, OPND_LEFT), VAR_SYMBOL);
+        break;
+    case OPC_ADD_W:
+        ADD_NODE_TO_OPERAND(output, OPND_W(cursor, OPND_LEFT));
+        ADD_NODE_TO_OPERAND(output, OPND_W(cursor, OPND_RIGHT));
+        break;
+    }
+}
+
+/* stores value as the segment override register of the operand record at node */
+void SET_SEGMENT_OVERRIDE(u16 node, u8 value)
+{
+    B(DSPTR(node + 2)) = value;
 }

@@ -35,7 +35,9 @@
    1.01: OBJ_WRITE_SEGMENT_DATA also sums the bytes written, a total nothing reads.
 
    Stage 10c part 4 carries OBJ_PATCH_FIXUP_WORD, OBJ_WRITE_FILE_ENTRY and OBJ_WRITE_FIXUP
-   (1.01: no Windows test). */
+   (1.01: no Windows test).
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it: OBJ_RECORD_BUFFER. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -521,4 +523,12 @@ void OBJ_WRITE_FIXUP(u16 record, u16 block, u16 link)
             put_segment_target(FIND_SEGMENT(symbol_segment(symbol)), 0);
             break;
         }
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: absent) ---- */
+
+/* the record buffer, as a DS offset (the original's far entry returns a near pointer) */
+u16 OBJ_RECORD_BUFFER(void)
+{
+    return BUFFER;
 }

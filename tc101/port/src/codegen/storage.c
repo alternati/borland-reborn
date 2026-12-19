@@ -160,3 +160,99 @@ i16 TYPE_ATTR_BYTE_0B(u16 type)
 {
     return TYPE_B(type, TYPE_FUNC_FLAGS);
 }
+
+
+/* Stage 10c part 8, written from 1.01's source (bc20/port's C beside it). */
+
+/* the kind the back end works with for type: the kind itself, the base kind for an enum,
+   and TK_STRUCT for a pointer to member function in C++.  1.01: the enum's base is in the
+   type record itself (TAG_ENUM_BASE, TCC.EXE [es:si+0Ah]), not in a tag body */
+static u8 class_of(u16 type)
+{
+    if (CPP_MODE && TYPE_W(type, TYPE_KIND) == TK_NEAR_PTR && TYPE_B(type, TYPE_PTR_MODE) == PTM_MEMBER
+        && (EXPR_FLAGS_AT(TYPE_W(type, TYPE_KIND)) & KF_PTR_OR_SEG)
+        && TYPE_W(TYPE_W(type, TYPE_TARGET), TYPE_KIND) == TK_FUNCTION)
+        return TK_STRUCT;
+    if (TYPE_W(type, TYPE_KIND) == TK_ENUM)
+        return TYPE_B(TYPE_W(type, TAG_ENUM_BASE), TYPE_KIND);
+    return TYPE_B(type, TYPE_KIND);
+}
+
+u8 TYPE_CLASS_BYTE(u16 type)
+{
+    return class_of(type);
+}
+
+/* the same for the type TYPE_HOOK gives for storage, after stripping array levels */
+u8 STORAGE_TYPE_CLASS(u16 storage)
+{
+    u16 type = (u16)CALL_FAR(TYPE_HOOK, A16(storage));
+    while (TYPE_W(type, TYPE_KIND) == TK_ARRAY)
+        type = TYPE_W(type, TYPE_TARGET);
+    return class_of(type);
+}
+
+void SET_STORAGE_ARG_COUNT(u16 storage, u16 value)
+{
+    W(storage_word(storage, PSTOR_OFFSET)) = value;
+}
+
+void SET_STORAGE_SEGMENT(u16 storage, u16 segment)
+{
+    W(storage_word(storage, PSTOR_SEGMENT)) = segment;
+}
+
+void SET_STORAGE_SEGMENT_FLAG_8(u16 storage, u16 segment)
+{
+    W(storage_word(storage, PSTOR_FLAGS)) |= 8;
+    W(storage_word(storage, PSTOR_SEGMENT)) = segment;
+}
+
+void SET_STORAGE_FIRST_WORD(u16 storage, u16 value)
+{
+    W(storage_word(storage, PSTOR_VAR_ENTRY)) = value;
+}
+
+/* the storage record for the run-time helper named text (a near string), declaring it as
+   a global function of RUNTIME_HELPER_FUNC_TYPE the first time.  The symbol gets SYF_USED;
+   on first declaration SYF_PASCAL follows mark, and in C++ the linkage is 2 */
+u16 DECLARE_RUNTIME_SYMBOL(u16 text, u16 mark)
+{
+    u16 name = BCC_SYMBOL_CREATE(DSPTR(text), 0);
+    u16 symbol = FIND_NAME_IN_LIST(name, GLOBAL_SCOPE_NAMES);
+    if (symbol)
+        SYM_B(symbol, SYM_FLAGS) |= 4;              /* SYF_USED */
+    else {
+        symbol = DECLARE_GLOBAL_SYMBOL(DSPTR(text), RUNTIME_HELPER_FUNC_TYPE, 0, 0);
+        SYM_B(symbol, SYM_FLAGS) |= 4;
+        if (mark)
+            SYM_B(symbol, SYM_FLAGS) |= 0x40;       /* SYF_PASCAL */
+        else
+            SYM_B(symbol, SYM_FLAGS) &= 0xBF;
+        if (CPP_MODE)
+            SYM_W(symbol, SYM_LINKAGE) = 2;
+        C0MARK(0);
+    }
+    return PREPARE_SYMBOL(symbol);
+}
+
+/* the number of parameters of function type type (or of the function a pointer points to);
+   7FFFh without a prototype (FF_NO_PROTOTYPE).  One more for the hidden parameter of a
+   function returning a struct not returned in registers (size above 4 or exactly 3, or a
+   class with a constructor, TA_CTOR) */
+u16 PARAMETER_COUNT(u16 type)
+{
+    if (EXPR_FLAGS_AT(TYPE_W(type, TYPE_KIND)) & KF_PTR_OR_SEG)
+        type = TYPE_W(type, TYPE_TARGET);
+    if (TYPE_B(type, TYPE_FUNC_FLAGS) & 8)
+        return 0x7FFF;
+    u16 count = 0;
+    for (u16 parameter = TYPE_W(type, TYPE_PARAMS); parameter; parameter = FORMAL_W(parameter, FORMAL_NEXT))
+        ++count;
+    u16 result_type = TYPE_W(type, TYPE_TARGET);
+    u16 size = (u16)TYPE_SIZE(result_type);
+    if ((EXPR_FLAGS_AT(TYPE_W(result_type, TYPE_KIND)) & KF_STRUCT)
+        && (size > 4 || size == 3 || (TYPE_B(result_type, TYPE_ATTRS) & 4)))
+        ++count;
+    return count;
+}

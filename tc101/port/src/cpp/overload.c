@@ -9,7 +9,11 @@
 
    Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it:
    ARGS_CONVERT_FOR_CANDIDATE, SELECT_OVERLOAD, APPLY_CONVERSION_FUNCTION (1.01's differences
-   in the comment above each). */
+   in the comment above each).
+
+   Stage 10c part 7 writes from 1.01's source, bc20/port's C read beside it: IS_PROMOTION,
+   RANK_CONVERSION, COMPARE_CONVERSIONS, PREFER_CANDIDATE, FIND_CONVERSION_FUNCTION,
+   FIND_USER_CONVERSION (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -255,4 +259,290 @@ u16 APPLY_CONVERSION_FUNCTION(u16 expression, u16 mask, u16 desired)
         expression = ANALYZE_EXPRESSION(expression, 0, 0);
     }
     return expression;
+}
+
+/* ---- stage 10c part 7 ---- */
+
+#define IS_ZERO(e) (EXPR_W((e), EXPR_OP) == EOP_CONST && EXPR_L((e), EXPR_VALUE) == 0)
+
+/* 1 if right promotes to left: the same integral kind, int from char, unsigned char or
+   short (kinds below 4), unsigned int from unsigned short, or a floating type to a larger
+   one other than long double.  An enum counts as its underlying type.  1.01: the enum's
+   underlying type in its own record */
+u8 IS_PROMOTION(u16 left, u16 right)
+{
+    if (TYPE_W(right, TYPE_KIND) == TK_ENUM)
+        right = TYPE_W(right, TAG_ENUM_BASE);
+    i16 kind = TYPE_W(left, TYPE_KIND), other = TYPE_W(right, TYPE_KIND);
+    if (EXPR_FLAGS_AT(kind) & 1) {
+        if (kind == other || (kind == 5 && other < 4) || (kind == 6 && other == 4))
+            return 1;
+    } else if (EXPR_FLAGS_AT(kind) & 2) {
+        if ((EXPR_FLAGS_AT(other) & 2) && kind != 0xB && other < kind)
+            return 1;
+    }
+    return 0;
+}
+
+/* the rank of passing expression to a parameter of type desired.  User conversions are
+   only considered when user is set; strict goes to the base class checks */
+u16 RANK_CONVERSION(u16 desired, u16 expression, u8 user, u8 strict)
+{
+    u16 type = EXPR_W(expression, EXPR_TYPE);
+    u16 rank = MATCH_RANK(desired, type, strict);
+    if (rank)
+        return rank;
+    if ((F(desired) & 0x14) && TYPE_W(TYPE_W(desired, TYPE_TARGET), TYPE_KIND) == TK_FUNCTION) {
+        u16 adjusted = EXPR_W(expression, EXPR_OP) == EOP_ADDR ? EXPR_W(expression, EXPR_LEFT) : expression;
+        if (EXPR_W(adjusted, EXPR_OP) == 1 && TYPE_W(EXPR_W(adjusted, EXPR_TYPE), TYPE_KIND) == TK_FUNCTION &&
+            FIND_MATCHING_OVERLOAD(EXPR_W(adjusted, EXPR_LEFT), desired))
+            return 6;
+    }
+    if (IS_PROMOTION(desired, type))
+        return 5;
+    if (IS_STANDARD_CONVERSION(desired, type, IS_ZERO(expression), strict))
+        return NEEDS_REFERENCE_TEMP(expression, desired) ? 3 : 4;
+    if (!user)
+        return 0;
+    if (IS_REF(desired))
+        desired = TYPE_W(desired, TYPE_TARGET);
+    if (FIND_USER_CONVERSION(desired, type, 0, 0, 0))
+        return 2;
+    return 0;
+}
+
+/* which parameter type, left or right, is the better target for argument expression: 1
+   left, 2 right, 0 neither.  Different ranks decide first; for two pointer or reference
+   targets the one with the qualification closest to the argument's, a non-void target
+   over void * (unless the argument is a null constant), and a pointer to a derived class
+   over one to its base win */
+u16 COMPARE_CONVERSIONS(u16 left, u16 right, u16 expression, u8 user)
+{
+    i16 a = RANK_CONVERSION(left, expression, user, 1);
+    i16 b = RANK_CONVERSION(right, expression, user, 1);
+    if (a != b)
+        return a > b ? 1 : 2;
+    if (!((F(left) & 0x14) && (F(right) & 0x14)))
+        return 0;
+    left = TYPE_W(left, TYPE_TARGET);
+    right = TYPE_W(right, TYPE_TARGET);
+    u8 zero = IS_ZERO(expression);
+    u16 type = EXPR_W(expression, EXPR_TYPE);
+    if (F(type) & 0x14)
+        type = TYPE_W(type, TYPE_TARGET);
+    if (TYPES_COMPATIBLE(left, right, 0))
+        return 0;
+    if (TYPES_COMPATIBLE(left, right, 1)) {
+        u16 ac = (TYPE_B(left, TYPE_ATTRS) & 1) != 0, bc = (TYPE_B(right, TYPE_ATTRS) & 1) != 0, ec = (TYPE_B(type, TYPE_ATTRS) & 1) != 0;
+        u16 av = (TYPE_B(left, TYPE_ATTRS) & 2) != 0, bv = (TYPE_B(right, TYPE_ATTRS) & 2) != 0, ev = (TYPE_B(type, TYPE_ATTRS) & 2) != 0;
+        if (ec == ev) {
+            ac += av;
+            bc += bv;
+            if (ac == bc)
+                return 0;
+            return ((ac > bc) == ec) ? 1 : 2;
+        }
+        if (ec) {
+            if (ac && !bc)
+                return 1;
+            if (bc && !ac)
+                return 2;
+            return av ? 2 : 1;
+        }
+        if (av && !bv)
+            return 1;
+        if (bv && !av)
+            return 2;
+        return ac ? 2 : 1;
+    }
+    if (TYPE_W(left, TYPE_KIND) == TK_VOID)
+        return zero ? 0 : 2;
+    if (TYPE_W(right, TYPE_KIND) == TK_VOID)
+        return zero ? 0 : 1;
+    if (IS_BASE_CLASS(left, right, 1))
+        return 2;
+    if (IS_BASE_CLASS(right, left, 1))
+        return 1;
+    return 0;
+}
+
+/* compares candidates left and right for argument list arguments: the better one, or 0
+   when neither is better on every argument.  When one is a static member function and the
+   call has an object argument (list flag 40h), the object is compared only against the
+   other's this parameter.  A candidate whose parameters run out first loses the tie.
+   Preference: 1 left, 2 right, 3 conflicting.  1.01: SYM_FUNC_FLAGS a byte */
+u16 PREFER_CANDIDATE(u16 arguments, u8 user, u16 left, u16 right)
+{
+    u16 preference = 0;
+    u16 a = TYPE_W(SYM_W(left, SYM_TYPE), TYPE_PARAMS), b = TYPE_W(SYM_W(right, SYM_TYPE), TYPE_PARAMS);
+    if (arguments && ((SYM_B(left, SYM_FUNC_FLAGS) | SYM_B(right, SYM_FUNC_FLAGS)) & 0x40) && (EXPR_B(arguments, EXPR_NODE_FLAGS) & 0x40)) {
+        if (SYM_B(left, SYM_FUNC_FLAGS) & 0x40) {
+            if (!(SYM_B(right, SYM_FUNC_FLAGS) & 0x40)) {
+                if (RANK_CONVERSION(FORMAL_W(b, FORMAL_TYPE), EXPR_W(arguments, EXPR_RIGHT), user, 1) != 7)
+                    preference = 1;
+                b = FORMAL_W(b, FORMAL_NEXT);
+            }
+        } else {
+            if (RANK_CONVERSION(FORMAL_W(a, FORMAL_TYPE), EXPR_W(arguments, EXPR_RIGHT), user, 1) != 7)
+                preference = 2;
+            a = FORMAL_W(a, FORMAL_NEXT);
+        }
+        arguments = EXPR_W(arguments, EXPR_LEFT);
+    }
+    while (arguments && a && b && preference != 3) {
+        u16 next = COMPARE_CONVERSIONS(FORMAL_W(a, FORMAL_TYPE), FORMAL_W(b, FORMAL_TYPE), EXPR_W(arguments, EXPR_RIGHT), user);
+        if (!preference)
+            preference = next;
+        else if (next && preference != next)
+            preference = 3;
+        arguments = EXPR_W(arguments, EXPR_LEFT);
+        a = FORMAL_W(a, FORMAL_NEXT);
+        b = FORMAL_W(b, FORMAL_NEXT);
+    }
+    if (arguments && preference != 3 && a != b) {
+        if (!a)
+            preference = preference == 1 ? 3 : 2;
+        else
+            preference = preference == 2 ? 3 : 1;
+    }
+    switch (preference) {
+    case 1:
+        return left;
+    case 2:
+        return right;
+    default:
+        return 0;
+    }
+}
+
+/* a conversion function of class type (or, when the class has none that fits, of its
+   bases) for a value wanted as desired.  With exact the result type must be compatible
+   with desired; with mask it must be of the built-in kind mask (an exact match wins at
+   once); otherwise an exact match wins and standard conversions of the result count.  Two
+   eligible functions, or one when a standard conversion to a base reference would also do,
+   is an ambiguity: reported once (*reported) when line is given, else the result is 0.
+   1.01: looked up with FIND_MEMBER_REPORT; the bases read from the class record; a base's
+   function counted even when it is the first one found */
+u16 FIND_CONVERSION_FUNCTION(u16 desired, u16 type, u8 exact, u16 mask, u16 line, u16 column, farptr reported)
+{
+    u16 count = 0, first = 0, second = 0, symbol;
+    u8 eligible = 0, exact_found = 0;
+    B(reported) = 0;
+    u16 member = FIND_MEMBER_REPORT(TOKEN_NAMES_AT(TOK_CONVERSION), type);
+    symbol = member == 0 ? 0 : MEMBER_W(member, MEMB_VALUE);
+    while (symbol) {
+        u16 returned = TYPE_W(SYM_W(symbol, SYM_TYPE), TYPE_TARGET);
+        if (exact)
+            eligible = TYPES_COMPATIBLE(desired, returned, 2);
+        else if (mask) {
+            if (desired && TYPES_COMPATIBLE(desired, returned, 2)) {
+                count = 1;
+                exact_found = 1;
+                first = symbol;
+                break;
+            }
+            u16 base_type = IS_REF(returned) ? TYPE_W(returned, TYPE_TARGET) : returned;
+            if (mask == 0x80)
+                eligible = TYPE_W(base_type, TYPE_KIND) == TK_NEAR_PTR && TYPE_B(base_type, TYPE_PTR_MODE) == 0xB;
+            else {
+                /* (EXPR_FLAGS+1)[k-1] in the original, the -1 on the second branch only */
+                i16 index = IS_REF(returned) ? (i16)TYPE_W(TYPE_W(returned, TYPE_TARGET), TYPE_KIND) : (i16)TYPE_W(returned, TYPE_KIND) - 1;
+                eligible = (EXPR_FLAGS_AT(index + 1) & (u8)mask) != 0;
+            }
+            eligible = eligible && (!desired || C7_TYPE_COMPAT(desired, returned, 0));
+        } else {
+            u16 rank = MATCH_RANK(desired, returned, 0);
+            if (!rank)
+                eligible = IS_STANDARD_CONVERSION(desired, returned, 0, 1);
+            else {
+                count = 1;
+                exact_found = 1;
+                first = symbol;
+                break;
+            }
+        }
+        if (eligible) {
+            ++count;
+            if (count == 1)
+                first = symbol;
+            else
+                second = symbol;
+        }
+        symbol = SYM_W(symbol, SYM_NEXT_OVERLOAD);
+    }
+    if (!count) {
+        for (u16 base = TYPE_W(type, TAG_BASES); base; base = BASE_W(base, BASE_NEXT)) {
+            symbol = FIND_CONVERSION_FUNCTION(desired, BASE_W(base, BASE_TYPE), exact, mask, line, column, reported);
+            if (symbol) {
+                ++count;
+                if (MATCH_RANK(desired, TYPE_W(SYM_W(symbol, SYM_TYPE), TYPE_TARGET), 0)) {
+                    if (!exact_found)
+                        count = 1;
+                    exact_found = 1;
+                }
+                if (count == 1)
+                    first = symbol;
+                else
+                    second = symbol;
+            }
+        }
+    }
+    if (!(count > 1 || (count == 1 && IS_REF(desired) && IS_BASE_CLASS(TYPE_W(desired, TYPE_TARGET), type, 1))))
+        return first;
+    if (!line)
+        first = 0;
+    else if (!B(reported)) {
+        farptr one = FORMAT_SYMBOL(first);                  /* pascal: left to right */
+        farptr two = count > 1 ? FORMAT_SYMBOL(second) : STR_A_STANDARD_CONVERSION_P;
+        REPORT_DIAGNOSTIC_AT(MSG_AMBIGUITY_BETWEEN, (i32)one, (i32)two, line, column);
+    }
+    B(reported) = 1;
+    return first;
+}
+
+/* the function that converts a value of type to desired: a conversion function of type's
+   class, or a constructor of desired's class callable with one argument of type (found by
+   ranking a fake call desired(type value), with the hidden virtual-base flag when the class
+   has virtual bases).  The constructor is preferred; if both fit exactly it is an
+   ambiguity, reported when line is given, else 0.  The result's SYM_FUNC_KIND tells which
+   (3 constructor, 2 conversion function).  1.01: the class flags a byte of desired's
+   record.  The original frame from BP-8: reported at 7 */
+u16 FIND_USER_CONVERSION(u16 desired, u16 type, u8 exact, u16 line, u16 column)
+{
+    if (!desired || !type)
+        return 0;
+    u16 found = 0;
+    u16 frame = scratch_mark();
+    farptr reported = fp_add(scratch_alloc(8), 7);
+    B(reported) = 0;
+    if (F(type) & 0x40)
+        found = FIND_CONVERSION_FUNCTION(desired, type, exact, 0, line, column, reported);
+    if (!B(reported) && (F(desired) & 0x40)) {
+        u16 expression = MAKE_LIST_NODE(MAKE_INT_CONSTANT(type, 1), 0);
+        if (TYPE_B(desired, TAG_CLASS_FLAGS) & 4)
+            expression = MAKE_LIST_NODE(MAKE_INT_CONSTANT(INT_TYPE, 0), expression);
+        expression = MAKE_LIST_NODE(MAKE_INT_CONSTANT(desired, 1), expression);
+        EXPR_B(expression, EXPR_NODE_FLAGS) |= 0x40;
+        expression = MAKE_BINARY_NODE(TOK_LPAREN, 0, expression);
+        EXPR_W(expression, EXPR_SRC_LINE) = line;
+        EXPR_W(expression, EXPR_SRC_WORD3) = column;
+        u16 member = FIND_MEMBER_BY_NAME(CTOR_NAME, desired);
+        u16 candidates = member == 0 ? 0 : MEMBER_W(member, MEMB_VALUE);
+        u16 constructor = PICK_BEST_CANDIDATE(expression, candidates, 0, 0, 0);
+        FREE_EXPR_TREE(expression);
+        if (constructor) {
+            if (found && MATCH_RANK(desired, TYPE_W(SYM_W(found, SYM_TYPE), TYPE_TARGET), 0)) {
+                if (!line)
+                    constructor = 0;
+                else {
+                    farptr one = FORMAT_SYMBOL(found);      /* pascal: left to right */
+                    farptr two = FORMAT_SYMBOL(constructor);
+                    REPORT_DIAGNOSTIC_AT(MSG_AMBIGUITY_BETWEEN, (i32)one, (i32)two, line, column);
+                }
+            }
+            found = constructor;
+        }
+    }
+    scratch_release(frame);
+    return found;
 }

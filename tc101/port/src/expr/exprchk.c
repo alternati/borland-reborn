@@ -28,7 +28,10 @@
    CHECK_MULTIPLICATIVE_OP, CHECK_POINTER_INDIRECTION, CHECK_SUBSCRIPT, CHECK_SUBTRACTION,
    PREPARE_BINARY_OPERANDS, SCALE_BY_ELEMENT_SIZE, SCALE_POINTER_OPERAND (1.01's checkers
    take no mode argument; its message numbers are one lower than 2.0's, which report_kind
-   had kept). */
+   had kept).
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it: CHECK_LOGICAL_OP,
+   ANALYZE_COMMA_EXPR (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -714,5 +717,40 @@ u16 CHECK_COMPARISON(u16 node)
         REPORT_DIAGNOSTIC_AT(MSG_NONPORTABLE_POINTER_362, 0, 0, EXPR_W(node, EXPR_SRC_LINE), EXPR_W(node, EXPR_SRC_WORD3));
     } else
         node = REPORT_EXPR_ERROR_PLAIN(MSG_OPERANDS_ARE_DIFFERING, node);
+    return node;
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: absent) ---- */
+
+/* && and ||: both operands scalar, the result int.  1.01: through PREPARE_BINARY_OPERANDS,
+   no mode parameter, and the right operand's temporaries are not destroyed inside it (2.0
+   does that, since the right operand may not be evaluated) */
+u16 CHECK_LOGICAL_OP(u16 node)
+{
+    if (prepare(&node, 0, 7))
+        return node;
+    EXPR_W(node, EXPR_TYPE) = INT_TYPE;
+    if (CPP_MODE) {
+        u16 operand = CONVERT_CLASS_TO_SCALAR(LEFT(node));
+        LEFT(node) = operand;
+        operand = CONVERT_CLASS_TO_SCALAR(RIGHT(node));
+        RIGHT(node) = operand;
+    }
+    return node;
+}
+
+/* a comma: the left operand analysed for its side effects only, the right one gives the
+   value and the type; in C++ the comma may be an overloaded operator (the call's result
+   tested and dropped).  1.01: one node at a time, the comma in an operand analysed by the
+   recursive ANALYZE_EXPRESSION, and no mode parameter (2.0: an iterative walk) */
+u16 ANALYZE_COMMA_EXPR(u16 node, u16 type)
+{
+    u16 operand = ANALYZE_EXPRESSION(LEFT(node), VOID_TYPE, 0);
+    LEFT(node) = operand;
+    operand = DECAY_TO_POINTER(ANALYZE_EXPRESSION(RIGHT(node), type, 0));
+    RIGHT(node) = operand;
+    TYPE_OF(node) = TYPE_OF(RIGHT(node));
+    if (CPP_MODE)
+        binary_operator(&node, 0);
     return node;
 }

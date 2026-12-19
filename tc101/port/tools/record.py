@@ -115,7 +115,20 @@ def function_offsets():
         at = out[row] + off
         assert data[at:at + 3] == b"\x55\x8b\xec" or data[at:at + 4] == b"\x45\x55\x8b\xec", name
         out.setdefault(name, at)
+    # a name two sources define as statics: the port's function is the one in this source
+    for name, stem in SAME_NAME.items():
+        out[name] = next(m.base + off for m in modules if m.stem == stem
+                         for n, off in m.functions if n == name)
     return out
+
+
+# EXPR_REGISTER_NEED: INLINEXP.C's far static (ovr090:04AB, a parameter's index in the map,
+# which inlinexp.c translates as param_index and the recorder runs through: RUN_THROUGH) and
+# FLOWBLK.C's near one (ovr143:0DDB, a node's register need), the function protos.h and the
+# port's adapter name.  The target tables give the name INLINEXP's offset first, so its own
+# records held INLINEXP's calls replayed against FLOWBLK's translation (0 of 200, AX FFF4
+# where TCC.EXE left 0000 or FFFF): it is recorded at FLOWBLK's
+SAME_NAME = {"EXPR_REGISTER_NEED": "FLOWBLK"}
 
 
 INNER_BODIES = {
@@ -125,6 +138,9 @@ INNER_BODIES = {
     "PARAMS_UNCHANGED_BY_PROMOTE": ("SIZE_OF_TYPE_CHECKED", 0xCD),  # TYPEREC.C, ovr133:02B8, static near in 1.01 (no row)
     "INITTYPE": ("C9INIT", 0x0),                                  # INITTYPE.C, ovr062:0000: the row the target table names C9INIT
     "ARRAY_DATA_LENGTH": ("BCC_INTEGER_COERCE", 0xFD),            # TYPEREC.C, ovr133:06FD after the switch table (its comment said 06F0, since corrected), static far (no row)
+    "HANDLE_EMS_OPTION": ("DEFINE_COMMAND_LINE_MACROS", 0x60),   # OPTIONS.C, ovr100:0DC2, an option handler (carry.tsv: absent, no row)
+    "BEGIN_SOURCE_FILE": ("COMPILE_C_SOURCE", 0x2EA),            # SYMSCANC.C, ovr123:02EA, static (no row), COMPILE_C_SOURCE's near call
+    "HANDLE_NEGATED_FLAG_OPTION": ("HANDLE_WARNING_OPTION", -0x3C),  # OPTIONS.C, ovr100:0408 after a switch table (its comment says 03F8), an option handler (no row)
 }
 
 
@@ -267,7 +283,11 @@ RUN_THROUGH = {"EXPR_REGISTER_NEED", "C78_special_symbol", "C78_reconcile_pair",
                # callers were translated: CPPSCOPE.C's ALLOC_TYPE_RECORD (cppscope.c's
                # alloc_type_record), CTORBODY.C's CTORBODY (ctorbody_101), CDECL.C's
                # BCC_STMT_CHECK_TYPE_NEAR (cdecl.c's check_type_near_101)
-               "ALLOC_TYPE_RECORD", "CTORBODY", "BCC_STMT_CHECK_TYPE_NEAR"}
+               "ALLOC_TYPE_RECORD", "CTORBODY", "BCC_STMT_CHECK_TYPE_NEAR",
+               # stage 10c part 7: IMPLMEMB.C's near static IMPLMEMB (the file's name, no
+               # TCC.EXE symbol; implmemb.c's implmemb_101), reached once C12SCAN was
+               # translated
+               "IMPLMEMB"}
 
 
 def main():
@@ -280,7 +300,8 @@ def main():
     ap.add_argument("--emu2", default=os.environ.get("EMU2_TRACE_BIN",
                     str(modtest.EXHUME / "tools" / "emu2-trace" / "emu2")))
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
-    ap.add_argument("--only", help="record only the compiles of this corpus test name")
+    ap.add_argument("--only", action="append",
+                    help="record only the compiles of this corpus test name (may be repeated)")
     ap.add_argument("--out", help="write the records here instead of records/")
     ap.add_argument("--sp", help="also measure TCC.EXE's stack (EMU2_RECORD_SP) into this JSON "
                     "file: the SP drop from each recorded function to each it calls")
@@ -311,7 +332,7 @@ def main():
 
     jobs = corpus_steps()
     if args.only:
-        jobs = [j for j in jobs if j[0] == args.only]
+        jobs = [j for j in jobs if j[0] in args.only]
     if args.runs and args.runs < len(jobs):
         jobs = [jobs[i * len(jobs) // args.runs] for i in range(args.runs)]
     shutil.rmtree(WORK, ignore_errors=True)
@@ -345,7 +366,8 @@ def main():
                    EMU2_RECORD_INNER=env_inner, EMU2_RECORD_IGNORE=env_ignore,
                    EMU2_RECORD_MAX=str(args.per_run))
         if args.sp:
-            env["EMU2_RECORD_SP"] = str(d / "sp")
+            # TCC.EXE's stack checks are cmp sp,892Ch (the recorder's default is BCC's 8F0Ch)
+            env.update(EMU2_RECORD_SP=str(d / "sp"), EMU2_RECORD_SP_LIMIT="892C")
         pids = []
         for mode in modes:      # in order, in one directory
             proc = subprocess.Popen([args.emu2, "TCC.EXE", *modtest.command(mode, opts, src.name)],
@@ -413,7 +435,8 @@ def main():
             shutil.move(spool / name, target)
         else:
             target.write_text("")
-        print(f"{name}: {len(found)} different calls from {len(jobs)} compiles -> records/{name}.rec")
+        print(f"{name}: {len(found)} different calls from {len(jobs)} compiles "
+              f"-> {target.relative_to(PORT) if PORT in target.parents else target}")
     shutil.rmtree(WORK, ignore_errors=True)
 
 

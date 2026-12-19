@@ -19,9 +19,9 @@
    character for LEX_NEXT_TOKEN to rescan ('1' or '0', or '"' with PENDING_STRING_TEXT set, or
    the first digit of __LINE__ with the rest pushed back into the input).
 
-   NEXT_POOL_CHARACTER is not translated yet: the original reads a register its caller left
-   (its `quote' is uninitialised unless reset is 0), which depends on the caller's register
-   allocation; the native build has to decide what to do there (docs/FINDINGS.md).
+   NEXT_POOL_CHARACTER reads a register its caller left (its `quote' is uninitialised unless
+   reset is 0); the port starts from the value the callers leave there, as bc20/port does
+   (the comment above it; docs/FINDINGS.md).
 
    Carried from bc20/port/src/lexer/lexer.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): LEX_HASH (the source the same); the file's other functions are not
@@ -43,7 +43,12 @@
    test for room before marking an unexpanded name, nor end the text with a 0 at the end.
 
    Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it:
-   COLLECT_MACRO_ARGUMENTS (1.01's differences in the comment above each). */
+   COLLECT_MACRO_ARGUMENTS (1.01's differences in the comment above each).
+
+   Stage 10c part 9 writes the file's functions with no carry.tsv row the same way:
+   INIT_LEXER_POOLS, INIT_LEXER_STATE (1.01: TOK_NONE 81h), LEX_NEXT_TOKEN, LEX_WHITESPACE
+   (absent: 1.01's plain C, not 2.0's assembly), CLASSIFY_IDENTIFIER, DECODE_ESCAPE_CHAR,
+   BCC_LEX_RESTORE, NEXT_POOL_CHARACTER, FLUSH_PENDING_POOL (1.01: into STRING_POOL_SEG). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -789,5 +794,638 @@ i16 COLLECT_MACRO_ARGUMENTS(void)
     PUSH_MACRO_EXPANSION(symbol, first, token);
 done:
     scratch_release(mark);
+    return result;
+}
+
+/* ---- stage 10c part 9: the file's functions with no carry.tsv row, from 1.01's source ---- */
+
+#define INIT_OPTION SB(INIT_OPTION_P)
+#define TOKEN_CONST_LOW W(TOKEN_CONST_VALUE_P)
+#define BYTE_HOOK D(BYTE_HOOK_P)
+#define PENDING_POOL D(PENDING_POOL_P)              /* char far * in this file */
+#define CLASS_OF(table, c) SB(DS((table) + (c)))
+
+static int class_table(u16 n) { return CHAR_CLASS_PTR == CHAR_CLASS + n; }
+
+static void mark_token(void)
+{
+    TOKEN_LINE = CURRENT_LINE;
+    TOKEN_LENGTH = (u16)INPUT_POSITION() - (u16)TOKEN_POSITION;
+    TOKEN_FILE_NODE = LEX_FILE_SERIAL_NODE;
+}
+
+static i16 set_token(i16 t)
+{
+    TOKEN_TYPE_WORD = (u16)t;
+    return t;
+}
+
+/* the lexer's six pools for a new compile, under the compile's owner tag */
+void INIT_LEXER_POOLS(void)
+{
+    SET_DEFAULT_OWNER_TAG((u8)INIT_OPTION);
+    POOL_A_UNIT = POOL_A_STEP = 1;
+    POOL_A_USED = 0;
+    POOL_INIT(POOL_A_P, 1);
+    CONDITION_MARK = LINE_POOL_STEP = 0;
+    CONDITION_STATE = 0;
+    POOL_INIT(LINE_POOL_P, 0);
+    CONTEXT_SEG_UNIT = CONTEXT_SEG_STEP = 2;
+    CONTEXT_SEG_USED = 0;
+    POOL_INIT(CONTEXT_SEG_P, 2);
+    TOKEN_POOL_UNIT = TOKEN_POOL_STEP = 1;
+    TOKEN_POOL_USED = 0;
+    POOL_INIT(TOKEN_POOL_P, 1);
+    POOL_E_UNIT = POOL_E_STEP = 2;
+    POOL_E_USED = 0;
+    POOL_INIT(POOL_E_P, 2);
+    POOL_F_UNIT = POOL_F_STEP = 1;
+    POOL_F_USED = 0;
+    POOL_INIT(POOL_F_P, 1);
+}
+
+/* reset for a new source file: no input, the normal class table, an empty token buffer
+   and empty current and lookahead tokens (TOK_NONE: 1.01 81h, 2.0 82h) */
+void INIT_LEXER_STATE(void)
+{
+    CONTEXT_PTR = 0;
+    CHAR_CLASS_PTR = CHAR_CLASS + 1;
+    TOKEN_PTR = TOKEN_TEXT;
+    CURRENT_FILE_CONTEXT = 0;
+    LEXER_INIT_CLEARED_WORD = 0;
+    FREE_MACRO_CONTEXT_LIST = 0;
+    LINE_RECORD = 0;
+    PENDING_STRING_TEXT = 0;
+    TOKEN_TYPE_WORD = TOK_NONE;
+    W(CURRENT_TOKEN_RECORD_P) = TOK_NONE;
+    CURRENT_TOKEN = TOK_NONE;
+}
+
+/* if the token buffer does not end in a blank, add one */
+static void emit_blank(void)
+{
+    if (TOKEN_PTR <= TOKEN_TEXT || TOKEN_PREV != ' ')
+        SCAN_EMIT_FAR(' ');
+}
+
+/* one token, its code also stored in TOKEN_TYPE.  A case that breaks has consumed
+   something that is not a token and goes round for the next character.  Operators have a
+   class that is minus an index into SINGLE_CHAR_TOKEN_TABLE (x), DOUBLED_CHAR_TOKEN_TABLE
+   (xx) and OP_ASSIGN_TOKEN_TABLE (x=).  1.01's source calls CLASSIFY_IDENTIFIER by the
+   name CLASSIFY_IDENTIFIER_BODY */
+i16 LEX_NEXT_TOKEN(void)
+{
+    i16 c, c2, cls;
+    for (c = getbyte();; c = getbyte()) {
+    reclass:
+        cls = CLASS_OF(CHAR_CLASS_PTR, c);
+        switch (cls) {
+        case -10:   /* a letter; L' and L" start wide constants: the L is dropped */
+            if (c == 'L') {
+                c2 = getbyte();
+                if (c2 == '\'' || c2 == '"') {
+                    if (!class_table(1))
+                        SCAN_EMIT_FAR((i8)c);
+                    c = c2;
+                    goto reclass;
+                }
+                INPUT_INDEX--;
+            }
+            mark_token();
+            MACRO_MARK_FE_SEEN = 0;
+            LEX_WHITESPACE((u8)c);
+            if (class_table(0x101))
+                return set_token(TOK_IDENT);
+            c = CLASSIFY_IDENTIFIER();   /* >= 0: a character to rescan */
+            if (c >= 0)
+                goto reclass;
+            if (class_table(0x201))
+                return set_token(TOK_IDENT);
+            TOKEN_CONST_LOW = CURRENT_SYMBOL;
+            c = (i16)HLINK_W(CURRENT_SYMBOL, HLINK_TOKEN);
+            if (c == 0)
+                return set_token(TOK_IDENT);
+            if (MACRO_MODE && LANGUAGE_MODE == 1)
+                return set_token(TOK_IDENT);
+            return set_token(c);
+        default:
+            mark_token();
+            return set_token(cls);
+        case -22:   /* a line splice, '?' after it (TOK_QUESTION), or an illegal character */
+            c2 = getbyte();
+            if (c2 == 10 || c2 == 13) {
+                LEX_NEWLINE((i8)c2);
+                break;
+            }
+            if (c2 == '?') {
+                mark_token();
+                return set_token(TOK_QUESTION);
+            }
+            INPUT_INDEX--;
+            /* fall through */
+        case -18:
+            REPORT_ERROR(MSG_ILLEGAL_CHARACTER_0X, c, c);
+            break;
+        case -25:   /* the end of the current input */
+            if (POP_INPUT_CONTEXT(0))
+                break;
+            return set_token(TOK_EOF);
+        case -20:   /* a line end: a directive may start; in a text mode it ends the read */
+            if (MACRO_MODE)
+                return set_token(TOK_EOL);
+            LEX_HASH((i8)c);
+            break;
+        case -11:
+            mark_token();
+            cls = SCAN_NUMBER_TEXT((i8)c);
+            if (class_table(1))
+                return set_token(CONVERT_NUMBER_TOKEN(cls));
+            break;
+        case -5:    /* '/': a comment (// only when not strict ANSI), or / /= */
+            mark_token();
+            c2 = getbyte();
+            if (c2 == '*') {
+                COMMENT_BLOCK();
+                break;
+            }
+            if (LANGUAGE_MODE != 1 && c2 == '/') {
+                COMMENT_LINE();
+                break;
+            }
+            if (DOUBLED_CHAR_TOKEN_TABLE_AT(5) && c2 == c)
+                return set_token(DOUBLED_CHAR_TOKEN_TABLE_AT(5));
+            if (c2 == '=')
+                return set_token(OP_ASSIGN_TOKEN_TABLE_AT(5));
+            INPUT_INDEX--;
+            return set_token(SINGLE_CHAR_TOKEN_TABLE_AT(5));
+        case 0: case -1: case -2: case -3: case -4:
+        case -6: case -7: case -8:
+            cls = -cls;
+            mark_token();
+            c2 = getbyte();
+            if (DOUBLED_CHAR_TOKEN_TABLE_AT(cls) && c2 == c)
+                return set_token(DOUBLED_CHAR_TOKEN_TABLE_AT(cls));
+            if (c2 == '=')
+                return set_token(OP_ASSIGN_TOKEN_TABLE_AT(cls));
+            INPUT_INDEX--;
+            return set_token(SINGLE_CHAR_TOKEN_TABLE_AT(cls));
+        case -12:   /* '"': only the token; the characters are read later */
+            mark_token();
+            return set_token(TOK_STRING);
+        case -14:
+            mark_token();
+            return set_token(LEX_CHARACTER());
+        case -34:
+            mark_token();
+            c = getbyte();
+            if (c == ':')
+                return set_token(TOK_SCOPE);
+            INPUT_INDEX--;
+            return set_token(TOK_COLON);
+        case -15:
+            mark_token();
+            c = getbyte();
+            if (c == '-')
+                return set_token(TOK_DEC);
+            if (c == '=')
+                return set_token(TOK_SUB_ASSIGN);
+            if (c == '>') {
+                c = getbyte();
+                if (c == '*')
+                    return set_token(TOK_ARROW_STAR);
+                INPUT_INDEX--;
+                return set_token(TOK_ARROW);
+            }
+            INPUT_INDEX--;
+            return set_token(TOK_MINUS);
+        case -16:
+            mark_token();
+            c = getbyte();
+            if (CLASS_OF(CHAR_CLASS_PTR, c) == -11) {
+                INPUT_INDEX--;
+                cls = SCAN_NUMBER_TEXT('.');
+                return set_token(CONVERT_NUMBER_TOKEN(cls));
+            }
+            if (c == '.') {
+                c = getbyte();
+                if (c != '.') {
+                    REPORT_ERROR(MSG_TWO_CONSECUTIVE_DOTS);
+                    INPUT_INDEX--;
+                    return set_token(TOK_DOT);
+                }
+                return set_token(TOK_ELLIPSIS);
+            }
+            if (c == '*')
+                return set_token(TOK_DOT_STAR);
+            INPUT_INDEX--;
+            return set_token(TOK_DOT);
+        case -17:
+            mark_token();
+            c = getbyte();
+            if (c == '=')
+                return set_token(TOK_LE);
+            if (c == '<') {
+                c = getbyte();
+                if (c == '=')
+                    return set_token(TOK_SHL_ASSIGN);
+                INPUT_INDEX--;
+                return set_token(TOK_SHL);
+            }
+            INPUT_INDEX--;
+            return set_token(TOK_LT);
+        case -19:
+            mark_token();
+            c = getbyte();
+            if (c == '=')
+                return set_token(TOK_GE);
+            if (c == '>') {
+                c = getbyte();
+                if (c == '=')
+                    return set_token(TOK_SHR_ASSIGN);
+                INPUT_INDEX--;
+                return set_token(TOK_SHR);
+            }
+            INPUT_INDEX--;
+            return set_token(TOK_GT);
+        /* the text-mode classes: backslash, line ends, comments and blanks are copied (a
+           run of blanks or a comment becomes one blank), quoted text is copied whole, # and
+           ## become the markers FDh and FEh */
+        case -28:
+            c = getbyte();
+            if (c != 10 && c != 13) {
+                INPUT_INDEX--;
+                SCAN_EMIT_FAR('\\');
+            } else
+                LEX_NEWLINE((i8)c);
+            break;
+        case -32:
+            c = getbyte();
+            if (c != 10 && c != 13)
+                SCAN_EMIT_FAR((i8)c);
+            else
+                LEX_NEWLINE((i8)c);
+            break;
+        case -30:
+            c = getbyte();
+            if (c == '*') {
+                COMMENT_BLOCK();
+                emit_blank();
+            } else if (LANGUAGE_MODE != 1 && c == '/') {
+                COMMENT_LINE();
+                emit_blank();
+            } else {
+                INPUT_INDEX--;
+                SCAN_EMIT_FAR('/');
+            }
+            break;
+        case -33:
+            emit_blank();
+            break;
+        case -26:
+            SCAN_EMIT_FAR((i8)c);
+            break;
+        case -27:
+            if (COPY_STRING_LITERAL((i8)c, LITERAL_CHAR_EMIT_PTR, 1))
+                break;
+            return set_token(TOK_EOL);
+        case -31:
+            if (COPY_STRING_LITERAL((i8)c, LITERAL_CHAR_EMIT_PTR, 0))
+                break;
+            return set_token(TOK_EOL);
+        case -29:
+            c = getbyte();
+            if (c == '#') {
+                while (TOKEN_PTR > TOKEN_TEXT && TOKEN_PREV == ' ')
+                    TOKEN_PTR--;
+                SCAN_WRITE((i8)0xFE);
+                SCAN_NEXT(' ');
+            } else {
+                SCAN_WRITE((i8)0xFD);
+                SCAN_NEXT(c);
+            }
+            INPUT_INDEX--;
+            break;
+        case -9:
+            break;
+        }
+    }
+}
+
+/* despite its name it copies an identifier: the one starting with value, characters of
+   class F6h (letter) or F5h (digit) in the base table, from the input into the token
+   buffer, at most as many as fit before NAME_BUFFER and NAME_LIMIT allow; the copy is
+   terminated, the rest of the identifier skipped and INPUT_INDEX left on the first other
+   character.  TOKEN_PTR is unchanged.  1.01: plain C (2.0 rewrote it in assembly, which
+   stores while there is room up to TOKEN_LIMIT and cuts the copy afterwards) */
+void LEX_WHITESPACE(u8 value)
+{
+    u16 p = TOKEN_PTR;
+    i16 remaining = (i16)(FP_OFF(NAME_BUFFER_P) - TOKEN_PTR);
+    if (NAME_LIMIT < remaining)
+        remaining = NAME_LIMIT;
+    while (remaining > 0 && (BASE_CLASS(value) == -10 || BASE_CLASS(value) == -11)) {
+        B(DS(p++)) = value;
+        value = getbyte();
+        remaining--;
+    }
+    B(DS(p)) = 0;
+    while (BASE_CLASS(value) == -10 || BASE_CLASS(value) == -11)
+        value = getbyte();
+    INPUT_INDEX--;
+}
+
+/* classify the identifier just scanned: -2 for an ordinary name (MACRO_NAME_UNEXPANDED
+   set), -1 for a function-like macro name without '(', or a character >= 0 to rescan: the
+   first of a macro's expansion, or the predefined-name trick.  A name marked FCh is never
+   expanded; it only gets its name node in CURRENT_SYMBOL */
+i16 CLASSIFY_IDENTIFIER(void)
+{
+    i16 pending = MACRO_MARK_FC_PENDING;
+    u16 offset;
+    MACRO_MARK_FC_PENDING = 0;
+    MACRO_NAME_UNEXPANDED = 0;
+    if (pending != 0 && MACRO_MARK_FE_SEEN == 0) {
+        CURRENT_SYMBOL = BCC_SYMBOL_CREATE(DS(TOKEN_PTR), 0);
+        MACRO_NAME_UNEXPANDED = 1;
+        return -2;
+    }
+    u16 mark = scratch_mark();
+    farptr buffer = scratch_alloc(16);
+    switch (NAME_VALIDATE(DS(TOKEN_PTR))) {
+    case 2: {
+        u16 start = TOKEN_PTR;
+        farptr name = MK_FP(STRING_POOL_SEG, CURRENT_FILE_NAME);
+        while (SB(name) != 0) {
+            if (SB(name) == '\\')
+                SCAN_EMIT_FAR('\\');
+            SCAN_EMIT_FAR(SB(name));
+            name = fp_add(name, 1);
+        }
+        offset = POOL_ALLOC(TOKEN_POOL_P, STRING_LENGTH(DS(start)) + 1);
+        STRING_COPY(MK_FP(TOKEN_POOL, offset), DS(start));
+        TOKEN_PTR = start;
+        goto set_string;
+    }
+    case 3:   /* __LINE__: push back all digits but the first and return the first */
+        RTL_ITOA10((i16)CURRENT_LINE, NAME_BUFFER_P);
+        BCC_INPUT_STRING(fp_add(NAME_BUFFER_P, 1));
+        scratch_release(mark);
+        return NAME_BUFFER_AT(0);
+    case 1:
+        scratch_release(mark);
+        return 49;
+    case 4: {
+        farptr date = CURRENT_DATE_P;           /* struct date: year, day, month */
+        RTL_MEMMOVE(buffer, fp_add(MONTH_ABBREVIATIONS_P, 3 * (SB(fp_add(date, 3)) - 1)), 3);
+        i8 day = SB(fp_add(date, 2));
+        B(fp_add(buffer, 3)) = ' ';
+        B(fp_add(buffer, 4)) = (u8)(day / 10 + '0');
+        B(fp_add(buffer, 5)) = (u8)(day % 10 + '0');
+        B(fp_add(buffer, 6)) = ' ';
+        RTL_ITOA10(SW(date), fp_add(buffer, 7));
+        goto store;
+    }
+    case 5: {
+        farptr time = CURRENT_TIME_P;           /* struct time: min, hour, hund, sec */
+        u8 hour = B(fp_add(time, 1)), min = B(time), sec = B(fp_add(time, 3));
+        B(buffer) = (u8)(hour / 10 + '0');
+        B(fp_add(buffer, 1)) = (u8)(hour % 10 + '0');
+        B(fp_add(buffer, 2)) = ':';
+        B(fp_add(buffer, 3)) = (u8)(min / 10 + '0');
+        B(fp_add(buffer, 4)) = (u8)(min % 10 + '0');
+        B(fp_add(buffer, 5)) = ':';
+        B(fp_add(buffer, 6)) = (u8)(sec / 10 + '0');
+        B(fp_add(buffer, 7)) = (u8)(sec % 10 + '0');
+        B(fp_add(buffer, 8)) = 0;
+    }
+    store:
+        offset = POOL_ALLOC(TOKEN_POOL_P, STRING_LENGTH(buffer) + 1);
+        STRING_COPY(MK_FP(TOKEN_POOL, offset), buffer);
+    set_string:
+        PENDING_STRING_TEXT = offset;
+        scratch_release(mark);
+        return 34;
+    }
+    scratch_release(mark);
+    if (MACRO_MODE != 0 && COMPARE_NAME(DS(TOKEN_PTR), STR_DEFINED_P) == 0)
+        return LEX_DEFINED();
+    if (BCC_SYMBOL_CURRENT_TEST()) {
+        if (COLLECT_MACRO_ARGUMENTS() == 0)
+            return -1;
+        return getbyte();
+    }
+    MACRO_NAME_UNEXPANDED = 1;
+    return -2;
+}
+
+/* one character of a string or character constant from the input, escapes decoded; -1 at
+   the closing quote, or after "unterminated string" at a line end or end of input.  A
+   backslash before a line end is a splice.  Hex and octal values above INT_LIMIT are
+   errors; long hex escapes warn.  The value is a 16-bit int, as in the original */
+i16 DECODE_ESCAPE_CHAR(i8 quote)
+{
+    i16 c, value, count, error;
+restart:
+    error = 0;
+    c = getbyte();
+    if (c == 26 || c == 10 || c == 13) {
+        LEX_WARNING();
+        INPUT_INDEX--;
+        return -1;
+    }
+    if (c == quote)
+        return -1;
+    if (c != 92)
+        return c;
+    c = getbyte();
+    switch (c) {
+    case 26:
+        LEX_WARNING();
+        return -1;
+    case 'a': return 7;
+    case 't': return 9;
+    case 'n': return 10;
+    case 'b': return 8;
+    case 'r': return 13;
+    case 'f': return 12;
+    case 'v': return 11;
+    case 'x':
+        c = getbyte();
+        if (!(CTYPE(c) & 0x12)) {
+            INPUT_INDEX--;
+            return 'x';
+        }
+        value = 0;
+        count = 1;
+        for (;;) {
+            value = (i16)(value << 4);
+            value = (i16)(value + ((CTYPE(c) & 2) ? c - 48 : (i16)TOLOWER(c) - 87));
+            if (!error && (i32)value > INT_LIMIT) {
+                LOGICAL_LINE = CURRENT_LINE;
+                REPORT_ERROR(MSG_NUMERIC_CONSTANT_TOO);
+                error = 1;
+                value = 0;
+            }
+            c = getbyte();
+            if (!(CTYPE(c) & 0x12)) {
+                INPUT_INDEX--;
+                if (count > 3)
+                    REPORT_WARNING(MSG_HEXADECIMAL_VALUE);
+                return value;
+            }
+            count++;
+        }
+    case 10:
+    case 13:
+        LEX_NEWLINE((i8)c);
+        goto restart;
+    case '0': case '1': case '2': case '3':
+    case '4': case '5': case '6': case '7':
+        value = 0;
+        count = 0;
+        while (count < 3) {
+            value = (i16)(value * 8 + c - 48);
+            if (!error && (i32)value > INT_LIMIT) {
+                LOGICAL_LINE = CURRENT_LINE;
+                REPORT_ERROR(MSG_NUMERIC_CONSTANT_TOO);
+                error = 1;
+                value = 0;
+            }
+            c = getbyte();
+            if (c >= '0' && c <= '7')
+                count++;
+            else
+                break;
+        }
+        if (quote == 39 && c != 39) {
+            LOGICAL_LINE = CURRENT_LINE;
+            REPORT_ERROR(MSG_CHARACTER_CONSTANT_TOO);
+        }
+        INPUT_INDEX--;
+        return value;
+    default:
+        return c;
+    }
+}
+
+/* pass one character to the output mode selects: 2 the data byte pool, 1 BYTE_HOOK */
+static void restore_out(i16 mode, i8 c)
+{
+    if (mode == 2)
+        EMIT_VALUE(c);
+    else if (mode == 1)
+        CALL_FAR(BYTE_HOOK, A16(c));
+}
+
+/* replay the pending pool text (or read a fresh string literal) and pass each character
+   to the output mode selects, counting them in TOKEN_CONST_VALUE's low word */
+void BCC_LEX_RESTORE(i16 mode)
+{
+    TOKEN_CONST_LOW = 0;
+    i16 quote = 0;
+    if (PENDING_STRING_TEXT != 0) {
+        u16 mark = scratch_mark();
+        farptr offset = scratch_alloc(2);
+        W(offset) = PENDING_STRING_TEXT;
+        while (POOL_BYTE(W(offset)) != 0) {
+            i8 c = (i8)POOL_BYTE(W(offset));
+            if ((u8)c == 0xFC || (u8)c == 0xFB)
+                goto advance;
+            if ((u8)c == 0xFF) {
+                W(offset)++;
+                c = (i8)POOL_BYTE(W(offset));
+            } else if (POOL_BYTE(W(offset)) == 26)
+                break;
+            else if (POOL_BYTE(W(offset)) == 92) {
+                if (quote == 0)
+                    c = LEX_STRING_ESCAPE(offset);
+                else if (POOL_BYTE(W(offset) + TOKPOOL_NEXT_CHAR) == quote) {
+                    restore_out(mode, 92);
+                    W(offset)++;
+                    c = (i8)POOL_BYTE(W(offset));
+                }
+            } else if (POOL_BYTE(W(offset)) == 34 || POOL_BYTE(W(offset)) == 39) {
+                if (quote == 0)
+                    quote = POOL_BYTE(W(offset));
+                else if (POOL_BYTE(W(offset)) == quote)
+                    quote = 0;
+            }
+            TOKEN_CONST_LOW++;
+            restore_out(mode, c);
+        advance:
+            W(offset)++;
+        }
+        PENDING_STRING_TEXT = 0;
+        scratch_release(mark);
+    } else {
+        i16 value;
+        while ((value = DECODE_ESCAPE_CHAR(34)) != -1) {
+            TOKEN_CONST_LOW++;
+            restore_out(mode, (i8)value);
+        }
+    }
+}
+
+/* the next character of the pending pool text (PENDING_STRING_TEXT, an offset in
+   TOKEN_POOL) or, without one, of a fresh string literal from the input; -1 at its end.
+   In the pool text the bytes FCh and FBh are skipped, FFh quotes the next byte, a '\'
+   starts an escape except inside a nested quote, and '"' or '\'' open and close such a
+   quote.  The original keeps the quote in DI and clears it only when reset is 0; for any
+   other reset it starts with the caller's DI.  As bc20/port found for 2.0, the callers
+   read a literal with an index in DI that they pass as reset and then increment, so DI is
+   reset + 1 here; the port starts from that value, as the recorded calls show */
+i16 NEXT_POOL_CHARACTER(i16 reset)
+{
+    if (PENDING_STRING_TEXT == 0)
+        return DECODE_ESCAPE_CHAR(34);
+    i16 quote = reset == 0 ? 0 : (i16)(reset + 1);     /* the caller's DI */
+    while (POOL_BYTE(PENDING_STRING_TEXT) == 0xFC || POOL_BYTE(PENDING_STRING_TEXT) == 0xFB)
+        PENDING_STRING_TEXT++;
+    i16 value = POOL_BYTE(PENDING_STRING_TEXT);
+    if (value == 0xFF) {
+        PENDING_STRING_TEXT++;
+        value = POOL_BYTE(PENDING_STRING_TEXT);
+    } else if (value == 92) {
+        if (quote == 0)
+            value = (u8)LEX_STRING_ESCAPE(PENDING_STRING_TEXT_P);
+        else if (POOL_BYTE(PENDING_STRING_TEXT + TOKPOOL_NEXT_CHAR) == quote)
+            quote = 0;
+    } else if (value == 26 || value == 0) {
+        PENDING_STRING_TEXT = 0;
+        return -1;
+    } else if (value == 34 || value == 39) {
+        if (quote == 0)
+            quote = value;
+        else if (quote == value)
+            quote = 0;
+    }
+    PENDING_STRING_TEXT++;
+    return value;
+}
+
+/* copy a string into STRING_POOL_SEG and return its offset: the pending text at
+   PENDING_POOL (FCh marks dropped) if there is one, else a string literal read from the
+   input; the copy ends with ';'.  For the string a pointer declarator may carry (CDECLR.C).
+   1.01: the string pool (2.0 a pool of its own, POOL_HASH) */
+u16 FLUSH_PENDING_POOL(void)
+{
+    u16 position = TOKEN_PTR;
+    if (PENDING_POOL != 0) {
+        farptr pending = PENDING_POOL;
+        while (SB(pending) != 0) {
+            if (B(pending) != 0xFC)
+                SCAN_EMIT_FAR(SB(pending));
+            pending = fp_add(pending, 1);
+        }
+        PENDING_POOL = 0;
+    } else {
+        i16 value;
+        while ((value = DECODE_ESCAPE_CHAR('"')) != -1)
+            SCAN_EMIT_FAR((i8)value);
+    }
+    SCAN_EMIT_FAR(';');
+    u16 result = POOL_ALLOC(STRING_POOL_SEG_P, STRING_LENGTH(DS(position)) + 1);
+    STRING_COPY(MK_FP(STRING_POOL_SEG, result), DS(position));
+    TOKEN_PTR = position;
     return result;
 }

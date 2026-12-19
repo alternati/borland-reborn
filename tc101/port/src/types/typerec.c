@@ -35,7 +35,10 @@
    SIZE_OF_TYPE_CHECKED and TYPE_RECORDS_COMPATIBLE written with 1.01's C-layout names
    (TYPE_C_TARGET 4, TYPE_C_PTR_BASE 6, TYPE_C_ELEMENT 8, TYPE_C_ARRAY_HUGE and
    TYPE_C_STRUCT_KIND Ah, the 12-byte record). 1.01: SIZE_OF_TYPE_CHECKED has no enum case;
-   based-pointer names are in STRING_POOL_SEG. */
+   based-pointer names are in STRING_POOL_SEG.
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it:
+   GET_TYPE_QUALIFIERS. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -466,4 +469,12 @@ i16 TYPE_RECORDS_COMPATIBLE(u16 left, u16 right, i8 mode)
     } while (left && right);
     return left == right;
 #undef K
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: absent) ---- */
+
+/* a C pointer type's qualifier byte (1 const, 2 volatile), sign-extended */
+i16 GET_TYPE_QUALIFIERS(u16 node)
+{
+    return TYPE_SC(node, TYPE_C_PTR_QUALS);
 }

@@ -43,6 +43,8 @@
 #include "msg.h"
 #include "token.h"
 #include "exprop.h"
+#include "codeop.h"
+#include "backend.h"
 
 /* the operand-reversed form of 8087 op value (29h-2Bh and 38h-3Ah up by 3, 2Ch-2Eh and
    3Bh-3Dh down by 3; probably FSUB/FSUBR and FDIV/FDIVR); other ops unchanged */
@@ -167,4 +169,320 @@ void EMIT_SAVED_REG_PUSHES(void)
     for (u16 state = SAVED_REG_MASK; state != 0; state >>= 1)
         if (state & 1)
             EMIT_INSN_NO_OPERANDS(0x89 /* 1.01: OPC_FLDZ (2.0: 8Ah) */);
+}
+
+
+/* Stage 10c part 8, written from 1.01's source with bc20/port's C beside it (carry.tsv:
+   similar): OPERAND_KIND_OPCODE_DELTA, GEN_FPU_BINARY_OP, GEN_FPU_COMPARE,
+   FPU_STORE_NODE_6C, PUSH_FLOAT_ARGUMENT, EMIT_FLOAT_CONSTANT, RESOLVE_STACK_BALANCE,
+   ACQUIRE_POOLED_NODE, FLOAT_TEMP_NODE, SPILL_EVAL_STACK_TO_TEMPS,
+   FPU_STACK_OPERAND_OR_ZERO, RELOAD_SPILLED_EVAL_ENTRY, POP_EVAL_STACK_OPERANDS.  1.01:
+   code op table entries of 20 bytes, register history entries of 10 (2.0: 9), 1.01's op
+   numbers (one less from 7Dh up), and FPU_STACK_OPERAND_OR_ZERO does not test the dead
+   flag. */
+
+#define OP_FLAGS(op) D(fp_add(CODE_OP_INFO_TABLE_P, (u16)(op) * OPINFO_RECSIZE))
+#define OP_SIZE(op) B(fp_add(CODE_OP_INFO_TABLE_P, (u16)(op) * OPINFO_RECSIZE + OPINFO_SIZE - OPINFO_FLAGS))
+#define BCC_PACK_FLAG B(BCC_PACK_FLAG_P)
+
+/* how far the 8087 op for op value's operand size lies from the base op: 0 below 4 bytes,
+   else size-6 (-2 float, 2 double, 4 long double) */
+i16 OPERAND_KIND_OPCODE_DELTA(u16 value)
+{
+    i16 size = OP_SIZE(COP_B(value << 2, COP_OPCODE));
+    if (size < 4)
+        return 0;
+    return size - 6;
+}
+
+/* the 8087 op for binary node type (its value kind set to long double to pick the op
+   family) on operand ops first and last; when last was generated before first the
+   operands are swapped and the reversed op used.  The op is sized by last */
+u16 GEN_FPU_BINARY_OP(u16 type, u16 first, u16 last)
+{
+    EXPR_W(type, EXPR_KIND) = TK_LDOUBLE;
+    u16 op = CODE_OP_FOR_NODE(type);
+    if (last < first) {
+        op = (u16)SWAP_OPERAND_OPCODE((i16)op);
+        u16 swap = first;
+        first = last;
+        last = swap;
+    }
+    return NEW_CODE_NODE(op + OPERAND_KIND_OPCODE_DELTA(last), 0, first, last);
+}
+
+/* an 8087 compare of other with value, then the status word into the CPU flags: FSTSW AX
+   when OPTION_FLOAT_MODE is 3 (probably -f287), else FSTSW into a temporary, FWAIT, then
+   OPC_TO_AX and SAHF, so an ordinary conditional jump can follow */
+void GEN_FPU_COMPARE(u16 other, u16 value)
+{
+    NEW_CODE_NODE(OPERAND_KIND_OPCODE_DELTA(value) + 0x83, 0, other, value);
+    if (OPTION_FLOAT_MODE == 3) {
+        NEW_CODE_NODE(OPC_FSTSW, COPF_IN_PLACE, NEW_CODE_NODE(OPC_REG_W, 0, REG_AX, 0), 0);
+        NEW_CONSTANT_NODE(OPC_FWAIT, 0, 0);
+        NEW_CODE_NODE(OPC_TO_AX, 0, NEW_CODE_NODE(OPC_REG_W, 0, REG_AX, 0), 0);
+    } else {
+        NEW_CODE_NODE(OPC_FSTSW, COPF_IN_PLACE, FLOAT_TEMP_NODE(TK_SHORT, 0), 0);
+        NEW_CONSTANT_NODE(OPC_FWAIT, 0, 0);
+        NEW_CODE_NODE(OPC_TO_AX, 0, FLOAT_TEMP_NODE(TK_SHORT, 0), 0);
+    }
+    NEW_CONSTANT_NODE(OPC_SAHF, 0, 0);
+}
+
+/* store 8087 value mode into value (6Ch sized by value, in place on it), then FWAIT;
+   returns the store op */
+u16 FPU_STORE_NODE_6C(u16 value, u16 mode)
+{
+    u16 result = NEW_CODE_NODE(OPERAND_KIND_OPCODE_DELTA(value) + 0x6C, COPF_IN_PLACE, value, mode);
+    NEW_CONSTANT_NODE(OPC_FWAIT, 0, 0);
+    return result;
+}
+
+/* passes floating argument node: SP lowered by its size (OPC_ADD_SP with -size), the
+   value stored into the new stack slot (OPC_ARG_SLOT, whose offset RESOLVE_STACK_BALANCE
+   fills in later, hence STACK_BALANCE_NEEDED), then FWAIT */
+u16 PUSH_FLOAT_ARGUMENT(u16 node)
+{
+    u16 kind = EXPR_W(node, EXPR_KIND) + 0x61;
+    u32 value = GENERATE_EXPRESSION(node, 1);
+    u16 size = (u16)CALL_FAR(SIZE_OF_TYPE_CHECKED_HOOK, A16(EXPR_W(node, EXPR_TYPE)));
+    NEW_CONSTANT_NODE(OPC_ADD_SP, 0, (u16)-size);
+    u16 result = NEW_CONSTANT_NODE(OPC_ARG_SLOT, 0, 0);
+    STACK_BALANCE_NEEDED = 1;
+    result = NEW_CODE_NODE(kind, COPF_IN_PLACE, result, (u16)value);
+    NEW_CONSTANT_NODE(OPC_FWAIT, 0, 0);
+    return result;
+}
+
+/* the op for floating constant node (its long double at EXPR_VALUE).  0.0 and 1.0 become
+   FLDZ and FLD1.  Other values go into the data byte pool in the smallest exact form
+   (float when rounding to float loses nothing, else the node's own kind), word-aligned
+   when BCC_PACK_FLAG is set and merged with an identical earlier copy, and are read as a
+   leaf at that offset of the string-literal symbol.  The four 10-byte arrays sit in
+   TCC.EXE's frame as in BCC.EXE's: first at bp-0Ah, second bp-14h, zero bp-1Eh, one
+   bp-28h */
+u16 EMIT_FLOAT_CONSTANT(u16 node)
+{
+    u16 mark = scratch_mark();
+    farptr v = scratch_alloc(0x2E);
+    farptr first = fp_add(v, 0x24), second = fp_add(v, 0x1A);
+    farptr zero = fp_add(v, 0x10), one = fp_add(v, 0x06);
+    farptr operand = MK_FP(EXPR_POOL_SEG, node + EXPR_VALUE);
+    u16 result;
+    RTL_LONG_TO_LDOUBLE(0, zero);
+    if (!COMPARE_TEN_BYTES(operand, zero)) {
+        result = NEW_CONSTANT_NODE(OPC_FLDZ, 0, 0);
+        goto done;
+    }
+    RTL_LONG_TO_LDOUBLE(1, one);
+    if (!COMPARE_TEN_BYTES(operand, one)) {
+        result = NEW_CONSTANT_NODE(OPC_FLD1, 0, 0);
+        goto done;
+    }
+    i16 kind = (i16)EXPR_W(node, EXPR_KIND);
+    RTL_MEMMOVE(first, operand, 10);
+    RTL_LDOUBLE_ROUND_TO_FLOAT(first);
+    if (!COMPARE_TEN_BYTES(first, operand))
+        kind = TK_FLOAT;
+    RTL_MEMMOVE(second, operand, 10);
+    /* known divergence: 1.01 leaves size unset for a kind that is no floating type, and
+       TCC.EXE then emits as many bytes as its stack garbage says; a floating constant always
+       has one of the three kinds, only injected calls given a non-node reach it (and
+       tools/inject.py leaves those out: docs/CHECKING.md).  The port
+       emits none */
+    i16 size = 0;
+    switch (kind) {
+    case TK_FLOAT:
+        RTL_LDOUBLE_TO_FLOAT(second, first);
+        size = 4;
+        break;
+    case TK_DOUBLE:
+        RTL_LDOUBLE_TO_DOUBLE(second, first);
+        size = 8;
+        break;
+    case TK_LDOUBLE:
+        RTL_MEMMOVE(first, operand, 10);
+        size = 10;
+        break;
+    }
+    u16 offset = BYTE_POOL_LENGTH();
+    if (BCC_PACK_FLAG && (offset & 1)) {
+        EMIT_VALUE(0);
+        ++offset;
+    }
+    for (i16 i = 0; i < size; ++i)
+        EMIT_VALUE((i8)B(fp_add(first, i)));
+    offset = MERGE_DUPLICATE_BYTES(offset);
+    u8 leaf = LEAF_OPCODE_KIND_OFFSET_AT(kind) + OPC_VAR_B;
+    u16 symbol = (u16)CALL_FAR0(STRING_LITERAL_SYMBOL_HOOK);
+    result = NEW_VARIABLE_NODE(leaf, symbol, offset, 0);
+done:
+    scratch_release(mark);
+    return result;
+}
+
+/* the SP movement of the history entries at history that belong to op number index
+   (pushes -2, pops +2); returns the next entry */
+static u16 history_balance(u16 history, u16 index, i16 *balance)
+{
+    while (history < HISTORY_END_OFFSET && RHIST_W(history, RHIST_INSN_INDEX) == index) {
+        switch (RHIST_B(history, RHIST_ACTION)) {
+        case RHA_PUSH: *balance -= 2; break;
+        case RHA_POP: *balance += 2; break;
+        }
+        history += RHIST_RECSIZE;
+    }
+    return history;
+}
+
+/* when STACK_BALANCE_NEEDED, walks all ops in block order counting how far SP has moved
+   (pushes and PUSHF without a register -2, pops +2, history pushes and pops, SP
+   adjustments) and stores the running value as the constant of each stack-slot op
+   OPC_ARG_SLOT, which OPERAND_FROM_NODE turns into a BP-relative address.  The count
+   carries on from block to block.  History entries after a block's last op carry the op
+   number negated */
+void RESOLVE_STACK_BALANCE(void)
+{
+    if (STACK_BALANCE_NEEDED == 0)
+        return;
+    i16 balance = 0;
+    for (u16 node = CODE_BLOCK_LIST_HEAD; node;) {
+        u16 index = CNODE_W(node, CNODE_FIRST_OP);
+        u16 cursor = index * 4;
+        u16 history = CNODE_W(node, CNODE_HISTORY);
+        for (u16 count = CNODE_W(node, CNODE_OP_COUNT); count > 0; --count) {
+            history = history_balance(history, index, &balance);
+            switch (COP_B(cursor, COP_OPCODE)) {
+            case OPC_PUSHF:
+                if (COP_B(cursor, COP_REGISTER) != REG_NONE)
+                    break;
+                /* fall through */
+            case OPC_PUSH_B:
+            case OPC_PUSH_W:
+                balance -= 2;
+                break;
+            case OPC_POP:
+                balance += 2;
+                break;
+            case OPC_ADD_SP:
+            case OPC_CALLEE_POPPED:
+                balance += (i16)OPND_W(cursor, OPND_LEFT);
+                break;
+            case OPC_ARG_SLOT:
+                OPND_L(cursor, OPND_CONST_VALUE) = balance;
+                break;
+            }
+            cursor += COP_RECSIZE;
+            ++index;
+        }
+        history_balance(history, (u16)-index, &balance);
+        node = CNODE_W(node, CNODE_NEXT);
+    }
+}
+
+/* a 10-byte temporary for an 8087 spill: a released one if any, else a new variable-table
+   entry (long double, kept in memory) */
+u16 ACQUIRE_POOLED_NODE(void)
+{
+    if (POOLED_NODE_TOP < 0) {
+        u16 node = FIND_OR_ADD_VARIABLE(0, TK_LDOUBLE, 0);
+        VAR_B(node, VAR_FLAGS) |= VARF_IN_MEMORY;
+        VAR_W(node, VAR_USE_COUNT) = 1;
+        return node;
+    }
+    u16 node = POOLED_NODE_STACK_AT(POOLED_NODE_TOP);
+    POOLED_NODE_TOP--;
+    return node;
+}
+
+/* a leaf op of value kind index reading the scratch temporary at offset value.  The
+   temporary is made on first use and its kind grows to the largest index asked for, so it
+   is big enough for every use */
+u16 FLOAT_TEMP_NODE(i16 index, u16 value)
+{
+    if (SCRATCH_TEMP_VARIABLE == 0) {
+        u16 variable = FIND_OR_ADD_VARIABLE(0, TK_SHORT, 0);
+        SCRATCH_TEMP_VARIABLE = variable;
+        VAR_B(SCRATCH_TEMP_VARIABLE, VAR_FLAGS) |= VARF_IN_MEMORY;
+        VAR_W(SCRATCH_TEMP_VARIABLE, VAR_USE_COUNT) = 1;
+    }
+    if (VAR_B(SCRATCH_TEMP_VARIABLE, VAR_TYPE_KIND) < index)
+        VAR_B(SCRATCH_TEMP_VARIABLE, VAR_TYPE_KIND) = (u8)index;
+    return NEW_PLAIN_CODE_NODE(LEAF_OPCODE_KIND_OFFSET_AT(index) + OPC_VAR_B, SCRATCH_TEMP_VARIABLE, value);
+}
+
+/* before op value, records a spill (history action 4) of every 8087 stack level not yet
+   spilled, each into its own pooled temporary */
+void SPILL_EVAL_STACK_TO_TEMPS(u16 value)
+{
+    for (i16 level = EVAL_STACK_TOP; level > EVAL_STACK_SPILLED; level--) {
+        u16 node = POOL_ALLOC(REG_HISTORY_POOL_SEG_P, RHIST_RECSIZE);
+        RHIST_B(node, RHIST_ACTION) = RHA_SPILL;
+        RHIST_W(node, RHIST_INSN_INDEX) = value;
+        RHIST_B(node, RHIST_IS_WORD) = 0;
+        RHIST_B(node, RHIST_REGISTER) = 0;
+        RHIST_W(node, RHIST_VALUE_OP) = EVAL_STACK_VALUES_AT(level * 2);
+        u16 temp = ACQUIRE_POOLED_NODE();
+        RHIST_W(node, RHIST_PARTNER) = temp;
+        EVAL_STACK_TEMP_NODES_AT(level * 2) = RHIST_W(node, RHIST_PARTNER);
+    }
+    EVAL_STACK_SPILLED = EVAL_STACK_TOP;
+}
+
+/* op value when its result is a value on the 8087 stack (an 8087 op not folded into an
+   operand, looking through OPC_JOINED_VALUE to the value it yields), else 0 */
+u16 FPU_STACK_OPERAND_OR_ZERO(u16 value)
+{
+    if (!value)
+        return 0;
+    u16 slot = value << 2;
+    while (COP_B(slot, COP_OPCODE) == OPC_JOINED_VALUE) {
+        slot = OPND_W(slot, OPND_RIGHT) << 2;
+        value = OPND_W(slot, OPND_LEFT);
+        slot = value << 2;
+    }
+    if (COP_B(slot, COP_FLAGS) & COPF_IN_OPERAND)
+        return 0;
+    if (OP_FLAGS(COP_B(slot, COP_OPCODE)) & OPDF_FPU)
+        return value;
+    return 0;
+}
+
+/* before op second, records the reload (history action 5) of spilled value first from the
+   top spilled level's temporary, which is released.  RHIST_REGISTER is 1 when unspilled
+   values remain above it, so the replay sets SWAP_OPCODE_FLAG */
+void RELOAD_SPILLED_EVAL_ENTRY(u16 first, u16 second)
+{
+    u16 node = POOL_ALLOC(REG_HISTORY_POOL_SEG_P, RHIST_RECSIZE);
+    RHIST_B(node, RHIST_ACTION) = RHA_RELOAD;
+    RHIST_W(node, RHIST_INSN_INDEX) = second;
+    RHIST_B(node, RHIST_IS_WORD) = 0;
+    RHIST_B(node, RHIST_REGISTER) = EVAL_STACK_SPILLED < EVAL_STACK_TOP;
+    RHIST_W(node, RHIST_VALUE_OP) = first;
+    RHIST_W(node, RHIST_PARTNER) = EVAL_STACK_TEMP_NODES_AT(EVAL_STACK_SPILLED * 2);
+    RELEASE_POOLED_NODE(RHIST_W(node, RHIST_PARTNER));
+    EVAL_STACK_SPILLED--;
+}
+
+/* op node (a record offset) at op number value consumes its 8087 operands: right, then
+   left (not for OPC_JOINED_VALUE), each reloaded first if it was spilled */
+void POP_EVAL_STACK_OPERANDS(u16 node, u16 value)
+{
+    i16 level = EVAL_STACK_TOP;
+    u16 second = OPND_W(node, OPND_RIGHT);
+    if (COP_B(node, COP_OPCODE) == OPC_JOINED_VALUE)
+        second = OPND_W(second << 2, OPND_LEFT);
+    second = FPU_STACK_OPERAND_OR_ZERO(second);
+    if (second) {
+        if (EVAL_STACK_SPILLED == level)
+            RELOAD_SPILLED_EVAL_ENTRY(second, value);
+        --level;
+    }
+    u16 first = FPU_STACK_OPERAND_OR_ZERO(OPND_W(node, OPND_LEFT));
+    if (first && COP_B(node, COP_OPCODE) != OPC_JOINED_VALUE) {
+        if (EVAL_STACK_SPILLED == level)
+            RELOAD_SPILLED_EVAL_ENTRY(first, value);
+        --level;
+    }
+    EVAL_STACK_TOP = level;
 }

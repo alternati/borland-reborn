@@ -1,5 +1,5 @@
 /* runtime.c: port material, no original: the scratch area for address-taken locals
-   (port.h), and calls through BCC's code pointers (calls.h). */
+   (port.h), and calls through TCC's code pointers (calls.h). */
 #include <string.h>
 #include "port.h"
 #include "variadic.h"
@@ -11,8 +11,9 @@ static u16 scratch_top;
 
 #ifdef PORT_NATIVE
 #include <stdlib.h>
-/* BCC_SCRATCH_FILL=n (native build): new locals filled with byte n, to find code that reads
-   a local the original never set (its value is then the original's stack garbage) */
+/* TCC_SCRATCH_FILL=n (native build; bc20/port's BCC_SCRATCH_FILL): new locals filled with
+   byte n, to find code that reads a local the original never set (its value is then the
+   original's stack garbage) */
 static int scratch_fill = -2;
 #endif
 
@@ -22,7 +23,7 @@ farptr scratch_alloc(u16 bytes)
     scratch_top += (bytes + 1) & ~1u;
 #ifdef PORT_NATIVE
     if (scratch_fill == -2)
-        scratch_fill = getenv("BCC_SCRATCH_FILL") ? atoi(getenv("BCC_SCRATCH_FILL")) : -1;
+        scratch_fill = getenv("TCC_SCRATCH_FILL") ? atoi(getenv("TCC_SCRATCH_FILL")) : -1;
     if (scratch_fill >= 0)
         memset(at(p), scratch_fill, bytes);
 #endif

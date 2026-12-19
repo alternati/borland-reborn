@@ -44,7 +44,14 @@
    DECLARE_TAG_SYMBOL, NEW_RECORD_TYPE, LOOKUP_OR_DECLARE_TAG, PARSE_RECORD_SPECIFIER,
    ACCEPT_TYPE_WORD, PARSE_POINTER_DECLARATOR, PARSE_ARRAY_DECLARATOR,
    PARSE_FUNCTION_DECLARATOR, ATTACH_DECLARATOR_BASE, PARSE_DECLARATOR (1.01's differences in
-   the comment above each). */
+   the comment above each).
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it: ADD_CV_QUALIFIERS
+   (1.01: a kind above TK_LDOUBLE copied by COPY_TYPE_RECORD, the others from C9_TYPE_GRID).
+
+   Stage 10d fixes a latent error of part 3: PARSE_ENUM_SPECIFIER read the tag's name at 2.0's
+   offset 9 of its token copy; 1.01's 20-byte token record has it at 10 (an `enum name`
+   inside a class body hung BCC_TYPE_PRIMARY on a garbage symbol chain). */
 #include <string.h>
 #include "port.h"
 #include "data.h"
@@ -191,19 +198,6 @@ u8 IS_VOID_PARAM_LIST(void)
 
 struct Spec { i8 first, second, third; };
 
-static struct Spec spec_at(farptr p)
-{
-    struct Spec s = { SB(p), SB(fp_add(p, 1)), SB(fp_add(p, 2)) };
-    return s;
-}
-
-static void store_spec(farptr p, struct Spec s)
-{
-    SB(p) = s.first;
-    SB(fp_add(p, 1)) = s.second;
-    SB(fp_add(p, 2)) = s.third;
-}
-
 /* a run of modifier keywords, added to a copy of the triple (high: third and a pad byte,
    low: first and second), which is returned.  Two calling conventions, two distances, a
    repeated flag, or interrupt with near are conflicting modifiers.  1.01: the copy comes
@@ -325,7 +319,8 @@ void PARSE_DECL_SPECIFIERS(u16 context, farptr kind, farptr modifier1, farptr mo
                 PRIMARY = 0x31;
                 B(named) = 1;
                 u16 symbol = LOOKUP_NAME((u16)CURRENT_TOKEN_VALUE);
-                store_spec(spec, spec_at(MK_FP(SYMBOL_POOL_SEG, symbol + SYM_STORAGE)));
+                /* 1.01 -a: a struct C16Spec is 4 bytes, and the copy takes the pad byte too */
+                memmove(at(spec), at(MK_FP(SYMBOL_POOL_SEG, symbol + SYM_STORAGE)), 4);
                 if (W(result) && ((CONSTANT && (TB(W(result), TYPE_ATTRS) & 1)) || (CHANGING && (TB(W(result), TYPE_ATTRS) & 2))))
                     REPORT_CURRENT_TOKEN(MSG_HAS_ALREADY_BEEN);
                 ADVANCE_TOKEN();
@@ -366,7 +361,7 @@ u16 PARSE_ENUM_SPECIFIER(void)
         if (PARAM_LIST_DEPTH)
             REPORT_DIAGNOSTIC(MSG_DECLARE_PRIOR_USE, FORMAT_TYPE(result), 0);
     } else if (present) {
-        u16 symbol = BCC_TYPE_PRIMARY(W(fp_add(token, 9)));
+        u16 symbol = BCC_TYPE_PRIMARY(W(fp_add(token, 10)));    /* 1.01: token.name at 10 (2.0: 9) */
         if (!symbol)
             REPORT_TOKEN_DIAGNOSTIC(token, MSG_UNDEFINED_SYMBOL);
         else if (T(S(symbol, SYM_TYPE), TYPE_KIND) == 0x15)
@@ -1253,4 +1248,28 @@ void PARSE_DECLARATOR(u16 initial, u16 mode, farptr type, farptr name, farptr sc
     }
 done:
     scratch_release(mark);
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: absent) ---- */
+
+/* type with volatile (second) and/or const (first) added.  Basic types (TK_LDOUBLE and
+   below) come from the fixed table C9_TYPE_GRID[2][2][13], others are copied with the
+   qualifiers set.  1.01: no sharing of equal qualified types (2.0's INTERN_QUALIFIED_TYPE) */
+u16 ADD_CV_QUALIFIERS(u16 type, u8 second, u8 first)
+{
+    second = second || (TB(type, TYPE_ATTRS) & TA_VOLATILE);
+    first = first || (TB(type, TYPE_ATTRS) & TA_CONST);
+    if (((TB(type, TYPE_ATTRS) & TA_VOLATILE) != 0) == second && ((TB(type, TYPE_ATTRS) & TA_CONST) != 0) == first)
+        return type;
+    if ((i16)T(type, TYPE_KIND) > TK_LDOUBLE) {
+        u16 result = COPY_TYPE_RECORD(type);
+        if (second)
+            TB(result, TYPE_ATTRS) |= TA_VOLATILE;
+        if (first)
+            TB(result, TYPE_ATTRS) |= TA_CONST;
+        return result;
+    }
+    i16 row = second ? 0 : 1;
+    i16 column = first ? 0 : 1;
+    return C9_TYPE_GRID_AT((row * 2 + column) * 13 + T(type, TYPE_KIND));
 }

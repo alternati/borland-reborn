@@ -66,6 +66,13 @@ def call_graph():
         for m in genadapters.HEAD.finditer(re.sub(r"/\*.*?\*/", " ", text, flags=re.S)):
             if m.group(2) not in genadapters.KEYWORDS:
                 where.setdefault(m.group(2), path)
+        # a function returning a function pointer, whose name is inside the declarator
+        # (RVECT.C's RTL_GETVECT: "void interrupt (far * far pascal RTL_GETVECT(int))()"),
+        # which HEAD does not see: without it no call graph names it, and the recorder ran
+        # through it (stage 10d: COMPILER_MAIN_ENTRY's records had no RTL_GETVECT call)
+        for m in re.finditer(r"^(?!extern|typedef|\s)[^;{}\n]*\(\s*far\s*\*\s*far\s+pascal\s+([A-Za-z_]\w*)\s*\([^;{}]*\)\s*\)\s*\([^;{}]*\)\s*\{",
+                             re.sub(r"/\*.*?\*/", " ", text, flags=re.S), re.M):
+            where.setdefault(m.group(1), path)
     names = set(where)
     for name in names:
         size[name] = row_size.get(offsets.get(name), 0)

@@ -16,6 +16,58 @@
 #include "data.h"
 #include "pool.h"
 #include "protos.h"
+#include "explain.h"
+
+/* Stage 10c part 8, written from 1.01's source (bc20/port's C beside it).
+
+   generates and outputs the machine code of the current function from its flow-block
+   list.  1.01 calls the jump and cross-jump passes through their overlay stubs
+   (RESOLVE_JUMP_TARGETS_STUB, CROSS_JUMP_PASS_STUB); the port calls the translated passes,
+   which the recorder runs through as it runs through the stubs; no
+   Windows modes, so locals always start at 0 and FRAME_LOCALS_SIZE is not adjusted (2.0
+   keeps a word below BP for the Windows prologue) */
+void GENERATE_FUNCTION_CODE(farptr value)
+{
+    EXPLAIN("function name=%s", explain_symbol(CODEGEN_FUNCTION_SYMBOL));
+    BACKEND_NOOP_HOOK();
+    if (OPTIMIZE_ENABLED) {
+        RESOLVE_JUMP_TARGETS();
+        OPTIMIZE_JUMPS();
+    }
+    BEGIN_CODE_STREAM();
+    LOWER_SWITCHES();
+    if (OPTIMIZE_ENABLED)
+        SIMPLIFY_ZERO_CONST_INSNS();
+    TALLY_WEIGHTED_USES();
+    if (OPTION_REGISTER_VARS) {
+        u16 saved = RESERVE_ALL_REGISTERS();
+        ASSIGN_REGISTER_VARIABLES();
+        RESTORE_RESERVED_REGISTERS(saved);
+    }
+    MAP_SEGMENTS_MARK_OPERANDS();
+    ALLOCATE_REGISTERS(1);
+    if (OPTION_REGISTER_VARS)
+        ASSIGN_REGISTER_VARIABLES();
+    RESOLVE_STACK_BALANCE();
+    if (OPTIMIZE_ENABLED) {
+        CROSS_JUMP_PASS();
+        ELIMINATE_REDUNDANT_LOADS();
+    }
+    /* ASSIGN_LOCAL_OFFSETS runs twice over the scope tree: first for variables of up to 10
+       bytes, nearest to BP, then for the larger ones below them */
+    if (FUNCTION_OUTER_SCOPE_BLOCK) {
+        ASSIGN_LOCAL_OFFSETS(FUNCTION_OUTER_SCOPE_BLOCK, 0, 0);
+        ASSIGN_LOCAL_OFFSETS(FUNCTION_OUTER_SCOPE_BLOCK, (u16)-FRAME_LOCALS_SIZE, 1);
+        COMPUTE_PARAMS_SIZE();
+    }
+    EMIT_PROLOGUE();
+    EMIT_FUNCTION_BODY();
+    EMIT_EPILOGUE(FP_SEG(value), FP_OFF(value));
+    EMIT_SWITCH_TABLES();
+    SHRINK_JUMPS_AND_EMIT();
+    RELEASE_VARIABLE_TABLE();
+    CLEAR_VARIABLE_TABLE();
+}
 
 /* empty; called first by GENERATE_FUNCTION_CODE */
 void BACKEND_NOOP_HOOK(void)

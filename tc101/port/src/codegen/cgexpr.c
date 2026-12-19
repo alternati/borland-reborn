@@ -223,3 +223,836 @@ i8 SEGMENT_REGISTER_CODE(u16 value)
     default: return (i8)0xFF;
     }
 }
+
+/* Stage 10c part 8 carries, written from 1.01's source with bc20/port's cgexpr.c beside it
+   (carry.tsv: similar): GENERATE_EXPRESSION, EMIT_RETURN_VALUE, EMIT_TEST_ZERO,
+   EMIT_COMPARE, FLAGS_BIT_TEST_JUMP_KIND, COMPARE_OP_TO_JUMP, EMIT_STACK_CHECK,
+   PUSH_STRUCT_VALUE, GENERATE_STRUCT_ASSIGN, EMIT_HELPER_CALL, EMIT_OPERATOR_HELPER,
+   GENERATE_DEREF_OF_ADDRESS, GENERATE_POST_DECREMENT, GENERATE_POST_INCREMENT,
+   GENERATE_ADDRESS_OF.  1.01: EOP_KEEP_LEFT is generated here (left for the value, right
+   for its side effects); no _FLAGS assignment case (the value is stored at DS:0) and no
+   _FLAGS test in the compound-assignment check (the register index is asked for twice);
+   a long shift count is the constant's low word only; no Windows test in the stack check;
+   GENERATE_DEREF_OF_ADDRESS reads a large object with one load op of first's kind and
+   takes bytes 1 and 3 as AH and DH (OPC_REG_W with 1 and 3); post-increment and decrement
+   of a huge pointer always call a helper; GENERATE_STRUCT_ASSIGN returns 0 when the value
+   is not wanted. */
+#include "codeop.h"
+#include "backend.h"
+#include "stack.h"
+
+#define HUGE_PTR_AHSHIFT_MODE SB(HUGE_PTR_AHSHIFT_MODE_P)
+#define IS_FLOAT(kind) (EXPR_FLAGS_AT(kind) & KF_FLOATING)
+#define MM_TINY 0
+#define MM_COMPACT 3
+#define MM_LARGE 4
+#define MM_HUGE 5
+#define CC_INTERRUPT 4
+#define OPTION_MEMORY_MODEL B(OPTION_MEMORY_MODEL_P)
+
+static u16 expand_compound(u16 node) { return (u16)CALL_FAR(EXPAND_COMPOUND_ASSIGN_HOOK, A16(node)); }
+static u16 symbol_index(u16 symbol) { return (u16)CALL_FAR(SYMBOL_INDEX_HOOK, A16(symbol)); }
+static u16 int_type(void) { return (u16)CALL_FAR(MODE_HOOK, A16(TK_INT)); }
+static u16 new_const(u16 type, u16 value)
+{
+    return (u16)CALL_FAR(NEW_CONST_NODE_HOOK, A16(type), A16(0), A16(value));
+}
+static u16 new_expr(u16 op, u16 type, u16 left, u16 right)
+{
+    return (u16)CALL_FAR(NEW_EXPR_NODE_HOOK, A16(op), A16(type), A16(left), A16(right));
+}
+static u16 declare_named_global(u16 name, u16 flag)
+{
+    return (u16)CALL_FAR(DECLARE_NAMED_GLOBAL_HOOK, A16(name), A16(flag));
+}
+
+/* the comma list at node, whose left operand is a comma too: the left-leaning chain is
+   reversed in place so the left-most expression is generated first, each for its side
+   effects; the last one gives the value */
+static u32 generate_comma_list(u16 node)
+{
+    u16 last = node;
+    u16 item = LEFT(node);
+    u16 previous = node, first;
+    for (;;) {
+        first = LEFT(item);
+        u16 old_right = RIGHT(item);
+        RIGHT(item) = previous;
+        LEFT(item) = old_right;
+        previous = item;
+        if (!first || OP(first) != EOP_COMMA)
+            break;
+        item = first;
+    }
+    GENERATE_EXPRESSION(first, 1);
+    node = previous;
+    do {
+        EXPR_SC(node, EXPR_NODE_FLAGS) = -1;
+        GENERATE_EXPRESSION(LEFT(node), 1);
+        u16 next = RIGHT(node);
+        RIGHT(node) = LEFT(node);
+        LEFT(node) = first;
+        first = node;
+        node = next;
+    } while (node != last);
+    EXPR_SC(node, EXPR_NODE_FLAGS) = -1;
+    return GENERATE_EXPRESSION(RIGHT(node), 1);
+}
+
+/* a ?: node as a value, generated with blocks: the condition jumps to the second arm, each
+   arm ends with OPC_ARM_VALUE (the value carried to the join), and the join's
+   OPC_JOINED_VALUE is the result.  OPC_LOST_REGS with 1055h first frees the registers, so
+   both arms start from the same state */
+static u32 generate_conditional(u16 node)
+{
+    u16 first_expression = LEFT(RIGHT(node));
+    u8 expression_kind = (u8)KIND(first_expression);
+    u16 second_expression = RIGHT(RIGHT(node));
+    u16 item = CURRENT_CODE_BLOCK;
+    u16 join_label = NEW_LABEL();
+    u16 alternate_label = NEW_LABEL();
+    u32 left = 0, right = 0;
+    u16 low = 0, high = 0;
+    constant(OPC_LOST_REGS, 0x1055);
+    close_ops(item);
+    u16 temporary = NEW_BRANCH_BLOCK(0, LEFT(node), alternate_label, 0, 0, 0, 0);
+    JOIN_BLOCK_CHAINS(item, temporary);
+    temporary = NEW_BLOCK();
+    CURRENT_CODE_BLOCK = temporary;
+    if (expression_kind != TK_VOID) {
+        left = GENERATE_EXPRESSION(first_expression, 1);
+        u16 left_low = NEW_CODE_NODE(OPC_ARM_VALUE, 0, LO(left), 0);
+        u16 left_high = HI(left);
+        if (left_high)
+            left_high = NEW_CODE_NODE(OPC_ARM_VALUE, 0, left_high, 0);
+        left = PAIR(left_low, left_high);
+    } else
+        GENERATE_EXPRESSION(first_expression, 0);
+    close_ops(CURRENT_CODE_BLOCK);
+    JOIN_BLOCK_CHAINS(item, temporary);
+    JOIN_BLOCK_CHAINS(item, NEW_JUMP_BLOCK(join_label, 0, 0, 0, 0));
+    JOIN_BLOCK_CHAINS(item, alternate_label);
+    temporary = NEW_BLOCK();
+    CURRENT_CODE_BLOCK = temporary;
+    if (expression_kind != TK_VOID) {
+        right = GENERATE_EXPRESSION(second_expression, 1);
+        u16 right_low = NEW_CODE_NODE(OPC_ARM_VALUE, 0, LO(right), LO(left));
+        u16 right_high = HI(right);
+        if (right_high)
+            right_high = NEW_CODE_NODE(OPC_ARM_VALUE, 0, right_high, HI(left));
+        right = PAIR(right_low, right_high);
+    } else
+        GENERATE_EXPRESSION(second_expression, 0);
+    close_ops(CURRENT_CODE_BLOCK);
+    JOIN_BLOCK_CHAINS(item, temporary);
+    JOIN_BLOCK_CHAINS(item, join_label);
+    temporary = NEW_BLOCK();
+    CURRENT_CODE_BLOCK = temporary;
+    JOIN_BLOCK_CHAINS(item, temporary);
+    if (expression_kind != TK_VOID) {
+        low = NEW_CODE_NODE(OPC_JOINED_VALUE, 0, LO(left), LO(right));
+        if (HI(left))
+            high = NEW_CODE_NODE(OPC_JOINED_VALUE, 0, HI(left), HI(right));
+    }
+    return PAIR(low, high);
+}
+
+/* a long shift by the constant 16 or 1, done inline: by 16 the words just move (CWD fills
+   the high word for a signed right shift); by 1 a shift of one word and a
+   rotate-through-carry of the other */
+static u32 generate_long_shift(u16 node, u16 count)
+{
+    u32 left = GENERATE_EXPRESSION(LEFT(node), 1);
+    u16 low, high;
+    if (count == 0x10) {
+        if (OP(node) == EOP_SHL) {
+            high = LO(left);
+            low = constant(OPC_CONST_W, 0);
+        } else if (KIND(node) == TK_ULONG) {
+            low = HI(left);
+            high = constant(OPC_CONST_W, 0);
+        } else {
+            low = NEW_CODE_NODE(OPC_CWD, 0, HI(left), 0);
+            high = constant(OPC_FROM_DX, 0);
+        }
+    } else {
+        u16 item = constant(OPC_CONST_B, count);
+        if (OP(node) == EOP_SHL) {
+            low = NEW_CODE_NODE(OPC_SHL_W, 0, LO(left), item);
+            high = NEW_CODE_NODE(OPC_RCL, 0, HI(left), item);
+        } else {
+            high = NEW_CODE_NODE(KIND(node) == TK_ULONG ? OPC_SHR_W : OPC_SAR_W, 0, HI(left), item);
+            low = NEW_CODE_NODE(OPC_RCR, 0, LO(left), item);
+        }
+    }
+    return PAIR(low, high);
+}
+
+/* generates expression input (see the file's overview).  Small structs (up to 4 bytes) are
+   handled as integers and enums as int.  Compound assignments to segment register
+   pseudo-variables or awkward targets are first rewritten by EXPAND_COMPOUND_ASSIGN_HOOK
+   into x = x op y */
+u32 GENERATE_EXPRESSION(u16 input, u16 mode)
+{
+    STACK_CHECK(GENERATE_EXPRESSION);     /* if(_SP<STACK_FLOOR) REPORT_FATAL(MSG_OUT_MEMORY): native/stack.c */
+    u16 node = input, item, temporary;
+    if (KIND(node) == TK_UNDEFINED)
+        return 0;
+    if ((KIND(node) == TK_STRUCT || KIND(node) == TK_UNION) && size_of_type(EXPR_W(node, EXPR_TYPE)) <= 4)
+        NARROW_STRUCT_TO_SCALAR(node);
+    else if (KIND(node) == TK_ENUM)
+        KIND(node) = TK_INT;
+    if ((i16)OP(node) >= EOP_ADD_ASSIGN && (i16)OP(node) <= EOP_XOR_ASSIGN) {
+        if (OP(LEFT(node)) == EOP_REGISTER && symbol_index(LEFT(LEFT(node))) >= REG_ES
+            && symbol_index(LEFT(LEFT(node))) <= REG_SS)
+            node = expand_compound(node);
+        else if (OP(LEFT(node)) == EOP_BITFIELD)
+            return UNSET_PASS(GENERATE_BITFIELD_OP_ASSIGN(node, mode));
+    }
+    switch (OP(node)) {
+    case EOP_CAST:
+        if (KIND(node) == TK_VOID)
+            return UNSET_PASS(GENERATE_EXPRESSION(LEFT(node), mode));
+        break;
+    case EOP_BITFIELD:
+        return (u32)GENERATE_BITFIELD_LOAD(node);
+    case EOP_KEEP_LEFT: {
+        EXPR_SC(node, EXPR_NODE_FLAGS) = -1;
+        u32 value = GENERATE_EXPRESSION(LEFT(node), mode);
+        GENERATE_EXPRESSION(RIGHT(node), 0);
+        return value;
+    }
+    case EOP_COMMA:
+        EXPR_SC(node, EXPR_NODE_FLAGS) = -1;
+        if (OP(LEFT(node)) == EOP_COMMA)
+            return generate_comma_list(node);
+        break;
+    case EOP_DEREF: {
+        item = LEFT(node);
+        if (KIND(item) == TK_SEG_PTR) {
+            u32 pointer = GENERATE_EXPRESSION(item, 1);
+            u16 high = LO(pointer);
+            u16 low = constant(OPC_CONST_W, 0);
+            return GENERATE_INDIRECT_LOAD(node, high, low);
+        }
+        if (OP(item) == EOP_ADDR)
+            return GENERATE_DEREF_OF_ADDRESS(node, LEFT(item), 0);
+        if (OP(item) == EOP_ADD && OP(LEFT(item)) == EOP_ADDR && OP(RIGHT(item)) == EOP_CONST)
+            return GENERATE_DEREF_OF_ADDRESS(node, LEFT(LEFT(item)), LEFT(RIGHT(item)));
+        u32 pointer = GEN_DEREF_FAR_ADD_ASSIGN(item);
+        if (!LO(pointer))
+            pointer = GENERATE_EXPRESSION(item, 1);
+        return GENERATE_INDIRECT_LOAD(node, HI(pointer), LO(pointer));
+    }
+    case EOP_ASSIGN:
+        if (KIND(node) == TK_UNION || KIND(node) == TK_STRUCT)
+            return GENERATE_STRUCT_ASSIGN(node, mode);
+        if (OP(LEFT(node)) == EOP_BITFIELD)
+            return UNSET_PASS(GENERATE_BITFIELD_STORE(LEFT(node), RIGHT(node), mode));
+        if (IS_FLOAT(KIND(node))) {
+            item = RIGHT(node);
+            if (OP(item) == EOP_CAST) {
+                u16 child = LEFT(item);
+                if (IS_FLOAT(KIND(child)))
+                    RIGHT(node) = child;
+            }
+        }
+        break;
+    case EOP_ADDR:
+        if (IS_FLOAT(KIND(LEFT(node))))
+            CODE_OUTPUT_FLAGS |= 2;
+        return UNSET_PASS(GENERATE_ADDRESS_OF(LEFT(node), (u8)KIND(node)));
+    case EOP_POSTINC:
+        if (IS_FLOAT(KIND(node)))
+            return GEN_FLOAT_POSTINC_DEC(node, mode);
+        if (OP(LEFT(node)) == EOP_BITFIELD)
+            return UNSET_PASS(GENERATE_BITFIELD_INC_DEC(node, mode));
+        return GENERATE_POST_INCREMENT(node);
+    case EOP_DIV:
+    case EOP_MOD: {
+        /* long division and remainder: both operands are pushed (right first, high word
+           first) and the helper from OPERATOR_HELPER_NAME_TABLE is called; it pops its 8
+           bytes (OPC_CALLEE_POPPED) and returns the result in DX:AX.  OPC_LOST_REGS with
+           55h first frees AX, DX, BX and CX */
+        if (KIND(node) != TK_LONG && KIND(node) != TK_ULONG)
+            break;
+        constant(OPC_LOST_REGS, 0x55);
+        u32 value = GENERATE_EXPRESSION(RIGHT(node), 1);
+        NEW_CODE_NODE(OPC_PUSH_W, 0, HI(value), 0);
+        NEW_CODE_NODE(OPC_PUSH_W, 0, LO(value), 0);
+        value = GENERATE_EXPRESSION(LEFT(node), 1);
+        NEW_CODE_NODE(OPC_PUSH_W, 0, HI(value), 0);
+        NEW_CODE_NODE(OPC_PUSH_W, 0, LO(value), 0);
+        EMIT_OPERATOR_HELPER(node);
+        constant(OPC_CALLEE_POPPED, 8);
+        u16 low = constant(OPC_FROM_AX, 0);
+        u16 high = constant(OPC_FROM_DX, 0);
+        return PAIR(low, high);
+    }
+    case EOP_POSTDEC:
+        if (IS_FLOAT(KIND(node)))
+            return GEN_FLOAT_POSTINC_DEC(node, mode);
+        if (OP(LEFT(node)) == EOP_BITFIELD)
+            return UNSET_PASS(GENERATE_BITFIELD_INC_DEC(node, mode));
+        return GENERATE_POST_DECREMENT(node);
+    case EOP_DIV_ASSIGN:
+    case EOP_MOD_ASSIGN:
+        if ((i16)KIND(node) >= TK_SHORT && (i16)KIND(node) <= TK_UINT) {
+            node = expand_compound(node);
+            break;
+        }
+        /* fall through */
+    case EOP_MUL_ASSIGN:
+    case EOP_SHL_ASSIGN:
+    case EOP_SHR_ASSIGN:
+        if (IS_FLOAT(KIND(node)) && ((i16)OP(LEFT(node)) > EOP_ELLIPSIS || mode)) {
+            node = expand_compound(node);
+            break;
+        }
+        if (KIND(node) == TK_LONG || KIND(node) == TK_ULONG)
+            node = expand_compound(node);
+        break;
+    case EOP_ADD_ASSIGN:
+    case EOP_SUB_ASSIGN:
+        if (IS_FLOAT(KIND(node)) && ((i16)OP(LEFT(node)) > EOP_ELLIPSIS || mode)) {
+            node = expand_compound(node);
+            break;
+        }
+        if (!HUGE_PTR_AHSHIFT_MODE && KIND(node) == TK_HUGE_PTR) {
+            u16 pointer = (u16)CALL_FAR(DECAY_TO_POINTER_HOOK, A16(EXPR_W(LEFT(node), EXPR_TYPE)),
+                                        A16(LEFT(node)), A16(1));
+            LEFT(node) = pointer;
+        }
+        break;
+    case EOP_SHL:
+    case EOP_SHR:
+        if (KIND(node) != TK_LONG && KIND(node) != TK_ULONG)
+            break;
+        if (OP(RIGHT(node)) != EOP_CONST)
+            break;
+        temporary = EXPR_W(RIGHT(node), EXPR_VALUE);
+        if (temporary != 0x10 && temporary != 1)
+            break;
+        return generate_long_shift(node, temporary);
+    case EOP_CALL:
+        return (u32)GENERATE_CALL(node, mode);
+    case EOP_NOT: {
+        u16 operation = OP(LEFT(node));
+        if (operation != EOP_OROR && operation != EOP_ANDAND && (i16)KIND(LEFT(node)) <= TK_UINT)
+            break;
+    }
+        /* fall through */
+    case EOP_EQ: case EOP_NE: case EOP_GT: case EOP_LT: case EOP_GE: case EOP_LE:
+    case EOP_ANDAND: case EOP_OROR:
+        /* a comparison or logical operator used as a value becomes cond ? 1 : 0 */
+        item = new_const(int_type(), 1);
+        temporary = new_const(int_type(), 0);
+        temporary = new_expr(EOP_COLON, EXPR_W(item, EXPR_TYPE), item, temporary);
+        node = new_expr(EOP_QUESTION, EXPR_W(item, EXPR_TYPE), node, temporary);
+        /* fall through */
+    case EOP_QUESTION:
+        return generate_conditional(node);
+    }
+    /* rewritten nodes deliberately reach here without being dispatched again */
+    if ((OP(node) == EOP_DIV || OP(node) == EOP_MOD) && (KIND(node) == TK_LONG || KIND(node) == TK_ULONG))
+        constant(OPC_LOST_REGS, 0x55);
+    return GENERATE_OPERATOR(node);
+}
+
+/* generates return node and moves the value where the caller expects it: AX
+   (OPC_TO_AX_DX with the low word only), DX:AX for longs and far pointers, the 8087 for
+   floats (OPC_FPU_ARG) */
+void EMIT_RETURN_VALUE(u16 node)
+{
+    u32 result = GENERATE_EXPRESSION(LABEL_REGISTER_NEED(node), 1);
+    switch (KIND(node)) {
+    case TK_LONG: case TK_ULONG: case TK_FAR_PTR: case TK_HUGE_PTR:
+        NEW_CODE_NODE(OPC_TO_AX_DX, 0, LO(result), HI(result));
+        break;
+    case TK_FLOAT: case TK_DOUBLE: case TK_LDOUBLE:
+        NEW_CODE_NODE(OPC_FPU_ARG, 0, LO(result), 0);
+        break;
+    default:
+        NEW_CODE_NODE(OPC_TO_AX_DX, 0, LO(result), 0);
+        break;
+    }
+}
+
+/* generates node and sets the CPU flags for a test against zero: OR of the two words of a
+   long or far pointer; TEST of the operands of an AND node; nothing extra when the last
+   operation already set the flags (RESULT_SETS_FLAGS); otherwise CMP with 0; floating
+   values are compared with 0.0 on the 8087 (GEN_FPU_COMPARE with FLDZ) */
+void EMIT_TEST_ZERO(u16 node)
+{
+    node = LABEL_REGISTER_NEED(node);
+    u32 first, second;
+    switch (KIND(node)) {
+    case TK_LONG: case TK_ULONG: case TK_FAR_PTR: case TK_HUGE_PTR:
+        first = GENERATE_EXPRESSION(node, 1);
+        NEW_CODE_NODE(OPC_OR_W, 0, LO(first), HI(first));
+        break;
+    case TK_SHORT: case TK_USHORT: case TK_INT: case TK_UINT: case TK_NEAR_PTR: case TK_SEG_PTR:
+    case TK_CHAR: case TK_UCHAR: {
+        int word = KIND(node) > TK_UCHAR;
+        if (OP(node) == EOP_AND) {
+            u16 other = RIGHT(node), left = LEFT(node);
+            if (EXPR_SC(node, EXPR_NODE_FLAGS) > 0) {
+                first = GENERATE_EXPRESSION(other, 1);
+                second = GENERATE_EXPRESSION(left, 1);
+            } else {
+                first = GENERATE_EXPRESSION(left, 1);
+                second = GENERATE_EXPRESSION(other, 1);
+            }
+            NEW_CODE_NODE(word ? OPC_TEST_W : OPC_TEST_B, 0, LO(first), LO(second));
+        } else if (!RESULT_SETS_FLAGS(node)) {
+            first = GENERATE_EXPRESSION(node, 1);
+            u16 value = constant(word ? OPC_CONST_W : OPC_CONST_B, 0);
+            NEW_CODE_NODE(word ? OPC_CMP_W : OPC_CMP_B, 0, LO(first), value);
+        } else
+            GENERATE_EXPRESSION(node, 1);
+        break;
+    }
+    case TK_FLOAT: case TK_DOUBLE: case TK_LDOUBLE:
+        first = GENERATE_EXPRESSION(node, 1);
+        GEN_FPU_COMPARE(LO(first), NEW_CODE_NODE(OPC_FLDZ, 0, 0, 0));
+        break;
+    }
+}
+
+/* generates the operands left and right of comparison node: the right one first when the
+   node's need byte is not negative */
+static void generate_pair(u16 node, u16 left, u16 right, u32 *first, u32 *second)
+{
+    if (EXPR_SC(node, EXPR_NODE_FLAGS) < 0) {
+        *first = GENERATE_EXPRESSION(left, 1);
+        *second = GENERATE_EXPRESSION(right, 1);
+    } else {
+        *second = GENERATE_EXPRESSION(right, 1);
+        *first = GENERATE_EXPRESSION(left, 1);
+    }
+}
+
+static int is_zero_constant(u16 node)
+{
+    return OP(node) == EOP_CONST && EXPR_UL(node, EXPR_LEFT) == 0;
+}
+
+/* ends the current block with: if comparison node holds, jump to block target.  Operands
+   are swapped (and the operator mirrored) so an immediate ends up on the right.  32-bit
+   comparisons compare the high words first in their own block (with CNF_PENDING so live
+   values flow on) and jump or fall to a low-word comparison done unsigned; a test against
+   0 uses EMIT_TEST_ZERO; (_FLAGS & bit) ==/!= 0 becomes a direct jump on that flag;
+   floating comparisons use GEN_FPU_COMPARE; huge pointers are compared by a helper
+   (STR_PCMP) */
+void EMIT_COMPARE(u16 node, u16 target)
+{
+    u32 first, second;
+    node = LABEL_REGISTER_NEED(node);
+    u16 kind = OP(node);
+    u16 left = LEFT(node), right = RIGHT(node);
+    if (!IS_IMMEDIATE_OPERAND(right) &&
+        (IS_IMMEDIATE_OPERAND(left) || (EXPR_SC(node, EXPR_NODE_FLAGS) > 0 && OP(left) != EOP_REGISTER))) {
+        u16 swap = left;
+        left = right;
+        right = swap;
+        kind = MIRROR_COMPARE_OP(kind);
+        EXPR_SC(node, EXPR_NODE_FLAGS) = (i8)-EXPR_SC(node, EXPR_NODE_FLAGS);
+    }
+    u16 original = kind;
+    i16 type = (i16)KIND(left);
+    kind = (u16)COMPARE_OP_TO_JUMP(kind, type);
+    u16 saved = CURRENT_CODE_BLOCK;
+    switch (KIND(left)) {
+    case TK_LONG: case TK_ULONG: case TK_FAR_PTR: {
+        if (OP(right) == EOP_CONST && (kind == JMP_E || kind == JMP_NE) && EXPR_UL(right, EXPR_LEFT) == 0) {
+            EMIT_TEST_ZERO(left);
+            break;
+        }
+        generate_pair(node, left, right, &first, &second);
+        u16 temp = NEW_LABEL();
+        NEW_CODE_NODE(OPC_CMP_W, 0, HI(first), HI(second));
+        CNODE_W(CURRENT_CODE_BLOCK, CNODE_FLAGS) |= CNF_PENDING;
+        u16 newnode;
+        switch (original) {
+        case EOP_GT: case EOP_LT:
+            SET_BLOCK_JUMP(kind, target);
+            newnode = NEW_BLOCK();
+            CURRENT_CODE_BLOCK = newnode;
+            SET_BLOCK_JUMP(JMP_NE, temp);
+            JOIN_BLOCK_CHAINS(saved, newnode);
+            break;
+        case EOP_EQ:
+            SET_BLOCK_JUMP(JMP_NE, temp);
+            break;
+        case EOP_NE:
+            SET_BLOCK_JUMP(kind, target);
+            break;
+        case EOP_LE:
+            SET_BLOCK_JUMP((u16)COMPARE_OP_TO_JUMP(EOP_LT, type), target);
+            newnode = NEW_BLOCK();
+            CURRENT_CODE_BLOCK = newnode;
+            SET_BLOCK_JUMP((u16)COMPARE_OP_TO_JUMP(EOP_GT, type), temp);
+            JOIN_BLOCK_CHAINS(saved, newnode);
+            break;
+        case EOP_GE:
+            SET_BLOCK_JUMP((u16)COMPARE_OP_TO_JUMP(EOP_GT, type), target);
+            newnode = NEW_BLOCK();
+            CURRENT_CODE_BLOCK = newnode;
+            SET_BLOCK_JUMP((u16)COMPARE_OP_TO_JUMP(EOP_LT, type), temp);
+            JOIN_BLOCK_CHAINS(saved, newnode);
+            break;
+        }
+        newnode = NEW_BLOCK();
+        CURRENT_CODE_BLOCK = newnode;
+        NEW_CODE_NODE(OPC_CMP_W, 0, LO(first), LO(second));
+        SET_BLOCK_JUMP((u16)COMPARE_OP_TO_JUMP(original, TK_UINT), target);
+        JOIN_BLOCK_CHAINS(newnode, temp);
+        JOIN_BLOCK_CHAINS(saved, newnode);
+        return;
+    }
+    case TK_SHORT: case TK_USHORT: case TK_INT: case TK_UINT: case TK_NEAR_PTR: case TK_SEG_PTR:
+        if (is_zero_constant(right)) {
+            if (OP(left) == EOP_AND && OP(LEFT(left)) == EOP_REGISTER && RIGHT(LEFT(left)) == 0xFFFF)
+                kind = FLAGS_BIT_TEST_JUMP_KIND(kind, left);
+            else
+                EMIT_TEST_ZERO(left);
+            break;
+        }
+        generate_pair(node, left, right, &first, &second);
+        NEW_CODE_NODE(OPC_CMP_W, 0, LO(first), LO(second));
+        break;
+    case TK_CHAR: case TK_UCHAR:
+        if (is_zero_constant(right)) {
+            EMIT_TEST_ZERO(left);
+            break;
+        }
+        generate_pair(node, left, right, &first, &second);
+        NEW_CODE_NODE(OPC_CMP_B, 0, LO(first), LO(second));
+        break;
+    case TK_FLOAT: case TK_DOUBLE: case TK_LDOUBLE: {
+        u16 a = (u16)GENERATE_EXPRESSION(left, 1);
+        u16 b = (u16)GENERATE_EXPRESSION(right, 1);
+        GEN_FPU_COMPARE(a, b);
+        break;
+    }
+    case TK_HUGE_PTR: {
+        i16 need_left = EXPR_SC(left, EXPR_NODE_FLAGS), need_right = EXPR_SC(right, EXPR_NODE_FLAGS);
+        if ((need_left < 0 ? -need_left : need_left) > (need_right < 0 ? -need_right : need_right)) {
+            first = GENERATE_EXPRESSION(left, 1);
+            second = GENERATE_EXPRESSION(right, 1);
+            NEW_CODE_NODE(OPC_TO_AX_DX, 0, LO(first), HI(first));
+            NEW_CODE_NODE(OPC_TO_BX_CX, 0, LO(second), HI(second));
+        } else {
+            second = GENERATE_EXPRESSION(right, 1);
+            first = GENERATE_EXPRESSION(left, 1);
+            NEW_CODE_NODE(OPC_TO_BX_CX, 0, LO(second), HI(second));
+            NEW_CODE_NODE(OPC_TO_AX_DX, 0, LO(first), HI(first));
+        }
+        EMIT_HELPER_CALL(FP_OFF(STR_PCMP_P), 0x55);
+        break;
+    }
+    }
+    u16 block = CURRENT_CODE_BLOCK;
+    close_ops(block);
+    CNODE_W(block, CNODE_JUMP_KIND) = kind;
+    CNODE_W(block, CNODE_TARGET) = target;
+}
+
+/* for (_FLAGS & mask) == 0 or != 0 (mode JMP_E or JMP_NE) with a one-bit mask of a CPU flag
+   (carry, parity, zero, sign or overflow), the jump kind that tests that flag directly;
+   otherwise EMIT_TEST_ZERO and mode */
+u16 FLAGS_BIT_TEST_JUMP_KIND(u16 mode, u16 node)
+{
+    if (mode == JMP_E || mode == JMP_NE) {
+        u16 child = RIGHT(node);
+        if (OP(child) == EOP_CONST) {
+            i16 value = LOG2_POWER_OF_TWO(EXPR_UL(child, EXPR_LEFT));
+            switch (value) {
+            case 0: return mode == JMP_E ? JMP_NC : JMP_C;
+            case 2: return mode == JMP_E ? JMP_NP : JMP_P;
+            case 6: return mode == JMP_E ? JMP_NE : JMP_E;
+            case 7: return mode == JMP_E ? JMP_NS : JMP_S;
+            case 11: return mode == JMP_E ? JMP_NO : JMP_O;
+            }
+        }
+    }
+    EMIT_TEST_ZERO(node);
+    return mode;
+}
+
+/* the jump kind for comparison operator index on value kind kind: from
+   SIGNED_COMPARE_JUMP_KIND for signed kinds (char, short, int, long, enum), else from
+   UNSIGNED_COMPARE_JUMP_KIND */
+i16 COMPARE_OP_TO_JUMP(u16 index, i16 kind)
+{
+    switch (kind) {
+    case TK_CHAR: case TK_SHORT: case TK_INT: case TK_LONG: case TK_ENUM:
+        return SB(fp_add(SIGNED_COMPARE_JUMP_KIND_P, index));
+    default:
+        return SB(fp_add(UNSIGNED_COMPARE_JUMP_KIND_P, index));
+    }
+}
+
+/* called when the function's outer scope opens.  Notes in ASM_OUTPUT_FLAGS bit 8 whether
+   the code segment has the default name (STR_TEXT), which decides near or far helper
+   calls.  With the stack check option (not for interrupt functions) it appends blocks that
+   compare SP with the stack limit variable (_stklen or __brklvl, a far one in the huge
+   model; for frames over 200 bytes BP is compared with SP first) and call the overflow
+   helper (STR_OVERFLOW) when the stack is too low */
+void EMIT_STACK_CHECK(void)
+{
+    u16 code_segment = FIND_SEGMENT(FUNCTION_CODE_SEGMENT);
+    if (!COMPARE_NAME(MK_FP(STRING_POOL_SEG, SEGDEF_W(code_segment, SEGDEF_NAME)), STR_TEXT_P))
+        ASM_OUTPUT_FLAGS |= 8;
+    if (OPTION_STACK_CHECK == 0)
+        return;
+    if (CODEGEN_CALL_CONV == CC_INTERRUPT)
+        return;
+    u16 done_label = NEW_LABEL();
+    u16 overflow_label = 0, check_block, operand_node, limit_node, condition, limit_symbol;
+    if (FRAME_LOCALS_SIZE > 200) {
+        overflow_label = NEW_LABEL();
+        check_block = NEW_BLOCK();
+        CURRENT_CODE_BLOCK = check_block;
+        u16 bp = NEW_CODE_NODE(OPC_REG_W, 0, REG_BP, 0);
+        operand_node = NEW_CODE_NODE(OPC_REG_W, 0, REG_SP, 0);
+        NEW_CODE_NODE(OPC_CMP_W, 0, bp, operand_node);
+        SET_BLOCK_JUMP(JMP_A, overflow_label);
+        APPEND_BLOCK_CHAIN(FUNCTION_SERIAL, check_block, 1);
+    }
+    check_block = NEW_BLOCK();
+    CURRENT_CODE_BLOCK = check_block;
+    if (OPTION_MEMORY_MODEL != MM_HUGE) {
+        if (OPTION_MEMORY_MODEL == MM_LARGE || OPTION_MEMORY_MODEL == MM_COMPACT || OPTION_DS_NOT_SS) {
+            condition = JMP_A;
+            limit_symbol = declare_named_global(FP_OFF(STR_STKLEN_2_P), 0);
+        } else {
+            condition = JMP_B;
+            limit_symbol = declare_named_global(FP_OFF(STR_BRKLVL_P), 0);
+        }
+        limit_node = NEW_VARIABLE_NODE(OPC_VAR_W, limit_symbol, 0, 0);
+    } else {
+        limit_symbol = declare_named_global(FP_OFF(STR_STKLEN_2_P), 0);
+        limit_node = NEW_VARIABLE_NODE(OPC_ADDR_OFF, limit_symbol, 0, 0x10);
+        operand_node = NEW_VARIABLE_NODE(OPC_ADDR_SEG, limit_symbol, 0, 0x10);
+        limit_node = NEW_CODE_NODE(OPC_IND_W, 0, limit_node, operand_node);
+        condition = JMP_A;
+    }
+    operand_node = NEW_CODE_NODE(OPC_REG_W, 0, REG_SP, 0);
+    NEW_CODE_NODE(OPC_CMP_W, 0, limit_node, operand_node);
+    SET_BLOCK_JUMP(condition, done_label);
+    APPEND_BLOCK_CHAIN(FUNCTION_SERIAL, check_block, 1);
+    if (FRAME_LOCALS_SIZE > 200)
+        APPEND_BLOCK_CHAIN(FUNCTION_SERIAL, overflow_label, 1);
+    u16 error_block = NEW_BLOCK();
+    EMIT_HELPER_CALL(FP_OFF(STR_OVERFLOW_P), 0);
+    close_ops(error_block);
+    APPEND_BLOCK_CHAIN(FUNCTION_SERIAL, error_block, 1);
+    APPEND_BLOCK_CHAIN(FUNCTION_SERIAL, done_label, 1);
+}
+
+/* pushes struct argument node: a struct of 1, 2 or 4 bytes is turned into an integer and
+   1 is returned so the caller pushes it as such; otherwise its address goes to DX:AX, its
+   even size to CX, the helper STR_SPUSH copies it onto the stack (the stack grows by the
+   size, OPC_CALLEE_POPPED with -size) and 0 is returned */
+u16 PUSH_STRUCT_VALUE(u16 node)
+{
+    u16 size = size_of_type(EXPR_W(node, EXPR_TYPE));
+    if (size == 4 || size == 2 || size == 1) {
+        NARROW_STRUCT_TO_SCALAR(node);
+        return 1;
+    }
+    u32 value = GENERATE_EXPRESSION(node, 1);
+    NEW_CODE_NODE(OPC_TO_AX_DX, 0, LO(value), HI(value));
+    if (size & 1)
+        size++;
+    NEW_CODE_NODE(OPC_TO_BX_CX, 0, 0, constant(OPC_CONST_W, size));
+    EMIT_HELPER_CALL(FP_OFF(STR_SPUSH_P), 0x1050);
+    constant(OPC_CALLEE_POPPED, (u16)-size);
+    return 0;
+}
+
+/* struct assignment node: pushes the far addresses of the target and the source, puts
+   the size in CX and calls STR_SCOPY (which pops 8 bytes); the value of the assignment,
+   when mode wants it, is the target generated again, else 0 */
+u32 GENERATE_STRUCT_ASSIGN(u16 node, u16 mode)
+{
+    u16 left = LEFT(node);
+    u16 right = RIGHT(node);
+    u16 size = size_of_type(EXPR_W(left, EXPR_TYPE));
+    constant(OPC_LOST_REGS, 0x1055);
+    u32 first = GENERATE_EXPRESSION(left, 1);
+    NEW_CODE_NODE(OPC_PUSH_W, 0, HI(first), 0);
+    NEW_CODE_NODE(OPC_PUSH_W, 0, LO(first), 0);
+    u32 second = GENERATE_EXPRESSION(right, 1);
+    NEW_CODE_NODE(OPC_PUSH_W, 0, HI(second), 0);
+    NEW_CODE_NODE(OPC_PUSH_W, 0, LO(second), 0);
+    NEW_CODE_NODE(OPC_TO_BX_CX, 0, 0, constant(OPC_CONST_W, size));
+    EMIT_HELPER_CALL(FP_OFF(STR_SCOPY_P), 0x1040);
+    constant(OPC_CALLEE_POPPED, 8);
+    if (mode)
+        return GENERATE_EXPRESSION(left, mode);
+    return 0;
+}
+
+/* a call op of the run-time helper text with the name prefix for near calls (STR_N, tiny
+   model or default code segment) or far calls (STR_F); value goes into the call op's right
+   operand (probably the registers the helper destroys).  The name is built in a 32-byte
+   buffer on TCC's stack, which is in DGROUP (SS is DS), and handed on as a near pointer,
+   so the port builds it in the near scratch area */
+void EMIT_HELPER_CALL(u16 text, u16 value)
+{
+    u16 mark = near_scratch_mark();
+    farptr buffer = near_scratch_alloc(0x20);
+    if (OPTION_MEMORY_MODEL == MM_TINY || (ASM_OUTPUT_FLAGS & 8) != 0)
+        STRING_COPY(buffer, STR_N_P);
+    else
+        STRING_COPY(buffer, STR_F_P);
+    STRING_APPEND(buffer, DSPTR(text));
+    u16 name = declare_named_global(FP_OFF(buffer), 1);
+    NEW_VARIABLE_NODE((ASM_OUTPUT_FLAGS & 8) ? OPC_CALL_NEAR : OPC_CALL_FAR, name, value, 0x10);
+    near_scratch_release(mark);
+}
+
+/* calls the helper for operator node value from OPERATOR_HELPER_NAME_TABLE, indexed by
+   operator*4 + value kind*2 bytes */
+void EMIT_OPERATOR_HELPER(u16 value)
+{
+    u16 offset = (u16)(OP(value) * 4 + KIND(value) * 2);
+    EMIT_HELPER_CALL(W(DSPTR(FP_OFF(OPERATOR_HELPER_NAME_TABLE_P) + offset)), 0x55);
+}
+
+/* *(&node + amount) read as the type of first.  When node is 3 bytes or more than 4 the
+   address is formed and read with one load op of first's kind.  Otherwise the value is
+   generated and the wanted part taken from its registers, assuming it sits in DX:AX
+   (probably a small struct returned by a function): byte 1 or 3 as AH or DH (OPC_REG_W
+   with 1 and 3), byte 2 or the second word as the high word, or the middle two bytes
+   moved into AX */
+u32 GENERATE_DEREF_OF_ADDRESS(u16 first, u16 node, u16 amount)
+{
+    u16 type = size_of_type(EXPR_W(node, EXPR_TYPE));
+    u32 result = GENERATE_EXPRESSION(node, 1);
+    u16 low = LO(result), high = HI(result);
+    if (type == 3 || type > 4) {
+        if (amount)
+            low = NEW_CODE_NODE(OPC_ADD_W, 0, low, constant(OPC_CONST_W, amount));
+        low = NEW_CODE_NODE(CODE_OP_FOR_NODE(first), 0, low, high);
+        return PAIR(low, 0);
+    }
+    switch (KIND(first)) {
+    case TK_SHORT: case TK_USHORT: case TK_INT: case TK_UINT: case TK_NEAR_PTR: case TK_SEG_PTR:
+        switch (amount) {
+        case 1: {
+            u16 a = NEW_CODE_NODE(OPC_REG_W, 0, REG_AX, 0);
+            u16 b = NEW_CODE_NODE(OPC_REG_W, 0, REG_AH, 0);
+            NEW_CODE_NODE(OPC_MOV_B, COPF_IN_PLACE, a, b);
+            a = NEW_CODE_NODE(OPC_REG_W, 0, REG_AH, 0);
+            b = NEW_CODE_NODE(OPC_REG_W, 0, REG_DX, 0);
+            NEW_CODE_NODE(OPC_MOV_B, COPF_IN_PLACE, a, b);
+            low = constant(OPC_FROM_AX, 0);
+            break;
+        }
+        case 2:
+            low = high;
+            break;
+        }
+        high = 0;
+        break;
+    case TK_CHAR: case TK_UCHAR:
+        switch (amount) {
+        case 1: low = NEW_CODE_NODE(OPC_REG_W, 0, REG_AH, 0); break;
+        case 2: low = high; break;
+        case 3: low = NEW_CODE_NODE(OPC_REG_W, 0, REG_DH, 0); break;
+        }
+        high = 0;
+        break;
+    }
+    return PAIR(low, high);
+}
+
+/* x-- (dec 1) or x++ (dec 0): the result is a copy of the old value (OPC_COPY_B, _W or
+   _ANY_W), then the variable is changed in place by the right operand (SUB/SBB or ADD/ADC
+   for longs; for huge pointers through the helpers STR_PDEA/STR_PINA, chosen by the
+   node's operator) */
+static u32 generate_post_inc_dec(u16 node, int dec)
+{
+    u32 first = GENERATE_EXPRESSION(LEFT(node), 1);
+    u32 second = GENERATE_EXPRESSION(RIGHT(node), 1);
+    u16 low = 0, high = 0;
+    switch (KIND(node)) {
+    default:
+        REPORT_FATAL(MSG_IRREDUCIBLE_EXPRESSION);
+        /* fall through */
+    case TK_CHAR: case TK_UCHAR: case TK_SHORT: case TK_USHORT: case TK_INT: case TK_UINT: case TK_NEAR_PTR:
+        low = NEW_CODE_NODE(OPER_OPCODE_KIND_OFFSET_AT(KIND(node)) + 0x96, 0, LO(first), 0);
+        high = 0;
+        NEW_CODE_NODE(CODE_OP_FOR_NODE(node), COPF_IN_PLACE, LO(first), LO(second));
+        break;
+    case TK_LONG: case TK_ULONG:
+        low = NEW_CODE_NODE(OPC_COPY_W, 0, LO(first), 0);
+        high = NEW_CODE_NODE(OPC_COPY_ANY_W, 0, HI(first), 0);
+        NEW_CODE_NODE(dec ? OPC_SUB_LOW_W : OPC_ADD_LOW_W, 0x12, LO(first), LO(second));
+        NEW_CODE_NODE(dec ? OPC_SBB_W : OPC_ADC_W, 0x22, HI(first), HI(second));
+        break;
+    case TK_FAR_PTR:
+        high = HI(first);
+        low = NEW_CODE_NODE(OPC_COPY_W, 0, LO(first), 0);
+        NEW_CODE_NODE(CODE_OP_FOR_NODE(node), COPF_IN_PLACE, LO(first), LO(second));
+        break;
+    case TK_HUGE_PTR:
+        first = GENERATE_ADDRESS_OF(LEFT(node), TK_FAR_PTR);
+        constant(OPC_LOST_REGS, 0x40);
+        NEW_CODE_NODE(OPC_TO_BX_ES, 0, LO(first), HI(first));
+        NEW_CODE_NODE(OPC_TO_AX_DX, 0, LO(second), HI(second));
+        EMIT_HELPER_CALL(OP(node) == EOP_POSTDEC ? FP_OFF(STR_PDEA_P) : FP_OFF(STR_PINA_P), 0x1055);
+        low = constant(OPC_FROM_AX, 0);
+        high = constant(OPC_FROM_DX, 0);
+        break;
+    }
+    return PAIR(low, high);
+}
+
+/* x-- */
+u32 GENERATE_POST_DECREMENT(u16 node)
+{
+    return generate_post_inc_dec(node, 1);
+}
+
+/* x++, the same with ADD/ADC */
+u32 GENERATE_POST_INCREMENT(u16 node)
+{
+    return generate_post_inc_dec(node, 0);
+}
+
+/* the address of object node as a pointer of kind mode (TK_NEAR_PTR: the offset only,
+   TK_SEG_PTR: the segment only, far and huge: both).  &*p is just p.  The segment is that
+   of the symbol (OPC_ADDR_SEG) for a global, else SS; for EOP_ELLIPSIS the offset is the
+   parameter area (OPC_PARAMS_ADDR).  For a near address of EOP_ELLIPSIS the original
+   returns a high word it never set (DI left from the caller), and for a mode that is no
+   pointer kind a result it never set; replay does not compare those */
+u32 GENERATE_ADDRESS_OF(u16 node, u8 mode)
+{
+    if (OP(node) == EOP_DEREF)
+        return GENERATE_EXPRESSION(LEFT(node), 1);
+    u16 segment = 0, other = 0;
+    if (mode != TK_NEAR_PTR)
+        segment = OP(node) == EOP_SYMBOL
+            ? NEW_VARIABLE_NODE(OPC_ADDR_SEG, LEFT(node), RIGHT(node), EXPR_B(node, EXPR_QUAL_FLAGS))
+            : NEW_CODE_NODE(OPC_REG_W, 0, REG_SS, 0);
+    if (OP(node) == EOP_ELLIPSIS) {
+        u16 low = constant(OPC_PARAMS_ADDR, 0);
+        if (mode == TK_NEAR_PTR)
+            UNSET_RETURN(1u << R_DX);
+        return PAIR(low, segment);
+    }
+    if (mode != TK_SEG_PTR)
+        other = NEW_VARIABLE_NODE(OPC_ADDR_OFF, LEFT(node), RIGHT(node), EXPR_B(node, EXPR_QUAL_FLAGS));
+    switch (mode) {
+    case TK_SEG_PTR: return PAIR(segment, 0);
+    case TK_FAR_PTR:
+    case TK_HUGE_PTR: return PAIR(other, segment);
+    case TK_NEAR_PTR: return PAIR(other, 0);
+    }
+    UNSET_RETURN(1u << R_AX | 1u << R_DX);
+    return 0;
+}

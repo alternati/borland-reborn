@@ -17,7 +17,10 @@
 
    Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    FAR_POINTER_NARROW_MASK, FOLD_CONSTANT_NODE, FOLD_EXPRESSION, RETYPE_POINTER_TREE (the
-   same but for names and constants). */
+   same but for names and constants).
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it:
+   REASSOCIATE_OPERANDS. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -646,4 +649,115 @@ i16 FAR_POINTER_NARROW_MASK(u16 node)
     }
     }
     return FAR_POINTER_NARROW_MASK((u16)EXPR_I(node, EXPR_RIGHT));
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: no row) ---- */
+
+#define FLAGS8(n) EXPR_FLAGS_AT(KIND(n))
+
+/* node and its operand left share an associative operator: (a op b) op c regrouped so
+   that constants (and addresses, whose constant offsets fold into the leaf) meet and fold,
+   for example (x + 1) + 2 into x + 3, or (&v + i) + 4 into &v' + i with the offset moved
+   into v.  The result type goes along so that pointer arithmetic keeps its pointer type.
+   Returns the new top (1.01: a static near function) */
+u16 REASSOCIATE_OPERANDS(u16 node, u16 left, u16 right)
+{
+    u16 b, c, kind = OP(node);
+    LEFT(node) = left;
+    RIGHT(node) = right;
+    u16 a = RIGHT(left);
+    if (OP(a) != EOP_CONST && OP(a) != EOP_ADDR) {
+        if (OP(right) != kind)
+            return node;
+        if (FLAGS8(node) & KF_INTEGRAL_OR_PTR) {
+            b = LEFT(right);
+            c = RIGHT(right);
+            if ((FLAGS8(left) & KF_PTR_OR_SEG) || (FLAGS8(c) & KF_PTR_OR_SEG)) {
+                EXPR_W(right, EXPR_KIND) = KIND(left);
+                EXPR_W(right, EXPR_TYPE) = TYPE_OF(left);
+            }
+            RIGHT(node) = c;
+            LEFT(node) = right;
+            RIGHT(right) = b;
+            LEFT(right) = left;
+        }
+        return node;
+    }
+    if (OP(right) == EOP_CONST) {
+        EXPR_W(left, EXPR_KIND) = KIND(node);
+        EXPR_W(left, EXPR_TYPE) = TYPE_OF(node);
+        if (!(FLAGS8(right) & KF_PTR_OR_SEG)) {
+            EXPR_W(node, EXPR_KIND) = KIND(a);
+            EXPR_W(node, EXPR_TYPE) = TYPE_OF(a);
+        }
+        LEFT(node) = a;
+        node = FOLD_EXPRESSION(node);
+        RIGHT(left) = node;
+        FOLD_ADDRESS_OFFSET(RIGHT(left), LEFT(left));
+        return left;
+    }
+    if (OP(right) == EOP_ADDR) {
+        if (OP(a) == EOP_CONST) {
+            RIGHT(node) = a;
+            LEFT(node) = right;
+            u16 folded = FOLD_EXPRESSION(node);
+            RIGHT(left) = folded;
+            EXPR_W(left, EXPR_KIND) = KIND(node);
+            EXPR_W(left, EXPR_TYPE) = TYPE_OF(node);
+            FOLD_ADDRESS_OFFSET(RIGHT(left), LEFT(left));
+            return left;
+        }
+        FOLD_ADDRESS_OFFSET(RIGHT(node), LEFT(node));
+        return node;
+    }
+    if (OP(right) != kind) {
+        if ((FLAGS8(a) & KF_PTR_OR_SEG) || (FLAGS8(right) & KF_PTR_OR_SEG)) {
+            EXPR_W(left, EXPR_KIND) = KIND(right);
+            EXPR_W(left, EXPR_TYPE) = TYPE_OF(right);
+        }
+        RIGHT(left) = right;
+        RIGHT(node) = a;
+        FOLD_ADDRESS_OFFSET(RIGHT(node), LEFT(node));
+        return node;
+    }
+    b = LEFT(right);
+    c = RIGHT(right);
+    if (OP(c) != EOP_CONST && OP(c) != EOP_ADDR) {
+        if (FLAGS8(a) & KF_PTR_OR_SEG) {
+            EXPR_W(left, EXPR_KIND) = KIND(b);
+            EXPR_W(left, EXPR_TYPE) = TYPE_OF(b);
+        } else if (FLAGS8(left) & KF_PTR_OR_SEG) {
+            EXPR_W(right, EXPR_KIND) = KIND(left);
+            EXPR_W(right, EXPR_TYPE) = TYPE_OF(left);
+        }
+        LEFT(right) = left;
+        RIGHT(left) = b;
+        RIGHT(right) = c;
+        LEFT(node) = right;
+        RIGHT(node) = a;
+        FOLD_ADDRESS_OFFSET(RIGHT(node), LEFT(node));
+        return node;
+    }
+    if (OP(c) == EOP_CONST) {
+        if (!(FLAGS8(left) & KF_PTR_OR_SEG) || (FLAGS8(a) & KF_PTR_OR_SEG)) {
+            EXPR_W(left, EXPR_KIND) = KIND(b);
+            EXPR_W(left, EXPR_TYPE) = TYPE_OF(b);
+        }
+        LEFT(right) = a;
+        u16 folded = FOLD_EXPRESSION(right);
+        RIGHT(node) = folded;
+        RIGHT(left) = b;
+        FOLD_ADDRESS_OFFSET(RIGHT(node), LEFT(node));
+        return node;
+    }
+    if (OP(a) == EOP_CONST) {
+        LEFT(right) = c;
+        RIGHT(right) = a;
+        u16 folded = FOLD_EXPRESSION(right);
+        RIGHT(node) = folded;
+        RIGHT(left) = b;
+        FOLD_ADDRESS_OFFSET(RIGHT(node), LEFT(node));
+        return node;
+    }
+    return node;
 }

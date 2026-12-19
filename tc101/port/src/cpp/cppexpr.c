@@ -12,7 +12,11 @@
    (carry.tsv: similar; tools/carrylist.py): PARSE_TYPE_CONSTRUCTOR_CALL (the same but for
    names and constants); the file's other functions are not translated yet.
 
-   1.01: the "no token" check is TOK_NONE, 81h (2.0: 82h). */
+   1.01: the "no token" check is TOK_NONE, 81h (2.0: 82h).
+
+   Stage 10c part 7 writes from 1.01's source, bc20/port's C read beside it:
+   PARSE_MEMBER_SELECTOR, PARSE_QUALIFIED_NAME, PARSE_NEW_EXPRESSION (1.01's differences in
+   the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -55,4 +59,307 @@ u16 PARSE_TYPE_CONSTRUCTOR_CALL(void)
     }
     scratch_release(mark);
     return expression;
+}
+
+/* ---- stage 10c part 7 ---- */
+
+#define TOKEN_TYPE W(TOKEN_TYPE_P)
+#define CURRENT_TOKEN_VALUE W(CURRENT_TOKEN_VALUE_P)
+#define BCC_TREE_SPECIAL W(BCC_TREE_SPECIAL_P)
+#define LANGUAGE_MODE B(LANGUAGE_MODE_P)
+#define TOKEN_RECORD_SIZE 0x14                    /* 1.01: F_SCOPY@ with CX 14h */
+
+static u16 peek_kind(void)
+{
+    PEEK_TOKEN();
+    return TOKEN_TYPE;
+}
+
+/* what follows '.' or '->': a member-name node stored in EXPR_RIGHT of node: [X::]name,
+   [X::]~X (checked against the class name), operator op (op must be overloadable: TYPE_FLAGS
+   400h; '()' and '[]' take their closing token) or operator type.  Returns node.  1.01:
+   PARSE_DECLARATOR with seven parameters */
+u16 PARSE_MEMBER_SELECTOR(u16 node)
+{
+    /* the original frame from BP-18h */
+    u16 mark = scratch_mark();
+    farptr v = scratch_alloc(0x18);
+    farptr third = fp_add(v, 1), second = fp_add(v, 2), first = fp_add(v, 3), spec = fp_add(v, 4);
+    farptr fourth_value = fp_add(v, 8), third_value = fp_add(v, 0x0A), second_value = fp_add(v, 0x0C);
+    farptr code = fp_add(v, 0x0E), value = fp_add(v, 0x10), context = fp_add(v, 0x12);
+    u8 bad = 0;
+    u16 scope = 0, result;
+    if (CURRENT_TOKEN == TOK_IDENT && peek_kind() == TOK_SCOPE) {
+        scope = BCC_TYPE_RESOLVE_NAME();
+        ADVANCE_TOKEN();
+        ADVANCE_TOKEN();
+    }
+    if (scope && CURRENT_TOKEN == TOK_TILDE) {
+        ADVANCE_TOKEN();
+        if (CURRENT_TOKEN != TOK_IDENT) {
+            scratch_release(mark);
+            return REPORT_EXPR_ERROR_PLAIN(MSG_EXPRESSION_SYNTAX, 0);
+        }
+        u16 type = BCC_TYPE_PRIMARY(CURRENT_TOKEN_VALUE);
+        if (!type)
+            type = BCC_TYPE_PRIMARY(CURRENT_TOKEN_VALUE);
+        if (!type || ((SYM_B(type, SYM_STORAGE_CLASS) >> 3) != 11 && (SYM_B(type, SYM_STORAGE_CLASS) >> 3) != 8) ||
+            !TYPES_COMPATIBLE(SYM_W(type, SYM_TYPE), scope, 1)) {
+            scratch_release(mark);
+            return REPORT_EXPR_ERROR_PLAIN(MSG_DESTRUCTOR_NAME_MUST, 0);
+        }
+        result = MAKE_MEMBER_NAME_NODE(DTOR_NAME, 4);
+        ADVANCE_TOKEN();
+    } else if (CURRENT_TOKEN == TOK_IDENT || CURRENT_TOKEN == TOK_OPERATOR) {
+        if (CURRENT_TOKEN == TOK_IDENT)
+            result = MAKE_MEMBER_NAME_NODE(CURRENT_TOKEN_VALUE, 0);
+        else {
+            ADVANCE_TOKEN();
+            if (TOKEN_IS_TYPE_START_BODY(CURRENT_TOKEN_RECORD_P) && peek_kind() != TOK_SCOPE) {
+                W(context) = INT_TYPE;
+                PARSE_DECL_SPECIFIERS(6, code, first, second, context, spec, third);
+                check_specifiers(code, first, second);
+                PARSE_DECLARATOR(W(context), 6, value, second_value, third_value, fourth_value, spec);
+                result = MAKE_MEMBER_NAME_NODE(CONVERSION_FUNC_NAME, 2);
+                EXPR_W(result, EXPR_SCOPE_CLASS) = W(value);
+                goto check;
+            }
+            result = MAKE_MEMBER_NAME_NODE(TOKEN_NAMES_AT(W(CURRENT_TOKEN_RECORD_P)), 1);
+            if (CURRENT_TOKEN == TOK_LPAREN) {
+                ADVANCE_TOKEN();
+                if (CURRENT_TOKEN != TOK_RPAREN)
+                    REPORT_CURRENT_TOKEN(MSG_EXPECTED_233);
+            } else if (CURRENT_TOKEN == TOK_LBRACKET) {
+                ADVANCE_TOKEN();
+                if (CURRENT_TOKEN != TOK_RBRACKET)
+                    REPORT_DIAGNOSTIC(MSG_MISSING, (i32)STR_OPERATOR_P, 0);
+            } else if (!(TYPE_FLAGS_AT(CURRENT_TOKEN) & 0x400)) {
+                REPORT_CURRENT_TOKEN(MSG_OVERLOADABLE_OPERATOR);
+                bad = 1;
+            }
+        }
+        ADVANCE_TOKEN();
+check:
+        if (bad)
+            result = REPORT_EXPR_ERROR_PLAIN(0, result);
+        else
+            EXPR_W(result, EXPR_RIGHT) = scope;
+    } else
+        result = REPORT_EXPR_ERROR_PLAIN(MSG_FIELD_IDENTIFIER, 0);
+    EXPR_W(node, EXPR_RIGHT) = result;
+    scratch_release(mark);
+    return node;
+}
+
+/* a primary name: identifier, X::name, ::name, operator op or operator type; returns its
+   node.  ("destructor" is set when a '::' is seen.)  ::name searches the global scope;
+   X::name the class X (inherited when X is a base of the current class); a plain name the
+   open scopes, then the members of CURRENT_CLASS_TYPE (inherited), then the global scope.
+   A name that is not a member goes to BUILD_IDENTIFIER_NODE.  A member gives a field
+   reference (data member), an int constant (enumerator), a symbol node (static member or
+   function; a conversion function chosen by its target type).  Inside a member function a
+   member of the current class or its bases becomes this->member (node flag 2); a data
+   member used in a function without this is an error.  Access is checked here only for
+   enumerators and static members.  1.01: the token record is 14h bytes; PARSE_DECLARATOR
+   with seven parameters */
+u16 PARSE_QUALIFIED_NAME(void)
+{
+    /* the original frame from BP-3Ah: token at 0, where at 26h */
+    u16 mark = scratch_mark();
+    farptr v = scratch_alloc(0x3A);
+    farptr token = v, third = fp_add(v, 0x15), second = fp_add(v, 0x16), first = fp_add(v, 0x17);
+    farptr spec = fp_add(v, 0x18), fourth_value = fp_add(v, 0x1C), third_value = fp_add(v, 0x1E);
+    farptr second_value = fp_add(v, 0x20), code = fp_add(v, 0x22), context = fp_add(v, 0x24);
+    farptr conversion = fp_add(v, 0x2C);
+    u8 inherited = 0, destructor;
+    u16 scope = 0, kind = 0, name, result = 0, type, member;
+    u16 where_first = 0, where_second = 0, where_third = 0;
+    W(conversion) = 0;
+    if (CURRENT_TOKEN == TOK_IDENT && peek_kind() == TOK_SCOPE) {
+        scope = BCC_TYPE_RESOLVE_NAME();
+        ADVANCE_TOKEN();
+    }
+    destructor = 0;
+    if (CURRENT_TOKEN == TOK_SCOPE) {
+        destructor = 1;
+        ADVANCE_TOKEN();
+    }
+    name = 0;
+    if (CURRENT_TOKEN == TOK_OPERATOR) {
+        ADVANCE_TOKEN();
+        if (TOKEN_IS_TYPE_START_BODY(CURRENT_TOKEN_RECORD_P) && peek_kind() != TOK_SCOPE) {
+            kind = 2;
+            for (int i = 0; i < TOKEN_RECORD_SIZE; i++)
+                B(fp_add(token, i)) = B(fp_add(CURRENT_TOKEN_RECORD_P, i));
+            where_first = CURRENT_TOKEN_FILE;
+            where_second = CURRENT_TOKEN_LINE;
+            where_third = CURRENT_TOKEN_LOC_WORD3;
+            W(token) = TOK_TYPEDEF;
+            name = CONVERSION_FUNC_NAME;
+            W(context) = INT_TYPE;
+            PARSE_DECL_SPECIFIERS(6, code, first, second, context, spec, third);
+            check_specifiers(code, first, second);
+            PARSE_DECLARATOR(W(context), 6, conversion, second_value, third_value, fourth_value, spec);
+        } else {
+            kind = 1;
+            name = TOKEN_NAMES_AT(W(CURRENT_TOKEN_RECORD_P));
+            for (int i = 0; i < TOKEN_RECORD_SIZE; i++)
+                B(fp_add(token, i)) = B(fp_add(CURRENT_TOKEN_RECORD_P, i));
+            where_first = CURRENT_TOKEN_FILE;
+            where_second = CURRENT_TOKEN_LINE;
+            where_third = CURRENT_TOKEN_LOC_WORD3;
+            if (!(TYPE_FLAGS_AT(CURRENT_TOKEN) & 0x400))
+                REPORT_CURRENT_TOKEN(MSG_OVERLOADABLE_OPERATOR);
+            else if (CURRENT_TOKEN == TOK_LBRACKET || CURRENT_TOKEN == TOK_LPAREN) {
+                if (CURRENT_TOKEN == TOK_LBRACKET && peek_kind() != TOK_RBRACKET)
+                    REPORT_DIAGNOSTIC(MSG_MISSING, (i32)STR_OPERATOR_2_P, 0);
+                else if (CURRENT_TOKEN == TOK_LPAREN && peek_kind() != TOK_RPAREN)
+                    REPORT_CURRENT_TOKEN(MSG_EXPECTED_233);
+                else
+                    ADVANCE_TOKEN();
+            }
+            ADVANCE_TOKEN();
+        }
+    } else if (CURRENT_TOKEN == TOK_IDENT) {
+        name = CURRENT_TOKEN_VALUE;
+        for (int i = 0; i < TOKEN_RECORD_SIZE; i++)
+            B(fp_add(token, i)) = B(fp_add(CURRENT_TOKEN_RECORD_P, i));
+        where_first = CURRENT_TOKEN_FILE;
+        where_second = CURRENT_TOKEN_LINE;
+        where_third = CURRENT_TOKEN_LOC_WORD3;
+        ADVANCE_TOKEN();
+    } else
+        REPORT_CURRENT_TOKEN(MSG_IDENTIFIER_EXPECTED);
+
+    type = 0;
+    member = 0;
+    if (!name) {
+        result = REPORT_EXPR_ERROR_PLAIN(0, 0);
+        goto done;
+    }
+    if (destructor) {
+        if (!scope)
+            type = FIND_NAME_IN_LIST(name, SCOPE_W(GLOBAL_SCOPE, SCOPE_NAMES));
+        else {
+            member = FIND_MEMBER_REPORT(name, scope);
+            if (CURRENT_CLASS_TYPE)
+                inherited = IS_BASE_CLASS(scope, CURRENT_CLASS_TYPE, 0);
+        }
+    } else {
+        type = (u16)FIND_SYMBOL_IN_SCOPES(name);
+        if (!type && CURRENT_CLASS_TYPE) {
+            member = FIND_MEMBER_REPORT(name, CURRENT_CLASS_TYPE);
+            inherited = member != 0;
+        }
+        if (!type && !inherited)
+            type = FIND_NAME_IN_LIST(name, SCOPE_W(GLOBAL_SCOPE, SCOPE_NAMES));
+    }
+    if (MACRO_MODE && LANGUAGE_MODE)
+        type = 0;
+    if (!member && !scope) {
+        result = BUILD_IDENTIFIER_NODE(type, token, where_third, where_second, where_first);
+        goto done;
+    }
+    if (!member) {
+        REPORT_DIAGNOSTIC(MSG_UNDEFINED_SYMBOL, (i32)FORMAT_MEMBER_NAME(name, kind, scope, W(conversion)), 0);
+        result = REPORT_EXPR_ERROR_PLAIN(0, 0);
+        goto done;
+    }
+    if (W(conversion)) {
+        for (type = MEMBER_W(member, MEMB_VALUE); type && TYPE_W(SYM_W(type, SYM_TYPE), TYPE_TARGET) != W(conversion);
+             type = SYM_W(type, SYM_NEXT_OVERLOAD))
+            ;
+        if (!type) {
+            W(context) = !scope ? CURRENT_CLASS_TYPE : scope;
+            W(code) = CREATE_TYPE(TK_FUNCTION);
+            TYPE_W(W(code), TYPE_TARGET) = W(conversion);
+            farptr text = FORMAT_MEMBER_NAME(MEMBER_W(member, MEMB_NAME), 2, W(code), W(context));  /* pascal */
+            i32 class_name = FORMAT_TYPE(W(context));
+            REPORT_DIAGNOSTIC(MSG_NOT_MEMBER, (i32)text, class_name);
+            result = REPORT_EXPR_ERROR_PLAIN(0, 0);
+            goto done;
+        }
+        member = 0;
+        result = MAKE_SYMBOL_NODE(type);
+        EXPR_W(result, EXPR_SCOPE_CLASS) = scope;
+    } else
+        switch (MEMBER_B(member, MEMB_FLAGS) & 3) {
+        case 0:
+            if (!CTOR_THIS_SYMBOL && BCC_TREE_SPECIAL && inherited) {
+                REPORT_NAME_DIAGNOSTIC(MSG_CANNOT_USED_STATIC, MEMBER_W(member, MEMB_NAME));
+                result = REPORT_EXPR_ERROR_PLAIN(0, 0);
+                goto done;
+            }
+            result = MAKE_FIELD_REF_NODE(member);
+            EXPR_W(result, EXPR_RIGHT) = scope;
+            break;
+        case 1:
+            result = MAKE_INT_CONSTANT(MEMBER_W(member, MEMB_TYPE), (i16)MEMBER_W(member, MEMB_VALUE));
+            inherited = 0;
+            if (!MEMBER_ACCESSIBLE(member, CURRENT_CLASS_TYPE))
+                REPORT_DIAGNOSTIC(MSG_NOT_ACCESSIBLE, FORMAT_MEMBER(member), 0);
+            break;
+        case 2:
+            inherited = 0;
+            result = MAKE_SYMBOL_NODE(MEMBER_W(member, MEMB_VALUE));
+            if (!MEMBER_ACCESSIBLE(member, CURRENT_CLASS_TYPE))
+                REPORT_DIAGNOSTIC(MSG_NOT_ACCESSIBLE, FORMAT_MEMBER(member), 0);
+            break;
+        case 3:
+            if (!CTOR_THIS_SYMBOL || !inherited) {
+                result = MAKE_SYMBOL_NODE(MEMBER_W(member, MEMB_VALUE));
+                EXPR_W(result, EXPR_SCOPE_CLASS) = scope;
+            } else {
+                result = MAKE_FIELD_REF_NODE(member);
+                EXPR_W(result, EXPR_RIGHT) = scope;
+            }
+            break;
+        }
+    if (inherited && CTOR_THIS_SYMBOL) {
+        u16 self = MAKE_SYMBOL_NODE(CTOR_THIS_SYMBOL);
+        result = MAKE_BINARY_NODE(TOK_DOT, self, result);
+        EXPR_B(result, EXPR_NODE_FLAGS) |= 2;
+    }
+done:
+    scratch_release(mark);
+    return result;
+}
+
+/* [::]new [(placement)] type [(initializers)], the current token being '::' or new.  Two
+   nodes made with token 6Ch: the outer one is EXPR_RIGHT of the inner one and holds the
+   placement list (left) and the initializer list (right); the inner node has EXPR_TYPE the
+   allocated type and EXPR_LEFT the array dimension (an expression for new T[n], else 0).
+   ::new clears node flag 20h on the inner node.  1.01: IS_PAREN_TYPE_NAME has no
+   parameter */
+u16 PARSE_NEW_EXPRESSION(void)
+{
+    u16 outer = MAKE_BINARY_NODE(TOK_NEW, 0, 0);
+    u16 inner = MAKE_BINARY_NODE(TOK_NEW, 0, outer);
+    u16 type;
+    if (CURRENT_TOKEN == TOK_SCOPE) {
+        ADVANCE_TOKEN();
+        EXPR_B(inner, EXPR_NODE_FLAGS) &= 0xDF;
+    }
+    ADVANCE_TOKEN();
+    if (CURRENT_TOKEN == TOK_LPAREN && !IS_PAREN_TYPE_NAME()) {
+        u16 placement = PARSE_ARGUMENT_LIST(0);
+        EXPR_W(outer, EXPR_LEFT) = placement;
+    }
+    if (CURRENT_TOKEN == TOK_LPAREN) {
+        ADVANCE_TOKEN();
+        type = PARSE_TYPE_NAME(5);
+        REQUIRE_TOKEN_BODY(TOK_RPAREN, MSG_EXPECTED_233);
+    } else
+        type = PARSE_TYPE_NAME(4);
+    if (TYPE_W(type, TYPE_KIND) == TK_ARRAY) {
+        u16 dimension = (TYPE_B(type, TYPE_ATTRS) & 0x20) ? TYPE_W(type, TYPE_DIM_EXPR)
+                                                          : MAKE_INT_CONSTANT(INT_TYPE, TYPE_L(type, TYPE_ARRAY_COUNT));
+        EXPR_W(inner, EXPR_LEFT) = dimension;
+        type = TYPE_W(type, TYPE_TARGET);
+    } else
+        EXPR_W(inner, EXPR_LEFT) = 0;
+    EXPR_W(inner, EXPR_TYPE) = type;
+    u16 initializers = CURRENT_TOKEN == TOK_LPAREN ? PARSE_ARGUMENT_LIST(0) : 0;
+    EXPR_W(outer, EXPR_RIGHT) = initializers;
+    return inner;
 }

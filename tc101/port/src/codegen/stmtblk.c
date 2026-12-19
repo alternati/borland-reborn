@@ -24,7 +24,10 @@
 
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    APPEND_BLOCK_IF_NONZERO, APPEND_EXPRESSION_BLOCK, APPEND_JUMP_BLOCK (the source the
-   same). */
+   same).
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it:
+   APPEND_BLOCK_AND_MARK. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -266,4 +269,69 @@ void APPEND_JUMP_BLOCK(u16 value, u16 word, u16 line, u16 file)
     (void)word;
     if (NO_ERRORS_YET)
         append(NEW_JUMP_BLOCK(value, file, line, file, line));
+}
+
+
+/* Stage 10c part 8, written from 1.01's source (bc20/port's C beside it). */
+
+#define BCC_PACK_FLAG B(BCC_PACK_FLAG_P)
+
+/* the same as MAKE_RETURN_JUMP_BLOCK for node, appended at once.  1.01: analyses and
+   simplifies node here too (2.0's caller does it first) */
+void APPEND_RETURN_JUMP_BLOCK(u16 node, u16 word, u16 line, u16 file)
+{
+    (void)word;
+    node = SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(node, VOID_TYPE), 0);
+    if (NO_ERRORS_YET) {
+        u16 result = NEW_RETURN_JUMP_BLOCK(LOWER_EXPRESSION(node), file, line, CURRENT_TOKEN_FILE, CURRENT_TOKEN_LINE);
+        append(result);
+    } else
+        RESET_EXPR_POOL_ALT();
+}
+
+/* links symbol's storage record to a new variable-table entry (FIND_OR_ADD_VARIABLE, with
+   the record's flag byte as flags), or to none while code generation is off */
+void REGISTER_SYMBOL_VARIABLE(u16 symbol)
+{
+    u16 storage = PREPARE_SYMBOL(symbol);
+    u16 entry = NO_ERRORS_YET
+        ? FIND_OR_ADD_VARIABLE(storage, TYPE_B(SYM_W(symbol, SYM_TYPE), TYPE_KIND), PSTOR_B(storage & 0xFFFE, PSTOR_FLAGS))
+        : 0;
+    CALL_FAR(SET_SYMBOL_VARIABLE_HOOK, A16(storage), A16(entry));
+}
+
+/* before the initialiser of static symbol is emitted: switches output to the symbol's
+   segment, word-aligns when the object is bigger than a byte and BCC_PACK_FLAG is set, and
+   defines the symbol at the current position.  Returns the previous segment for
+   SET_STREAM to restore */
+u16 SELECT_SYMBOL_STREAM(u16 symbol)
+{
+    if (!NO_ERRORS_YET)
+        return 0;
+    u16 storage = PREPARE_SYMBOL(symbol);
+    u16 segment = (u16)CALL_FAR(GET_SYMBOL_SEGMENT_HOOK, A16(storage));
+    u16 previous = (u16)CALL_FAR(STREAM_HOOK, A16(segment));
+    if (TYPE_SIZE(SYM_W(symbol, SYM_TYPE)) > 1 && BCC_PACK_FLAG)
+        CALL_FAR(ALIGN_OUTPUT_HOOK, A16(2));
+    CALL_FAR(DEFINE_SYMBOL_HERE_HOOK, A16(storage));
+    return previous;
+}
+
+/* emits count zero bytes to the current output.  1.01: one call of RESERVE_BYTES_HOOK
+   (2.0 loops over BYTE_HOOK) */
+void EMIT_ZERO_BYTES(u16 count)
+{
+    if (NO_ERRORS_YET)
+        CALL_FAR(RESERVE_BYTES_HOOK, A16(count));
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: absent) ---- */
+
+/* appends block value and sets its CNODE_FLAGS bit 1 */
+void APPEND_BLOCK_AND_MARK(u16 value)
+{
+    if (NO_ERRORS_YET) {
+        append(value);
+        SET_BLOCK_1C_FLAG_1(value);
+    }
 }

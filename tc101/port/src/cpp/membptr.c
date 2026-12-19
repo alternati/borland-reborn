@@ -7,7 +7,10 @@
    MAKE_MEMBER_POINTER (the same but for names and constants).
 
    1.01: MSG_NOT_ACCESSIBLE B5h; SYM_VIRTUAL_INDEX 14h, TYPE_MEMBER_CLASS 6, TYPE_PTR_MODE
-   0Eh by name. */
+   0Eh by name.
+
+   Stage 10c part 7 writes from 1.01's source, bc20/port's C read beside it:
+   MAKE_INITIALIZED_TEMP (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -69,4 +72,25 @@ u16 MAKE_MEMBER_POINTER(u16 expression, u8 fresh)
     FREE_EXPR_NODE(expression);
     FREE_EXPR_NODE(child);
     return result;
+}
+
+/* ---- stage 10c part 7 ---- */
+
+/* a temporary holding expression, for a constant member pointer that must be addressable:
+   a temporary symbol whose initializer, when code is still being made or at global scope,
+   is queued packed on PENDING_INIT_LIST.  Returns the analysed symbol node */
+u16 MAKE_INITIALIZED_TEMP(u16 expression)
+{
+    u16 symbol = CREATE_TEMP_SYMBOL(E(expression, EXPR_TYPE), 1);
+    if (NO_ERRORS_YET || CURRENT_SCOPE == GLOBAL_SCOPE) {
+        u16 record = POOL_ALLOC_REUSE(INIT_RECORD_POOL_SEG_P, MINIT_RECSIZE);
+        MINIT_W(record, MINIT_NEXT) = PENDING_INIT_LIST;
+        PENDING_INIT_LIST = record;
+        MINIT_W(record, MINIT_TARGET) = symbol;
+        expression = MAKE_LIST_NODE(expression, 0);
+        u16 packed = PACK_EXPR_TREE(expression);
+        MINIT_W(record, MINIT_EXPR) = packed;
+    }
+    FREE_EXPR_TREE(expression);
+    return ANALYZE_EXPRESSION(MAKE_SYMBOL_NODE(symbol), 0, 0);
 }

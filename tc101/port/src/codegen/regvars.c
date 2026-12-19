@@ -31,6 +31,7 @@
 #include "token.h"
 #include "kind.h"
 #include "exprop.h"
+#include "explain.h"
 
 /* the number of the lowest set bit of value (which must not be 0), the first register in a
    register mask */
@@ -81,6 +82,8 @@ void ASSIGN_REGISTER_VARIABLES(void)
             break;
         VAR_B(entry, VAR_FLAGS) |= 2;
         VAR_B(entry, VAR_REGISTER) = B(flag);
+        EXPLAIN("regvar var=%s reg=%s score=%u", explain_symbol(VAR_W(entry, VAR_SYMBOL)),
+                explain_register((u16)SB(flag)), W(count));
         if (VAR_W(entry, VAR_SYMBOL))
             CALL_FAR(REGVAR_ASSIGNED_HOOK, A16(VAR_W(entry, VAR_SYMBOL)), A16((i16)SB(flag)));
         u16 bit = MASK_BIT(SB(flag));
@@ -139,4 +142,118 @@ u16 FIND_OR_ADD_VARIABLE(u16 name, u8 kind, u8 flags)
     if (category != 5)
         VAR_B(entry, VAR_FLAGS) |= 0x20;
     return entry;
+}
+
+
+/* Stage 10c part 8, written from 1.01's source (bc20/port's C beside it). */
+
+/* walks the scope tree from scope entry block root (children and siblings, recursively)
+   and, for each variable owned by a scope, computes REGISTER_VARIABLE_SCORE over the
+   registers still free in that scope.  The best so far is kept in *best (score), *symbol
+   (variable entry), *node (its scope) and *flag (the register chosen).  1.01: ties go to the
+   later entry (TCC.EXE: ja; 2.0 jae) */
+void FIND_BEST_REGISTER_VARIABLE(u16 root, farptr best, farptr symbol, farptr node, farptr flag)
+{
+    u16 mask = (u16)~(CNODE_W(root, CNODE_SCOPE_REG_MASK) | CODEGEN_USED_REG_MASK);
+    if (mask) {
+        /* the original frame from BP-6: selected at 3 */
+        u16 frame = scratch_mark();
+        farptr selected = fp_add(scratch_alloc(6), 3);
+        for (u16 entry = 2; entry < VARIABLE_TABLE_END; entry += VAR_RECSIZE) {
+            if (VAR_W(entry, VAR_SCOPE_BLOCK) != root)
+                continue;
+            u16 score = REGISTER_VARIABLE_SCORE(entry, selected, mask);
+            if (score)
+                EXPLAIN("regvar_candidate var=%s score=%u reg=%s", explain_symbol(VAR_W(entry, VAR_SYMBOL)),
+                        score, explain_register((u16)SB(selected)));
+            if (W(best) <= score) {
+                W(symbol) = entry;
+                W(node) = root;
+                W(best) = score;
+                B(flag) = B(selected);
+            }
+        }
+        scratch_release(frame);
+    }
+    for (root = CNODE_W(root, CNODE_SCOPE_CHILD); root; root = CNODE_W(root, CNODE_SCOPE_SIBLING))
+        FIND_BEST_REGISTER_VARIABLE(root, best, symbol, node, flag);
+}
+
+/* the benefit of keeping variable entry symbol in one of the registers in mask; 0 means not
+   a candidate.  Sets *flag to the register chosen.  Not candidates: entries already in a
+   register, forced to memory or volatile, and types other than char, short, int, near or
+   _seg pointer, enum.  Chars need a byte register and prefer CX when used as a shift count.
+   Word variables prefer BX/SI/DI when used as addresses, the ES class when used more often
+   as a segment, and never take the ES class otherwise.  The score is the use count plus the
+   weights that fit the register chosen, +8000h for a variable declared register, +2 when its
+   preferred register is free; minus 1 for an auto, 2 for a parameter.  1.01: no test of
+   flag 1 against the previous entry's symbol (2.0's split variables); a parameter always
+   costs 2 (2.0: 0 when it has a preferred register) */
+u16 REGISTER_VARIABLE_SCORE(u16 symbol, farptr flag, u16 mask)
+{
+    if (!symbol)
+        return 0;
+    if (VAR_B(symbol, VAR_FLAGS) & 0x86)
+        return 0;
+    mask &= (u16)~VAR_W(symbol, VAR_EXCLUDED_REGS);
+    if (!mask)
+        return 0;
+    switch (VAR_B(symbol, VAR_TYPE_KIND)) {
+    case TK_CHAR:
+    case TK_UCHAR:
+        if (((u16)BYTE_REGISTERS_MASK() & mask) == 0)
+            return 0;
+        if (VAR_W(symbol, VAR_SHIFT_COUNT_USES) && (REG_MASK_CX & mask))
+            mask &= REG_MASK_CX;
+        SB(flag) = (i8)LOWEST_SET_BIT_INDEX(mask);
+        break;
+    case TK_SHORT: case TK_USHORT: case TK_INT: case TK_UINT: case TK_NEAR_PTR: case TK_SEG_PTR: case TK_ENUM:
+        if (VAR_W(symbol, VAR_INDEX_WEIGHT) && (REG_MASK_BX_SI_DI & mask)) {
+            if (VAR_W(symbol, VAR_ES_CLASS_WEIGHT) > VAR_W(symbol, VAR_INDEX_WEIGHT) && (REG_MASK_ES & mask))
+                mask &= REG_MASK_ES;
+            else
+                mask &= REG_MASK_BX_SI_DI;
+        } else if (VAR_W(symbol, VAR_ES_CLASS_WEIGHT) && (REG_MASK_ES & mask))
+            mask &= REG_MASK_ES;
+        if (VAR_W(symbol, VAR_ES_CLASS_WEIGHT) == 0)
+            mask &= (u16)~REG_MASK_ES;
+        if (!mask)
+            return 0;
+        SB(flag) = (i8)LOWEST_SET_BIT_INDEX(mask);
+        break;
+    default:
+        return 0;
+    }
+    u16 total;
+    if (VAR_B(symbol, VAR_FLAGS) & 8)                   /* VARF_REGISTER_DECL */
+        total = 0x8000;
+    else if (MASK_BIT(VAR_B(symbol, VAR_PREFERRED_REG)) & mask) {
+        total = 2;
+        SB(flag) = (i8)VAR_B(symbol, VAR_PREFERRED_REG);
+    } else
+        total = 0;
+    total += VAR_W(symbol, VAR_USE_COUNT);
+    u16 bit = MASK_BIT(SB(flag));
+    if (REG_MASK_BX_SI_DI & bit)
+        total += VAR_W(symbol, VAR_INDEX_WEIGHT);
+    if (REG_MASK_ES & bit)
+        total += VAR_W(symbol, VAR_ES_CLASS_WEIGHT);
+    if (REG_MASK_CX & bit)
+        total += VAR_W(symbol, VAR_SHIFT_COUNT_USES);
+    u16 adjustment = VAR_B(symbol, VAR_SYMBOL_KIND) == 6 ? 2 : 1;       /* SC_PARAM */
+    if (total < adjustment)
+        return 0;
+    return (u16)(total - adjustment);
+}
+
+/* clears the symbol-to-entry links of all entries, empties the variable table and resets
+   the temporary pool */
+void RELEASE_VARIABLE_TABLE(void)
+{
+    for (u16 entry = 2; entry < VARIABLE_TABLE_END; entry += VAR_RECSIZE)
+        if (VAR_W(entry, VAR_SYMBOL))
+            CALL_FAR(SET_SYMBOL_VARIABLE_HOOK, A16(VAR_W(entry, VAR_SYMBOL)), A16(0));
+    VARIABLE_TABLE_FREE_LIST = 0;
+    VARIABLE_TABLE_END = 2;
+    RESET_TEMP_POOL();
 }

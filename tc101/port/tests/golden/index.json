@@ -1,0 +1,1034 @@
+{
+ "tcc-codegen-OUTINIT-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-Y",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:\nWarning t.c 58: Undefined structure 'ffblk'",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/codegen/OUTINIT.C",
+  "status": 0
+ },
+ "tcc-codegen-REGMOVOP-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-Y",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/codegen/REGMOVOP.C",
+  "status": 0
+ },
+ "tcc-diag-ERRREPT-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/diag/ERRREPT.C",
+  "status": 0
+ },
+ "tcc-diag-FATAL-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/diag/FATAL.C",
+  "status": 0
+ },
+ "tcc-diag-WARNREPT-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G-",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/diag/WARNREPT.C",
+  "status": 0
+ },
+ "tcc-driver-BACKINIT-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-O",
+   "-Z",
+   "-p",
+   "-Y",
+   "-y",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:\nWarning t.c 87: Undefined structure 'ffblk'",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/driver/BACKINIT.C",
+  "status": 0
+ },
+ "tcc-driver-CONFIG-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-Y",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:\nError C:\\PROJ\\CONFIG.H 3: Unable to open include file 'dos.h'\nError C:\\PROJ\\CONFIG.H 4: Unable to open include file 'dir.h'\nError t.c 36: Undefined symbol 'MAXDRIVE' in function READ_CONFIG_AND_ARGS\nError t.c 36: Array must have at least one element in function READ_CONFIG_AND_ARGS\nError t.c 42: Undefined symbol 'MAXDIR' in function READ_CONFIG_AND_ARGS\nError t.c 42: Array must have at least one element in function READ_CONFIG_AND_ARGS\nError t.c 43: Undefined symbol 'MAXPATH' in function READ_CONFIG_AND_ARGS\nError t.c 43: Array must have at least one element in function READ_CONFIG_AND_ARGS\nError t.c 98: Type mismatch in parameter 2 in call to 'RTL_READ' in function READ_CONFIG_AND_ARGS\n*** 9 errors in Compile ***",
+  "files": [],
+  "source": "tcc/src/driver/CONFIG.C",
+  "status": 1
+ },
+ "tcc-driver-DRVLINK-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G-",
+   "-O",
+   "-Z",
+   "-p",
+   "-Y",
+   "-a",
+   "-y",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:\nError C:\\PROJ\\DRVLINK.H 3: Unable to open include file 'dos.h'\nError C:\\PROJ\\DRVLINK.H 4: Unable to open include file 'dir.h'\nError t.c 229: Undefined symbol 'MAXEXT' in function FILE_APPEND_CALLBACK\nError t.c 229: Array must have at least one element in function FILE_APPEND_CALLBACK\nError t.c 230: Undefined symbol 'MAXFILE' in function FILE_APPEND_CALLBACK\nError t.c 230: Array must have at least one element in function FILE_APPEND_CALLBACK\nError t.c 435: Undefined structure 'ffblk' in function EXPAND_WILDCARDS\nError t.c 435: Size of 'search' is unknown or zero in function EXPAND_WILDCARDS\nError t.c 441: Undefined symbol 'ff_name' in function EXPAND_WILDCARDS\n*** 9 errors in Compile ***",
+  "files": [],
+  "source": "tcc/src/driver/DRVLINK.C",
+  "status": 1
+ },
+ "tcc-driver-SEGNAMES-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G-",
+   "-O",
+   "-Z",
+   "-p",
+   "-Y",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:\nError C:\\PROJ\\SEGNAMES.H 3: Unable to open include file 'dos.h'\n*** 1 errors in Compile ***",
+  "files": [],
+  "source": "tcc/src/driver/SEGNAMES.C",
+  "status": 1
+ },
+ "tcc-expr-EXPRNOD2-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G-",
+   "-O",
+   "-Z",
+   "-p",
+   "-Y",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:\nError C:\\PROJ\\EXPRNOD2.H 3: Unable to open include file 'dos.h'\n*** 1 errors in Compile ***",
+  "files": [],
+  "source": "tcc/src/expr/EXPRNOD2.C",
+  "status": 1
+ },
+ "tcc-expr-TRUNCVAL-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G-",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-y",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/expr/TRUNCVAL.C",
+  "status": 0
+ },
+ "tcc-float-LDISNAN-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O-",
+   "-Z",
+   "-r-",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/float/LDISNAN.C",
+  "status": 0
+ },
+ "tcc-heap-BANKINIT-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/BANKINIT.C",
+  "status": 0
+ },
+ "tcc-heap-GETSTAT-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/GETSTAT.C",
+  "status": 0
+ },
+ "tcc-heap-HPADDFRE-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/HPADDFRE.C",
+  "status": 0
+ },
+ "tcc-heap-HPDEFTAG-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/HPDEFTAG.C",
+  "status": 0
+ },
+ "tcc-heap-HPEMSREL-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/HPEMSREL.C",
+  "status": 0
+ },
+ "tcc-heap-HPEXTREL-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/HPEXTREL.C",
+  "status": 0
+ },
+ "tcc-heap-HPNEWB5-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/HPNEWB5.C",
+  "status": 0
+ },
+ "tcc-heap-HPRELCB-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:\nWarning t.c 19: Undefined structure 'PoolNode'",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/HPRELCB.C",
+  "status": 0
+ },
+ "tcc-heap-HPRELFIX-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/HPRELFIX.C",
+  "status": 0
+ },
+ "tcc-heap-HPSHRNKH-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/HPSHRNKH.C",
+  "status": 0
+ },
+ "tcc-heap-HPSHUTDN-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-r-",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/HPSHUTDN.C",
+  "status": 0
+ },
+ "tcc-heap-HPSTUBEM-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/HPSTUBEM.C",
+  "status": 0
+ },
+ "tcc-heap-HPSTUBIN-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/HPSTUBIN.C",
+  "status": 0
+ },
+ "tcc-heap-HPSTUBIO-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/HPSTUBIO.C",
+  "status": 0
+ },
+ "tcc-heap-HPSTUBOV-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/HPSTUBOV.C",
+  "status": 0
+ },
+ "tcc-heap-HPSTUBSW-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/HPSTUBSW.C",
+  "status": 0
+ },
+ "tcc-heap-HPUNFXHI-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/HPUNFXHI.C",
+  "status": 0
+ },
+ "tcc-heap-HPUNFXLO-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/HPUNFXLO.C",
+  "status": 0
+ },
+ "tcc-heap-OOMHAND-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G-",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:\nWarning t.c 32: Parameter 'domain' is never used in function OUT_OF_MEMORY_HANDLER\nWarning t.c 32: Parameter 'status' is never used in function OUT_OF_MEMORY_HANDLER",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/OOMHAND.C",
+  "status": 0
+ },
+ "tcc-heap-OWNERTAG-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/OWNERTAG.C",
+  "status": 0
+ },
+ "tcc-heap-POOLMARK-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/POOLMARK.C",
+  "status": 0
+ },
+ "tcc-heap-RHCYCLE-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/RHCYCLE.C",
+  "status": 0
+ },
+ "tcc-heap-RHSWAP-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/RHSWAP.C",
+  "status": 0
+ },
+ "tcc-heap-RHUNLINK-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/RHUNLINK.C",
+  "status": 0
+ },
+ "tcc-heap-RNOOPS-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:\nWarning t.c 14: Parameter 'value' is never used in function BANK5_NOOP_NODE_HOOK\nWarning t.c 14: Parameter 'node' is never used in function BANK5_NOOP_NODE_HOOK\nWarning t.c 17: Parameter 'request' is never used in function BANK5_NOOP_REQUEST_HOOK\nWarning t.c 19: Undefined structure 'HeapNode'",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/RNOOPS.C",
+  "status": 0
+ },
+ "tcc-heap-RT2F09-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/heap/RT2F09.C",
+  "status": 0
+ },
+ "tcc-lexer-STRLIT-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G-",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/lexer/STRLIT.C",
+  "status": 0
+ },
+ "tcc-lexer-TOKADV-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G-",
+   "-O",
+   "-Z",
+   "-p",
+   "-Y",
+   "-a",
+   "-y",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/lexer/TOKADV.C",
+  "status": 0
+ },
+ "tcc-output-ASMSYMS-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G-",
+   "-O",
+   "-Z",
+   "-p",
+   "-Y",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:\nError C:\\PROJ\\ASMSYMS.H 3: Unable to open include file 'dos.h'\nError C:\\PROJ\\POOL.H 10: Unable to open include file 'dos.h'\n*** 2 errors in Compile ***",
+  "files": [],
+  "source": "tcc/src/output/ASMSYMS.C",
+  "status": 1
+ },
+ "tcc-parser-LOOKAHD-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G-",
+   "-O",
+   "-Z",
+   "-p",
+   "-Y",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/parser/LOOKAHD.C",
+  "status": 0
+ },
+ "tcc-parser-TASSERT-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G-",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/parser/TASSERT.C",
+  "status": 0
+ },
+ "tcc-parser-TCALL-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G-",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/parser/TCALL.C",
+  "status": 0
+ },
+ "tcc-parser-TCHECK-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G-",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/parser/TCHECK.C",
+  "status": 0
+ },
+ "tcc-parser-TYPSTART-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G-",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/parser/TYPSTART.C",
+  "status": 0
+ },
+ "tcc-preproc-MACROS-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G-",
+   "-O",
+   "-Z",
+   "-p",
+   "-Y",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:\nError C:\\PROJ\\MACROS.H 3: Unable to open include file 'dos.h'\nError C:\\PROJ\\POOL.H 10: Unable to open include file 'dos.h'\nError t.c 103: Type mismatch in parameter 'source' in call to 'RTL_MEMMOVE' in function MACRO_DEFINE\n*** 3 errors in Compile ***",
+  "files": [],
+  "source": "tcc/src/preproc/MACROS.C",
+  "status": 1
+ },
+ "tcc-rtl-EXECMEM-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:\nWarning t.c 36: Undefined structure 'ffblk'",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/rtl/EXECMEM.C",
+  "status": 0
+ },
+ "tcc-rtl-RPUTS-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-u-",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/rtl/RPUTS.C",
+  "status": 0
+ },
+ "tcc-rtl-RSTRICMP-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/rtl/RSTRICMP.C",
+  "status": 0
+ },
+ "tcc-rtl-RSTRUPR-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/rtl/RSTRUPR.C",
+  "status": 0
+ },
+ "tcc-rtl-RTOUPPER-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-r-",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/rtl/RTOUPPER.C",
+  "status": 0
+ },
+ "tcc-rtl-RUNLINK-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/rtl/RUNLINK.C",
+  "status": 0
+ },
+ "tcc-rtl-TOLOWER-c": {
+  "args": [
+   "-c",
+   "-mm",
+   "-G",
+   "-O",
+   "-Z",
+   "-r-",
+   "-p",
+   "-a",
+   "-IC:\\SRC;C:\\INCLUDE;C:\\PROJ",
+   "T.C"
+  ],
+  "console": "Turbo C++  Version 1.01 Copyright (c) 1990 Borland International\nt.c:",
+  "files": [
+   "T.OBJ"
+  ],
+  "source": "tcc/src/rtl/TOLOWER.C",
+  "status": 0
+ }
+}

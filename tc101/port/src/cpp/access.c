@@ -19,7 +19,11 @@
    SYMBOL_ACCESSIBLE (the source the same).
 
    Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it: FIND_MEMBER_QUIET,
-   FIND_MEMBER_REPORT, ACCESS_ALLOWED (1.01's differences in the comment above each). */
+   FIND_MEMBER_REPORT, ACCESS_ALLOWED (1.01's differences in the comment above each).
+
+   Stage 10c part 7 writes from 1.01's source, bc20/port's C read beside it:
+   FIND_MEMBER_IN_BASES, ACCESS_MODE_VIA_BASES, IS_FRIEND, MEMBER_ACCESSIBLE (1.01's
+   differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -112,4 +116,126 @@ u8 ACCESS_ALLOWED(u16 key, i16 mode, u16 node, u16 other)
     if (IS_FRIEND(TYPE_W(other, TAG_SYMBOL)))
         return mode != 3;
     return 0;
+}
+
+/* ---- stage 10c part 7 ---- */
+
+/* looks up name mode in class node.  *out gets the member found (0 if none), *conflict the
+   class in which two finds clashed (0 if unambiguous), and *state is nonzero when the
+   member was reached through a virtual base.  Recurses into the base classes only in C++
+   and only when the class does not declare the name itself.  1.01: node is the class's own
+   record, its base list read from it (2.0: through the tag body); the out-locals in the
+   original frame from BP-0Ch: childflag at 4, child at 6, error at 0Ah */
+void FIND_MEMBER_IN_BASES(u16 mode, u16 node, farptr conflict, farptr out, farptr state)
+{
+    u16 mark = scratch_mark();
+    farptr v = scratch_alloc(0x0C);
+    farptr childflag = fp_add(v, 4), child = fp_add(v, 6), error = fp_add(v, 0x0A);
+    W(error) = 0;
+    u16 si = FIND_MEMBER_BY_NAME(mode, node);
+    u16 flag = 0;
+    if (CPP_MODE != 0 && si == 0) {
+        for (u16 di = TYPE_W(node, TAG_BASES); di != 0; di = BASE_W(di, BASE_NEXT)) {
+            FIND_MEMBER_IN_BASES(mode, BASE_W(di, BASE_TYPE), error, child, childflag);
+            if (W(error) != 0) {
+                si = W(child);
+                break;
+            }
+            if (W(child) == 0)
+                continue;
+            W(childflag) |= BASE_B(di, BASE_VIRTUAL);
+            if (si == 0) {
+                si = W(child);
+                flag = W(childflag);
+                continue;
+            }
+            if (flag != 0 && si == W(child))
+                continue;
+            if (flag != W(childflag) && (MEMBER_B(si, MEMB_FLAGS) & 3) == 3 && (MEMBER_B(W(child), MEMB_FLAGS) & 3) == 3) {
+                u16 first = MEMBER_RESULT_TYPE(si);
+                u16 second = MEMBER_RESULT_TYPE(W(child));
+                if (W(childflag) != 0 && IS_BASE_CLASS(second, first, 0))
+                    continue;
+                if (flag != 0 && IS_BASE_CLASS(first, second, 0)) {
+                    si = W(child);
+                    flag = 0;
+                    continue;
+                }
+            }
+            W(error) = node;
+            break;
+        }
+    }
+    W(out) = si;
+    W(conflict) = W(error);
+    W(state) = flag;
+    scratch_release(mark);
+}
+
+/* the access code of member key, declared in class type, as seen through class node:
+   fallback (the declared code) when node is type itself, when type is not a base of node,
+   or when node has an access declaration for key; otherwise the best code over all base
+   paths (a code above 1 becomes 3, and a public or protected member becomes 2 through a
+   non-public base).  The LCELL search uses record 2 as its end marker.  1.01: the
+   access-declaration and base lists read from node's own record */
+i16 ACCESS_MODE_VIA_BASES(i16 fallback, u16 key, u16 type, u16 node)
+{
+    if (TYPES_COMPATIBLE(node, type, 1) || !IS_BASE_CLASS(type, node, 0))
+        return fallback;
+    u16 cursor = TYPE_W(node, TAG_ACCESS_DECLS);
+    LCELL_W(2, LCELL_NULL_VALUE) = key;
+    while (LCELL_W(cursor, LCELL_VALUE) != key)
+        cursor = LCELL_W(cursor, LCELL_NEXT);
+    if (cursor != 0)
+        return fallback;
+    i16 best = 3;
+    for (u16 link = TYPE_W(node, TAG_BASES); link != 0 && best > 0; link = BASE_W(link, BASE_NEXT)) {
+        i16 candidate = ACCESS_MODE_VIA_BASES(fallback, key, type, BASE_W(link, BASE_TYPE));
+        if (candidate > 1)
+            candidate = 3;
+        else if (!BASE_B(link, BASE_PUBLIC))
+            candidate = 2;
+        if (candidate < best)
+            best = candidate;
+    }
+    return best;
+}
+
+#define RETURN_FORM_SEEN W(RETURN_FORM_SEEN_P)
+
+/* 1 if the class whose tag symbol is value has made the current code its friend: value is
+   on the friend list of the function being compiled (RETURN_FORM_SEEN) or on the
+   TAG_FRIENDS list of the current class.  Both lists are CONS cells searched with record 0
+   as the end marker.  1.01: CURRENT_CLASS_TYPE not tested for 0 first; the list in the
+   class's own record */
+u8 IS_FRIEND(u16 value)
+{
+    CONS_W(2, CONS_NEXT) = value;           /* record 0's value word: the search's end */
+    u16 entry = RETURN_FORM_SEEN;
+    while (CONS_W(entry, CONS_VALUE) != value)
+        entry = CONS_W(entry, CONS_NEXT);
+    if (entry == 0) {
+        entry = TYPE_W(CURRENT_CLASS_TYPE, TAG_FRIENDS);
+        while (CONS_W(entry, CONS_VALUE) != value)
+            entry = CONS_W(entry, CONS_NEXT);
+    }
+    return entry != 0;
+}
+
+/* may member record node be used through an object of class value?  1.01: value's tag
+   body record passed on */
+u8 MEMBER_ACCESSIBLE(u16 node, u16 value)
+{
+    u16 target = 0;
+    switch (MEMBER_B(node, MEMB_FLAGS) & 3) {
+    case 0:
+    case 1:
+        target = MEMBER_W(node, MEMB_CLASS);
+        break;
+    case 2:
+    case 3:
+        target = SYM_W(SYM_W(MEMBER_W(node, MEMB_VALUE), SYM_OWNER_CLASS), SYM_TYPE);
+        break;
+    }
+    return ACCESS_ALLOWED(node, (MEMBER_B(node, MEMB_FLAGS) >> 2) & 7, target, TYPE_W(value, TYPE_TAG_BODY));
 }

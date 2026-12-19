@@ -10,7 +10,11 @@
    an enum's base and member list are in its type record (TAG_ENUM_BASE, TAG_MEMBERS; 2.0
    through the tag body); C10PROMOTE replaces a struct by its body record; no test of
    references to arrays of different counts; no POOL_HASH. C10DEFAULTS and C10PROMOTE are
-   statics the corpus does not reach. */
+   statics the corpus does not reach.
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it: MAKE_POINTER_TYPE
+   (1.01: the class test before the model test, the flag byte's bit 8 from the type record, no
+   FIND_EQUIVALENT_TYPE). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -169,4 +173,36 @@ i32 TYPE_SIZE(u16 type)
         return TYPE_SIZE(TYPE_W(type, TAG_ENUM_BASE));   /* 1.01: the base straight from the enum's record */
     }
     return KIND_SIZE_TABLE_AT(TYPE_W(type, TYPE_KIND) * 4);
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: absent) ---- */
+
+#define FF_FAR 1                /* TYPE_FUNC_FLAGS, ../tcc/src/include/SYMKIND.H */
+#define TA_REFERENCE 0x20
+
+/* the type "pointer to type".  kind is the pointer kind or 0 for the default: far for a far
+   function; in C++ a class is far when its class flags have TAGF_FAR_CLASS; anything else
+   far in a far-data model; else near.  reference makes a C++ reference.  TYPE_PTR_MODE is
+   PTM_CS for function targets, PTM_DS otherwise.  1.01: the class test comes before the
+   model's (a near class stays near in a far-data model) and reads the flag byte from the
+   type record, bit 8 only (2.0 108h through the tag body); the record is new each time
+   (2.0 looks for an equal one, FIND_EQUIVALENT_TYPE) */
+u16 MAKE_POINTER_TYPE(u16 type, u16 kind, u8 reference)
+{
+    if (!kind) {
+        if (TYPE_W(type, TYPE_KIND) == TK_FUNCTION)
+            kind = (TYPE_B(type, TYPE_FUNC_FLAGS) & FF_FAR) ? TK_FAR_PTR : TK_NEAR_PTR;
+        else if (CPP_MODE && (EXPR_FLAGS_AT(TYPE_W(type, TYPE_KIND)) & KF_STRUCT))
+            kind = (TYPE_B(type, TAG_CLASS_FLAGS) & TAGF_FAR_CLASS) ? TK_FAR_PTR : TK_NEAR_PTR;
+        else
+            kind = MODEL_FAR_DATA ? TK_FAR_PTR : TK_NEAR_PTR;
+    }
+    u16 result = CREATE_TYPE(kind);
+    if (reference)
+        TYPE_B(result, TYPE_ATTRS) |= TA_REFERENCE;
+    TYPE_W(result, TYPE_TARGET) = type;
+    TYPE_B(result, TYPE_PTR_MODE) = TYPE_W(type, TYPE_KIND) == TK_FUNCTION ? PTM_CS : PTM_DS;
+    TYPE_W(result, TYPE_PARAMS) = 0;
+    TYPE_W(result, TYPE_CALL_CONV) = 0;
+    return result;
 }

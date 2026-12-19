@@ -44,7 +44,10 @@
    CHECK_COMPARE_RANGE, NEGATE_CONSTANT, SIMPLIFY_BINARY, SIMPLIFY_CALL, SIMPLIFY_MEMBER,
    SIMPLIFY_NODE.  1.01: a comma goes to SIMPLIFY_BINARY (2.0 SIMPLIFY_COMMA);
    SIMPLIFY_MEMBER's offset is always size_t and takes a direct object's address by
-   MAKE_UNARY_NODE. */
+   MAKE_UNARY_NODE.
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it:
+   MAKE_VOID_ZERO_NODE. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -1308,4 +1311,12 @@ u16 SIMPLIFY_NODE(u16 expr, u16 flags, u16 mode)
         expr = 0;
     }
     return expr;
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: no row) ---- */
+
+/* (void)0, for a missing arm of ?: (1.01: a static near function) */
+u16 MAKE_VOID_ZERO_NODE(void)
+{
+    return CONVERT_EXPR_TO_TYPE(VOID_TYPE, MAKE_INT_CONSTANT(INT_TYPE, 0), 0);
 }

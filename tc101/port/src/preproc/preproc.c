@@ -32,7 +32,13 @@
    bytes, its function at +4 (2.0: 5, +3), and an unknown directive is reported while
    skipping too; PRAGMA_CODESEG defines a class 1 segment (no Windows mode); PRAGMA_WARN,
    PRAGMA_OPTION and CHECK_NAME_CONTEXT save nothing for an included file (no
-   SAVE_WARNING_SWITCH, SAVE_OPTION_STRING, CONTEXT_DIAGNOSTIC). */
+   SAVE_WARNING_SWITCH, SAVE_OPTION_STRING, CONTEXT_DIAGNOSTIC).
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it: SCAN_EMIT_FAR,
+   COMMENT_BLOCK, COMMENT_LINE (1.01: compiled C reading each byte through the input test;
+   2.0's are lodsb loops by hand).
+
+   Stage 10d writes SCAN_FINISH from 1.01's source (2.0's BCC_SCAN_FINISH_FAR beside it). */
 #include "port.h"
 #include "data.h"
 #include "protos.h"
@@ -65,6 +71,44 @@ void SCAN_EMPTY(i16 value)
 static i16 getbyte(void)
 {
     return INPUT_INDEX >= INPUT_LIMIT ? INPUT_REFILL() : B(MK_FP(W(DS(INPUT_BUFFER)), INPUT_INDEX++));
+}
+
+/* skips the rest of a directive line from value, its first character: comments, string and
+   character literals and continuation lines, leaving the line end unread.  Stage 10d, from
+   1.01's source with bc20/port's BCC_SCAN_FINISH_FAR (preproc/skipline.c) beside it: the
+   same statements; 1.01's is the near function itself (ovr102:12E8), 2.0's a far copy */
+void SCAN_FINISH(i16 value)
+{
+    for (;;) {
+        switch (value) {
+        case 10:
+        case 13:
+            --INPUT_INDEX;
+            return;
+        case '/':
+            value = getbyte();
+            if (value == '*')
+                COMMENT_BLOCK();
+            else if (LANGUAGE_MODE != 1 /* LANG_ANSI */ && value == '/')
+                COMMENT_LINE();
+            else
+                --INPUT_INDEX;
+            break;
+        case '\\':
+            value = getbyte();
+            if (value == 10 || value == 13)
+                LEX_NEWLINE((i8)value);
+            break;
+        case '"':
+        case '\'':
+            if (!COPY_STRING_LITERAL((i8)value, DISCARD_CHAR_EMIT_FN, 0))
+                return;
+            break;
+        case 26:
+            return;
+        }
+        value = getbyte();
+    }
 }
 
                /* a letter */
@@ -853,4 +897,75 @@ u16 TOKEN_TRIM(void)
     while (SB(DS(p)) == 32 || SB(DS(p)) == 9)
         p++;
     return p;
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: no row) ---- */
+
+/* append a text character to the token buffer: one with the high bit set (but FBh) is
+   preceded by FFh so it cannot be taken for a marker; past EMIT_LIMIT characters are
+   dropped */
+void SCAN_EMIT_FAR(i8 value)
+{
+    if (TOKEN_PTR < FP_OFF(EMIT_LIMIT_P)) {
+        if ((value & 128) && value != -5)
+            B(DS(TOKEN_PTR++)) = 0xFF;
+        B(DS(TOKEN_PTR++)) = (u8)value;
+    }
+    B(DS(TOKEN_PTR)) = 0;
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: absent) ---- */
+
+/* skips a block comment, called after its opening delimiter; INPUT_INDEX ends just past the
+   closing one.  With COMMENT_NESTED an inner opening delimiter counts one level more.
+   1.01: compiled C reading each byte through the input test (2.0: lodsb loops by hand) */
+void COMMENT_BLOCK(void)
+{
+    u16 line = CURRENT_LINE;
+    i16 depth = 0;
+    for (;;) {
+        i16 c = getbyte();
+        switch (c) {
+        case 26:
+            REPORT_ERROR(MSG_UNEXPECTED_END_COMMENT, line);
+            return;
+        case 10:
+        case 13:
+            LEX_NEWLINE((i8)c);
+            break;
+        case '/':
+            if (!COMMENT_NESTED)
+                break;
+            if (getbyte() == '*')
+                depth++;
+            else
+                --INPUT_INDEX;
+            break;
+        case '*':
+            if (getbyte() == '/') {
+                depth--;
+                if (depth < 0)
+                    return;
+            } else
+                --INPUT_INDEX;
+            break;
+        }
+    }
+}
+
+/* skips a line comment up to the line end, which stays in the buffer */
+void COMMENT_LINE(void)
+{
+    u16 line = CURRENT_LINE;
+    for (;;) {
+        switch (getbyte()) {
+        case 26:
+            REPORT_ERROR(MSG_UNEXPECTED_END_COMMENT, line);
+            return;
+        case 10:
+        case 13:
+            --INPUT_INDEX;
+            return;
+        }
+    }
 }

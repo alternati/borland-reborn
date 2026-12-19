@@ -30,7 +30,12 @@
    C14SHORT, C14SPECIAL, MANGLE_FUNCTION_PREFIX (the same but for names and constants).
 
    Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it:
-   MANGLE_MEMBER_NAME, C14PREFIX, C14SHORTEN (1.01's differences in the comment above each). */
+   MANGLE_MEMBER_NAME, C14PREFIX, C14SHORTEN (1.01's differences in the comment above each).
+
+   Stage 10c part 7 writes from 1.01's source, bc20/port's C read beside it: C14TYPE,
+   C14ARGUMENTS, C14NAME (1.01's differences in the comment above each).
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it: C14OPERATOR. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -255,4 +260,178 @@ void C14SHORTEN(i16 limit, farptr out)
         TEXT(out, limit - 1) = SB(fp_add(alphabet, checksum % 63));
         LENGTH(out) = limit;
     }
+}
+
+/* ---- stage 10c part 7 ---- */
+
+/* the encoding of type; '?' for a missing type.  Pointers, arrays and functions continue
+   with the encoding of their target type.  1.01: the tag symbol read from the type record */
+void C14TYPE(u16 type, farptr out)
+{
+    if (!type) {
+        C14CHAR('?', out);
+        return;
+    }
+    if (TYPE_B(type, TYPE_ATTRS) & 1)
+        C14CHAR('x', out);
+    if (TYPE_B(type, TYPE_ATTRS) & 2)
+        C14CHAR('w', out);
+    switch (TYPE_W(type, TYPE_KIND)) {
+    case TK_ENUM:
+        C14LENGTH(TYPE_W(type, TAG_SYMBOL), out);
+        return;
+    case TK_NEAR_PTR:
+        C14CHAR((TYPE_B(type, TYPE_ATTRS) & 0x20) ? 'r' : 'p', out);
+        break;
+    case TK_FAR_PTR:
+        C14CHAR((TYPE_B(type, TYPE_ATTRS) & 0x20) ? 'm' : 'n', out);
+        break;
+    case TK_SEG_PTR:
+    case TK_HUGE_PTR:
+        C14TEXT(ENCODING(TYPE_W(type, TYPE_KIND)), out);
+        break;
+    case TK_ARRAY:
+        C14CHAR('a', out);
+        if (!(TYPE_B(type, TYPE_ATTRS) & 0x20))
+            APPEND_DECIMAL(TYPE_UL(type, TYPE_ARRAY_COUNT), out);
+        C14CHAR('$', out);
+        break;
+    case TK_STRUCT:
+    case TK_UNION:
+        C14LENGTH(TYPE_W(type, TAG_SYMBOL), out);
+        return;
+    case TK_FUNCTION:
+        C14CHAR('q', out);
+        C14ARGUMENTS(type, 0, 0, out);
+        C14CHAR('$', out);
+        break;
+    default:
+        C14TEXT(ENCODING(TYPE_W(type, TYPE_KIND)), out);
+        return;
+    }
+    C14TYPE(TYPE_W(type, TYPE_TARGET), out);
+}
+
+#define ARGUMENT_CODE_101(i) SB(fp_add(D(C14_ARGUMENT_CODES_P), (i)))
+
+/* the parameter types of function type, skipping the first parameter when first is set
+   (this) and the next when second is set (a hidden parameter).  A type equal to an earlier
+   parameter's is written as 't' plus the earlier position's code.  1.01: the count is the
+   word just past the remembered types (seen[36] is the count itself), the search index a
+   register: a 36th parameter's type overwrites the count, as in the original.  The search
+   stops at seen[36] where the original would read on into its stack (only with more than
+   35 parameters) */
+void C14ARGUMENTS(u16 type, u8 first, u8 second, farptr out)
+{
+    u16 seen[37];
+#define COUNT seen[36]
+    u16 parameter = TYPE_W(type, TYPE_PARAMS);
+    u8 variadic = (TYPE_B(type, TYPE_FUNC_FLAGS) & 4) != 0;
+    if (first)
+        parameter = FORMAL_W(parameter, FORMAL_NEXT);
+    if (second)
+        parameter = FORMAL_W(parameter, FORMAL_NEXT);
+    COUNT = 0;
+    if (!parameter)
+        C14CHAR('v', out);
+    else
+        do {
+            if ((i16)COUNT <= 35) {
+                u16 index = ++COUNT;
+                seen[index] = FORMAL_W(parameter, FORMAL_TYPE);
+            }
+            if (C14SHORT(FORMAL_W(parameter, FORMAL_TYPE)))
+                C14TYPE(FORMAL_W(parameter, FORMAL_TYPE), out);
+            else {
+                i16 search;
+                for (search = 1; search < (i16)COUNT && search <= 36 && !TYPES_COMPATIBLE(seen[search], FORMAL_W(parameter, FORMAL_TYPE), 0); ++search)
+                    ;
+                if (search >= (i16)COUNT)
+                    C14TYPE(FORMAL_W(parameter, FORMAL_TYPE), out);
+                else {
+                    C14CHAR('t', out);
+                    C14CHAR(ARGUMENT_CODE_101(search), out);
+                }
+            }
+            parameter = FORMAL_W(parameter, FORMAL_NEXT);
+        } while (parameter);
+#undef COUNT
+    if (variadic)
+        C14CHAR('e', out);
+}
+
+/* the full mangled name of symbol: for a function the prefix and the argument types,
+   skipping this (non-static members) and the hidden parameter of a destructor or of a
+   constructor of a class with virtual bases; for data the plain name.  1.01: the tag
+   fields read from the type record, SYM_FUNC_FLAGS a byte */
+void C14NAME(u16 symbol, farptr out)
+{
+    u16 owner = (SYM_B(symbol, SYM_FLAGS) & 0x10) ? SYM_W(SYM_W(symbol, SYM_OWNER_CLASS), SYM_TYPE) : 0;
+    u16 owner_symbol = owner == 0 ? 0 : TYPE_W(owner, TAG_SYMBOL);
+    if (TYPE_W(SYM_W(symbol, SYM_TYPE), TYPE_KIND) == TK_FUNCTION) {
+        u8 first = owner && !(SYM_B(symbol, SYM_FUNC_FLAGS) & 0x40);
+        u8 second = 0;
+        MANGLE_FUNCTION_PREFIX(owner_symbol, symbol, out);
+        if (owner) {
+            if (SYM_W(symbol, SYM_FUNC_KIND) == 4)
+                second = 1;
+            else if (SYM_W(symbol, SYM_FUNC_KIND) == 3)
+                second = (TYPE_B(owner, TAG_CLASS_FLAGS) & 4) != 0;
+        }
+        C14ARGUMENTS(SYM_W(symbol, SYM_TYPE), first, second, out);
+    } else
+        MANGLE_PLAIN_NAME(owner_symbol, symbol, out);
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: absent) ---- */
+
+/* @[Class@]$b<name> for a binary operator function; operation is the operator's token code
+   and selects the short name ('?' if unknown; r-prefixed names for compound assignments) */
+void C14OPERATOR(u16 owner, u16 operation, farptr out)
+{
+    farptr text;
+    C14PREFIX(owner, out);
+    C14CHAR('$', out);
+    C14CHAR('b', out);
+    switch (operation) {
+    case TOK_PLUS: text = STR_ADD_P; break;
+    case TOK_MINUS: text = STR_SUB_P; break;
+    case TOK_STAR: text = STR_MUL_P; break;
+    case TOK_SLASH: text = STR_DIV_P; break;
+    case TOK_PERCENT: text = STR_MOD_P; break;
+    case TOK_CARET: text = STR_X_P; break;
+    case TOK_AMPERSAND: text = STR_AND_P; break;
+    case TOK_BAR: text = STR_OR_P; break;
+    case TOK_TILDE: text = STR_CMP_P; break;
+    case TOK_ASSIGN: text = STR_ASG_P; break;
+    case TOK_LT: text = STR_LSS_P; break;
+    case TOK_GT: text = STR_GTR_P; break;
+    case TOK_ADD_ASSIGN: text = STR_RPLU_P; break;
+    case TOK_SUB_ASSIGN: text = STR_RMIN_P; break;
+    case TOK_MUL_ASSIGN: text = STR_RMUL_P; break;
+    case TOK_DIV_ASSIGN: text = STR_RDIV_P; break;
+    case TOK_MOD_ASSIGN: text = STR_RMOD_P; break;
+    case TOK_XOR_ASSIGN: text = STR_RXOR_P; break;
+    case TOK_AND_ASSIGN: text = STR_RAND_P; break;
+    case TOK_OR_ASSIGN: text = STR_ROR_P; break;
+    case TOK_SHL: text = STR_LSH_P; break;
+    case TOK_SHR: text = STR_RSH_P; break;
+    case TOK_SHL_ASSIGN: text = STR_RLSH_P; break;
+    case TOK_SHR_ASSIGN: text = STR_RRSH_P; break;
+    case TOK_EQ: text = STR_EQL_P; break;
+    case TOK_NE: text = STR_NEQ_P; break;
+    case TOK_LE: text = STR_LEQ_P; break;
+    case TOK_GE: text = STR_GEQ_P; break;
+    case TOK_ANDAND: text = STR_LAND_P; break;
+    case TOK_OROR: text = STR_LOR_P; break;
+    case TOK_LPAREN: text = STR_CALL_P; break;
+    case TOK_LBRACKET: text = STR_SUBS_P; break;
+    case TOK_NEW: text = STR_NEW_2_P; break;
+    case TOK_DELETE: text = STR_DELE_P; break;
+    case TOK_ARROW: text = STR_AROW_P; break;
+    case TOK_COMMA: text = STR_COMA_P; break;
+    case TOK_ARROW_STAR: text = STR_ARWM_P; break;
+    default: text = STR_QUEST_P; break;
+    }
+    put_text(text, out);
 }

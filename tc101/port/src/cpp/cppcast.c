@@ -17,7 +17,10 @@
 
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    ANALYZE_TEMP_OBJECT_NODE (the source the same); CONVERT_CLASS_TO_INTEGRAL,
-   RESOLVE_SYMBOL_NODE (the same but for names and constants). */
+   RESOLVE_SYMBOL_NODE (the same but for names and constants).
+
+   Stage 10c part 7 writes from 1.01's source, bc20/port's C read beside it: CAST_EXPRESSION
+   (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -95,6 +98,153 @@ u16 CONVERT_CLASS_TO_INTEGRAL(u16 expression)
 #define IS_POINTER(t) (EXPR_FLAGS_AT(KIND(t)) & 0x14)
 
 #define TO_FUNCTION(t) (IS_POINTER(t) && KIND(TYPE_W((t), TYPE_TARGET)) == TK_FUNCTION)
+
+/* ---- stage 10c part 7 ---- */
+
+#define IS_REFERENCE(t) (IS_POINTER(t) && (TYPE_B((t), TYPE_ATTRS) & 0x20))
+
+static u16 cannot_cast(u16 source, u16 target, u16 expression)
+{
+    i32 from = FORMAT_TYPE(source);                     /* pascal: left to right */
+    i32 to = FORMAT_TYPE(target);
+    return REPORT_EXPR_ERROR(MSG_CANNOT_CAST_FROM, (farptr)from, to, expression);
+}
+
+/* the cast node expression to type EXPR_TYPE: the operand is analysed; if the types are
+   already compatible, the operand is just retyped.  Otherwise a user conversion, or a
+   constructor of the target class taking the value: a constructor gives a temporary
+   object, a conversion function a member call.  Without one: a cast to a reference takes
+   the operand's address (after making it addressable); a 0 cast to a pointer to member
+   becomes a null member pointer constant; member pointer casts go from a base class to a
+   derived one; pointer casts between classes convert derived to base (must be unique) or
+   base to derived (unique and non-virtual).  0 when the cast is not a C++ special case and
+   the caller should treat it as a C cast.  1.01: the null member pointer needs no
+   function target; member pointers only from base to derived, the cast node freed first,
+   a data member pointer through CONVERT_BASE_TO_DERIVED; ADJUST_MEMBER_FUNC_PTR_BASE with
+   three parameters */
+u16 CAST_EXPRESSION(u16 expression, u16 context)
+{
+    u16 target = E(expression, EXPR_TYPE), source, result, symbol, operand, node;
+    u8 reference = IS_REFERENCE(target);
+    u8 member_reference = 0;
+    if (reference && E(expression, EXPR_LEFT) && E(E(expression, EXPR_LEFT), EXPR_OP) == 1)
+        member_reference = (SYM_B(E(E(expression, EXPR_LEFT), EXPR_LEFT), SYM_STORAGE_CLASS) >> 3) == 9;
+    u16 left = ANALYZE_EXPRESSION(E(expression, EXPR_LEFT), target, 0);
+    E(expression, EXPR_LEFT) = left;
+    if (!reference || !IS_POINTER(E(E(expression, EXPR_LEFT), EXPR_TYPE)) ||
+        (TYPE_B(E(E(expression, EXPR_LEFT), EXPR_TYPE), TYPE_ATTRS) & 0x20) == 0) {
+        left = CONVERT_TO_RVALUE(E(expression, EXPR_LEFT));
+        E(expression, EXPR_LEFT) = left;
+    }
+    source = E(E(expression, EXPR_LEFT), EXPR_TYPE);
+    EXPR_B(expression, EXPR_NODE_FLAGS) |= 1;
+    /* already compatible: the cast only changes the type */
+    if (TYPES_COMPATIBLE(source, target, 2)) {
+        E(E(expression, EXPR_LEFT), EXPR_TYPE) = target;
+        result = E(expression, EXPR_LEFT);
+    } else {
+        symbol = FIND_USER_CONVERSION(target, source, 1, E(expression, EXPR_SRC_LINE), E(expression, EXPR_SRC_WORD3));
+        if (!symbol && (EXPR_FLAGS_AT(KIND(target)) & 0x40) && (TYPE_B(target, TYPE_ATTRS) & 4)) {
+            operand = FIND_MEMBER_BY_NAME(CTOR_NAME, target);
+            if (operand)
+                symbol = MEMBER_W(operand, MEMB_VALUE);
+        }
+        /* no user conversion: reference, member pointer and class pointer casts remain;
+           0 means "an ordinary C cast" */
+        if (!symbol) {
+            if (reference && !IS_REFERENCE(source)) {
+                operand = E(expression, EXPR_LEFT);
+                if (member_reference)
+                    operand = MAKE_INITIALIZED_TEMP(operand);
+                if (!IS_LVALUE(operand))
+                    operand = REWRITE_FOR_REFERENCE_BIND(operand);
+                if (IS_LVALUE(operand)) {
+                    u16 address = MAKE_REFERENCE(ANALYZE_EXPRESSION(MAKE_UNARY_NODE(TOK_OP_ADDRESS, operand), 0, 0));
+                    E(expression, EXPR_LEFT) = address;
+                    source = E(E(expression, EXPR_LEFT), EXPR_TYPE);
+                } else
+                    E(expression, EXPR_LEFT) = operand;
+            }
+            if (!IS_POINTER(source)) {
+                if (!IS_MEMBER_POINTER(target))
+                    return 0;
+                /* the original frame from BP-12h: changed at 3 */
+                u16 mark = scratch_mark();
+                farptr changed = fp_add(scratch_alloc(0x12), 3);
+                u16 checked = CHECK_NULL_CONSTANT(E(expression, EXPR_LEFT), changed);
+                u8 was_changed = B(changed);
+                scratch_release(mark);
+                E(expression, EXPR_LEFT) = checked;
+                if (!was_changed)
+                    return cannot_cast(source, target, expression);
+                node = E(expression, EXPR_LEFT);
+                E(node, EXPR_OP) = EOP_MEMBER_PTR;
+                E(node, EXPR_TYPE) = E(expression, EXPR_TYPE);
+                E(node, EXPR_SCOPE_CLASS) = 0;
+                E(node, EXPR_LEFT) = 0;
+                E(node, EXPR_RIGHT) = 0;
+                EXPR_B(node, EXPR_NODE_FLAGS) |= 1;
+                FREE_EXPR_NODE(expression);
+                return node;
+            }
+            u16 source_inner = TYPE_W(source, TYPE_TARGET), target_inner;
+            if (IS_MEMBER_POINTER(source)) {
+                if (EXPR_FLAGS_AT(KIND(target)) & 1) {
+                    if (KIND(source_inner) == TK_FUNCTION)
+                        return cannot_cast(source, target, expression);
+                    return expression;
+                }
+                if (IS_MEMBER_POINTER(target) && (TO_FUNCTION(target) != 0) == (TO_FUNCTION(source) != 0)) {
+                    target_inner = TYPE_W(target, TYPE_TARGET);
+                    u16 from = TYPE_W(source_inner, TYPE_MEMBER_CLASS), to = TYPE_W(target_inner, TYPE_MEMBER_CLASS);
+                    if (TYPES_COMPATIBLE(from, to, 1))
+                        return expression;
+                    if (IS_BASE_CLASS(from, to, 0)) {
+                        node = E(expression, EXPR_LEFT);
+                        FREE_EXPR_NODE(expression);
+                        if (KIND(target_inner) == TK_FUNCTION)
+                            return ADJUST_MEMBER_FUNC_PTR_BASE(node, TYPE_W(source_inner, TYPE_MEMBER_CLASS), TYPE_W(target_inner, TYPE_MEMBER_CLASS));
+                        return CONVERT_BASE_TO_DERIVED(node, source_inner, target_inner, 0);
+                    }
+                }
+                return cannot_cast(source, target, expression);
+            }
+            if (!IS_POINTER(target))
+                return 0;
+            target_inner = TYPE_W(target, TYPE_TARGET);
+            if (TYPES_COMPATIBLE(target_inner, source_inner, 1))
+                return 0;
+            if (IS_BASE_CLASS(target_inner, source_inner, 0)) {
+                if (!IS_UNIQUE_BASE(target_inner, source_inner))
+                    return cannot_cast(source, target, expression);
+                node = E(expression, EXPR_LEFT);
+                result = CONVERT_DERIVED_TO_BASE(node, source_inner, 0, target_inner, reference, 1);
+                result = ANALYZE_EXPRESSION(result, 0, 0);
+            } else if (IS_BASE_CLASS(source_inner, target_inner, 0)) {
+                if (!IS_UNIQUE_NONVIRTUAL_BASE(source_inner, target_inner))
+                    return cannot_cast(source, target, expression);
+                result = CONVERT_BASE_TO_DERIVED(E(expression, EXPR_LEFT), source_inner, target_inner, reference);
+                result = ANALYZE_EXPRESSION(result, 0, 0);
+            } else
+                return reference ? expression : 0;
+            if (KIND(target) != KIND(source)) {
+                E(expression, EXPR_LEFT) = result;
+                return CHECK_CAST(expression);
+            }
+            FREE_EXPR_NODE(expression);
+            return result;
+        } else if (SYM_W(symbol, SYM_FUNC_KIND) == 3)
+            result = CONSTRUCT_TEMP_OBJECT(E(expression, EXPR_TYPE), MAKE_LIST_NODE(E(expression, EXPR_LEFT), 0), context);
+        else {
+            u16 member = MAKE_SYMBOL_NODE(symbol);
+            node = MAKE_BINARY_NODE(TOK_DOT, E(expression, EXPR_LEFT), member);
+            node = MAKE_CALL_NODE(node, 0, 0, 0, 0, 0);
+            result = ANALYZE_EXPRESSION(node, target, 0);
+        }
+    }
+    FREE_EXPR_NODE(expression);
+    return result;
+}
 
 /* finishes symbol node expression (EXPR_LEFT is the symbol); type is the type the value is
    wanted as, or 0.  A parameter of a class with constructors gets a reference type.  An

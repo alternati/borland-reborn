@@ -23,7 +23,10 @@
 
    Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it: C11UNNAMED,
    COMPILE_DESTRUCTOR, PARSE_MEMBER_INITIALIZERS (1.01's differences in the comment above
-   each). */
+   each).
+
+   Stage 10c part 7 writes from 1.01's source, bc20/port's C read beside it: C11BASE,
+   COMPILE_CONSTRUCTOR (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -83,6 +86,113 @@ u16 C11UNNAMED(u8 hidden, u16 list)
 #define MSG_EXPECTED_216_101 215
 #define TAGF_SIMPLE_BASES_101 2
 #define NOWHERE W(fp_add(NO_SOURCE_LOCATION_P, 4)), W(fp_add(NO_SOURCE_LOCATION_P, 2)), W(NO_SOURCE_LOCATION_P)
+
+/* ---- stage 10c part 7 ---- */
+
+/* one mem-initializer Base(args) for base entry parameter: an entry for the base class in
+   front of list.  A base with constructors is initialised by a base-constructor call on
+   this; one without is assigned at its subobject address (virtual bases through the
+   virtual base pointer).  When the class may assign to this (hidden) the result is stored
+   back into this, marked with node flag 10h so CHECK_CPP_ASSIGNMENT does not warn.  A
+   base initialised twice is reported.  1.01: the tag symbol read from the class record */
+u16 C11BASE(u16 parameter, u8 hidden, u16 list)
+{
+    u16 type = BASE_W(parameter, BASE_TYPE);
+    for (u16 scan = list; scan; scan = MINIT_W(scan, MINIT_NEXT))
+        if (MINIT_W(scan, MINIT_TARGET) == type) {
+            REPORT_NAME_DIAGNOSTIC(MSG_BASE_CLASS_INITIALIZED, SYM_W(TYPE_W(type, TAG_SYMBOL), SYM_NAME));
+            C11FLUSH();
+            return list;
+        }
+    u16 expression = MAKE_SYMBOL_NODE(CTOR_THIS_SYMBOL);
+    if (!(TYPE_B(type, TYPE_ATTRS) & 4)) {
+        if (BASE_B(parameter, BASE_VIRTUAL))
+            expression = BUILD_VBASE_ADDRESS(expression, BASE_W(parameter, BASE_OFFSET), type);
+        else
+            expression = BUILD_BASE_ADDRESS(expression, BASE_W(parameter, BASE_OFFSET), type);
+    }
+    expression = BUILD_INIT_CALL(expression, type, PARSE_ARGUMENT_LIST(0), 0, 1);
+    if (hidden && (TYPE_B(type, TYPE_ATTRS) & 4)) {
+        expression = MAKE_CAST_NODE(MAKE_POINTER_TYPE(CURRENT_CLASS_TYPE, 0, 0), expression);
+        u16 self = BUILD_THIS_NODE(CTOR_THIS_SYMBOL);
+        expression = MAKE_BINARY_NODE(TOK_ASSIGN, self, expression);
+        EXPR_B(expression, EXPR_NODE_FLAGS) |= 0x10;
+    }
+    u16 entry = ALLOC_INIT_ENTRY(list);
+    MINIT_W(entry, MINIT_TARGET) = type;
+    MINIT_W(entry, MINIT_EXPR) = expression;
+    return entry;
+}
+
+/* a constructor body.  The pieces are built as statement blocks first (first: allocate if
+   this is 0; second: jump to begin if this is not 0; third: return this; finish: the
+   initialisations) and appended in that order, or, for a class that may assign to this,
+   held back and spliced in at insertion only if the body did not assign to this.
+   SYM_FUNC_FLAGS bit 10h of the constructor is cleared when it does not.  CTOR_DTOR_MODE
+   is 1 while compiling.  1.01: message 215 for the '{' (2.0 216), the class flags and
+   SYM_FUNC_FLAGS bytes */
+void COMPILE_CONSTRUCTOR(void)
+{
+    u16 checkpoint = 0, insertion = 0;
+    CTOR_DTOR_MODE = 1;
+    CTOR_THIS_SYMBOL = FIND_NAME_IN_LIST(THIS_NAME, SCOPE_W(BCC_TREE_LINK, SCOPE_NAMES));
+    CTOR_CHECK_THIS_ASSIGN = 0;
+    u8 hidden = (TYPE_B(CURRENT_CLASS_TYPE, TAG_CLASS_FLAGS) & TAGF_SIMPLE_BASES_101) != 0;
+    CPP_BODY_END_LABEL = NEW_LABEL_IF_ENABLED();
+    u16 initial = FIND_NAME_IN_LIST(VTABLE_PTR_NAME, SCOPE_W(BCC_TREE_LINK, SCOPE_NAMES));
+    u16 expression = PARSE_MEMBER_INITIALIZERS(hidden, initial);
+    CTOR_THIS_ASSIGNED = 0;
+    REQUIRE_TOKEN_BODY(TOK_LBRACE_101, MSG_EXPECTED_216_101);
+    ++BLOCK_NEST_LEVEL;
+    expression = SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(expression, VOID_TYPE), 1);
+    u16 begin = NEW_LABEL_IF_ENABLED();
+    /* the class may assign to this: the initialisations are kept packed for
+       CHECK_CPP_ASSIGNMENT, and insertion marks where the normal sequence would go */
+    if (hidden) {
+        checkpoint = EXPR_BANK_MARK();
+        PACKED_INIT_EXPR = PACK_EXPR_TREE(expression);
+        insertion = NEW_LABEL_IF_ENABLED();
+        APPEND_BLOCK_IF_NONZERO(insertion);
+        APPEND_BLOCK_IF_NONZERO(begin);
+    }
+    u16 finish = MAKE_EXPRESSION_BLOCK(hidden ? UNPACK_EXPR_TREE(PACKED_INIT_EXPR) : expression, NOWHERE);
+    expression = SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(BUILD_THIS_ALLOC_IF_NULL(CTOR_THIS_SYMBOL, CURRENT_CLASS_TYPE), VOID_TYPE), 1);
+    u16 first = MAKE_EXPRESSION_BLOCK(expression, NOWHERE);
+    expression = CONVERT_CLASS_TO_SCALAR(BUILD_THIS_NODE(CTOR_THIS_SYMBOL));
+    u16 second = MAKE_JUMP_IF_TRUE_BLOCK(SIMPLIFY_EXPRESSION(expression, 0), begin, NOWHERE);
+    u16 third = MAKE_RETURN_JUMP_BLOCK(BUILD_THIS_NODE(CTOR_THIS_SYMBOL), NOWHERE);
+    if (hidden)
+        CTOR_CHECK_THIS_ASSIGN = 1;
+    else {
+        APPEND_BLOCK_IF_NONZERO(first);
+        APPEND_BLOCK_IF_NONZERO(second);
+        APPEND_BLOCK_IF_NONZERO(third);
+        APPEND_BLOCK_IF_NONZERO(begin);
+        SYM_B(W(BCC_TREE_SPECIAL_P), SYM_FUNC_FLAGS) &= 0xEF;
+        APPEND_BLOCK_IF_NONZERO(finish);
+    }
+    /* the constructor's own statements, then the temporaries' destructors, return this */
+    PARSE_STATEMENT_LIST();
+    APPEND_ANALYZED_EXPRESSION(BUILD_TEMP_DESTRUCTORS(SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS), SCOPE_W(GLOBAL_SCOPE, SCOPE_TEMPS)));
+    APPEND_BLOCK_IF_NONZERO(CPP_BODY_END_LABEL);
+    APPEND_RETURN_JUMP_BLOCK(BUILD_THIS_NODE(CTOR_THIS_SYMBOL), NOWHERE);
+    /* no assignment to this was found: the normal start sequence goes back in */
+    if (hidden) {
+        if (!CTOR_THIS_ASSIGNED) {
+            SPLICE_STATEMENT_CHAIN(third, insertion);
+            SPLICE_STATEMENT_CHAIN(second, insertion);
+            SPLICE_STATEMENT_CHAIN(first, insertion);
+            SPLICE_STATEMENT_CHAIN(finish, begin);
+            SYM_B(W(BCC_TREE_SPECIAL_P), SYM_FUNC_FLAGS) &= 0xEF;
+        }
+        EXPR_BANK_RESET(checkpoint);
+    }
+    CTOR_THIS_SYMBOL = 0;
+    CTOR_CHECK_THIS_ASSIGN = 0;
+    CODE_UNREACHABLE = 1;
+    CHECK_UNDEFINED_LABELS();
+    CTOR_DTOR_MODE = 0;
+}
 
 /* a destructor body.  CTOR_DTOR_MODE is 2 while compiling; CTOR_THIS_ASSIGNED, set if the
    body assigned to this, goes to BUILD_DESTRUCTOR_BODY.  1.01: message 215 for the '{'

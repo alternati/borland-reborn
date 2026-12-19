@@ -42,7 +42,10 @@
    TYPECHECK_OPERATOR.  1.01: STBIN5 reads the target at TYPE_C_TARGET (+4; 2.0 +3); STUNARY
    decays strings through TYPE_C_ELEMENT and leaves no type after the sizeof-bitfield error;
    TYPECHECK_OPERATOR's flags are at op-8 and a compound assignment widens when the other
-   kind is larger (2.0 ranked kinds); STCVT7 has no Windows mode. */
+   kind is larger (2.0 ranked kinds); STCVT7 has no Windows mode.
+
+   Stage 10c part 9 writes from 1.01's source, bc20/port's C read beside it:
+   IS_ADDRESSABLE_EXPR, PARSE_CONSTANT_EXPR. */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -1419,4 +1422,88 @@ u16 STBIN5(u16 node, u16 type)
         REPORT_WARNING(chars ? MSG_MIXING_POINTERS_SIGNED : MSG_SUSPICIOUS_POINTER);
     }
     return CONVERT_EXPRESSION_TYPE(node, type);
+}
+
+/* ---- stage 10c part 9, from 1.01's source (carry.tsv: no row) ---- */
+
+/* 1 when node is an lvalue: a symbol leaf, *p or a bitfield (not of array type), or a ?:
+   of struct type whose arms are both lvalues */
+i16 IS_ADDRESSABLE_EXPR(u16 node)
+{
+    switch ((i16)OP(node)) {
+    case EOP_QUESTION:
+        if (KIND(node) != TK_STRUCT)
+            return 0;
+        return IS_ADDRESSABLE_EXPR(LEFT(RIGHT(node))) && IS_ADDRESSABLE_EXPR(RIGHT(RIGHT(node)));
+    case EOP_SYMBOL: case EOP_REGISTER: case EOP_AUTO: case EOP_PARAM: case EOP_ELLIPSIS:
+    case EOP_DEREF: case EOP_BITFIELD:
+        return KIND(node) != TK_ARRAY;
+    default:
+        return 0;
+    }
+}
+
+/* a constant expression, its value in TOKEN_CONST_VALUE (0 after an error).  mode: 1
+   array bound (then ]), 2 bitfield width or initialiser (, or ;), 4 enumerator value (, or
+   }), 5 #if line, 3 case label (:).  0 after a syntax error, else 1.  The nodes are freed
+   when the pool was empty on entry */
+u16 PARSE_CONSTANT_EXPR(u16 mode)
+{
+    u16 active = (u16)EXPR_POOL_IS_RESET();
+    u16 node = 0;       /* unset in the original for another mode */
+    switch (mode) {
+    case 1:
+        node = STEVALN(0, 0, 0, 0, 2);
+        if (TOKEN_TYPE != TOK_RBRACKET) {
+            REPORT_AND_SKIP(MSG_MISSING, STR_ARRAY_BOUNDS_2_P);
+            return 0;
+        }
+        next_token();
+        break;
+    case 2:
+        node = STEVALN(0, 0, 2, 0, 2);
+        if (TOKEN_TYPE != TOK_COMMA && TOKEN_TYPE != TOK_SEMICOLON) {
+            REPORT_AND_SKIP(MSG_EXPRESSION_SYNTAX, 0);
+            return 0;
+        }
+        break;
+    case 4:
+        node = STEVALN(0, 0, 2, 0, 2);
+        if (TOKEN_TYPE != TOK_COMMA && TOKEN_TYPE != TOK_RBRACE) {
+            REPORT_AND_SKIP(MSG_ENUM_SYNTAX_ERROR, 0);
+            return 0;
+        }
+        break;
+    case 5:
+        MACRO_MODE = 1;
+        next_token();
+        node = STEVALN(0, 0, 4, 0, 2);
+        MACRO_MODE = 0;
+        if (TOKEN_TYPE != TOK_EOL) {
+            REPORT_ERROR(MSG_EXPRESSION_SYNTAX);
+            TOKEN_CONST_VALUE = 0;
+            return 0;
+        }
+        break;
+    case 3:
+        node = STEVALN(0, 0, 3, 0, 2);
+        if (TOKEN_TYPE != TOK_COLON) {
+            REPORT_ERROR(MSG_CASE_STATEMENT_MISSING);
+            TOKEN_CONST_VALUE = 0;
+            return 1;
+        }
+        break;
+    }
+    node = FOLD_EXPRESSION(node);
+    if (KIND(node) == TK_UNDEFINED)
+        TOKEN_CONST_VALUE = 0;
+    else if (OP(node) == EOP_CONST)
+        TOKEN_CONST_VALUE = (u32)EXPR_L(node, EXPR_LEFT);
+    else {
+        REPORT_ERROR(MSG_CONSTANT_EXPRESSION);
+        TOKEN_CONST_VALUE = 0;
+    }
+    if (active)
+        CALL_FAR0(RESET_EXPR_POOL_HOOK);
+    return 1;
 }
