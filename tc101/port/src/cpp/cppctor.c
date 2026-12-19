@@ -36,7 +36,14 @@
    ALLOC_TEMP_ENTRY, BCC_TYPE_PRED, BUILD_INIT_CALL, BUILD_SINGLE_DTOR_CALL,
    BUILD_THIS_ALLOC_IF_NULL, BUILD_THIS_NODE, BUILD_VBASE_ADDRESS, CANNOT_CONVERT_TYPES,
    LIST_CONTAINS_VALUE, SAME_SIGNATURE (the same but for names and constants);
-   FREE_PARAM_LIST (the source the same). */
+   FREE_PARAM_LIST (the source the same).
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it: COLLECT_VBASES,
+   FIND_COPY_MEMBER, FIND_DEFAULT_CTOR, ADD_UNIQUE_PARAM, BUILD_CONSTRUCTOR_CALL,
+   BUILD_VPTR_INITS, COPY_PARAM_QUALIFIERS, ADD_THIS_PARAMETER, BUILD_BASE_CONSTRUCTOR_CALL,
+   BUILD_SPECIAL_MEMBER_CALL, BUILD_THIS_ALLOCATION, COLLECT_VBASES_REC, CREATE_PARAM_RECORD,
+   DESTRUCTOR_CALL_FLAGS, IS_UNIQUE_BASE, IS_UNIQUE_NONVIRTUAL_BASE, REGISTER_TEMP_DESTRUCTOR,
+   BCC_MEMBER_LOOKUP (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -423,4 +430,356 @@ u8 SAME_SIGNATURE(u16 left, u16 right)
         same = same && a == b;
     }
     return same;
+}
+
+/* ---- stage 10c part 6 ---- */
+
+#define TOK_CTOR_101 5
+#define TAGF_VIRTUAL_BASES_101 4
+
+/* the virtual bases of type with their offsets in a complete object: after its own part
+   (TAG_OWN_SIZE).  1.01: the size read from the type record itself */
+u16 COLLECT_VBASES(u16 type)
+{
+    u16 list = COLLECT_VBASES_REC(type);
+    for (u16 param = list; param; param = BASE_W(param, BASE_NEXT))
+        BASE_W(param, BASE_OFFSET) = (u16)(BASE_W(param, BASE_OFFSET) + TYPE_W(type, TAG_OWN_SIZE));
+    return list;
+}
+
+/* the copy constructor (kind 5) or copy assignment (0x0B) of type: an overload whose first
+   real parameter takes a reference to type and that has no other parameter (unless any,
+   only defaulted ones); the function symbol or 0.  1.01: the class flags in the record */
+u16 FIND_COPY_MEMBER(u16 kind, u16 type, u8 any)
+{
+    u16 pointer = MAKE_POINTER_TYPE(type, 0, 1);
+    u16 member = FIND_MEMBER_BY_NAME(TOKEN_NAMES_AT(kind), type);
+    if (!member)
+        return 0;
+    for (u16 node = MEMBER_W(member, MEMB_VALUE); node; node = SYM_W(node, SYM_NEXT_OVERLOAD)) {
+        u16 parameter = TYPE_W(SYM_W(node, SYM_TYPE), TYPE_PARAMS);
+        if (kind == TOK_CTOR_101 && (TYPE_B(type, TAG_CLASS_FLAGS) & TAGF_VIRTUAL_BASES_101))
+            parameter = FORMAL_W(parameter, FORMAL_NEXT);
+        parameter = FORMAL_W(parameter, FORMAL_NEXT);
+        if (!parameter)
+            continue;
+        if (!TYPES_COMPATIBLE(FORMAL_W(parameter, FORMAL_TYPE), pointer, 2))
+            continue;
+        parameter = FORMAL_W(parameter, FORMAL_NEXT);
+        if (!parameter || (FORMAL_W(parameter, FORMAL_DEFAULT_ARG) && !any))
+            return node;
+    }
+    return 0;
+}
+
+/* the constructor of type callable with no arguments (unless any, one whose first
+   parameter has a default); the function symbol or 0.  1.01: the class flags in the
+   record */
+u16 FIND_DEFAULT_CTOR(u16 type, u8 any)
+{
+    u16 member = FIND_MEMBER_BY_NAME(CTOR_NAME, type);
+    if (!member)
+        return 0;
+    for (u16 node = MEMBER_W(member, MEMB_VALUE); node; node = SYM_W(node, SYM_NEXT_OVERLOAD)) {
+        u16 parameter = TYPE_W(SYM_W(node, SYM_TYPE), TYPE_PARAMS);
+        if (TYPE_B(type, TAG_CLASS_FLAGS) & TAGF_VIRTUAL_BASES_101)
+            parameter = FORMAL_W(parameter, FORMAL_NEXT);
+        if (FORMAL_W(parameter, FORMAL_NEXT) == 0 || (FORMAL_W(FORMAL_W(parameter, FORMAL_NEXT), FORMAL_DEFAULT_ARG) && !any))
+            return node;
+    }
+    return 0;
+}
+
+#define BASE_RECSIZE_101 0x0A
+#define BASE_USED_WORD_101 8
+
+/* adds a copy of item (a BASE record passed by value, its words last first) to the BASE
+   list *list unless a base of the same type is already in it; *found says which happened.
+   1.01: the types themselves compared (2.0: their tag bodies); the record is 10 bytes
+   under -a and copied whole, the caller's pad byte after "used" included, so that word
+   comes whole (genadapters.py) */
+void ADD_UNIQUE_PARAM(farptr list, u16 used, u16 access, u16 offset, u16 type, u16 next, farptr found)
+{
+    u16 param = W(list);
+    BASE_W(0, BASE_TYPE) = type;            /* sentinel in record 0 ends the search */
+    while (BASE_W(param, BASE_TYPE) != type)
+        param = BASE_W(param, BASE_NEXT);
+    if (param)
+        B(found) = 1;
+    else {
+        param = POOL_ALLOC_REUSE(BASE_LIST_SEG_P, BASE_RECSIZE_101);
+        BASE_W(param, BASE_NEXT) = next;
+        BASE_W(param, BASE_TYPE) = type;
+        BASE_W(param, BASE_OFFSET) = offset;
+        BASE_W(param, BASE_PUBLIC) = access;
+        BASE_W(param, BASE_USED_WORD_101) = used;
+        BASE_W(param, BASE_NEXT) = W(list);
+        W(list) = param;
+        B(found) = 0;
+    }
+}
+
+/* tree.type(value) for a complete object: for a class with virtual bases the hidden
+   first argument 0 is added.  1.01: the class flags a byte of the record */
+u16 BUILD_CONSTRUCTOR_CALL(u16 tree, u16 type, u16 value)
+{
+    if (TYPE_B(type, TAG_CLASS_FLAGS) & TAGF_VIRTUAL_BASES_101)
+        value = MAKE_LIST_NODE(MAKE_INT_CONSTANT(INT_TYPE, 0), value);
+    return BUILD_SPECIAL_MEMBER_CALL(TOK_CTOR_101, tree, value);
+}
+
+/* all virtual table pointer stores for a constructor of type whose this symbol is context:
+   the class and its non-virtual bases, then each virtual base (through
+   CONVERT_DERIVED_TO_BASE), all into the class's table symbol.  1.01: the table symbol and
+   class flags read from the record itself */
+u16 BUILD_VPTR_INITS(u16 context, u16 type)
+{
+    u16 scope = TYPE_W(type, TAG_VTABLE_SYMBOL);
+    /* the original frame from BP-0Ch: size at 0 */
+    u16 frame = scratch_mark();
+    farptr size = scratch_alloc(0x0C);
+    SW(size) = 0;
+    u16 mark = MAKE_SYMBOL_NODE(context);
+    u16 result = BUILD_VPTR_INITS_REC(type, mark, 0, scope, size, 0);
+    if (TYPE_B(type, TAG_CLASS_FLAGS) & TAGF_VIRTUAL_BASES_101) {
+        u16 param = COLLECT_VBASES(type);
+        u16 sum = 0;
+        FREE_EXPR_NODE(mark);
+        mark = BUILD_THIS_NODE(context);
+        while (param) {
+            u16 expr = CONVERT_DERIVED_TO_BASE(COPY_EXPR_TREE(mark), type, 0, BASE_W(param, BASE_TYPE), 1, 0);
+            expr = BUILD_VPTR_INITS_REC(BASE_W(param, BASE_TYPE), expr, 0, scope, size, 0);
+            sum = JOIN_COMMA_EXPR(sum, expr);
+            u16 old = param;
+            param = BASE_W(param, BASE_NEXT);
+            POOL_FREE_ITEM(BASE_LIST_SEG_P, old);
+        }
+        result = JOIN_COMMA_EXPR(result, sum);
+    }
+    FREE_EXPR_NODE(mark);
+    scratch_release(frame);
+    return result;
+}
+
+/* the cv attribute byte of the parameter the copy constructor or copy assignment (kind) of
+   type, or of its array element type, takes.  Assumes the member exists.  1.01: the
+   parameter's own type's attributes (2.0: its target's); the class flags a byte */
+u16 COPY_PARAM_QUALIFIERS(u16 kind, u16 type)
+{
+    u8 indirect = 0;
+    while (TYPE_W(type, TYPE_KIND) == TK_ARRAY) {
+        indirect = 1;
+        type = TYPE_W(type, TYPE_TARGET);
+    }
+    u16 member = FIND_COPY_MEMBER(kind, type, indirect);
+    u16 parameter = TYPE_W(SYM_W(member, SYM_TYPE), TYPE_PARAMS);
+    parameter = FORMAL_W(parameter, FORMAL_NEXT);
+    if (kind == TOK_CTOR_101 && (TYPE_B(type, TAG_CLASS_FLAGS) & TAGF_VIRTUAL_BASES_101))
+        parameter = FORMAL_W(parameter, FORMAL_NEXT);
+    return TYPE_B(FORMAL_W(parameter, FORMAL_TYPE), TYPE_ATTRS);
+}
+
+#define TOK_THIS_101 0x72
+#define TOK_DOT_101 0x2F
+#define TOK_ASSIGN_101 0x0B
+#define TOK_DTOR_101 6
+#define FK_OPERATOR_101 1
+#define FK_CTOR_101 3
+#define FK_DTOR_101 4
+
+/* the implicit this parameter put in front of the parameter list of the member function
+   type, qualified like the function; value recorded as its member class */
+void ADD_THIS_PARAMETER(u16 value, u16 type)
+{
+    u16 symbol = CREATE_PARAM_RECORD(value, TYPE_B(type, TYPE_ATTRS) & 3, TOK_THIS_101);
+    FORMAL_W(symbol, FORMAL_NEXT) = TYPE_W(type, TYPE_PARAMS);
+    FORMAL_B(symbol, FORMAL_IMPLICIT) = 1;
+    TYPE_W(type, TYPE_PARAMS) = symbol;
+    TYPE_W(type, TYPE_MEMBER_CLASS) = value;
+}
+
+/* as BUILD_CONSTRUCTOR_CALL for a base subobject: the hidden argument 1, the constructor
+   name qualified by type.  1.01: the class flags a byte of the record */
+u16 BUILD_BASE_CONSTRUCTOR_CALL(u16 tree, u16 type, u16 value)
+{
+    if (TYPE_B(type, TAG_CLASS_FLAGS) & TAGF_VIRTUAL_BASES_101)
+        value = MAKE_LIST_NODE(MAKE_INT_CONSTANT(INT_TYPE, 1), value);
+    u16 node = BUILD_SPECIAL_MEMBER_CALL(TOK_CTOR_101, tree, value);
+    EXPR_W(EXPR_W(EXPR_W(node, EXPR_LEFT), EXPR_RIGHT), EXPR_RIGHT) = type;
+    return node;
+}
+
+/* tree.NAME(value), NAME TOKEN_NAMES[op]: op 5 a constructor call, 6 a destructor call,
+   others an ordinary member function; value the argument list */
+u16 BUILD_SPECIAL_MEMBER_CALL(u16 op, u16 tree, u16 value)
+{
+    u16 name = MAKE_BINARY_NODE(TOK_DOT_101, tree,
+        MAKE_MEMBER_NAME_NODE(TOKEN_NAMES_AT(op), op == TOK_CTOR_101 ? FK_CTOR_101 : op == TOK_DTOR_101 ? FK_DTOR_101 : FK_OPERATOR_101));
+    u16 node = MAKE_CALL_NODE(name, 0, 0, 0, 0, 0);
+    EXPR_W(node, EXPR_RIGHT) = value;
+    return node;
+}
+
+/* this = (type *)operator new(sizeof(type)), symbol the this parameter; the class's own
+   operator new when it has one, else the global one */
+u16 BUILD_THIS_ALLOCATION(u16 symbol, u16 type)
+{
+    u16 size = MAKE_INT_CONSTANT(SIZE_T_TYPE, TYPE_SIZE(type));
+    u16 member = FIND_MEMBER_REPORT(OPERATOR_NEW_NAME, type), tree;
+    if (member == 0)
+        tree = MAKE_CALL_NODE(MAKE_SYMBOL_NODE(NEW_OPERATOR_SYMBOL), size, 0, 0, 0, 0);
+    else {
+        u16 node = MAKE_SYMBOL_NODE(MEMBER_W(member, MEMB_VALUE));
+        EXPR_W(node, EXPR_SCOPE_CLASS) = type;
+        tree = MAKE_CALL_NODE(node, size, 0, 0, 0, 0);
+    }
+    tree = MAKE_CAST_NODE(MAKE_POINTER_TYPE(type, 0, 0), tree);
+    return MAKE_BINARY_NODE(TOK_ASSIGN_101, BUILD_THIS_NODE(symbol), tree);
+}
+
+/* the virtual bases of type, deepest first, each once (copies of the BASE records).
+   1.01: flags and bases read from the record; the copy 10 bytes under -a, copied whole */
+u16 COLLECT_VBASES_REC(u16 type)
+{
+    u16 list = 0;
+    if (TYPE_B(type, TAG_CLASS_FLAGS) & TAGF_VIRTUAL_BASES_101) {
+        for (u16 param = TYPE_W(type, TAG_BASES); param; param = BASE_W(param, BASE_NEXT)) {
+            list = MERGE_VBASE_LIST(list, COLLECT_VBASES_REC(BASE_W(param, BASE_TYPE)));
+            if (BASE_B(param, BASE_VIRTUAL)) {
+                u16 copy = POOL_ALLOC_REUSE(BASE_LIST_SEG_P, BASE_RECSIZE_101);
+                for (int i = 0; i < BASE_RECSIZE_101; ++i)
+                    BASE_B(copy, i) = BASE_B(param, i);
+                BASE_W(copy, BASE_NEXT) = 0;
+                list = MERGE_VBASE_LIST(list, copy);
+            }
+        }
+    }
+    return list;
+}
+
+/* a new formal record named TOKEN_NAMES[kind] for a hidden parameter of class type: with
+   flags 0 the class's this-pointer type, otherwise a pointer to type with cv qualifiers
+   from flags (1 const, 2 volatile).  1.01: the this type read from the class record */
+u16 CREATE_PARAM_RECORD(u16 type, u16 flags, u16 kind)
+{
+    u16 symbol = ALLOC_FORMAL_RECORD();
+    FORMAL_W(symbol, FORMAL_NEXT) = 0;
+    if (flags) {
+        u16 pointer = ADD_CV_QUALIFIERS(type, (flags & 2) != 0, (u8)(flags & 1));
+        pointer = MAKE_POINTER_TYPE(pointer, TYPE_W(TYPE_W(type, TAG_THIS_TYPE), TYPE_KIND), 1);
+        TYPE_B(pointer, TYPE_ATTRS) |= TYPE_B(TYPE_W(type, TAG_THIS_TYPE), TYPE_ATTRS) & 3;
+        FORMAL_W(symbol, FORMAL_TYPE) = pointer;
+    } else
+        FORMAL_W(symbol, FORMAL_TYPE) = TYPE_W(type, TAG_THIS_TYPE);
+    FORMAL_W(symbol, FORMAL_NAME) = TOKEN_NAMES_AT(kind);
+    FORMAL_B(symbol, FORMAL_IS_REGISTER) = 0;
+    FORMAL_W(symbol, FORMAL_DEFAULT_ARG) = 0;
+    return symbol;
+}
+
+#define FF_FAR_101 1
+#define CC_PASCAL_101 2
+#define TAGF_FAR_CLASS_101 8
+#define KF_STRUCT_101 0x40
+#define SYMF_INLINE_ACTIVE_101 4
+#define BCC_TREE_SPECIAL W(BCC_TREE_SPECIAL_P)
+
+/* mode bits for the vector helpers: 1 the destructor a far function, 2 its calling
+   convention pascal, 4 the class far.  1.01: the class flags a byte, no huge class */
+i16 DESTRUCTOR_CALL_FLAGS(u16 type, u16 symbol)
+{
+    i16 flags = 0;
+    if (TYPE_B(SYM_W(symbol, SYM_TYPE), TYPE_FUNC_FLAGS) & FF_FAR_101)
+        flags = 1;
+    if (TYPE_B(SYM_W(symbol, SYM_TYPE), TYPE_CALL_CONV) == CC_PASCAL_101)
+        flags |= 2;
+    if (TYPE_B(type, TAG_CLASS_FLAGS) & TAGF_FAR_CLASS_101)
+        flags |= 4;
+    return flags;
+}
+
+/* COUNT_BASE_PATHS(left, right) in the original frame from BP-4: ambiguous at 1, count
+   at 2 */
+static u16 base_paths_101(u16 left, u16 right, u8 *ambiguous)
+{
+    u16 mark = scratch_mark();
+    farptr v = scratch_alloc(4);
+    COUNT_BASE_PATHS(left, right, fp_add(v, 1), fp_add(v, 2));
+    u16 count = W(fp_add(v, 2));
+    *ambiguous = B(fp_add(v, 1));
+    scratch_release(mark);
+    return count;
+}
+
+/* 1 if left is right or occurs exactly once among the bases of right, a virtual path
+   allowed.  1.01: the tag bodies passed on, as in IS_BASE_CLASS */
+u8 IS_UNIQUE_BASE(u16 left, u16 right)
+{
+    if (!(EXPR_FLAGS_AT(TYPE_W(right, TYPE_KIND)) & KF_STRUCT_101) || !(EXPR_FLAGS_AT(TYPE_W(left, TYPE_KIND)) & KF_STRUCT_101))
+        return 0;
+    right = TYPE_W(right, TYPE_TAG_BODY);
+    left = TYPE_W(left, TYPE_TAG_BODY);
+    if (right == left)
+        return 1;
+    u8 ambiguous;
+    return base_paths_101(left, right, &ambiguous) == 1;
+}
+
+/* as IS_UNIQUE_BASE, not through a virtual base */
+u8 IS_UNIQUE_NONVIRTUAL_BASE(u16 left, u16 right)
+{
+    if (!(EXPR_FLAGS_AT(TYPE_W(right, TYPE_KIND)) & KF_STRUCT_101) || !(EXPR_FLAGS_AT(TYPE_W(left, TYPE_KIND)) & KF_STRUCT_101))
+        return 0;
+    right = TYPE_W(right, TYPE_TAG_BODY);
+    left = TYPE_W(left, TYPE_TAG_BODY);
+    if (right == left)
+        return 1;
+    u8 ambiguous;
+    u16 count = base_paths_101(left, right, &ambiguous);
+    return count == 1 && !ambiguous;
+}
+
+/* records that the object tree (a temporary or local of type) must be destroyed later:
+   its destructor call analysed (inside a function), packed and linked in front of next
+   with a new serial; next unchanged when the type needs no destructor.  1.01: a class
+   type goes by its tag body; the inline flag a byte */
+u16 REGISTER_TEMP_DESTRUCTOR(u16 tree, u16 type, u16 next)
+{
+    if (EXPR_FLAGS_AT(TYPE_W(type, TYPE_KIND)) & KF_STRUCT_101)
+        type = TYPE_W(type, TYPE_TAG_BODY);
+    u16 expr = BUILD_DESTRUCTOR_CALL(tree, type, 0, 2);
+    if (!expr)
+        return next;
+    if (CONDITIONAL_ARM_DEPTH)
+        REPORT_NAME_DIAGNOSTIC(MSG_DESTRUCTOR_REQUIRED, SYM_W(TYPE_W(type, TAG_SYMBOL), SYM_NAME));
+    if (INLINE_FUNCTION_STACK) {
+        REPORT_DIAGNOSTIC(MSG_FUNCTIONS_CONTAINING, (i32)STR_LOCAL_DESTRUCTORS_P, 0);
+        SYM_B(BCC_TREE_SPECIAL, SYM_FUNC_FLAGS) &= (u8)~SYMF_INLINE_ACTIVE_101;
+    }
+    DESTRUCTOR_ENTRY_SERIAL++;
+    u16 node = ALLOC_TEMP_ENTRY();
+    TDTOR_W(node, TDTOR_NEXT) = next;
+    TDTOR_W(node, TDTOR_SERIAL) = DESTRUCTOR_ENTRY_SERIAL;
+    if (CURRENT_SCOPE != GLOBAL_SCOPE)
+        expr = SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(expr, VOID_TYPE), 1);
+    u16 packed = PACK_EXPR_TREE(expr);
+    TDTOR_W(node, TDTOR_EXPR) = packed;
+    FREE_EXPR_TREE(expr);
+    return node;
+}
+
+/* the hidden virtual table pointer member of a class with virtual functions, searched in
+   the class and then down its first base; 0 for a class without a table.  1.01: no
+   dynamic-dispatch flag; size and bases read from the record */
+u16 BCC_MEMBER_LOOKUP(u16 type)
+{
+    u16 member = 0;
+    if (TYPE_W(type, TAG_VTABLE_SIZE) > 0) {
+        while (!member) {
+            member = FIND_MEMBER_BY_NAME(VTABLE_PTR_NAME, type);
+            if (!member)
+                type = BASE_W(TYPE_W(type, TAG_BASES), BASE_TYPE);
+        }
+    }
+    return member;
 }

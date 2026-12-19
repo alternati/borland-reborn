@@ -13,7 +13,10 @@
    file's other functions are not translated yet.
 
    Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
-   BEGIN_BACKEND_OUTPUT (1.01: the code segment always kind 1). */
+   BEGIN_BACKEND_OUTPUT (1.01: the code segment always kind 1).
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it:
+   SCAN_FILE_SYMBOLS_C, INIT_COMPILER_TABLES (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -84,4 +87,211 @@ void BEGIN_BACKEND_OUTPUT(void)
         CALL_FAR(D(EMIT_DEPENDENCY_HOOK_P), A32(BCC_DEBUG_NAME_P));
     }
     MAIN_SYMBOL = BCC_SYMBOL_CREATE(STR_MAIN_P, 0x31);
+}
+
+/* ---- stage 10c part 6 ---- */
+
+#define BUCKET(i) W(fp_add(NAME_HASH_TABLE_P, (i) * 2))
+#define SC_GLOBAL 1
+#define SC_EXTERN 2
+#define SC_LOCAL_STATIC 4
+#define SC_TAG 11
+#define CSF_DEFINED 0x20
+#define CSF_USED 0x80
+#define CSF_COMMUNAL 0x800
+#define DIAG_NAME_BUFFER W(DIAG_NAME_BUFFER_P)
+
+/* reports message (an error, else a warning) naming a C symbol */
+static void report_named(int error, i16 message, u16 record)
+{
+    DIAG_NAME_BUFFER = 0;
+    farptr name = NAME_TEXT_COPY(CSYM_W(record, CSYM_NAME));
+    if (error)
+        REPORT_ERROR(message, name);
+    else
+        REPORT_WARNING((u16)message, name);
+}
+
+/* the end-of-file scan of the C front end: every name of the hash table and every C
+   symbol on it, all relinked into one list headed by C_GLOBAL_SCOPE's SCOPE_C_SYMBOLS.  By
+   class: a struct or union tag never defined, "undefined structure"; an extern's communal
+   flag dropped when its type has no size; statics never used, "declared but never used",
+   then as globals; a global not yet given storage: a used function with no body
+   "undefined symbol", else a tentative definition given its storage now (BSS unless a
+   segment was chosen), with "size unknown or zero" when it has none.  Huge arrays go to
+   RESERVE_ARRAY_STORAGE.  1.01: the size hook's DX is not tested (2.0: or dx,dx); the C
+   layout's TYPE_C_KIND, TYPE_C_SIZE and TYPE_C_ARRAY_HUGE */
+void SCAN_FILE_SYMBOLS_C(void)
+{
+    SCOPE_W(C_GLOBAL_SCOPE, SCOPE_C_SYMBOLS) = 0;
+    for (i16 bucket = 0; bucket < 0x400; bucket++)
+        for (u16 chain = BUCKET(bucket); chain; chain = HLINK_W(chain, HLINK_NEXT))
+            for (u16 record = NAME_W(chain, NAME_SYMBOLS), next; record; record = next) {
+                next = CSYM_W(record, CSYM_NEXT);
+                CSYM_W(record, CSYM_NEXT) = SCOPE_W(C_GLOBAL_SCOPE, SCOPE_C_SYMBOLS);
+                SCOPE_W(C_GLOBAL_SCOPE, SCOPE_C_SYMBOLS) = record;
+                switch (CSYM_B(record, CSYM_CLASS)) {
+                case SC_TAG:
+                    if (TYPE_B(CSYM_W(record, CSYM_TYPE), TYPE_C_KIND) != TK_ENUM && TYPE_W(CSYM_W(record, CSYM_TYPE), TYPE_C_SIZE) == 0)
+                        report_named(0, MSG_UNDEFINED_STRUCTURE_383, record);
+                    break;
+                case SC_EXTERN:
+                    if (!(CSYM_W(record, CSYM_FLAGS) & CSF_COMMUNAL) ||
+                        (u16)CALL_FAR(SIZE_OF_TYPE_CHECKED_HOOK, A16(CSYM_W(record, CSYM_TYPE))))
+                        break;
+                    CSYM_W(record, CSYM_FLAGS) &= (u16)~CSF_COMMUNAL;
+                    break;
+                case SC_STATIC: case SC_LOCAL_STATIC:
+                    if (!(CSYM_W(record, CSYM_FLAGS) & CSF_USED))
+                        report_named(0, MSG_DECLARED_BUT_NEVER, record);
+                    /* fall through */
+                case SC_GLOBAL: {
+                    if (CSYM_W(record, CSYM_FLAGS) & CSF_DEFINED)
+                        break;
+                    if (TYPE_B(CSYM_W(record, CSYM_TYPE), TYPE_C_KIND) == TK_FUNCTION) {
+                        if (CSYM_W(record, CSYM_FLAGS) & CSF_USED)
+                            report_named(1, MSG_UNDEFINED_SYMBOL, record);
+                        break;
+                    }
+                    if (CSYM_W(record, CSYM_SEGMENT) == 0xFFFF)
+                        CSYM_W(record, CSYM_SEGMENT) = BSS_SEGMENT_ID;
+                    CALL_FAR(STREAM_HOOK, A16(CSYM_W(record, CSYM_SEGMENT)));
+                    if (TYPE_B(CSYM_W(record, CSYM_TYPE), TYPE_C_KIND) == TK_ARRAY &&
+                        TYPE_B(CSYM_W(record, CSYM_TYPE), TYPE_C_ARRAY_HUGE)) {
+                        RESERVE_ARRAY_STORAGE(record);
+                        break;
+                    }
+                    u16 alignment = (u16)CALL_FAR(TYPE_ALIGNMENT_HOOK, A16(CSYM_W(record, CSYM_TYPE)));
+                    CALL_FAR(ALIGN_OUTPUT_HOOK, A16(alignment));
+                    CALL_FAR(DEFINE_SYMBOL_HERE_HOOK, A16(record));
+                    u16 size = (u16)CALL_FAR(SIZE_OF_TYPE_CHECKED_HOOK, A16(CSYM_W(record, CSYM_TYPE)));
+                    if (!size)
+                        report_named(1, MSG_SIZE_UNKNOWN_ZERO, record);
+                    else
+                        CALL_FAR(RESERVE_BYTES_HOOK, A16(size));
+                    break;
+                }
+                }
+            }
+}
+
+/* ---- stage 10c part 6: INIT_COMPILER_TABLES, written from 1.01's source ---- */
+
+#ifndef OPTION_MEMORY_MODEL
+#define OPTION_MEMORY_MODEL SB(OPTION_MEMORY_MODEL_P)
+#endif
+#ifndef LANGUAGE_MODE
+#define LANGUAGE_MODE SB(LANGUAGE_MODE_P)
+#endif
+#ifndef ERROR_COUNT
+#define ERROR_COUNT W(ERROR_COUNT_P)
+#endif
+#ifndef DIAGNOSTIC_COUNT
+#define DIAGNOSTIC_COUNT W(DIAGNOSTIC_COUNT_P)
+#endif
+#ifndef LOOP_BLOCK_WEIGHT
+#define LOOP_BLOCK_WEIGHT W(LOOP_BLOCK_WEIGHT_P)
+#endif
+#ifndef UNSIGNED_CHAR
+#define UNSIGNED_CHAR B(UNSIGNED_CHAR_P)
+#endif
+#ifndef FUNCTION_NAME_TEXT
+#define FUNCTION_NAME_TEXT D(FUNCTION_NAME_TEXT_P)
+#endif
+#define MM_COMPACT 3
+#define SC_PSEUDO_REG 7
+#define SC_INTRINSIC 10
+/* 1.01's basic types' image: 0x9C bytes (2.0: 0x82) */
+#define INITIAL_TYPES_SIZE 0x9C
+/* 1.01's TOKEN_TEXT_BUFFER cleared: 0x1086 bytes (2.0: 0x1083) */
+#define TOKEN_TEXT_CLEAR 0x1086
+
+/* a pool descriptor set to grow by size bytes, empty, and initialised */
+static void init_pool_101(farptr bank, u16 size)
+{
+    W(fp_add(bank, 4)) = size;          /* unit */
+    W(fp_add(bank, 2)) = size;          /* step */
+    W(fp_add(bank, 6)) = 0;             /* used */
+    POOL_INIT(bank, size);
+}
+
+static u16 mode_type_101(u16 kind) { return (u16)CALL_FAR(MODE_HOOK, A16(kind)); }
+
+/* clears and initialises everything the C front end keeps per compile: the name hash, the
+   option set, every record pool (types from INITIAL_TYPE_POOL_IMAGE), the pseudo-register
+   symbols (not in strict ANSI mode), the intrinsics (pointer kinds by memory model), error
+   counters, warnings, the global and function scopes, the token text buffer and the
+   keyword names (groups from LANGUAGE_MODE up to 3).  1.01: a 0x9C-byte type image, one
+   pool less (2.0's POOL_HASH), 0x1086 bytes of token text */
+void INIT_COMPILER_TABLES(void)
+{
+    RTL_MEMSET(NAME_HASH_TABLE_P, 0, 2048);
+    SET_DEFAULT_OWNER_TAG((u8)INIT_OPTION);
+    init_pool_101(TYPE_POOL_P, INITIAL_TYPES_SIZE);
+    init_pool_101(DECLARATOR_NODE_POOL_SEG_P, 2);
+    RTL_MEMMOVE(MK_FP(TYPE_POOL, 0), INITIAL_TYPE_POOL_IMAGE_P, INITIAL_TYPES_SIZE);
+    init_pool_101(CSYM_POOL_SEG_P, 2);
+    init_pool_101(MEMBER_SEGMENT_P, 2);
+    init_pool_101(SCOPE_POOL_SEG_P, 2);
+    init_pool_101(NAME_POOL_SEG_P, 2);
+    init_pool_101(HASH_CHAIN_LINK_SEG_P, 2);
+    /* the original's macro sets CURRENT_BANK_INDEX on every use of the bank (four times) */
+    CURRENT_BANK_INDEX = 0;
+    init_pool_101(C31_BANKS_P, 1);
+    init_pool_101(C_PARAM_POOL_SEG_P, 2);
+    init_pool_101(EXPR_POOL_SEG_P, 2);
+    init_pool_101(STRING_POOL_SEG_P, 1);
+    init_pool_101(SRCFILE_POOL_SEG_P, 2);
+    /* the pseudo-register symbols: class 7, CSYM_OFFSET the register number; 10 and 11 are
+       _BP and _SP.  Entries of 8 bytes under -a (2.0: 7): name, flags, type */
+    if (!LANGUAGE_MODE)
+        for (farptr token = PSEUDO_REGISTER_TABLE_P; W(token); token = fp_add(token, 8)) {
+            u16 symbol = BCC_SYMBOL_CREATE(DSPTR(W(token)), 0);
+            u16 record = DECLARE_SYMBOL(symbol, C_GLOBAL_SCOPE, 0, SC_PSEUDO_REG,
+                                        mode_type_101((u16)(i16)SB(fp_add(token, 4))), 0, 0);
+            CSYM_W(record, CSYM_OFFSET) = W(fp_add(token, 2));
+            if (CSYM_W(record, CSYM_OFFSET) == 10)
+                PSEUDO_REG_BP_SYMBOL = record;
+            else if (CSYM_W(record, CSYM_OFFSET) == 11)
+                PSEUDO_REG_SP_SYMBOL = record;
+        }
+    /* the intrinsics (entries of 10 bytes: name, result, -, count, -, four parameters):
+       models from compact up have far data pointers (kind 15, else 13) */
+    i16 extended = OPTION_MEMORY_MODEL >= MM_COMPACT, number = 0;
+    for (farptr entry = INTRINSIC_TABLE_P; W(entry); entry = fp_add(entry, 10), number++) {
+        for (i16 index = 0; index < SB(fp_add(entry, 4)); index++) {
+            farptr parameter = fp_add(entry, 6 + index);
+            if (EXPR_FLAGS_AT((i16)SB(parameter)) & KF_PTR_OR_SEG)
+                B(parameter) = extended ? 15 : 13;
+        }
+        u16 record = DECLARE_SYMBOL(BCC_SYMBOL_CREATE(DSPTR(W(entry)), 0), C_GLOBAL_SCOPE, 0, SC_INTRINSIC, 0, 0, 0);
+        if (EXPR_FLAGS_AT((i16)SB(fp_add(entry, 2))) & KF_PTR_OR_SEG)
+            B(fp_add(entry, 2)) = extended ? 15 : 13;
+        CSYM_W(record, CSYM_OFFSET) = (u16)number;
+    }
+    FUNCTION_NAME_TEXT = 0;
+    DIAGNOSTIC_COUNT = 0;
+    ERROR_COUNT = 0;
+    RESET_WARNINGS_TO_DEFAULT();
+    CLEAR_BACKEND_STATE();
+    INIT_LEXER_POOLS();
+    C_GLOBAL_SCOPE = POOL_ALLOC(SCOPE_POOL_SEG_P, SCOPE_C_RECSIZE);
+    RTL_MEMSET(MK_FP(SCOPE_POOL_SEG, C_GLOBAL_SCOPE), 0, SCOPE_C_RECSIZE);
+    C_FUNCTION_SCOPE = POOL_ALLOC(SCOPE_POOL_SEG_P, SCOPE_C_RECSIZE);
+    C_FUNC_DEF_SET_ONLY_FLAG = 1;
+    RTL_MEMSET(TOKEN_TEXT_BUFFER_P, 0, TOKEN_TEXT_CLEAR);
+    C_DECL_SCOPE = C_GLOBAL_SCOPE;
+    GLOBAL_SCOPE = C_GLOBAL_SCOPE;
+    CURRENT_SCOPE = GLOBAL_SCOPE;
+    LOOP_BLOCK_WEIGHT = 1;
+    COMPILER_TABLES_INIT_FLAG = 1;
+    /* keyword groups of 6 bytes: a far pointer to {token, near text} entries, a count */
+    for (i16 index = LANGUAGE_MODE; index <= 3; ++index) {
+        farptr group = fp_add(C31_KEYWORD_GROUPS_P, index * 6);
+        farptr words = D(group);
+        for (i16 count = (i16)W(fp_add(group, 4)); count; --count, words = fp_add(words, 4))
+            TOKEN_NAMES_AT(W(words)) = BCC_SYMBOL_CREATE(DSPTR(W(fp_add(words, 2))), W(words));
+    }
+    PLAIN_INT_TYPE = mode_type_101(TK_INT);
+    STRING_CHAR_TYPE = mode_type_101(UNSIGNED_CHAR ? TK_UCHAR : TK_CHAR);
 }

@@ -23,7 +23,10 @@
 
    Stage 10c part 4 carries C12SPECIAL, C12COPY and C12CONSTRUCT (set aside in part 3, their
    recordings now whole: record.py finds stub 078C's own entry). 1.01: SYM_FUNC_FLAGS is a
-   byte (set to 5, or-ed with 1); TYPE_OFFSET is TYPE_OFFSET_FAR's code. */
+   byte (set to 5, or-ed with 1); TYPE_OFFSET is TYPE_OFFSET_FAR's code.
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it: C12FINISH,
+   C12DESTROY, C12SCAN8 (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -124,4 +127,50 @@ u8 C12CHECK8(u16 type)
         return 0;
     }
     return 1;
+}
+
+/* ---- stage 10c part 6 ---- */
+
+/* compiles, without generating code, every member function of the class whose body was
+   recorded (inline kind 1), then the bodies waiting on INLINE_BODY_QUEUE.  1.01: the
+   members read from the class record itself */
+void C12FINISH(void)
+{
+    for (u16 member = TYPE_W(STRUCT_BODY_TYPE, TAG_MEMBERS); member; member = MEMBER_W(member, MEMB_NEXT))
+        if ((MEMBER_B(member, MEMB_FLAGS) & 3) == 3)
+            for (u16 symbol = MEMBER_W(member, MEMB_VALUE); symbol; symbol = SYM_W(symbol, SYM_NEXT_OVERLOAD))
+                if ((SYM_B(symbol, SYM_INLINE_ACCESS) & 3) == 1)
+                    COMPILE_INLINE_BODY(symbol, 0);
+    while (INLINE_BODY_QUEUE) {
+        COMPILE_INLINE_BODY(CONS_W(INLINE_BODY_QUEUE, CONS_VALUE), 0);
+        u16 old = INLINE_BODY_QUEUE;
+        INLINE_BODY_QUEUE = CONS_W(INLINE_BODY_QUEUE, CONS_NEXT);
+        LIST_CELL_FREE(old);
+    }
+}
+
+/* the destructor ~X() with its hidden flags parameter; it may get a virtual slot
+   (1.01's TYPE_OFFSET_FAR, TYPE_OFFSET), and the class's TAG_VTABLE_SIZE follows CLASS_VTABLE_SIZE.  1.01:
+   the size in the class record */
+void C12DESTROY(void)
+{
+    u16 symbol = C12SPECIAL(6, 3, VOID_TYPE, 0);
+    ADD_HIDDEN_PARAMETER(SYM_W(symbol, SYM_TYPE), 0x69);
+    ADD_THIS_PARAMETER(STRUCT_BODY_TYPE, SYM_W(symbol, SYM_TYPE));
+    u16 index = TYPE_OFFSET(0, symbol);   /* 1.01's TYPE_OFFSET_FAR */
+    SYM_W(symbol, SYM_VIRTUAL_INDEX) = index;
+    TYPE_W(STRUCT_BODY_TYPE, TAG_VTABLE_SIZE) = CLASS_VTABLE_SIZE;
+}
+
+/* C12CHECK8 over all bases and data members; 1 when the implicit destructor can be
+   declared.  1.01: bases and members in the class record */
+u8 C12SCAN8(void)
+{
+    u8 valid = 1;
+    for (u16 parameter = TYPE_W(STRUCT_BODY_TYPE, TAG_BASES); parameter; parameter = BASE_W(parameter, BASE_NEXT))
+        valid = valid & C12CHECK8(BASE_W(parameter, BASE_TYPE));
+    for (u16 member = TYPE_W(STRUCT_BODY_TYPE, TAG_MEMBERS); member; member = MEMBER_W(member, MEMB_NEXT))
+        if ((MEMBER_B(member, MEMB_FLAGS) & 3) == 0)
+            valid = valid & C12CHECK8(MEMBER_W(member, MEMB_TYPE));
+    return valid;
 }

@@ -85,8 +85,9 @@ STRUCT_ARGUMENTS = {
     "NEW_DECLARATOR_NODE": ("u16", ["u16", "i32", "u16", "u16", "u8", "u16", "u16"], True, False),
     # cpp/CPPCTOR.C ADD_UNIQUE_PARAM(list, struct ParameterItem {next, type, offset, scope,
     # qualifier, used}, found): the 9-byte record takes 10 bytes, its words last first; the
-    # high word is used and a pad byte, which is not compared
-    "ADD_UNIQUE_PARAM": ("void", ["farptr", "u8", "u16", "u16", "u16", "u16", "farptr"], False, False),
+    # high word is used and a pad byte; 1.01 copies all 10 into the record (stage 10c part 6),
+    # so the high word is taken whole (u16), as for DECLARE_TYPEDEF
+    "ADD_UNIQUE_PARAM": ("void", ["farptr", "u16", "u16", "u16", "u16", "u16", "farptr"], False, False),
 }
 # names the original gives to two different functions (so the scan above drops them as
 # duplicates): the one the port defines under that name; the other stays inside its file

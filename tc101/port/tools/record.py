@@ -262,7 +262,12 @@ def boundary(functions):
 # and PARSE_INLINE_IF (inlinexp.c).  boundary() walks through all of these to their callees
 RUN_THROUGH = {"EXPR_REGISTER_NEED", "C78_special_symbol", "C78_reconcile_pair",
                "C78_lower_value", "C78_apply_value_type", "COUNT_SYMBOL_USES",
-               "PARSE_INLINE_IF"}
+               "PARSE_INLINE_IF",
+               # stage 10c part 6: near statics with no TCC.EXE symbol, reached once their
+               # callers were translated: CPPSCOPE.C's ALLOC_TYPE_RECORD (cppscope.c's
+               # alloc_type_record), CTORBODY.C's CTORBODY (ctorbody_101), CDECL.C's
+               # BCC_STMT_CHECK_TYPE_NEAR (cdecl.c's check_type_near_101)
+               "ALLOC_TYPE_RECORD", "CTORBODY", "BCC_STMT_CHECK_TYPE_NEAR"}
 
 
 def main():

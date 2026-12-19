@@ -122,6 +122,7 @@ heap 11, inlasm 28, lexer 59, output 101, parser 105, preproc 45, rtl 31, types 
 | similar, set aside in part 3 | (as above) | 16 | 10 (stage 10c part 4, the blockers fixed; 5 heavy ones not started; ARRAY_DATA_LENGTH carried, counted in the next row) |
 | similar, in output, driver and types | differs (statements) or renamed | 116 | 90 (stage 10c part 4; types all 31, driver 21 of 31, output 38 of 54) |
 | similar, in expr and parser | differs (statements) or renamed | 138 | 108 (stage 10c part 5; expr all 74, parser 34 of 64), with 10 statics or rowless functions they reach |
+| similar, left in parts 4 and 5, and cpp | differs (statements) or renamed | 201 | 94 (stage 10c part 6, written from 1.01's source: parser's last 30, driver 9 of 10, inlasm 2 of 3, diag 1, lexer 1, cpp 51 of 156), with 23 statics they reach |
 
 Stage 10c part 2 carries 254 of the similar ones (codegen 33, cpp 21, diag 6, driver 30,
 expr 38, heap 5, inlasm 7, lexer 17, output 25, parser 42, preproc 16, rtl 2, types 12),
@@ -444,7 +445,56 @@ Left in part 5, each with its reason (the functions stay stand-ins):
   BCC_STMT_MEMBER_NEAR, PARSE_KR_PARAMETERS, SCAN_FILE_SYMBOLS_C, PARSE_PARAMETER_LIST,
   COMPILE_FUNCTION_DEFINITION, DECLARE_PARAMETERS, PARSE_DECLARATOR_TREE, BCC_STMT_ALLOC,
   PARSE_PARAM_LIST, BCC_STMT_BUILD, SCAN_ASM_TOKEN, STINIT, INIT_SCALAR.
-- Driver: the 10 of part 4, not started.
+- Driver: the 10 of part 4, not started (9 carried in part 6).
+
+Stage 10c part 6 writes the rest of parser (30), driver 9, inlasm's ENCODE_ASM_SYMBOL and
+ENCODE_ASM_SYMBOL_ALT, diag's APPEND_TYPE_SPELLING, lexer's COLLECT_MACRO_ARGUMENTS and 51 of
+cpp's 156 from 1.01's source, the truth, with bc20/port's C read beside it, plus 23 statics
+they reach: 117, 1208 in all. Each file's header names them, and the comment above each
+function its 1.01 differences. What it found:
+
+- **1.01 names for recorded functions.** Several symbols that tcc/symbols.tsv marks
+  provisional are other names of functions TCC.EXE records under another one, the same
+  stub entry: BCC_TYPE_FINISH_FAR is TYPE_DISPATCH, BCC_DECL_CASE0/2/3/4 are TYPE_APPLY,
+  TYPE_ARRAY, TYPE_RECORD and TYPE_VIRTUAL, C11_EXPECT is TREE_ASSERT (TASSERT.C),
+  TYPE_OFFSET_FAR is TYPE_OFFSET, TYPE_LOOKUP_FAR is TYPE_LOOKUP, PARSE_CONSTANT_EXPR_VALUE is
+  CONST_EXPR_VALUE_BODY (overlay ovr115). The port calls the recorded name, the 1.01 name in
+  a comment beside it; the replay had said `calls BCC_TYPE_FINISH_FAR where TCC.EXE called
+  TYPE_DISPATCH`.
+- **Three more near statics with no symbol** (part 5's finding): CPPSCOPE.C's
+  ALLOC_TYPE_RECORD, CTORBODY.C's CTORBODY and CDECL.C's BCC_STMT_CHECK_TYPE_NEAR, now
+  cppscope.c's alloc_type_record, ctorbody.c's ctorbody_101 and cdecl.c's
+  check_type_near_101, and in record.py's RUN_THROUGH. IMPLMEMB (IMPLMEMB.C) is one too, but
+  only C12SCAN, not carried, calls it: left out, as record.py stops at a name TCC.EXE has no
+  offset for.
+- **Pseudo-register entries of 8 bytes** in INIT_COMPILER_TABLES as everywhere else in 1.01
+  (2.0: 7): BCC_SYMBOL_CREATE got the wrong name pointer until then.
+- **The C16Spec pad byte.** Callers fill only the specifier's three fields; the fourth byte
+  is whatever the stack held, and PARSE_DECLARATOR copies it on. PARSE_DECLARATOR,
+  PARSE_PARAM_LIST, PARSE_KR_PARAMETERS and PARSE_DECLARATION now mark it unset
+  (UNSET_BYTES), so the replay takes TCC.EXE's byte, as it does for any unset stack byte
+  (`byte F00xx is F4, TCC.EXE had 02` before). C0DECL copies a whole record and needs none.
+- **An unset flag TCC.EXE branches on.** After a multiple declaration
+  MERGE_FUNCTION_DECLARATION does not set DECLARE_FUNCTION's `changed` byte, and TCC.EXE
+  then tests stack garbage, which was not 0 in any recorded call. extdecl.c gives the byte
+  the scratch fill, F4h, the same any unset byte reads in the port; with 0 (what was left
+  there once more of the parser ran natively) BEGIN_SESSION and COMPILE_FILE_REPORT_ERRORS
+  fail. A known divergence of the native port, not a looser comparison: the byte is not
+  compared, only what follows from it, and that matches.
+- **ADD_UNIQUE_PARAM's record copied whole**: 1.01 copies the 10-byte record with its pad,
+  so genadapters.py passes its "used" word whole (u16), as part 5 did for DECLARE_TYPEDEF.
+- **Cpp, 1.01 differences** (each in its file): the tag's fields in the type record itself
+  (members 8, symbol 0Eh, bases 14h, vtable size 18h and symbol 1Ah, this type 1Ch, own size
+  1Eh, class flags a byte at 20h), a BASE record of 10 bytes, messages 215, 181 and 257, no
+  '0' mangling marker, no member cache, no C13_ORDER_BANK, CREATE_TYPE with no tag body,
+  SYM_GLOBAL_FLAGS a byte.
+
+Left in part 6, each with its reason (the functions stay stand-ins):
+
+- HANDLE_SUBTABLE_OPTION (driver): part 4's unknown handler at 0000:0DC2.
+- ENCODE_ASM_INSTRUCTION (inlasm): not in 1.01 as such.
+- Cpp, 105 not reached for time; IMPLMEMB with C12SCAN (above).
+- PARSE_ERROR_DIRECTIVE has no record (CHECKING.md).
 
 ## What does not fit yet
 
@@ -459,8 +509,8 @@ Left in part 5, each with its reason (the functions stay stand-ins):
 - 1.01's own code: where TCC.EXE differs from BCC.EXE (carry.tsv's similar and changed
   rows, the `1.01:` comments in `../tcc/src`), bc20/port's translation is a start, not the
   answer. Of bc20/port's 1653 translated names, 1534 are defined in `../tcc/src`
-  (carrylist.py counts 1536, TASM procedures included): 1091 are carried, every one whose
-  code carry.tsv calls the same, the 693 similar ones above and the statics and rowless
-  functions they reach; left are 354 similar (cpp 156, codegen 137, parser 30, output 16,
-  driver 10, inlasm 3, diag 1, lexer 1; the 5 heavy ones of part 3 among them), and the
-  absent ones and those with no carry.tsv row not reached.
+  (carrylist.py counts 1536, TASM procedures included): 1208 are carried, every one whose
+  code carry.tsv calls the same, the 787 similar ones above and the statics and rowless
+  functions they reach; left are 260 similar (codegen 137, cpp 105, output 16, driver 1,
+  inlasm 1; the heavy ones of part 3 among them), and the absent ones and those with no
+  carry.tsv row not reached.

@@ -27,7 +27,10 @@
    APPEND_DECIMAL, C14SYMBOL (the source the same).
 
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
-   C14SHORT, C14SPECIAL, MANGLE_FUNCTION_PREFIX (the same but for names and constants). */
+   C14SHORT, C14SPECIAL, MANGLE_FUNCTION_PREFIX (the same but for names and constants).
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it:
+   MANGLE_MEMBER_NAME, C14PREFIX, C14SHORTEN (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -212,4 +215,44 @@ void MANGLE_FUNCTION_PREFIX(u16 owner, u16 symbol, farptr out)
     if (TYPE_B(SYM_W(symbol, SYM_TYPE), TYPE_ATTRS) & 2)
         C14CHAR('w', out);
     C14CHAR('q', out);
+}
+
+/* ---- stage 10c part 6 ---- */
+
+/* "@Class@name" of member record member, in C14_NAME_BUFFER.  1.01: the class's tag symbol
+   read from its record itself */
+farptr MANGLE_MEMBER_NAME(u16 member)
+{
+    LENGTH(C14_NAME_BUFFER_P) = 0;
+    C14PREFIX(TYPE_W(MEMBER_W(member, MEMB_CLASS), TAG_SYMBOL), C14_NAME_BUFFER_P);
+    C14TEXT(name_text(MEMBER_W(member, MEMB_NAME)), C14_NAME_BUFFER_P);
+    C14SHORTEN(63, C14_NAME_BUFFER_P);
+    TEXT(C14_NAME_BUFFER_P, LENGTH(C14_NAME_BUFFER_P)) = 0;
+    return fp_add(C14_NAME_BUFFER_P, 2);
+}
+
+/* '@' and, for a member, the class name and '@'.  owner is the class's tag symbol or 0.
+   1.01: no '0' marker for a huge class */
+void C14PREFIX(u16 owner, farptr out)
+{
+    C14CHAR('@', out);
+    if (owner) {
+        C14SYMBOL(owner, out);
+        C14CHAR('@', out);
+    }
+}
+
+/* cuts out to limit characters when longer than limit - 2, a two-character checksum of the
+   removed tail (letters from a 63-character alphabet) in the last two places */
+void C14SHORTEN(i16 limit, farptr out)
+{
+    farptr alphabet = STR_ZYXWVUTSRQPONMLKJIHGFEDC_P;
+    if ((i16)LENGTH(out) > limit - 2) {
+        i16 checksum = 0;
+        for (i16 index = limit - 2; index < (i16)LENGTH(out); ++index)
+            checksum = checksum + TEXT(out, index);
+        TEXT(out, limit - 2) = SB(fp_add(alphabet, (checksum / 63) % 63));
+        TEXT(out, limit - 1) = SB(fp_add(alphabet, checksum % 63));
+        LENGTH(out) = limit;
+    }
 }

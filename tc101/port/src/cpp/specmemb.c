@@ -20,7 +20,11 @@
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    CHECK_MEMBER_CLASS_CALLABLE (the same but for names and constants).
 
-   1.01: MSG_NOT_ACCESSIBLE B5h (2.0: B6h). */
+   1.01: MSG_NOT_ACCESSIBLE B5h (2.0: B6h).
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it:
+   BUILD_IMPLICIT_DESTRUCTOR, BUILD_DEFAULT_CTOR_BODY (1.01's differences in the comment above
+   each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -63,4 +67,42 @@ u8 CHECK_MEMBER_CLASS_CALLABLE(u16 node, u16 mode, farptr query)
         return 0;
     }
     return 1;
+}
+
+/* ---- stage 10c part 6 ---- */
+
+/* the body of the implicit destructor of class first: BUILD_DESTRUCTOR_BODY with this
+   and the flags parameter, guarded by this != 0 */
+u16 BUILD_IMPLICIT_DESTRUCTOR(u16 first, u16 second)
+{
+    u16 node = TYPE_W(second, TYPE_PARAMS);
+    u16 value1 = FIND_NAME_IN_LIST(FORMAL_W(node, FORMAL_NAME), SCOPE_W(CURRENT_SCOPE, SCOPE_NAMES));
+    u16 value2 = FIND_NAME_IN_LIST(FORMAL_W(FORMAL_W(node, FORMAL_NEXT), FORMAL_NAME), SCOPE_W(CURRENT_SCOPE, SCOPE_NAMES));
+    return BUILD_DESTRUCTOR_BODY(first, value1, 1, value2);
+}
+
+#define TOK_OP_SELECT_101 0x6B
+#define TOK_OP_ADDRESS_101 0x1D
+
+/* the body of the implicit default constructor of class node: virtual bases (guarded by
+   the flag parameter second), bases and members by their default constructors, then the
+   vptr stores.  1.01: the class flags a byte of the record */
+u16 BUILD_DEFAULT_CTOR_BODY(u16 node, u16 other)
+{
+    u16 link = TYPE_W(other, TYPE_PARAMS);
+    u16 first = FIND_NAME_IN_LIST(FORMAL_W(link, FORMAL_NAME), SCOPE_W(CURRENT_SCOPE, SCOPE_NAMES)), second;
+    if (TYPE_B(node, TAG_CLASS_FLAGS) & 4)
+        second = FIND_NAME_IN_LIST(FORMAL_W(FORMAL_W(link, FORMAL_NEXT), FORMAL_NAME), SCOPE_W(CURRENT_SCOPE, SCOPE_NAMES));
+    else
+        second = 0;
+    u16 result = BUILD_VBASE_INITS(second, 0);
+    if (result) {
+        u16 test = MAKE_SYMBOL_NODE(second);
+        u16 zero = MAKE_INT_CONSTANT(INT_TYPE, 0);
+        result = MAKE_CONDITIONAL_NODE(TOK_OP_SELECT_101, test, zero, result);
+    }
+    result = JOIN_COMMA_EXPR(result, BUILD_BASE_INITS(0, 0));
+    result = JOIN_COMMA_EXPR(result, BUILD_MEMBER_INITS(0));
+    result = JOIN_COMMA_EXPR(result, BUILD_VPTR_INITS(first, node));
+    return JOIN_COMMA_EXPR(result, MAKE_UNARY_NODE(TOK_OP_ADDRESS_101, MAKE_SYMBOL_NODE(first)));
 }

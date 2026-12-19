@@ -32,7 +32,10 @@
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    C13BIND, C13BINDINGS, C13WIDTH (the same but for names and constants).
 
-   1.01: C13WIDTH reads KIND_SIZE_TABLE at 38h (2.0: 3Ch). */
+   1.01: C13WIDTH reads KIND_SIZE_TABLE at 38h (2.0: 3Ch).
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it:
+   PROCESS_DEFERRED_DECLS, C13VALUES (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -168,4 +171,52 @@ i16 C13WIDTH(u16 type)
         && ((TYPE_B(result_type, TYPE_ATTRS) & 4) || (width != 1 && width != 2 && width != 4)))
         return KIND_SIZE_TABLE_AT(0x38 /* 1.01 (2.0: 3Ch) */);
     return 0;
+}
+
+/* ---- stage 10c part 6 ---- */
+
+#define BANK_SPARE_101(bank) W(fp_add((bank), 2))
+#define BANK_LIMIT_101(bank) W(fp_add((bank), 6))
+
+/* the end-of-file driver: the scratch pool C13_BIND_BANK set up, then the pending
+   declarations, initialisers, destructors and classes until nothing is queued.  1.01: one
+   bank (2.0 also sets up C13_ORDER_BANK) */
+void PROCESS_DEFERRED_DECLS(void)
+{
+    LEX_FILE_SERIAL_NODE = 0xFFFF;
+    if (!NO_ERRORS_YET)
+        return;
+    BANK_SPARE_101(C13_BIND_BANK_P) = 0;
+    BANK_USED(C13_BIND_BANK_P) = 0;
+    BANK_LIMIT_101(C13_BIND_BANK_P) = 0;
+    POOL_INIT(C13_BIND_BANK_P, 0);
+    ++SUPPRESS_WARNINGS_DEPTH;
+    C13DECLARATIONS();
+    C13PENDING(FILE_INIT_EXPR_QUEUE);
+    C13VALUES(TEMP_DESTRUCTOR_LIST);
+    /* compiling functions and emitting tables can queue more: until nothing is pending */
+    do {
+        C13DECLARATIONS();
+        if (!CPU_LEVEL_1_FLAG)
+            C13CLASSES();
+        FLUSH_PENDING_INITIALIZERS(0);
+    } while (PENDING_DEFINITION_LIST);
+    --SUPPRESS_WARNINGS_DEPTH;
+}
+
+/* builds _STDES_, the exit function that destroys the file's static objects, from the
+   temporary-destructor list node (newest first) */
+void C13VALUES(u16 node)
+{
+    if (!node)
+        return;
+    CODE_SEGMENT_ID = DEFAULT_CODE_SEGMENT_ID;
+    STARTUP_BODY_ACTIVE = 1;
+    ADD_EXIT_ENTRY(C13NEW(STR__STDES__P), 0x20);
+    while (node) {
+        APPEND_ANALYZED_EXPRESSION(UNPACK_EXPR_TREE(AT_W(TEMP_ENTRY_POOL_SEG, node + 4)));
+        node = AT_W(TEMP_ENTRY_POOL_SEG, node);
+    }
+    END_FUNCTION_BODY();
+    STARTUP_BODY_ACTIVE = 0;
 }

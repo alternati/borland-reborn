@@ -47,7 +47,11 @@
    region marks at TCC's stub paragraphs 091Dh, 0994h, 08DAh, 0991h; the option block is 86h
    bytes (2.0 90h); COMMAND_OPTION_TABLE is TCC's DS:1704.  HANDLE_SUBTABLE_OPTION is left: a
    recorded call reaches an option handler at 0000:0DC2 that names no known function, which
-   the replay cannot answer for. */
+   the replay cannot answer for.
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it: APPLY_OPTION,
+   HANDLE_EXT_MEMORY_OPTION, BCC_SET_OPTION_LIBRARY (1.01's differences in the comment above
+   each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -587,4 +591,87 @@ i16 COMPILE_ONE_FILE(farptr name)
     SET_DEFAULT_OWNER_TAG(option_state);
     scratch_release(mark);
     return result;
+}
+
+/* ---- stage 10c part 6 ---- */
+
+#define ISALNUM(c) (CTYPE(c) & 14)
+#define ISALPHA(c) (CTYPE(c) & 12)
+
+/* applies one command-line or configuration argument (its text after the switch
+   character) in pass: 0 the first, 0xFFFF the second.  -I and -L are applied only in the
+   second pass, every other option only in the first */
+i16 APPLY_OPTION(farptr argument, u16 pass)
+{
+    if (SB(argument) == 'I' || SB(argument) == 'L') {
+        if (pass == 0)
+            return 1;
+    } else if (pass == 0xFFFF)
+        return 1;
+    return DISPATCH_OPTION_TABLE(COMMAND_OPTION_TABLE, argument);
+}
+
+/* -Qx: "=n" the extended memory start (n K above 1 M) and no bank size, "-" none, alone
+   all of it.  1.01: no ",m" bank size */
+i16 HANDLE_EXT_MEMORY_OPTION(u16 option, farptr argument)
+{
+    (void)option;
+    switch (SB(argument)) {
+    case '=':
+        argument = fp_add(argument, 1);
+        if (ISDIGIT(SB(argument))) {
+            EXT_MEMORY_BASE = (RTL_ATOL(argument) + 1024) << 10;
+            EXT_MEMORY_BANK_SIZE = 0xFFFFFFFFu;
+            break;
+        }
+        return 0;
+    case '-':
+        EXT_MEMORY_BASE = -1L;
+        break;
+    case 0:
+        EXT_MEMORY_BASE = 0;
+        EXT_MEMORY_BANK_SIZE = 0;
+        break;
+    default:
+        return 0;
+    }
+    return 1;
+}
+
+/* -l: linker switches.  "-" alone clears them all; otherwise each letter or digit (a '-'
+   before it turns it off) sets a flag: LINKER_SWITCH_FLAGS holds 36 (a to z, then 0 to 9)
+   and "y" with a letter sets a /y? flag (LINKER_Y_SWITCH_FLAGS, indexed by the lower-case
+   letter).  /m or /s turns /x off.  1.01: upper and lower case are one flag, and there are
+   no /T? switches */
+i16 BCC_SET_OPTION_LIBRARY(u16 option, farptr argument)
+{
+    (void)option;
+    if (SB(argument) == '-' && SB(fp_add(argument, 1)) == 0) {
+        RTL_MEMSET(LINKER_SWITCH_FLAGS_P, 0, 36);
+        RTL_MEMSET(fp_add(LINKER_Y_SWITCH_FLAGS_P, 'a'), 0, 26);
+        return 1;
+    }
+    for (; SB(argument) != 0; argument = fp_add(argument, 1)) {
+        i16 value = 1, index;
+        if (SB(argument) == '-') {
+            value = 0;
+            argument = fp_add(argument, 1);
+        }
+        if (!ISALNUM(SB(argument)))
+            return 0;
+        if (ISALPHA(SB(argument))) {
+            if (SB(argument) == 'y') {
+                argument = fp_add(argument, 1);
+                if (ISALPHA(SB(argument)))
+                    B(fp_add(LINKER_Y_SWITCH_FLAGS_P, (i16)TOLOWER(SB(argument)))) = (u8)value;
+                continue;
+            }
+            index = (i16)TOLOWER(SB(argument)) - 'a';
+        } else
+            index = SB(argument) - '0' + 26;
+        B(fp_add(LINKER_SWITCH_FLAGS_P, index)) = (u8)value;
+        if (B(fp_add(LINKER_SWITCH_FLAGS_P, 12)) != 0 || B(fp_add(LINKER_SWITCH_FLAGS_P, 18)) != 0)
+            B(fp_add(LINKER_SWITCH_FLAGS_P, 23)) = 0;
+    }
+    return 1;
 }

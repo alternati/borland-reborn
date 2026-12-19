@@ -10,7 +10,10 @@
    TYPE_SKIP2 (the source the same).
 
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
-   ADD_BITFIELD_MEMBER (the same but for names and constants). */
+   ADD_BITFIELD_MEMBER (the same but for names and constants).
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it: TYPE_LOOP_FAR
+   (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -110,4 +113,63 @@ void ADD_BITFIELD_MEMBER(void)
         MEMBER_B(member, MEMB_BITFIELD) = (MEMBER_B(member, MEMB_BITFIELD) & 7) | (((u8)SD(width) & 0x1F) << 3);
     }
     scratch_release(mark);
+}
+
+/* ---- stage 10c part 6 ---- */
+
+/* the declarator list of one member declaration: for each declarator (the declaration's
+   type and attributes restored) a dispatch on BCC_TYPE_FINISH(_FAR): 2 bit field, 3 data
+   member, 4-7 the C++ cases (1.01's BCC_TYPE_FINISH_FAR and BCC_DECL_CASE0/2/3/4 are
+   TYPE_DISPATCH, TYPE_APPLY, TYPE_ARRAY, TYPE_RECORD and TYPE_VIRTUAL; count the declarator's position); the
+   ',' between declarators and a missing ';'.  1 when the rest was skipped.  1.01: the
+   attributes are a 4-byte C16Spec (-a), saved and restored whole; no dispatch-number flag */
+u8 TYPE_LOOP_FAR(void)
+{
+    u16 active = TYPE_EXPR;
+    u16 saved_low = W(MEMBER_DECL_ATTRIBUTES_P), saved_high = W(fp_add(MEMBER_DECL_ATTRIBUTES_P, 2));
+    for (u16 count = 1; CURRENT_TOKEN == TOK_TILDE || CURRENT_TOKEN == TOK_COLON || (TYPE_FLAGS_AT(CURRENT_TOKEN) & 0x10); ++count) {
+        TYPE_EXPR = active;
+        W(MEMBER_DECL_ATTRIBUTES_P) = saved_low;
+        W(fp_add(MEMBER_DECL_ATTRIBUTES_P, 2)) = saved_high;
+        switch (CPP_MODE ? TYPE_DISPATCH() : BCC_TYPE_FINISH()) {
+        case 4:
+            TYPE_APPLY();
+            break;
+        case 5:
+            if (TYPE_ARRAY(count))
+                return 1;
+            break;
+        case 6:
+            if (TYPE_RECORD(count))
+                return 1;
+            break;
+        case 7:
+            TYPE_VIRTUAL();
+            break;
+        case 2:
+            ADD_BITFIELD_MEMBER();
+            break;
+        case 3:
+            ADD_DATA_MEMBER();
+            break;
+        }
+        if (CURRENT_TOKEN == TOK_COMMA) {
+            ADVANCE_TOKEN();
+            if (!(TYPE_FLAGS_AT(CURRENT_TOKEN) & 0x10)) {
+                REPORT_CURRENT_TOKEN(MSG_DECLARATION_WAS);
+                SKIP_BRACE_GROUP();
+                return 1;
+            }
+        } else if (CURRENT_TOKEN != TOK_SEMICOLON && CURRENT_TOKEN != TOK_RBRACE) {
+            if (TYPE_FLAGS_AT(CURRENT_TOKEN) & 0x10) {
+                REPORT_CURRENT_TOKEN(MSG_EXPECTED_202);
+                count = 1;
+            } else {
+                REPORT_CURRENT_TOKEN(CURRENT_TOKEN == TOK_ASSIGN ? MSG_CANNOT_INITIALIZE_199 : MSG_USE_TERMINATE);
+                SKIP_BRACE_GROUP();
+                return 1;
+            }
+        }
+    }
+    return 0;
 }

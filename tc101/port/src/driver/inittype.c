@@ -37,7 +37,10 @@
    Stage 10c part 4 carries C9TOKENS, INIT_PARSER, C9NAMED, C9INTRINSICS and C9POINTER.
    1.01: a pseudo-register entry is 8 bytes (-a; 2.0 7); three replay streams (2.0 four);
    CURRENT_TOKEN starts at TOK_NONE 81h; C9NAMED and C9INTRINSICS look for no earlier
-   declaration; C9POINTER calls no FIND_EQUIVALENT_TYPE. */
+   declaration; C9POINTER calls no FIND_EQUIVALENT_TYPE.
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it: C9SCALAR, C9CLASS,
+   C9MEMBER, C9TYPES (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -310,4 +313,176 @@ u16 C9POINTER(u16 type, u16 kind)
     TYPE_B(result, TYPE_PTR_MODE) = TYPE_W(type, TYPE_KIND) == TK_FUNCTION ? 2 : 4;
     TYPE_W(result, TYPE_PARAMS) = 0;
     return result;   /* 1.01: no FIND_EQUIVALENT_TYPE */
+}
+
+/* ---- stage 10c part 6: the built-in types, written from 1.01's source ---- */
+
+#define OPTION_MEMORY_MODEL_101 B(OPTION_MEMORY_MODEL_P)
+#define UNSIGNED_CHAR_101 B(UNSIGNED_CHAR_P)
+#define OPTION_CALLING_CONVENTION_101 B(OPTION_CALLING_CONVENTION_P)
+#define OPTION_UNDERSCORES_101 B(OPTION_UNDERSCORES_P)
+#define NEAR_HELPER_CALLS_101 B(NEAR_HELPER_CALLS_P)
+#define DEFAULT_CALL_CONVENTION_101 W(DEFAULT_CALL_CONVENTION_P)   /* a word in INITTYPE.C */
+#define GRID(first, second, kind) C9_TYPE_GRID_AT(((first) * 2 + (second)) * 13 + (kind))
+#define MM_HUGE 5
+#define CC_CDECL 1
+#define CC_PASCAL 2
+#define CC_REGISTER 3
+#define FK_OPERATOR 1
+#define FF_FAR 1
+#define FF_NO_PROTOTYPE 8
+#define FF_NEAR 0x40
+
+static u16 size16(u16 type) { return (u16)TYPE_SIZE(type); }
+
+/* the scalar type of kind with its debugger type id; second 0 makes it const, first 0
+   volatile.  1.01: the id is the record's first word, stored directly */
+u16 C9SCALAR(u16 kind, u16 first, u16 second)
+{
+    u16 type = CREATE_TYPE(kind);
+    TYPE_W(type, TYPE_DEBUG_ID) = C9_TYPE_SIZES_AT(kind);
+    if (!second)
+        TYPE_B(type, TYPE_ATTRS) |= 1;
+    if (!first)
+        TYPE_B(type, TYPE_ATTRS) |= 2;
+    return type;
+}
+
+/* an empty struct type for a built-in class, made STRUCT_BODY_TYPE (the class C9MEMBER adds
+   to).  In C++ it gets flag 2 and a far (8) or near (0x10) flag after the data model.
+   1.01: no SCOPE_STATE; the record is its own tag body and the class flags are a byte */
+u16 C9CLASS(void)
+{
+    u16 type = CREATE_TYPE(TK_STRUCT);
+    STRUCT_BODY_TYPE = type;
+    TYPE_W(type, TYPE_TAG_BODY) = type;
+    if (CPP_MODE) {
+        TYPE_B(type, TAG_CLASS_FLAGS) |= TAGF_SIMPLE_BASES;
+        TYPE_B(type, TAG_CLASS_FLAGS) |= MODEL_FAR_DATA ? 8 : 0x10;
+    }
+    return type;
+}
+
+/* member name of type type appended to STRUCT_BODY_TYPE, the class size grown.  1.01: no
+   MEMB_CLASS store, the size read from the struct record itself */
+u16 C9MEMBER(u16 type, farptr name)
+{
+    u16 member = DECLARE_MEMBER(BCC_SYMBOL_CREATE(name, 0), 0);
+    MEMBER_W(member, MEMB_TYPE) = type;
+    MEMBER_W(member, MEMB_VALUE) = TYPE_W(STRUCT_BODY_TYPE, TAG_SIZE);
+    TYPE_W(STRUCT_BODY_TYPE, TAG_SIZE) += size16(type);
+    TYPE_W(STRUCT_BODY_TYPE, TAG_OWN_SIZE) = TYPE_W(STRUCT_BODY_TYPE, TAG_SIZE);
+    return member;
+}
+
+/* the basic and derived types and the built-in symbols; in the middle the first token is
+   read and the back end's output started.  1.01: no precompiled header load; the vtable
+   entry pointer and TYPE_LOCAL are far only in the huge model (2.0 also under an option,
+   with far char and far vtable entry pointer types made first) */
+void C9TYPES(void)
+{
+    INT_TYPE_SIZE = 2;
+    BCC_TYPE_PTR = fp_add(C9_TYPE_GRID_P, (1 * 2 + 1) * 13 * 2);
+    for (i16 first = 0; first <= 1; ++first)
+        for (i16 second = 0; second <= 1; ++second) {
+            GRID(first, second, 0) = 0;
+            for (i16 kind = TK_CHAR; kind <= TK_VOID; ++kind) {
+                u16 type = C9SCALAR(kind, first, second);
+                GRID(first, second, kind) = type;
+            }
+        }
+    PLAIN_CHAR_KIND = UNSIGNED_CHAR_101 ? 2 : 1;
+    CHAR_TYPE = BASIC_TYPE(PLAIN_CHAR_KIND);
+    PLAIN_CHAR_TYPE = CHAR_TYPE;
+    INT_TYPE = BASIC_TYPE(5);
+    INT_TYPE_SIZE = size16(INT_TYPE);
+    LONG_TYPE = BASIC_TYPE(7);
+    SHORT_TYPE = BASIC_TYPE(3);
+    DOUBLE_TYPE = BASIC_TYPE(10);
+    DOUBLE_TYPE_SIZE = size16(DOUBLE_TYPE);
+    VOID_TYPE = BASIC_TYPE(12);
+    SIZE_T_TYPE = UNSIGNED_INT_TYPE;
+    LEX_NEXT_TOKEN();
+    CALL_FAR0(BEGIN_BACKEND_OUTPUT_HOOK);
+    PTRDIFF_TYPE = MODEL_FAR_DATA ? LONG_TYPE : INT_TYPE;
+    CHAR_POINTER_TYPE = C9POINTER(CHAR_TYPE, 0);
+    STRING_LITERAL_SYMBOL = C9NAMED(FP_OFF(STR_S_2_P), INT_TYPE);
+    PREPARE_SYMBOL(STRING_LITERAL_SYMBOL);
+    if (OPTION_CALLING_CONVENTION_101 == 1)
+        DEFAULT_CALL_CONVENTION_101 = CC_PASCAL;
+    else if (OPTION_CALLING_CONVENTION_101 == 2)
+        DEFAULT_CALL_CONVENTION_101 = CC_REGISTER;
+    else
+        DEFAULT_CALL_CONVENTION_101 = CC_CDECL;
+    HIDDEN_RETURN_PARAM_RECORD = ALLOC_FORMAL_RECORD();
+    FORMAL_W(HIDDEN_RETURN_PARAM_RECORD, FORMAL_NEXT) = 0;
+    FORMAL_W(HIDDEN_RETURN_PARAM_RECORD, FORMAL_TYPE) = 0;
+    FORMAL_W(HIDDEN_RETURN_PARAM_RECORD, FORMAL_NAME) = HIDDEN_RETURN_PARAM_NAME;
+    FORMAL_B(HIDDEN_RETURN_PARAM_RECORD, FORMAL_IMPLICIT) = 0;
+    VOID_POINTER_TYPE = C9POINTER(VOID_TYPE, 0);
+    FAR_VOID_PTR_TYPE = C9POINTER(VOID_TYPE, TK_FAR_PTR);
+    IMPLICIT_FUNC_TYPE = C9FUNCTION(INT_TYPE, 0, FF_NO_PROTOTYPE, DEFAULT_CALL_CONVENTION_101);
+    INT_FAR_FUNC_TYPE = C9FUNCTION(INT_TYPE, 0, FF_FAR, DEFAULT_CALL_CONVENTION_101);
+    INT_NEAR_FUNC_TYPE = C9FUNCTION(INT_TYPE, 0, FF_NEAR, DEFAULT_CALL_CONVENTION_101);
+    VOID_NOARG_FUNC_TYPE = C9FUNCTION(VOID_TYPE, 0, FF_NO_PROTOTYPE, DEFAULT_CALL_CONVENTION_101);
+    RUNTIME_HELPER_FUNC_TYPE = C9FUNCTION(INT_TYPE, 0, 8 | (NEAR_HELPER_CALLS_101 ? 0x40 : 1), DEFAULT_CALL_CONVENTION_101);
+    IMPLICIT_FUNC_PTR_TYPE = C9POINTER(IMPLICIT_FUNC_TYPE, 0);
+    INT_NEAR_FUNC_PTR_TYPE = C9POINTER(INT_NEAR_FUNC_TYPE, TK_NEAR_PTR);
+    INT_FAR_FUNC_PTR_TYPE = C9POINTER(INT_FAR_FUNC_TYPE, TK_FAR_PTR);
+    MAIN_SYMBOL = BCC_SYMBOL_CREATE(STR_MAIN_2_P, 0x31);
+    SETARGV_SYMBOL = C9BUILTIN(OPTION_UNDERSCORES_101 ? STR__SETARGV___P : STR___SETARGV___P, 0, 2, 0, VOID_TYPE, 0, 0);
+    SETENVP_SYMBOL = C9BUILTIN(OPTION_UNDERSCORES_101 ? STR__SETENVP___P : STR___SETENVP___P, 0, 2, 0, VOID_TYPE, 0, 0);
+    if (CPP_MODE) {
+        NEW_OPERATOR_SYMBOL = C9BUILTIN(STR_NEW_P, FK_OPERATOR, 1, 0, VOID_POINTER_TYPE, SIZE_T_TYPE, 0);
+        VECTOR_NEW_SYMBOL = C9BUILTIN(STR__VECTOR_NEW__P, 0, 2, 0, FAR_VOID_PTR_TYPE, 0, 0);
+        VECTOR_VNEW_SYMBOL = C9BUILTIN(STR__VECTOR_VNEW__P, 0, 2, 0, FAR_VOID_PTR_TYPE, 0, 0);
+        DELETE_OPERATOR_SYMBOL = C9BUILTIN(STR_DELETE_P, FK_OPERATOR, 1, 0, VOID_TYPE, VOID_POINTER_TYPE, 0);
+        VECTOR_DELETE_SYMBOL = C9BUILTIN(STR__VECTOR_DELETE__P, 0, 2, 0, VOID_TYPE, 0, 0);
+        VECTOR_APPLY_SYMBOL = C9BUILTIN(STR__VECTOR_APPLY__P, 0, 2, 0, VOID_TYPE, 0, 0);
+        VECTOR_VAPPLY_SYMBOL = C9BUILTIN(STR__VECTOR_VAPPLY__P, 0, 2, 0, VOID_TYPE, 0, 0);
+        FAR_PURE_ERROR_SYMBOL = C9BUILTIN(STR__FPURE_ERROR__P, 0, 2, 1, VOID_TYPE, 0, 0);
+        NEAR_PURE_ERROR_SYMBOL = C9BUILTIN(STR__NPURE_ERROR__P, 0, 2, 0x40, VOID_TYPE, 0, 0);
+        /* the virtual-table entry: a far and a near function pointer at the same offset (a
+           union), sized as the far one */
+        VTABLE_ENTRY_CLASS_TYPE = C9CLASS();
+        VTABLE_FAR_FUNC_MEMBER = C9MEMBER(INT_FAR_FUNC_PTR_TYPE, STR_FAR_FUNC_P);
+        VTABLE_NEAR_FUNC_MEMBER = C9MEMBER(INT_NEAR_FUNC_PTR_TYPE, STR_NEAR_FUNC_P);
+        MEMBER_W(VTABLE_NEAR_FUNC_MEMBER, MEMB_VALUE) = MEMBER_W(VTABLE_FAR_FUNC_MEMBER, MEMB_VALUE);
+        TYPE_W(VTABLE_ENTRY_CLASS_TYPE, TAG_SIZE) -= size16(INT_NEAR_FUNC_PTR_TYPE);
+        TYPE_W(VTABLE_ENTRY_CLASS_TYPE, TAG_OWN_SIZE) = TYPE_W(VTABLE_ENTRY_CLASS_TYPE, TAG_SIZE);
+        VTABLE_ENTRY_PTR_TYPE = C9POINTER(VTABLE_ENTRY_CLASS_TYPE, OPTION_MEMORY_MODEL_101 == MM_HUGE ? TK_FAR_PTR : TK_NEAR_PTR);
+        /* the pointer-to-member layout: delta, vindex, then a function pointer (far or
+           near) overlaid on offset/pad */
+        MEMBER_PTR_CLASS_TYPE = C9CLASS();
+        MEMBER_PTR_DELTA_MEMBER = C9MEMBER(INT_TYPE, STR_DELTA_P);
+        MEMBER_PTR_VINDEX_MEMBER = C9MEMBER(INT_TYPE, STR_VINDEX_P);
+        MEMBER_PTR_OFFSET_MEMBER = C9MEMBER(SHORT_TYPE, STR_OFFSET_P);
+        MEMBER_PTR_PAD_MEMBER = C9MEMBER(SHORT_TYPE, STR_PAD_P);
+        MEMBER_PTR_FAR_FUNC_MEMBER = C9MEMBER(INT_FAR_FUNC_PTR_TYPE, STR_FAR_FUNC_P);
+        MEMBER_W(MEMBER_PTR_FAR_FUNC_MEMBER, MEMB_VALUE) = MEMBER_W(MEMBER_PTR_OFFSET_MEMBER, MEMB_VALUE);
+        TYPE_W(MEMBER_PTR_CLASS_TYPE, TAG_SIZE) -= size16(INT_FAR_FUNC_PTR_TYPE);
+        MEMBER_PTR_NEAR_FUNC_MEMBER = C9MEMBER(INT_NEAR_FUNC_PTR_TYPE, STR_NEAR_FUNC_P);
+        MEMBER_W(MEMBER_PTR_NEAR_FUNC_MEMBER, MEMB_VALUE) = MEMBER_W(MEMBER_PTR_OFFSET_MEMBER, MEMB_VALUE);
+        TYPE_W(MEMBER_PTR_CLASS_TYPE, TAG_SIZE) -= size16(INT_NEAR_FUNC_PTR_TYPE);
+        TYPE_W(MEMBER_PTR_CLASS_TYPE, TAG_OWN_SIZE) = TYPE_W(MEMBER_PTR_CLASS_TYPE, TAG_SIZE);
+        TYPE_LOCAL = C9POINTER(CHAR_TYPE, OPTION_MEMORY_MODEL_101 == MM_HUGE ? TK_FAR_PTR : TK_NEAR_PTR);
+    } else {
+        NEW_OPERATOR_SYMBOL = 0;
+        VECTOR_NEW_SYMBOL = 0;
+        DELETE_OPERATOR_SYMBOL = 0;
+        VECTOR_DELETE_SYMBOL = 0;
+        VTABLE_ENTRY_CLASS_TYPE = 0;
+        NON_CPP_CLEARED_WORD_A = 0;
+        NON_CPP_CLEARED_WORD_B = 0;
+        VTABLE_FAR_FUNC_MEMBER = 0;
+        MEMBER_PTR_CLASS_TYPE = 0;
+        MEMBER_PTR_OFFSET_MEMBER = 0;
+        MEMBER_PTR_VINDEX_MEMBER = 0;
+        MEMBER_PTR_FAR_FUNC_MEMBER = 0;
+        MEMBER_PTR_DELTA_MEMBER = 0;
+    }
+    if (CPP_MODE || NOT_ANSI_FLAG)
+        C9TOKENS();
+    EMIT_INTRINSIC_SYMBOL = 0;
+    C9INTRINSICS();
 }

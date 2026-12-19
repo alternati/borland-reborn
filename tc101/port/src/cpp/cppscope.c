@@ -38,7 +38,11 @@
    ALLOC_LABEL_RECORD, BCC_TYPE_CREATE, DECLARE_TAG (the same but for names and constants);
    CLEAR_PREPARED_FLAGS, SET_PREPARED_FLAGS, TOKEN_FROM_NAME (the source the same).
 
-   1.01: a label record is LABEL_RECSIZE, 0Eh (2.0: 0Dh). */
+   1.01: a label record is LABEL_RECSIZE, 0Eh (2.0: 0Dh).
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it:
+   ALLOC_SYMBOL_ENTRY, C9_ALLOC_MEMBER, CREATE_TYPE, DECLARE_GLOBAL_SYMBOL, DECLARE_MEMBER,
+   SET_PREPARED_SYMBOL_FLAGS, COPY_TYPE_RECORD (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -387,4 +391,100 @@ u16 TOKEN_FROM_NAME(u16 name)
     while (W(entry) != name)
         entry = fp_add(entry, -4);
     return W(fp_add(entry, 2));
+}
+
+/* ---- stage 10c part 6 ---- */
+
+#define SYMBOL_RECORD_SIZE_101(kind) SB(fp_add(SYMBOL_RECORD_SIZE_P, (kind) * 2 + CPP_MODE))
+#define MEMBER_RECORD_SIZE_101(kind) SB(fp_add(MEMBER_RECORD_SIZE_P, (kind)))
+
+/* a zeroed symbol record named name; its size by kind and language
+   (SYMBOL_RECORD_SIZE[kind][CPP_MODE]) */
+u16 ALLOC_SYMBOL_ENTRY(u16 name, u16 kind)
+{
+    u16 symbol = POOL_ALLOC(SYMBOL_POOL_SEG_P, SYMBOL_RECORD_SIZE_101(kind));
+    RTL_MEMSET(MK_FP(SYMBOL_POOL_SEG, symbol), 0, SYMBOL_RECORD_SIZE_101(kind));
+    SYM_W(symbol, SYM_NAME) = name;
+    return symbol;
+}
+
+/* a new zeroed member record of MEMBER_RECORD_SIZE[kind] bytes */
+u16 C9_ALLOC_MEMBER(u16 kind)
+{
+    u16 member = POOL_ALLOC(MEMBER_SEGMENT_P, MEMBER_RECORD_SIZE_101(kind));
+    RTL_MEMSET(MK_FP(MEMBER_SEGMENT, member), 0, MEMBER_RECORD_SIZE_101(kind));
+    return member;
+}
+
+/* a zeroed type record of kind: ALLOC_TYPE_RECORD, a near static with no TCC.EXE symbol (the
+   recorder runs through it, so its caller translates it) */
+static u16 alloc_type_record(u16 kind)
+{
+    u16 type = POOL_ALLOC(TYPE_POOL_P, SB(fp_add(TYPE_RECORD_SIZE_P, kind * 2 + CPP_MODE)));
+    RTL_MEMSET(MK_FP(TYPE_POOL, type), 0, SB(fp_add(TYPE_RECORD_SIZE_P, kind * 2 + CPP_MODE)));
+    return type;
+}
+
+/* a new type record of kind.  1.01: no tag body allocated (a struct's body is its own
+   record) */
+u16 CREATE_TYPE(u16 kind)
+{
+    u16 type = alloc_type_record(kind);
+    TYPE_W(type, TYPE_KIND) = kind;
+    return type;
+}
+
+/* a global symbol (storage class extern) for a name given as text: compiler-made functions
+   and run-time helpers.  value goes to SYM_GLOBAL_FLAGS; in C++ extra is the function kind
+   and linkage is 1.  1.01: SYM_GLOBAL_FLAGS a byte */
+u16 DECLARE_GLOBAL_SYMBOL(farptr name, u16 type, u16 value, u16 extra)
+{
+    u16 symbol = ALLOC_SYMBOL_ENTRY(BCC_SYMBOL_CREATE(name, 0), 6);
+    SYM_B(symbol, SYM_STORAGE_CLASS) = (SYM_B(symbol, SYM_STORAGE_CLASS) & 0xF8) | 1;
+    SYM_B(symbol, SYM_STORAGE_CLASS) = (SYM_B(symbol, SYM_STORAGE_CLASS) & 7) | 0x10;
+    SYM_W(symbol, SYM_NEXT) = NAME_W(SYM_W(symbol, SYM_NAME), NAME_SYMBOLS);
+    NAME_W(SYM_W(symbol, SYM_NAME), NAME_SYMBOLS) = symbol;
+    SYM_W(symbol, SYM_TYPE) = type;
+    SYM_W(symbol, SYM_STORAGE) = 0;
+    SYM_B(symbol, SYM_GLOBAL_FLAGS) = (u8)value;
+    if (CPP_MODE) {
+        SYM_W(symbol, SYM_FUNC_KIND) = extra;
+        SYM_W(symbol, SYM_LINKAGE) = 1;
+        SYM_B(symbol, SYM_INLINE_ACCESS) &= 0xFC;
+    }
+    return symbol;
+}
+
+/* adds a member called name of kind (0 data, 1 enumerator, 2 static, 3 function) to the
+   class being defined, with the current access SCOPE_STATE; a name already declared is an
+   error unless the old member has flag 80h; newest first.  1.01: the member list in the
+   class record itself, no member cache */
+u16 DECLARE_MEMBER(u16 name, u16 kind)
+{
+    u16 member = FIND_MEMBER_BY_NAME(name, STRUCT_BODY_TYPE);
+    if (member && !(MEMBER_B(member, MEMB_FLAGS) & 0x80))
+        REPORT_NAME_DIAGNOSTIC(MSG_MULTIPLE_DECLARATION, name);
+    member = C9_ALLOC_MEMBER(kind);
+    MEMBER_W(member, MEMB_NEXT) = TYPE_W(STRUCT_BODY_TYPE, TAG_MEMBERS);
+    TYPE_W(STRUCT_BODY_TYPE, TAG_MEMBERS) = member;
+    MEMBER_W(member, MEMB_NAME) = name;
+    MEMBER_B(member, MEMB_FLAGS) = (MEMBER_B(member, MEMB_FLAGS) & 0xFC) | ((u8)kind & 3);
+    MEMBER_B(member, MEMB_FLAGS) = (MEMBER_B(member, MEMB_FLAGS) & 0xE3) | (((u8)SCOPE_STATE & 7) << 2);
+    return member;
+}
+
+/* sets bits in the SYM_FLAGS byte of the symbol a prepared record belongs to */
+void SET_PREPARED_SYMBOL_FLAGS(u16 record, u8 bits)
+{
+    SYM_B(GET_PREPARED_SYMBOL(record), SYM_FLAGS) |= bits;
+}
+
+/* a new type record that copies type.  1.01: made by CREATE_TYPE, its size
+   TYPE_RECORD_SIZE[kind][CPP_MODE] */
+u16 COPY_TYPE_RECORD(u16 type)
+{
+    u16 copy = CREATE_TYPE(TYPE_W(type, TYPE_KIND));
+    RTL_MEMMOVE(MK_FP(TYPE_POOL, copy), MK_FP(TYPE_POOL, type),
+                SB(fp_add(TYPE_RECORD_SIZE_P, TYPE_W(type, TYPE_KIND) * 2 + CPP_MODE)));
+    return copy;
 }

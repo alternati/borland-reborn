@@ -40,7 +40,10 @@
    1.01: LEX_READ, SCAN_NUMBER_TEXT: message numbers by name; NAME_VALIDATE takes __STDC__-
    like name 1 in any language mode but 0 (2.0: ANSI only); LEX_CHARACTER builds the value
    in a long, cut to an int unless KIND_SIZE_TABLE[20] is 4; READ_MACRO_ARGUMENT does not
-   test for room before marking an unexpanded name, nor end the text with a 0 at the end. */
+   test for room before marking an unexpanded name, nor end the text with a 0 at the end.
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it:
+   COLLECT_MACRO_ARGUMENTS (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -699,4 +702,92 @@ done:
     POOL_F_USED = 0;
     POOL_F_UNIT = saved_unit;
     return c;
+}
+
+/* ---- stage 10c part 6: COLLECT_MACRO_ARGUMENTS, written from 1.01's source ---- */
+
+static u16 skip_blanks_101(u16 text)
+{
+    while (SB(DS(text)) == ' ' || SB(DS(text)) == '\t')
+        text++;
+    return text;
+}
+
+/* 1 if the expansion was pushed, 0 if a function-like macro name was not followed by '('
+   (an ordinary identifier then).  The definition (HLINK_MACRO) starts with its parameter
+   count, 0xFF for an object-like macro.  Each argument goes to POOL_A as a word (the
+   TOKEN_POOL offset of its raw text, for # and ##) and its expanded text; a wrong number
+   of arguments is reported but the expansion goes ahead.  READ_MACRO_ARGUMENT returns 26
+   when the input ended inside the list.  1.01: no look for ')' first: the first argument
+   is read at once, and an empty one before ')' means no arguments */
+i16 COLLECT_MACRO_ARGUMENTS(void)
+{
+    u16 symbol = CURRENT_SYMBOL;
+    u16 token = HLINK_W(symbol, HLINK_MACRO);
+    i16 count = BCC_INPUT_BYTE(token);
+    i8 c;
+    if (count == 0xFF) {
+        MACRO_EXPANSION_DEPTH++;
+        PUSH_MACRO_EXPANSION(symbol, 0, token);
+        return 1;
+    }
+    do
+        c = (i8)SCAN_NEXT(32);
+    while (MACRO_MODE == 0 && (c == 10 || c == 13));
+    if (c != '(') {
+        INPUT_INDEX--;
+        return 0;
+    }
+    u16 text = TOKEN_PTR;
+    MACRO_EXPANSION_DEPTH++;
+    /* the original frame from BP-10h: text_offset at 2 */
+    u16 mark = scratch_mark();
+    farptr v = scratch_alloc(0x10);
+    farptr text_offset = fp_add(v, 2);
+    i16 result = 1;
+    c = (i8)READ_MACRO_ARGUMENT(text_offset);
+    if (c == 26)
+        goto done;
+    text = skip_blanks_101(text);
+    if (SB(DS(text)) == 0 && c == ')') {
+        if (count != 0)
+            LEX_ERROR(symbol);
+        PUSH_MACRO_EXPANSION(symbol, 0, token);
+        goto done;
+    }
+    u16 first = POOL_ALLOC(POOL_A_P, 0);
+    for (;;) {
+        u16 end = text + STRING_LENGTH(DS(text)) - 1;
+        while ((i16)(end - text) >= 0 && SB(DS(end)) == ' ')
+            end--;
+        B(DS(end + 1)) = 0;
+        if (count == 0) {
+            LEX_ERROR(symbol);
+            MACRO_EXPANSION_DEPTH--;
+            goto done;
+        }
+        u16 entry = POOL_ALLOC(POOL_A_P, STRING_LENGTH(DS(text)) + 3);
+        u16 unit_mark = POOL_A_UNIT;
+        W(MK_FP(POOL_A, entry)) = W(text_offset);
+        STRING_COPY(MK_FP(POOL_A, entry + 2), DS(text));
+        count--;
+        if (c != ',')
+            break;
+        text = TOKEN_PTR;
+        c = (i8)READ_MACRO_ARGUMENT(text_offset);
+        if (c == 26) {
+            POOL_A_USED = 0;
+            POOL_A_UNIT = first;
+            goto done;
+        }
+        text = skip_blanks_101(text);
+        POOL_A_USED = 0;
+        POOL_A_UNIT = unit_mark;
+    }
+    if (count != 0)
+        LEX_ERROR(symbol);
+    PUSH_MACRO_EXPANSION(symbol, first, token);
+done:
+    scratch_release(mark);
+    return result;
 }

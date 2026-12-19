@@ -26,7 +26,10 @@
 
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    ANALYZE_DELETE_EXPRESSION, ANALYZE_DOT_STAR, CHECK_CPP_ASSIGNMENT,
-   RESOLVE_CONVERSION_MEMBER (the same but for names and constants). */
+   RESOLVE_CONVERSION_MEMBER (the same but for names and constants).
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it:
+   FIND_DELETE_OPERATOR (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -352,4 +355,21 @@ u16 RESOLVE_CONVERSION_MEMBER(u16 node)
     FREE_EXPR_NODE(right);
     E(node, EXPR_RIGHT) = result;
     return node;
+}
+
+/* ---- stage 10c part 6 ---- */
+
+/* the class's own operator delete, preferring the overload with a second (size)
+   parameter; 0 for a non-class or a class without one */
+u16 FIND_DELETE_OPERATOR(u16 type)
+{
+    if (!(EXPR_FLAGS_AT(TYPE_W(type, TYPE_KIND)) & 0x40))
+        return 0;
+    u16 member = FIND_MEMBER_REPORT(OPERATOR_DELETE_NAME, type);
+    if (!member)
+        return 0;
+    u16 symbol = MEMBER_W(member, MEMB_VALUE);
+    if (SYM_W(symbol, SYM_NEXT_OVERLOAD) && FORMAL_W(TYPE_W(SYM_W(symbol, SYM_TYPE), TYPE_PARAMS), FORMAL_NEXT) == 0)
+        symbol = SYM_W(symbol, SYM_NEXT_OVERLOAD);
+    return symbol;
 }

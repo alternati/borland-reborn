@@ -13,8 +13,8 @@
    The modifier triple (struct Flags: three signed bytes, calling convention, distance, mask)
    is passed by value as two words, its high word (third and a pad byte) first, as a pascal
    call pushes it (README, structure arguments); BCC_STMT_BEGIN returns it through a buffer
-   whose address the caller passes, in the scratch area.  PARSE_DECLARATOR_TREE's "out of
-   memory" stack check is STACK_CHECK (native/stack.c).
+   whose address the caller passes, in the scratch area (1.01: BCC_STMT_BEGIN returns it in
+   DX:AX).  1.01's PARSE_DECLARATOR_TREE has no "out of memory" stack check.
 
    Carried from bc20/port/src/parser/cdeclr.c, TCC.EXE's code being BCC.EXE's
    (tools/carrylist.py): BCC_STMT_DECL_NEW, PARSE_ABSTRACT_DECLARATOR, PARSE_PARAM_DECLARATOR
@@ -38,7 +38,10 @@
    Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    BUILD_FUNCTION_TYPE (1.01 reads the kind at TYPE_C_KIND), IS_BARE_DECLARATOR,
    NEW_DECLARATOR_NODE (1.01: a 14-byte node; the 4-byte modifier structure, -a, is copied
-   whole, pad byte included, so its high word is passed whole: tools/genadapters.py). */
+   whole, pad byte included, so its high word is passed whole: tools/genadapters.py).
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it:
+   PARSE_PARAMETER_LIST, PARSE_DECLARATOR_TREE (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -340,4 +343,233 @@ u16 BUILD_FUNCTION_TYPE(u16 node, u16 value, u8 mode, i8 flags)
         break;
     }
     return NEW_FUNCTION_TYPE(node, value, mode, flags);
+}
+
+/* ---- stage 10c part 6 ---- */
+
+#define TOKEN_CONST_VALUE SD(TOKEN_CONST_VALUE_P)
+#define LANG_C_SC_PARAM 6
+#define SC_REGISTER 13
+#define FF_ELLIPSIS 4
+#define FF_NO_PROTOTYPE 8
+
+/* what follows '(' in a function declarator, up to ')'.  Returns the parameter list
+   (C_PARAM_POOL_SEG records) or 0, and sets PARAM_LIST_KIND: 0 error, 1 prototype, 2 no
+   prototype ("()" or an old-style identifier list, kept in C_OLD_STYLE_PARAM_LIST and
+   allowed only when input is nonzero), 3 prototype ending in "...".  A list that is just
+   "void" becomes empty.  1.01: the parameters always get a scope of their own (2.0 only in
+   strict ANSI mode), left for the new scope cell's parent; an error in an identifier list
+   clears C_DECL_SCOPE; the kind byte at TYPE_C_KIND */
+u16 PARSE_PARAMETER_LIST(u16 input)
+{
+    u16 newscope;
+#define RESTORE_SCOPE() { C_DECL_SCOPE = SCOPE_W(newscope, SCOPE_C_PARENT); PARAM_SCOPE_MARK_AUX = 0; PARAM_SCOPE_MARK = newscope; }
+    u16 saved = C_DECL_SYMBOL_FLAGS;
+    u16 list;
+    if (TOKEN_TYPE == TOK_RPAREN)
+        goto empty;
+    if (TOKEN_STARTS_TYPE(TOKEN_TYPE)) {
+        newscope = CREATE_SCOPE(C_DECL_SCOPE);
+        C_DECL_SCOPE = newscope;
+        list = 0;
+        for (;;) {
+            u16 type = BCC_STMT_BUILD();
+            if (!type) {
+                RESTORE_SCOPE();
+                PARAM_LIST_KIND = 0;
+                return 0;
+            }
+            if (C_DECL_STORAGE_CLASS == 0)
+                C_DECL_STORAGE_CLASS = LANG_C_SC_PARAM;
+            else if (C_DECL_STORAGE_CLASS != SC_REGISTER) {
+                REPORT_ERROR(MSG_STORAGE_CLASS_NOT_258, DSPTR(STORAGE_CLASS_NAMES_AT(C_DECL_STORAGE_CLASS)));
+                C_DECL_STORAGE_CLASS = LANG_C_SC_PARAM;
+            }
+            if (TOKEN_TYPE != TOK_COMMA && TOKEN_TYPE != TOK_RPAREN) {
+                u16 decl = PARSE_PARAM_DECLARATOR();
+                if (decl == 0) {
+                    C_DECL_SYMBOL_FLAGS = saved;
+                    RESTORE_SCOPE();
+                    PARAM_LIST_KIND = 0;
+                    return 0;
+                }
+                type = BCC_STMT_BIND_TYPE(decl, type);
+            } else
+                PARAM_NAME = 0;
+            C_DECL_SYMBOL_FLAGS = saved;
+            list = BCC_STMT_ADD_FIELD(list, PARAM_NAME, type, C_DECL_STORAGE_CLASS);
+            if (TOKEN_TYPE != TOK_COMMA) {
+                PARAM_LIST_KIND = 1;
+                break;
+            }
+            next_token();
+            if (TOKEN_TYPE == TOK_ELLIPSIS) {
+                next_token();
+                PARAM_LIST_KIND = 3;
+                break;
+            }
+            if (TOKEN_STARTS_TYPE(TOKEN_TYPE))
+                continue;
+            REPORT_AND_SKIP(TOKEN_TYPE == TOK_RPAREN ? MSG_DECLARATION_WAS : MSG_EXPECTED_233, 0);
+            RESTORE_SCOPE();
+            PARAM_LIST_KIND = 0;
+            return 0;
+        }
+        RESTORE_SCOPE();
+        if (TOKEN_TYPE != TOK_RPAREN) {
+            REPORT_AND_SKIP(MSG_EXPECTED_233, 0);
+            PARAM_LIST_KIND = 0;
+            return 0;
+        }
+        if (list && TYPE_B(CPARM_W(list, CPARM_TYPE), TYPE_C_KIND) == TK_VOID && CPARM_W(list, CPARM_NEXT) == 0 &&
+            CPARM_W(list, CPARM_NAME) == 0)
+            list = 0;
+        return list;
+    }
+#undef RESTORE_SCOPE
+    if (!input) {
+        REPORT_AND_SKIP(MSG_PARAMETER_NAMES_ARE, 0);
+        PARAM_LIST_KIND = 0;
+        return 0;
+    }
+    BCC_STMT_FUNCTION_NEAR();
+    list = 0;
+    for (;;) {
+        if (TOKEN_TYPE != TOK_IDENT) {
+            REPORT_AND_SKIP(MSG_EXPECTED_233, 0);
+            C_DECL_SCOPE = 0;
+            PARAM_LIST_KIND = 0;
+            return 0;
+        }
+        list = BCC_STMT_ADD_FIELD(list, (u16)TOKEN_CONST_VALUE, 0, 0);
+        next_token();
+        if (TOKEN_TYPE == TOK_RPAREN)
+            break;
+        if (TOKEN_TYPE != TOK_COMMA) {
+            REPORT_AND_SKIP(MSG_EXPECTED_202, 0);
+            C_DECL_SCOPE = 0;
+            PARAM_LIST_KIND = 0;
+            return 0;
+        }
+        next_token();
+    }
+    C_OLD_STYLE_PARAM_LIST = list;
+empty:
+    PARAM_LIST_KIND = 2;
+    return 0;
+}
+
+#define MODS(i) B(fp_add(C_DECL_MODIFIERS_P, (i)))
+
+/* one declarator into a DCLR tree, recursively for '*' and parentheses, then any number of
+   () and [] suffixes; level is the name rule.  A pointer may be followed by const or
+   volatile and by a string literal naming its base (FLUSH_PENDING_POOL).  Array sizes must
+   be positive constants.  1.01: no stack check (2.0's "out of memory" test of SP); the
+   modifier structure, 4 bytes under -a, comes whole from BCC_STMT_BEGIN's DX:AX (its pad
+   byte C_DECL_MODIFIERS's) and goes whole to NEW_DECLARATOR_NODE */
+u16 PARSE_DECLARATOR_TREE(u16 input, i16 level)
+{
+    u16 node;
+    u32 local = BCC_STMT_BEGIN(W(fp_add(C_DECL_MODIFIERS_P, 2)), W(C_DECL_MODIFIERS_P));
+#define LOCAL_FIRST ((i8)local)
+#define LOCAL_SECOND ((i8)(local >> 8))
+#define NODE(k, v, a, b, f) NEW_DECLARATOR_NODE((k), (v), (a), (b), (f), (u16)(local >> 16), (u16)local)
+    MODS(1) = 0;
+    MODS(0) = 0;
+    MODS(2) = 0;
+    if (TOKEN_TYPE == TOK_STAR) {
+        next_token();
+        i16 flags = PARSE_CV_QUALIFIERS();
+        u16 second;
+        if (TOKEN_TYPE == TOK_STRING) {
+            second = FLUSH_PENDING_POOL();
+            next_token();
+        } else
+            second = 0;
+        node = PARSE_DECLARATOR_TREE(input, level);
+        if (!node)
+            return 0;
+        return NODE(TK_NEAR_PTR, 0, node, second, (u8)flags);
+    }
+    DECLARATOR_NAME = 0;
+    if (TOKEN_TYPE == TOK_LPAREN) {
+        next_token();
+        if (TOKEN_TYPE != TOK_RPAREN) {
+            node = PARSE_DECLARATOR_TREE(input, level);
+            if (!node)
+                return 0;
+        } else if (level <= 0) {
+            node = NODE(TK_FUNCTION, 0, 0, 0, 0);
+            local &= 0xFFFF0000UL;                     /* local.first=0; local.second=0 */
+        } else {
+            REPORT_AND_SKIP(MSG_NEED_IDENTIFIER, 0);
+            return 0;
+        }
+        next_token();
+    } else {
+        if (TOKEN_TYPE == TOK_IDENT && level >= 0) {
+            DECLARATOR_NAME = (u16)TOKEN_CONST_VALUE;
+            DECLARATOR_NAME_LINE = TOKEN_LINE;
+            DECLARATOR_NAME_FILE = TOKEN_FILE_NODE;
+            next_token();
+        } else if (level > 0) {
+            REPORT_AND_SKIP(MSG_NEED_IDENTIFIER, 0);
+            return 0;
+        }
+        node = NODE(0, 0, 0, 0, 0);
+    }
+    LOGICAL_LINE = CURRENT_LINE;
+    if (TOKEN_TYPE != TOK_LPAREN && TOKEN_TYPE != TOK_LBRACKET && LOCAL_SECOND != 0 && LOCAL_SECOND != MOD_NEAR &&
+        LOCAL_SECOND != MOD_HUGE && LOCAL_SECOND != MOD_FAR)
+        REPORT_ERROR(MSG_CONFLICTING_TYPE);
+    i16 array = 0;
+    while (TOKEN_TYPE == TOK_LPAREN || TOKEN_TYPE == TOK_LBRACKET) {
+        if (TOKEN_TYPE != TOK_LBRACKET) {
+            next_token();
+            u16 size = DECLARATOR_NAME, scope = DECLARATOR_NAME_LINE, line = DECLARATOR_NAME_FILE;
+            u16 params = PARSE_PARAMETER_LIST(input);
+            DECLARATOR_NAME = size;
+            DECLARATOR_NAME_LINE = scope;
+            DECLARATOR_NAME_FILE = line;
+            if (PARAM_LIST_KIND == 0)
+                return 0;
+            i16 flags = 0;
+            if (PARAM_LIST_KIND == 2) {
+                input = 0;
+                params = 0;
+                flags = FF_NO_PROTOTYPE;
+            } else if (PARAM_LIST_KIND == 3) {
+                if (LOCAL_FIRST != CC_CDECL && LOCAL_FIRST != 0)
+                    REPORT_ERROR(MSG_CONFLICTING_TYPE);
+                flags = FF_ELLIPSIS;
+            }
+            node = NODE(TK_FUNCTION, 0, node, params, (u8)flags);
+        } else {
+            if (LOCAL_SECOND == MOD_HUGE) {
+                local = (local & 0xFFFF00FFUL) | (u32)MOD_FAR << 8;
+                array = 1;
+            } else if (LOCAL_SECOND != 0 && LOCAL_SECOND != MOD_NEAR && LOCAL_SECOND != MOD_FAR)
+                REPORT_ERROR(MSG_CONFLICTING_TYPE);
+            next_token();
+            if (TOKEN_TYPE != TOK_RBRACKET) {
+                u16 size = DECLARATOR_NAME;
+                if (!PARSE_CONSTANT_EXPR(1))
+                    return 0;
+                DECLARATOR_NAME = size;
+                if (TOKEN_CONST_VALUE <= 0) {
+                    REPORT_ERROR(MSG_ARRAY_MUST_HAVE_LEAST);
+                    TOKEN_CONST_VALUE = 1;
+                }
+                node = NODE(TK_ARRAY, TOKEN_CONST_VALUE, node, 0, (u8)array);
+                TOKEN_PUSHED_BACK = 1;
+            } else
+                node = NODE(TK_ARRAY, 0, node, 0, (u8)array);
+        }
+        next_token();
+        LOGICAL_LINE = CURRENT_LINE;
+    }
+    return node;
+#undef LOCAL_FIRST
+#undef LOCAL_SECOND
+#undef NODE
 }

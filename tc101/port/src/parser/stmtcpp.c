@@ -48,7 +48,10 @@
    PARSE_FUNCTION_BODY (1.01 exempts every C++ main), PARSE_INITIALIZER (1.01: not the
    member-list form during inline expansion), PARSE_RETURN (1.01: APPEND_RETURN_JUMP_BLOCK
    analyses and simplifies the value), PARSE_SWITCH (1.01: an enum's base type in its type
-   record). */
+   record).
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it: PARSE_DECLARATION
+   (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -1188,4 +1191,195 @@ void PARSE_RETURN(void)
     REQUIRE_TOKEN_BODY(TOK_SEMICOLON, MSG_STATEMENT_MISSING_234);
     CODE_UNREACHABLE = 1;
     PRAGMA_NORETVAL_PENDING = 0;
+}
+
+/* ---- stage 10c part 6: PARSE_DECLARATION, written from 1.01's source ---- */
+
+#define TA_CONST 1
+#define TA_CTOR 4
+#define TA_DTOR 8
+#define TA_OLD_STYLE 0x40
+#define SYF_USED 4
+#define MBF_KIND 3
+#define MBK_FIELD 0
+
+static u16 analyzed(u16 value) { return SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(value, VOID_TYPE), 1); }
+
+/* a declaration inside a function; a block scope is opened on a block's first one.  nested
+   nonzero (a for initialiser) returns the initialisation code as an expression instead of
+   appending it.  Typedefs, functions, anonymous unions (C++: members become aliases of a
+   hidden object), and variables: autos are initialised by code (PARSE_INITIALIZER, or
+   PARSE_OBJECT_INIT for objects with constructors) and get destructor entries; statics and
+   externs go through PARSE_DECL_INITIALIZER, with GUARD_STATIC_LOCAL_INIT when code is
+   needed.  An array of unknown size is declared again after its initializer (retry).  No
+   static locals in functions expanded inline.  1.01: PARSE_DECLARATOR has no scratch
+   argument (frame 2Ah, the 4-byte C16Spec copies whole), the anonymous union's and the
+   struct's tag fields are read from the type's own record, the inline flag is a byte */
+u16 PARSE_DECLARATION(u8 nested)
+{
+    /* the original frame from BP-2Ah: the locals in declaration order from the top, bytes
+       packed and words aligned (-a); token and value in registers */
+    u16 mark = scratch_mark();
+    farptr v = scratch_alloc(0x2A);
+    farptr kind = fp_add(v, 0x26), type = fp_add(v, 0x24), created = fp_add(v, 0x23);
+    farptr decl_type = fp_add(v, 0x20), name = fp_add(v, 0x1E), scope = fp_add(v, 0x1C);
+    farptr owner = fp_add(v, 0x1A), record = fp_add(v, 0x18), named = fp_add(v, 0x12);
+    farptr spec = fp_add(v, 0x0E), decl_spec = fp_add(v, 0x0A), modifier1 = fp_add(v, 9), modifier2 = fp_add(v, 8);
+    UNSET_BYTES(fp_add(spec, 3), 1);        /* the C16Spec pad: PARSE_DECL_SPECIFIERS sets three bytes */
+    UNSET_BYTES(fp_add(decl_spec, 3), 1);   /* a copy of it */
+    u8 retry = 0, any_defined;
+    u16 result = 0, token, value = 0;
+    if (SCOPE_W(CURRENT_SCOPE, SCOPE_NEST_LEVEL) != BLOCK_NEST_LEVEL) {
+        PUSH_SCOPE(0);
+        if (nested)
+            SCOPE_W(CURRENT_SCOPE, SCOPE_ENTER_BLOCK) = SCOPE_W(SCOPE_W(CURRENT_SCOPE, SCOPE_PARENT), SCOPE_ENTER_BLOCK);
+        else
+            APPEND_SCOPE_ENTER_BLOCK();
+    }
+    struct Where position = here();
+    any_defined = 0;
+    W(type) = INT_TYPE;
+    PARSE_DECL_SPECIFIERS(0, kind, modifier1, modifier2, type, spec, named);
+    if (INLINE_FUNCTION_STACK && W(kind) == TOK_STATIC) {
+        REPORT_DIAGNOSTIC(MSG_FUNCTIONS_CONTAINING, (i32)STR_STATIC_VARIABLES_P, 0);
+        SYM_B(BCC_TREE_SPECIAL, SYM_FUNC_FLAGS) &= (u8)~SYMF_INLINE_ACTIVE;
+    }
+    if (B(modifier1) || B(modifier2) ||
+        (W(kind) != TOK_AUTO && W(kind) != TOK_EXTERN && W(kind) != TOK_REGISTER && W(kind) != TOK_STATIC &&
+         W(kind) != TOK_TYPEDEF && W(kind) != TOK_NONE))
+        REPORT_DIAGNOSTIC(MSG_STORAGE_CLASS_NOT_258,
+                          (i32)(B(modifier1) ? STR_FRIEND_P : B(modifier2) ? STR_VIRTUAL_P : NAME_TEXT_COPY(TOKEN_NAMES_AT(W(kind)))), 0);
+    token = W(kind) == TOK_NONE ? TOK_AUTO : W(kind);
+    u16 t = W(type);
+    if (!(TYPE_FLAGS_AT(CURRENT_TOKEN) & 0x10) && TYPE_W(t, TYPE_KIND) != TK_ENUM) {
+        if (CPP_MODE) {
+            if (TYPE_W(t, TYPE_KIND) == TK_UNION && SYM_W(TAG_W(t, TAG_SYMBOL), SYM_NAME) == 0) {
+                u16 member = TAG_W(t, TAG_MEMBERS);
+                u16 object = CREATE_LOCAL_TEMP(t);
+                while (member != 0) {
+                    if ((MEMBER_B(member, MEMB_FLAGS) & MBF_KIND) == MBK_FIELD)
+                        DECLARE_MEMBER_ALIAS(member, object);
+                    else
+                        REPORT_NAME_DIAGNOSTIC(MSG_CANNOT_DECLARED, MEMBER_W(member, MEMB_NAME));
+                    member = MEMBER_W(member, MEMB_NEXT);
+                }
+            } else if (EXPR_FLAGS_AT(TYPE_W(t, TYPE_KIND)) & KF_STRUCT) {
+                if (SYM_W(TAG_W(t, TAG_SYMBOL), SYM_NAME) == 0)
+                    REPORT_CURRENT_TOKEN(MSG_DECLARATION_DOES_NOT);
+                else if (W(kind) == TOK_EXTERN || W(kind) == TOK_STATIC)
+                    REPORT_DIAGNOSTIC(MSG_STORAGE_CLASS_NOT_258, (i32)NAME_TEXT_COPY(TOKEN_NAMES_AT(W(kind))), 0);
+            } else
+                REPORT_CURRENT_TOKEN(MSG_DECLARATION_DOES_NOT);
+        } else if (EXPR_FLAGS_AT(TYPE_W(t, TYPE_KIND)) & KF_STRUCT) {
+            if (SYM_W(TAG_W(t, TAG_SYMBOL), SYM_NAME) == 0)
+                REPORT_CURRENT_TOKEN(MSG_DECLARATION_DOES_NOT_352);
+        } else
+            REPORT_CURRENT_TOKEN(MSG_DECLARATION_DOES_NOT);
+    }
+    while (TYPE_FLAGS_AT(CURRENT_TOKEN) & 0x10) {
+        W(decl_spec) = W(spec);
+        W(fp_add(decl_spec, 2)) = W(fp_add(spec, 2));
+        PARSE_DECLARATOR(W(type), 0, decl_type, name, scope, owner, decl_spec);
+        u16 dt = W(decl_type);
+        u16 shigh = W(fp_add(decl_spec, 2)), slow = W(decl_spec);
+        u8 sq = (u8)shigh;
+        if (W(name) != 0) {
+            if (W(owner) != 0)
+                REPORT_NAME_DIAGNOSTIC(MSG_IDENTIFIER_CANNOT_HAVE, W(name));
+            if (W(kind) == TOK_TYPEDEF) {
+                if (W(scope) != 0)
+                    REPORT_CURRENT_TOKEN(MSG_NEED_IDENTIFIER);
+                else
+                    DECLARE_TYPEDEF(dt, shigh, slow, W(name));
+            } else if (TYPE_W(dt, TYPE_KIND) == TK_FUNCTION) {
+                if (TYPE_B(dt, TYPE_ATTRS) & TA_OLD_STYLE)
+                    REPORT_CURRENT_TOKEN(MSG_PARAMETER_NAMES_ARE);
+                if (W(kind) == TOK_STATIC)
+                    REPORT_NAME_DIAGNOSTIC(MSG_STORAGE_CLASS_NOT_258, TOKEN_NAMES_AT(TOK_STATIC));
+                DECLARE_FUNCTION(dt, W(name), W(scope), W(kind), record, created);
+                C0MARK(1);
+            } else if (W(scope) != 0)
+                REPORT_CURRENT_TOKEN(MSG_NEED_IDENTIFIER);
+            else {
+                if (CPP_MODE && (TYPE_B(dt, TYPE_ATTRS) & TA_CONST) && (EXPR_FLAGS_AT(TYPE_W(dt, TYPE_KIND)) & KF_ARITHMETIC) &&
+                    token == TOK_AUTO)
+                    token = TOK_STATIC;
+                u8 is_inline = W(kind) != TOK_EXTERN && (TYPE_B(dt, TYPE_ATTRS) & TA_CTOR);
+                u8 defining = CURRENT_TOKEN == TOK_ASSIGN || CURRENT_TOKEN == TOK_LPAREN || is_inline;
+                position = here();
+                u8 needs_init = token != TOK_EXTERN && token != TOK_STATIC;
+                any_defined = any_defined || defining;
+                if (is_inline && ((EXPR_FLAGS_AT(TYPE_W(dt, TYPE_KIND)) & KF_STRUCT) || CURRENT_TOKEN != TOK_ASSIGN)) {
+                    W(record) = DECLARE_VARIABLE(dt, W(name), token, 1, sq, slow);
+                    if (needs_init)
+                        value = PARSE_OBJECT_INIT(W(record), dt);
+                } else {
+                    retry = TYPE_SIZE(dt) == 0 && TYPE_W(dt, TYPE_KIND) == TK_ARRAY;
+                    W(record) = DECLARE_VARIABLE(dt, W(name), token, defining, sq, slow);
+                    if (defining && needs_init)
+                        value = PARSE_INITIALIZER(W(record), dt);
+                    if (needs_init && retry)
+                        W(record) = DECLARE_VARIABLE(dt, W(name), token, defining, sq, slow);
+                }
+                if (token == TOK_EXTERN || token == TOK_STATIC) {
+                    if (defining || (CPP_MODE && token == TOK_STATIC && (TYPE_B(dt, TYPE_ATTRS) & TA_DTOR))) {
+                        if (token == TOK_EXTERN)
+                            REPORT_CURRENT_TOKEN(MSG_EXTERN_VARIABLE_CANNOT);
+                        LOCAL_INIT_EXPR_LIST = 0;
+                        if (defining)
+                            PARSE_DECL_INITIALIZER(is_inline, dt, W(record));
+                        if (retry)
+                            W(record) = DECLARE_VARIABLE(dt, W(name), token, defining, sq, slow);
+                        if ((SYM_B(W(record), SYM_STORAGE_CLASS) >> 3) == 5) {
+                            value = REVERSE_LIST_TO_COMMA(LOCAL_INIT_EXPR_LIST);
+                            if (!nested) {
+                                value = analyzed(value);
+                                expression_block(value, position);
+                                SYM_B(W(record), SYM_FLAGS) &= ~SYF_USED;
+                            } else
+                                result = JOIN_COMMA_EXPR(result, value);
+                        } else if (LOCAL_INIT_EXPR_LIST != 0 || (TYPE_B(dt, TYPE_ATTRS) & TA_DTOR)) {
+                            value = GUARD_STATIC_LOCAL_INIT(W(record), dt);
+                            value = analyzed(value);
+                            expression_block(value, position);
+                        }
+                    } else if (token == TOK_STATIC && CPP_MODE) {
+                        u16 node = MAKE_SYMBOL_NODE(W(record));
+                        TEMP_DESTRUCTOR_LIST = REGISTER_TEMP_DESTRUCTOR(node, dt, TEMP_DESTRUCTOR_LIST);
+                    } else if (token == TOK_EXTERN)
+                        C0MARK(1);
+                } else {
+                    if (defining) {
+                        if (!nested) {
+                            value = analyzed(value);
+                            expression_block(value, position);
+                            SYM_B(W(record), SYM_FLAGS) &= ~SYF_USED;
+                        } else
+                            result = JOIN_COMMA_EXPR(result, value);
+                    }
+                    if (CPP_MODE && (TYPE_B(dt, TYPE_ATTRS) & TA_DTOR)) {
+                        u16 node = MAKE_SYMBOL_NODE(W(record));
+                        u16 list = REGISTER_TEMP_DESTRUCTOR(node, dt, SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS));
+                        SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS) = list;
+                    }
+                }
+            }
+        } else
+            REPORT_CURRENT_TOKEN(MSG_NEED_IDENTIFIER);
+        if (CURRENT_TOKEN == TOK_COMMA) {
+            ADVANCE_TOKEN();
+            if (!(TYPE_FLAGS_AT(CURRENT_TOKEN) & 0x10)) {
+                REPORT_CURRENT_TOKEN(MSG_DECLARATION_WAS);
+                SKIP_TO_SYNC_TOKEN(TOK_SEMICOLON);
+            }
+        } else if (CURRENT_TOKEN != TOK_SEMICOLON) {
+            REPORT_CURRENT_TOKEN(MSG_EXPECTED_202);
+            SKIP_TO_SYNC_TOKEN(TOK_SEMICOLON);
+        }
+    }
+    if (any_defined)
+        DECL_INIT_SERIAL++;
+    REQUIRE_TOKEN_BODY(TOK_SEMICOLON, MSG_DECLARATION_MISSING);
+    scratch_release(mark);
+    return result;
 }

@@ -19,7 +19,11 @@
    translated yet.
 
    Stage 10c part 2 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
-   C11MEMBER (the same but for names and constants). */
+   C11MEMBER (the same but for names and constants).
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it: C11UNNAMED,
+   COMPILE_DESTRUCTOR, PARSE_MEMBER_INITIALIZERS (1.01's differences in the comment above
+   each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -60,4 +64,131 @@ u16 C11MEMBER(u16 member, u16 list)
     MINIT_W(entry, MINIT_TARGET) = member;
     MINIT_W(entry, MINIT_EXPR) = expression;
     return entry;
+}
+
+/* ---- stage 10c part 6 ---- */
+
+/* an old-style mem-initializer with no name, (args), which initialises the first base
+   class; an error with several bases, else an anachronism.  1.01: the bases read from
+   the class record itself */
+u16 C11UNNAMED(u8 hidden, u16 list)
+{
+    u16 result = C11BASE(TYPE_W(CURRENT_CLASS_TYPE, TAG_BASES), hidden, list);
+    REPORT_CURRENT_TOKEN(BASE_W(TYPE_W(CURRENT_CLASS_TYPE, TAG_BASES), BASE_NEXT)
+                             ? MSG_MULTIPLE_BASE_CLASSES : MSG_BASE_INITIALIZATION);
+    return result;
+}
+
+#define TOK_LBRACE_101 0x05
+#define MSG_EXPECTED_216_101 215
+#define TAGF_SIMPLE_BASES_101 2
+#define NOWHERE W(fp_add(NO_SOURCE_LOCATION_P, 4)), W(fp_add(NO_SOURCE_LOCATION_P, 2)), W(NO_SOURCE_LOCATION_P)
+
+/* a destructor body.  CTOR_DTOR_MODE is 2 while compiling; CTOR_THIS_ASSIGNED, set if the
+   body assigned to this, goes to BUILD_DESTRUCTOR_BODY.  1.01: message 215 for the '{'
+   (2.0 216), the class flags a byte of the record */
+void COMPILE_DESTRUCTOR(void)
+{
+    REQUIRE_TOKEN_BODY(TOK_LBRACE_101, MSG_EXPECTED_216_101);
+    ++BLOCK_NEST_LEVEL;
+    CTOR_DTOR_MODE = 2;
+    CPP_BODY_END_LABEL = NEW_LABEL_IF_ENABLED();
+    u16 begin = NEW_LABEL_IF_ENABLED();
+    CTOR_CHECK_THIS_ASSIGN = (TYPE_B(CURRENT_CLASS_TYPE, TAG_CLASS_FLAGS) & TAGF_SIMPLE_BASES_101) != 0;
+    PACKED_INIT_EXPR = 0;
+    CTOR_THIS_ASSIGNED = 0;
+    CTOR_THIS_SYMBOL = LOOKUP_NAME(THIS_NAME);
+    u16 member = LOOKUP_NAME(OPERATOR_DELETE_NAME);
+    u16 expression = CONVERT_CLASS_TO_SCALAR(BUILD_THIS_NODE(CTOR_THIS_SYMBOL));
+    APPEND_JUMP_IF_FALSE_BLOCK(SIMPLIFY_EXPRESSION(expression, 0), begin, NOWHERE);
+    APPEND_ANALYZED_EXPRESSION(BUILD_VPTR_INITS(CTOR_THIS_SYMBOL, CURRENT_CLASS_TYPE));
+    PARSE_STATEMENT_LIST();
+    APPEND_BLOCK_IF_NONZERO(CPP_BODY_END_LABEL);
+    APPEND_ANALYZED_EXPRESSION(BUILD_TEMP_DESTRUCTORS(SCOPE_W(CURRENT_SCOPE, SCOPE_TEMPS), SCOPE_W(GLOBAL_SCOPE, SCOPE_TEMPS)));
+    APPEND_ANALYZED_EXPRESSION(BUILD_DESTRUCTOR_BODY(CURRENT_CLASS_TYPE, CTOR_THIS_SYMBOL, CTOR_THIS_ASSIGNED, member));
+    APPEND_BLOCK_IF_NONZERO(begin);
+    CHECK_UNDEFINED_LABELS();
+    CTOR_DTOR_MODE = 0;
+}
+
+#define SC_TAG_101 11
+#define SC_TYPEDEF_101 8
+#ifndef CURRENT_TOKEN_VALUE
+#define CURRENT_TOKEN_VALUE W(CURRENT_TOKEN_VALUE_P)
+#endif
+
+/* "name" not a member or base of the class being defined: the report */
+static void report_in_class_101(i16 message, u16 name)
+{
+    farptr text = NAME_TEXT_COPY(name);                 /* pascal: left to right */
+    i32 type = FORMAT_TYPE(CURRENT_CLASS_TYPE);
+    REPORT_DIAGNOSTIC(message, (i32)text, type);
+}
+
+/* CTORBODY, a near static with no TCC.EXE symbol (run through by the recorder): the BASE
+   record of target among owner's direct bases, else one reached through a base that is
+   virtual there, else 0.  1.01: the bases read from the record, matched by type */
+static u16 ctorbody_101(u16 owner, u16 target)
+{
+    for (u16 parameter = TYPE_W(owner, TAG_BASES); parameter; parameter = BASE_W(parameter, BASE_NEXT))
+        if (BASE_W(parameter, BASE_TYPE) == target)
+            return parameter;
+    for (u16 parameter = TYPE_W(owner, TAG_BASES); parameter; parameter = BASE_W(parameter, BASE_NEXT)) {
+        u16 found = ctorbody_101(BASE_W(parameter, BASE_TYPE), target);
+        if (found)
+            return BASE_B(found, BASE_VIRTUAL) ? found : 0;
+    }
+    return 0;
+}
+
+/* an optional ": init, init ..." list of the constructor of CURRENT_CLASS_TYPE, sorted
+   into members, ordinary and virtual bases; the whole initialisation expression: virtual
+   bases (guarded by the flag parameter initial), bases, vptr stores, members.  1.01: the
+   bases read from the class record */
+u16 PARSE_MEMBER_INITIALIZERS(u8 hidden, u16 initial)
+{
+    u16 members = 0, ordinary = 0, inherited = 0;
+    u16 parameters = TYPE_W(CURRENT_CLASS_TYPE, TAG_BASES);
+    if (CURRENT_TOKEN == TOK_COLON) {
+        ADVANCE_TOKEN();
+        if (CURRENT_TOKEN != TOK_IDENT && CURRENT_TOKEN != TOK_LPAREN)
+            REPORT_CURRENT_TOKEN(MSG_IDENTIFIER_EXPECTED);
+        while (CURRENT_TOKEN == TOK_IDENT || CURRENT_TOKEN == TOK_LPAREN) {
+            if (CURRENT_TOKEN == TOK_IDENT) {
+                u16 name = CURRENT_TOKEN_VALUE, member, symbol;
+                ADVANCE_TOKEN();
+                if ((member = FIND_MEMBER_BY_NAME(name, CURRENT_CLASS_TYPE)))
+                    members = C11MEMBER(member, members);
+                else if (!(symbol = LOOKUP_NAME(name))) {
+                    REPORT_NAME_DIAGNOSTIC(MSG_UNDEFINED_SYMBOL, name);
+                    C11FLUSH();
+                } else {
+                    u16 type = SYM_W(symbol, SYM_TYPE);
+                    if ((SYM_B(symbol, SYM_STORAGE_CLASS) >> 3) != SC_TAG_101 && (SYM_B(symbol, SYM_STORAGE_CLASS) >> 3) != SC_TYPEDEF_101) {
+                        report_in_class_101(MSG_NOT_MEMBER, name);
+                        C11FLUSH();
+                    } else {
+                        u16 found = ctorbody_101(CURRENT_CLASS_TYPE, type);
+                        if (!found) {
+                            report_in_class_101(MSG_NOT_BASE_CLASS, name);
+                            C11FLUSH();
+                        } else if (BASE_B(found, BASE_VIRTUAL))
+                            inherited = C11BASE(found, hidden, inherited);
+                        else
+                            ordinary = C11BASE(found, hidden, ordinary);
+                    }
+                }
+            } else if (!parameters) {
+                REPORT_CURRENT_TOKEN(MSG_NO_BASE_CLASS);
+                C11FLUSH();
+            } else
+                ordinary = C11UNNAMED(hidden, ordinary);
+            TREE_ASSERT(5);       /* 1.01 names it C11_EXPECT: TASSERT.C's TREE_ASSERT */
+        }
+    }
+    u16 result = BUILD_VBASE_INITS(initial, inherited);
+    result = JOIN_COMMA_EXPR(result, BUILD_BASE_INITS(hidden, ordinary));
+    result = JOIN_COMMA_EXPR(result, BUILD_VPTR_INITS(CTOR_THIS_SYMBOL, CURRENT_CLASS_TYPE));
+    result = JOIN_COMMA_EXPR(result, BUILD_MEMBER_INITS(members));
+    return result;
 }

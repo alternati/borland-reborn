@@ -5,7 +5,11 @@
 
    Stage 10c part 3 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    FIND_MATCHING_OVERLOAD, IS_STANDARD_CONVERSION, MATCH_RANK, NEEDS_REFERENCE_TEMP,
-   PICK_BEST_CANDIDATE (the same but for names and constants). */
+   PICK_BEST_CANDIDATE (the same but for names and constants).
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it:
+   ARGS_CONVERT_FOR_CANDIDATE, SELECT_OVERLOAD, APPLY_CONVERSION_FUNCTION (1.01's differences
+   in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -185,4 +189,70 @@ u16 PICK_BEST_CANDIDATE(u16 expression, u16 first, u16 second, u16 mask, u8 user
                              EXPR_W(expression, EXPR_SRC_WORD3));
     }
     return best;
+}
+
+/* ---- stage 10c part 6 ---- */
+
+#define SYF_MEMBER_101 0x10
+
+/* for a non-member operator function found only through user conversions: 1 if every
+   argument that needed a user conversion could also be converted to the built-in kind
+   mask; then the call is ambiguous.  Member functions give 0.  The original frame from
+   BP-6: reported at 0 */
+u8 ARGS_CONVERT_FOR_CANDIDATE(u16 arguments, u16 symbol, u16 mask)
+{
+    if (SYM_B(symbol, SYM_FLAGS) & SYF_MEMBER_101)
+        return 0;
+    u16 parameter = TYPE_W(SYM_W(symbol, SYM_TYPE), TYPE_PARAMS);
+    u16 frame = scratch_mark();
+    farptr reported = scratch_alloc(6);
+    u8 acceptable = 1;
+    while (arguments && acceptable) {
+        u16 desired = FORMAL_W(parameter, FORMAL_TYPE), actual = EXPR_W(EXPR_W(arguments, EXPR_RIGHT), EXPR_TYPE);
+        if ((i16)RANK_CONVERSION(desired, EXPR_W(arguments, EXPR_RIGHT), 1, 0) <= 2) {
+            acceptable = (EXPR_FLAGS_AT(TYPE_W(actual, TYPE_KIND)) & mask)
+                         || FIND_CONVERSION_FUNCTION(0, actual, 0, mask, 0, 0, reported);
+            arguments = EXPR_W(arguments, EXPR_LEFT);
+            parameter = FORMAL_W(parameter, FORMAL_NEXT);
+        } else
+            acceptable = 0;
+    }
+    scratch_release(frame);
+    return acceptable;
+}
+
+/* the best overload for call node expression among chains first and second; mask the
+   built-in operator kind for operator calls, 0 for ordinary calls */
+u16 SELECT_OVERLOAD(u16 expression, u16 first, u16 second, u16 mask)
+{
+    u16 found = PICK_BEST_CANDIDATE(expression, first, second, 0, 0);
+    if (found)
+        return found;
+    return PICK_BEST_CANDIDATE(expression, first, second, mask, 1);
+}
+
+#define FK_CONVERSION_101 2
+#define TOK_DOT_101 0x2F
+
+/* if expression is a class value and a conversion function to desired (or to a type of
+   kind mask) exists, the analysed call expression.operator T(); otherwise expression
+   unchanged.  1.01: no test of desired and mask.  The original frame from BP-4: reported
+   at 1 */
+u16 APPLY_CONVERSION_FUNCTION(u16 expression, u16 mask, u16 desired)
+{
+    if (!(F(EXPR_W(expression, EXPR_TYPE)) & 0x40))
+        return expression;
+    u16 frame = scratch_mark();
+    farptr v = scratch_alloc(4);
+    u16 symbol = FIND_CONVERSION_FUNCTION(desired, EXPR_W(expression, EXPR_TYPE), 0, mask, EXPR_W(expression, EXPR_SRC_LINE),
+                                          EXPR_W(expression, EXPR_SRC_WORD3), fp_add(v, 1));
+    scratch_release(frame);
+    if (symbol) {
+        u16 callee = MAKE_SYMBOL_NODE(symbol);
+        if (SYM_W(symbol, SYM_FUNC_KIND) != FK_CONVERSION_101)
+            EXPR_W(callee, EXPR_SCOPE_CLASS) = SYM_W(SYM_W(symbol, SYM_OWNER_CLASS), SYM_TYPE);
+        expression = MAKE_CALL_NODE(MAKE_BINARY_NODE(TOK_DOT_101, expression, callee), 0, 0, 0, 0, 0);
+        expression = ANALYZE_EXPRESSION(expression, 0, 0);
+    }
+    return expression;
 }

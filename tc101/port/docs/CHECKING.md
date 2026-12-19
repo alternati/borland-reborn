@@ -31,12 +31,30 @@ python3 tools/inject.py NAME ... --variants 120   # those TCC.EXE never calls: m
 make check
 ```
 
+Measured on 12 cores with the 1208 carried functions (stage 10c part 6): `record.py --all
+--max 200` took about 45 min over all 1759 compile steps (PROCESS_FILE_ARGUMENT and the
+other 3 of part 4 now get their calls from it too); `inject.py` with 120 variants, for the
+49 left, about 36 min. `make check` replays 187907 calls of 1173 functions, every one
+matching: 1124 reached by the corpus, 49 only by injected calls. Run one `record.py --all`
+at a time: two at once ran the machine out of memory.
+
+PROCESS_FILE_ARGUMENT's injected calls (part 5's open point), injected again on their own
+in part 6: 192 of 200 match. In the other 8, after LG0A1 has printed the file name, TCC.EXE
+calls FINDFIRST again on that name, from EXPAND_WILDCARDS's own call site (the same return
+address as the first FINDFIRST), where 1.01's source and the port go on into
+COMPILE_FILE_REPORT_ERRORS, COMPILE_ONE_FILE (an overlaid function, stub 0876) and its
+C45_SETJUMP. No function on that path calls EXPAND_WILDCARDS, and the frame above the second
+FINDFIRST returns into the resident overlay manager. Taken as a recording artifact: the
+injected machine state sends the overlaid call somewhere TCC.EXE never goes in a real
+compile, and every one of the 146 corpus calls, which do compile, matches. The corpus
+record, not the injected one, is kept in records/.
+
 Measured on 12 cores with the 1091 carried functions (stage 10c part 5): `record.py --all
 --max 200` took about 50 min over all 1759 compile steps; the 4 that give calls only when
 recorded on their own (part 4's, below) about 15 min; `inject.py` with 120 variants, for
 the 47 left (and, run once by mistake before those 4 were recorded, for them too: their
 injected records replaced the corpus ones, and 6 of PROCESS_FILE_ARGUMENT's injected calls
-did not match, not yet looked into; recorded again from the corpus they all do), about 47
+did not match, settled in part 6 above; recorded again from the corpus they all do), about 47
 min. `make check` replays 171202 calls of 1079
 functions, every one matching: 1032 reached by the corpus, 47 only by injected calls. Run
 `make check > build/check.txt` after the functions recorded on their own, before
@@ -142,6 +160,9 @@ replayed against its records, then the error removed (`make check` passes again)
 | BCC_PARSE_QUERY (parser, stage 10c part 5) | the closing ')' consumed, as 2.0 does | 0 of 200: `calls LEX_NEXT_TOKEN, where TCC.EXE made no more calls` |
 | NEW_DECLARATOR_NODE (parser, stage 10c part 5) | 2.0's 3-byte modifier copy (1.01 -a: 4, the pad byte too) | 0 of 200: `byte 4180B is F4, TCC.EXE left 00` |
 | PARSE_STATEMENT_C (parser, stage 10c part 5) | the function type's kind at 2.0's TYPE_KIND (1.01: TYPE_C_KIND) | 192 of 200: `calls REPORT_WARNING, where TCC.EXE called NEW_RETURN_JUMP_BLOCK` |
+| INIT_COMPILER_TABLES (parser, stage 10c part 6) | pseudo-register entries of 2.0's 7 bytes (1.01: 8) | 0 of 200: `calls BCC_SYMBOL_CREATE with argument 1 = A7093F4, TCC.EXE passed A702693` |
+| CREATE_TYPE (cpp, stage 10c part 6) | the record size from the kind alone, without 1.01's CPP_MODE | 0 of 200: `calls RESIZE_POOL_BLOCK with argument 2 = FFFF, TCC.EXE passed 100` |
+| DECLARE_FUNCTION (parser, stage 10c part 6) | the unset `changed` byte given 0, not the scratch fill | `make check` fails: BEGIN_SESSION and COMPILE_FILE_REPORT_ERRORS `call REPORT_ERROR, where TCC.EXE called REGISTER_SYMBOL_VARIABLE` |
 
 Two more planted in stage 10c part 4 were not caught (200 of 200 each), so the records do
 not cover these cases: WARN_UNUSED_SYMBOLS reading an undefined tag's size at 2.0's
@@ -152,6 +173,12 @@ One more planted in stage 10c part 5 was not caught (200 of 200): lowerexp.c's R
 back at BCC.EXE's DS:09B7, the latent error part 5 fixed (TCC.EXE's 1.0 is at DS:0960).
 None of MAKE_STEP_CONSTANT's 200 recorded calls depends on it; which call would (a
 floating-point step) is not yet looked into.
+
+Three more planted in stage 10c part 6 were not caught (200 of 200 each). Two change nothing
+TCC.EXE could see, so they test nothing: DECLARE_GLOBAL_SYMBOL storing its flags as a word
+(the byte after is 0 already) and DECLARE_FUNCTION or-ing 80h into a word (the high byte
+unchanged). The third, PARSE_MEMBER_INITIALIZERS and COMPILE_DESTRUCTOR expecting '{' with
+2.0's message 216 (1.01: 215), is on an error path no recorded call takes.
 
 COMPARE_NAME's is not caught: no recorded call compares two bytes that differ by more than 127,
 where the two forms part. Nor STREAM_PUT_INT's first: no recorded call writes the value 254.

@@ -31,7 +31,10 @@
 
    Stage 10c part 4 carries PATH_PROCESS, BCC_STRING_FILE_APPEND and PROCESS_FILE_ARGUMENT.
    1.01: no Windows mode in TASM's /o test; the default extension .CPP or .C by OPTION_FLAGS
-   (no DEFAULT_SOURCE_EXT); BCC_STRING_FILE_APPEND's callback is TCC's code offset 050Ah. */
+   (no DEFAULT_SOURCE_EXT); BCC_STRING_FILE_APPEND's callback is TCC's code offset 050Ah.
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it: RUN_LINKER (1.01's
+   differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "protos.h"
@@ -514,4 +517,155 @@ void PROCESS_FILE_ARGUMENT(farptr path)
         OPTION_ERROR_LIMIT = first;
         OPTION_WARNING_LIMIT = second;
     }
+}
+
+/* ---- stage 10c part 6: RUN_LINKER, written from 1.01's source ---- */
+
+#define C51_EMIT_PATH_CALLBACK_CODE 0x05E2   /* TCC (map/carry.tsv; BCC 05F0) */
+#define LIBRARY(table, model) fp_add((table), (model) * 6)
+#define LIB_STARTUP(l) DSPTR(W(l))
+#define LIB_RUNTIME(l) DSPTR(W(fp_add((l), 2)))
+#define LIB_MATH(l) DSPTR(W(fp_add((l), 4)))
+#define C51_SKIP_LINK_101 B(C51_SKIP_LINK_P)
+#define OPTION_LINK_OVERLAY_101 SB(OPTION_LINK_OVERLAY_P)
+#define OPTION_FLOAT_MODE_101 B(OPTION_FLOAT_MODE_P)
+#define C52_OS2_OPTION_101 B(C52_OS2_OPTION_P)
+#define C52_MULTITHREAD_OPTION_101 B(C52_MULTITHREAD_OPTION_P)
+#define C52_DLL_OPTION_101 B(C52_DLL_OPTION_P)
+#define C52_EMU_DLL_OPTION_101 B(C52_EMU_DLL_OPTION_P)
+#define C52_DEF_FILE_OPTION_101 D(C52_DEF_FILE_OPTION_P)
+#define COMPILE_FAILED_101 W(COMPILE_FAILED_P)
+#define LINK_LIBRARY_ARG_SEEN_101 W(LINK_LIBRARY_ARG_SEEN_P)
+
+static void put_found_101(farptr name)
+{
+    FIND_FILE(name, 0);
+    PUT_PATH(TOKEN_TEXT_BUFFER_P);
+    PUT_STRING(STR_PLUS_CRLF_P);
+}
+
+/* builds TURBOC.$LN and runs TLINK.  count and arguments are the file arguments and the
+   options among them.  Skipped when a fatal error long-jumps here, when -c or -S asked for
+   no link (C51_SKIP_LINK), or when an earlier step failed.  The response file's lines:
+   objects (start-up object first), .exe name, switches, libraries, and for OS/2 the .def
+   file.  1.01: OS/2 (DOSCALLS.LIB, EMU2*.LIB, /2) where 2.0 has Windows; only -Y switches
+   /o between files (no per-file /v); the digit switches are LINKER_SWITCH_FLAGS[26..35];
+   no upper-case or /T switches */
+void RUN_LINKER(i16 count, farptr arguments)
+{
+    if (C45_SETJUMP(ERROR_JUMP_BUFFER_P) != 0 || C51_SKIP_LINK_101 != 0 || (i16)COMPILE_FAILED_101 > 0)
+        return;
+    i16 result = CREATE_OUTPUT_FILE(STR_TURBOC_LN_P);
+    if (result < 0)
+        FATAL_EXIT(MSG_UNABLE_CREATE_TURBOC);
+    /* the start-up object and library names for the memory model; for OS/2 the fifth
+       letter of the start-up name becomes 'd' (DLL), 'm' (multi-thread) or 's', the fourth
+       of the run-time library 'm' or 's' */
+    farptr libraries;
+    if (C52_OS2_OPTION_101 != 0) {
+        libraries = LIBRARY(C51_OS2_LIBRARIES_P, OPTION_MEMORY_MODEL);
+        u8 letter = C52_MULTITHREAD_OPTION_101 ? 'm' : 's';
+        B(fp_add(LIB_STARTUP(libraries), 4)) = C52_DLL_OPTION_101 ? 'd' : letter;
+        B(fp_add(LIB_RUNTIME(libraries), 3)) = letter;
+    } else
+        libraries = LIBRARY(C51_DOS_LIBRARIES_P, OPTION_MEMORY_MODEL);
+    FIND_FILE(LIB_STARTUP(libraries), 0);
+    PUT_PATH(TOKEN_TEXT_BUFFER_P);
+    i16 saved_count = count;
+    farptr saved_arguments = arguments;
+    i16 overlay_emitted = 0;
+    i16 overlay_requested = OPTION_LINK_OVERLAY_101;
+    /* the object files; before a file whose -Y state differs from what was last written,
+       "+", a line break and /o or /o-.  Any option counts as a -Y option */
+    for (; count > 0; arguments = fp_add(arguments, 4), --count) {
+        if (ARG(arguments, 0) == '-')
+            overlay_requested = !ARG(arguments, 3);
+        else {
+            if (overlay_requested != overlay_emitted) {
+                overlay_emitted = overlay_requested;
+                PUT_STRING(overlay_emitted != 0 ? STR_PLUS_CRLF_O_P : STR_PLUS_CRLF_O_2_P);
+            }
+            BCC_STRING_FILE_APPEND(D(arguments));
+        }
+    }
+    /* STR_COLON_CRLF is ":\r\n"; +1 writes just the line break that ends a field */
+    PUT_STRING(fp_add(STR_COLON_CRLF_P, 1));
+    STRING_COPY(TOKEN_TEXT_BUFFER_P, OPTION_OUTPUT_DIR);
+    ADD_TRAILING_BACKSLASH(TOKEN_TEXT_BUFFER_P);
+    PUT_PATH(TOKEN_TEXT_BUFFER_P);
+    PUT_PATH(LINK_OUTPUT_NAME);
+    PUT_STRING(fp_add(STR_COLON_CRLF_P, 1));
+    if (C52_OS2_OPTION_101 != 0)
+        PUT_STRING(STR_SLASH_2_P);
+    /* the linker switches: /a../z and /0../9 (filled by the -l option), then /y? */
+    for (result = 0; result < 26; ++result)
+        if (B(fp_add(LINKER_SWITCH_FLAGS_P, result)) != 0) {
+            OUTPUT_CHAR('/');
+            OUTPUT_CHAR((i8)(result + 'a'));
+        }
+    for (; result < 36; ++result)
+        if (B(fp_add(LINKER_SWITCH_FLAGS_P, result)) != 0) {
+            OUTPUT_CHAR('/');
+            OUTPUT_CHAR((i8)(result - 26 + '0'));
+        }
+    for (result = 0; result < 26; ++result)
+        if (C51_Y_LINK_OPTIONS_AT(result) != 0) {
+            PUT_STRING(STR_Y_P);
+            OUTPUT_CHAR((i8)(result + 'a'));
+        }
+    PUT_STRING(fp_add(STR_COLON_CRLF_P, 1));
+    /* the user libraries (.lib arguments), each looked up in the current directory first
+       and then in the -L directories, again with /o switches where -Y changes */
+    if (LINK_LIBRARY_ARG_SEEN_101 != 0) {
+        overlay_emitted = overlay_requested = 0;
+        for (; saved_count > 0; saved_arguments = fp_add(saved_arguments, 4), --saved_count) {
+            if (ARG(saved_arguments, 0) == '-')
+                overlay_requested = !ARG(saved_arguments, 3);
+            else if (HAS_LIB_EXTENSION(D(saved_arguments))) {
+                if (overlay_requested != overlay_emitted) {
+                    overlay_emitted = overlay_requested;
+                    PUT_STRING(overlay_emitted != 0 ? STR_O_PLUS_CRLF_P : STR_O_3_P);
+                }
+                FIND_FILE(D(saved_arguments), 1);
+                EXPAND_WILDCARDS(TOKEN_TEXT_BUFFER_P, C51_EMIT_PATH_CALLBACK_CODE);
+            }
+        }
+        if (overlay_emitted != 0)
+            PUT_STRING(STR_O_3_P);
+    }
+    /* the standard libraries: OVERLAY.LIB for -Y; EMU.LIB or FP87.LIB (OS/2: EMU2.LIB or
+       EMU2DLL.LIB) and the model's math library with floating point (OS/2 without it:
+       EMU2STUB.LIB); the model's C run-time library; for OS/2 DOSCALLS.LIB and the .def
+       file */
+    if (OPTION_OVERLAY_CODE != 0)
+        put_found_101(STR_OVERLAY_LIB_P);
+    if (OPTION_FLOAT_MODE_101 != 0) {
+        if (C52_OS2_OPTION_101 != 0)
+            FIND_FILE(C52_EMU_DLL_OPTION_101 != 0 ? STR_EMU2DLL_LIB_P : STR_EMU2_LIB_P, 0);
+        else
+            FIND_FILE(OPTION_FLOAT_MODE_101 == 1 ? STR_EMU_LIB_P : STR_FP87_LIB_P, 0);
+        PUT_PATH(TOKEN_TEXT_BUFFER_P);
+        PUT_STRING(STR_PLUS_CRLF_P);
+        put_found_101(LIB_MATH(libraries));
+    } else if (C52_OS2_OPTION_101 != 0)
+        put_found_101(STR_EMU2STUB_LIB_P);
+    FIND_FILE(LIB_RUNTIME(libraries), 0);
+    PUT_PATH(TOKEN_TEXT_BUFFER_P);
+    if (C52_OS2_OPTION_101 != 0) {
+        PUT_STRING(STR_PLUS_CRLF_P);
+        FIND_FILE(STR_DOSCALLS_LIB_P, 0);
+        PUT_PATH(TOKEN_TEXT_BUFFER_P);
+        if (FP_SEG(C52_DEF_FILE_OPTION_101) | FP_OFF(C52_DEF_FILE_OPTION_101)) {
+            PUT_STRING(fp_add(STR_COLON_CRLF_P, 1));
+            PUT_PATH(C52_DEF_FILE_OPTION_101);
+        } else if (C52_DLL_OPTION_101) {
+            PUT_STRING(fp_add(STR_COLON_CRLF_P, 1));
+            PUT_PATH(ADD_DEFAULT_EXTENSION(LINK_OUTPUT_NAME, STR_DEF_P));
+        }
+    }
+    CLOSE_OUTPUT_FILE();
+    result = RUN_PROGRAM(STR_TLINK_EXE_P, STR_TURBOC_LN_2_P);
+    DELETE_FILE(STR_TURBOC_LN_P);
+    if (result >= 1)
+        COMPILE_FAILED_101 = 1;
 }

@@ -28,7 +28,10 @@
 
    Stage 10c part 5 carries, TCC.EXE's code being close to BCC.EXE's (carry.tsv: similar):
    INIT_DECLARATOR, INIT_OBJECT, INIT_STRUCT_MEMBERS, INIT_UNSIZED_ARRAY (1.01: a struct's
-   member list and class flags in its type record). */
+   member list and class flags in its type record).
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it: INIT_SCALAR
+   (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -444,4 +447,91 @@ void INIT_DECLARATOR(u16 symbol, u16 type)
         SET_STREAM(saved);
     }
     scratch_release(mark);
+}
+
+/* ---- stage 10c part 6 ---- */
+
+#define FF_NEAR 0x40
+#define ERROR_COUNT W(ERROR_COUNT_P)
+
+static void emit_int(i32 value)
+{
+    EMIT_CONST_INIT_VALUE(MAKE_INT_CONSTANT(INT_TYPE, value));
+}
+
+/* one scalar (or a class object with a constructor) of type at *position in symbol.
+   expression is the value if the caller has parsed it, else 0 and it is parsed here (it
+   may be in braces).  The value is first analysed with NO_ERRORS_YET forced off, so the
+   trial gives no code or errors.  A constant goes out as data; a member pointer constant
+   as its parts; anything else as a start-up assignment in C++.  1.01: the output is not
+   kept for an error-free compile (2.0's NO_ERRORS_YET test); a member pointer constant
+   always has a reference (no case of three zeros), its virtual index written first */
+void INIT_SCALAR(u16 symbol, u16 type, farptr position, u16 expression)
+{
+    u8 saved = NO_ERRORS_YET;
+    u8 special = is_local(symbol);
+    u8 braced = 0;
+    if (CURRENT_TOKEN == TOK_LBRACE && expression == 0) {
+        ADVANCE_TOKEN();
+        braced = 1;
+    }
+    if (expression == 0)
+        expression = PARSE_ASSIGNMENT_EXPR(TOK_COMMA);
+    NO_ERRORS_YET = 0;
+    /* the trial: "temporary = copy of value" (pascal: the left operand is made first) */
+    u16 left = MAKE_SYMBOL_NODE(CREATE_LOCAL_TEMP(type));
+    u16 right = COPY_EXPR_TREE(expression);
+    u16 built = MAKE_BINARY_NODE(TOK_OP_INIT, left, right);
+    built = SIMPLIFY_EXPRESSION(ANALYZE_AND_DECAY(built, VOID_TYPE), 0);
+    u8 aggregate = CPP_MODE && ((EXPR_FLAGS_AT(TYPE_W(type, TYPE_KIND)) & KF_STRUCT) ||
+                                (EXPR_FLAGS_AT(TYPE_W(EXPR_W(built, EXPR_TYPE), TYPE_KIND)) & KF_STRUCT));
+    NO_ERRORS_YET = saved && ERROR_COUNT == 0;
+    u8 constant = EXPR_W(built, EXPR_OP) == EOP_ASSIGN && IS_CONSTANT_INITIALIZER(EXPR_W(built, EXPR_RIGHT));
+    if (aggregate || special || !constant) {
+        /* "*(type *)((char *)&symbol + position) = value", run at start-up */
+        if (CPP_MODE) {
+            if (!special)
+                EMIT_ZERO_BYTES((u16)TYPE_SIZE(type));
+            u16 temporary = MAKE_CAST_NODE(CHAR_POINTER_TYPE, MAKE_UNARY_NODE(TOK_OP_ADDRESS, MAKE_SYMBOL_NODE(symbol)));
+            temporary = MAKE_BINARY_NODE(TOK_PLUS, temporary, MAKE_INT_CONSTANT(INT_TYPE, POS(position)));
+            temporary = MAKE_CAST_NODE(MAKE_POINTER_TYPE(type, 0, 0), temporary);
+            temporary = MAKE_UNARY_NODE(TOK_STAR, temporary);
+            temporary = MAKE_BINARY_NODE(TOK_OP_INIT, temporary, expression);
+            QUEUE_INIT_EXPR(temporary);
+            FREE_EXPR_TREE(built);
+        } else {
+            REPORT_CURRENT_TOKEN(MSG_ILLEGAL_INITIALIZATION);
+            FREE_EXPR_TREE(built);
+            FREE_EXPR_TREE(expression);
+        }
+    } else {
+        u16 temporary = EXPR_W(built, EXPR_RIGHT);
+        EXPR_W(built, EXPR_RIGHT) = 0;
+        FREE_EXPR_TREE(expression);
+        FREE_EXPR_TREE(built);
+        expression = temporary;
+        if (EXPR_W(expression, EXPR_OP) == EOP_MEMBER_PTR) {
+            i16 offset = EXPR_W(expression, EXPR_RIGHT);
+            i16 value = EXPR_W(expression, EXPR_LEFT);
+            u16 reference = EXPR_W(expression, EXPR_SCOPE_CLASS);
+            emit_int(value);
+            emit_int((i16)SYM_W(reference, SYM_VIRTUAL_INDEX));
+            if (SYM_W(reference, SYM_VIRTUAL_INDEX)) {
+                emit_int(offset);
+                emit_int(0);
+            } else {
+                EMIT_CONST_INIT_VALUE(BUILD_SYMBOL_EXPR(reference));
+                if (TYPE_B(SYM_W(reference, SYM_TYPE), TYPE_FUNC_FLAGS) & FF_NEAR)
+                    emit_int(0);
+            }
+        } else
+            EMIT_CONST_INIT_VALUE(expression);
+    }
+    i32 size = TYPE_SIZE(type);
+    POS(position) = POS(position) + size;
+    if (braced) {
+        if (CURRENT_TOKEN == TOK_COMMA)
+            ADVANCE_TOKEN();
+        END_BRACE_INIT();
+    }
 }

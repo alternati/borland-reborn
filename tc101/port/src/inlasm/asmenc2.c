@@ -16,7 +16,10 @@
    FIND_ASM_MEMBER, PARSE_ASM_MEMBER (1.01's source says it in other statements).
 
    1.01: PARSE_ASM_MEMBER's assembler tokens one lower; FIND_ASM_MEMBER searches enum tags
-   too (2.0 left them out). */
+   too (2.0 left them out).
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it:
+   ENCODE_ASM_SYMBOL_ALT (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -155,4 +158,89 @@ i16 PARSE_ASM_MEMBER(void)
             return 0;
     }
     return 1;
+}
+
+/* ---- stage 10c part 6 ---- */
+
+#ifndef OPTION_UNDERSCORES
+#define OPTION_UNDERSCORES B(OPTION_UNDERSCORES_P)
+#endif
+#ifndef STRING_POOL_SEG
+#define STRING_POOL_SEG W(STRING_POOL_SEG_P)
+#endif
+#define HEX_LETTER(n, s) ((u8)((u8)((n) >> (s) & 15) + 'a'))
+
+/* the C++ form of ENCODE_ASM_SYMBOL (symbols of the C++ front end): a global or external
+   by its public name (pascal upper case, '_' before with -u), a static (after the data
+   group and ':') or local by 1Ah and the four letters of its variable entry, a constant by
+   its value.  1.01: only the assembly-output form; the 1Ah marker is stored before the
+   variable entry is made */
+void ENCODE_ASM_SYMBOL_ALT(void)
+{
+    u16 symbol = BCC_SYMBOL_CREATE(TOKEN_TEXT_BUFFER_P, 0x31);
+    u16 node = LOOKUP_NAME(symbol);
+    if (node == 0)
+        return;
+    SYM_B(node, SYM_FLAGS) |= 4;                        /* SYF_USED */
+    if (TYPE_W(SYM_W(node, SYM_TYPE), TYPE_KIND) != TK_FUNCTION)
+        SYM_B(node, SYM_FLAGS) |= 2;                    /* SYF_ASSIGNED */
+    TEXT(0) = 0;
+    farptr dest = TOKEN_TEXT_BUFFER_P;
+    switch (SYM_B(node, SYM_STORAGE_CLASS) >> 3) {
+    case 1:                                             /* SC_GLOBAL */
+        if (TYPE_W(SYM_W(node, SYM_TYPE), TYPE_KIND) != TK_FUNCTION && DATA_GROUP_NAME) {
+            STRING_COPY(TOKEN_TEXT_BUFFER_P, MK_FP(STRING_POOL_SEG, DATA_GROUP_NAME));
+            STRING_APPEND(TOKEN_TEXT_BUFFER_P, STR_COLON_P);
+        }
+        /* then written as an external */
+        /* fall through */
+    case 2: {                                           /* SC_EXTERN */
+        dest = fp_add(TOKEN_TEXT_BUFFER_P, STRING_LENGTH(TOKEN_TEXT_BUFFER_P));
+        farptr p = name_text(SYM_W(node, SYM_NAME));
+        if (SYM_B(node, SYM_FLAGS) & 0x40) {            /* SYF_PASCAL */
+            while (SB(p)) {
+                B(dest) = (u8)RTL_TOUPPER(SB(p));
+                dest = fp_add(dest, 1);
+                p = fp_add(p, 1);
+            }
+            B(dest) = 0;
+        } else {
+            if (OPTION_UNDERSCORES) {
+                B(dest) = '_';
+                dest = fp_add(dest, 1);
+            }
+            STRING_COPY(dest, p);
+        }
+        break;
+    }
+    case 3:                                             /* SC_STATIC */
+        if (TYPE_W(SYM_W(node, SYM_TYPE), TYPE_KIND) != TK_FUNCTION && DATA_GROUP_NAME) {
+            STRING_COPY(dest, MK_FP(STRING_POOL_SEG, DATA_GROUP_NAME));
+            STRING_APPEND(dest, STR_COLON_P);
+            dest = fp_add(dest, STRING_LENGTH(dest));
+        }
+        /* then the marker after the prefix */
+        /* fall through */
+    case 4:
+    case 5:
+    case 6: {
+        B(dest) = 0x1A;
+        u16 prepared = PREPARE_SYMBOL(node);
+        u16 flags = GET_PREPARED_FLAGS(PREPARE_SYMBOL(node));
+        u16 entry = FIND_OR_ADD_VARIABLE(prepared, 0, flags);
+        ++VAR_W(entry, VAR_USE_COUNT);
+        VAR_B(entry, VAR_FLAGS) |= 4;                   /* VARF_IN_MEMORY */
+        B(fp_add(dest, 1)) = HEX_LETTER((u32)entry, 12);
+        B(fp_add(dest, 2)) = HEX_LETTER((u32)entry, 8);
+        B(fp_add(dest, 3)) = HEX_LETTER((u32)entry, 4);
+        B(fp_add(dest, 4)) = HEX_LETTER((u32)entry, 0);
+        B(fp_add(dest, 5)) = 0;
+        break;
+    }
+    case 9:                                             /* SC_CONSTANT */
+        RTL_ITOA10((i16)SYM_W(node, SYM_STORAGE), TOKEN_TEXT_BUFFER_P);
+        break;
+    default:
+        REPORT_ERROR(MSG_IMPROPER_USE_TYPEDEF);
+    }
 }

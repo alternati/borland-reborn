@@ -24,7 +24,10 @@
    PARSE_ASM_MEMBER_ALT (the same but for names and constants).
 
    1.01: the assembler's tokens from TOK_ASM_REP on are one lower (75h-80h); the struct test
-   reads the C type record's TYPE_C_KIND. */
+   reads the C type record's TYPE_C_KIND.
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it: ENCODE_ASM_SYMBOL
+   (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -139,4 +142,84 @@ i16 PARSE_ASM_MEMBER_ALT(void)
             return 0;
     }
     return 1;
+}
+
+/* ---- stage 10c part 6 ---- */
+
+#ifndef OPTION_UNDERSCORES
+#define OPTION_UNDERSCORES B(OPTION_UNDERSCORES_P)
+#endif
+#ifndef STRING_POOL_SEG
+#define STRING_POOL_SEG W(STRING_POOL_SEG_P)
+#endif
+#define HEX_LETTER(n, s) ((u8)((u8)((n) >> (s) & 15) + 'a'))
+
+/* the operand name in TOKEN_TEXT_BUFFER (an identifier of an asm statement) replaced by its
+   assembler spelling: a global (with the data group and ':' before a data object) or
+   external by its public name (pascal upper case, '$' after a register-convention name, '_'
+   before with -u); a static, auto or parameter by 1Ah and the four letters of its variable
+   entry; a constant by its value.  1.01: only the assembly-output form (an asm statement
+   always compiles through the assembler); '$' after a register-convention name, not '@'
+   before it */
+void ENCODE_ASM_SYMBOL(void)
+{
+    u16 symbol = BCC_SYMBOL_CREATE(TOKEN_TEXT_BUFFER_P, 0x31);
+    u16 record = LOOKUP_SYMBOL(symbol, C_DECL_SCOPE, 0);
+    if (!record)
+        return;
+    CSYM_W(record, CSYM_FLAGS) |= 0xC0;                 /* CSF_USED_ASSIGNED */
+    if (!(CSYM_W(record, CSYM_FLAGS) & 8))              /* CSF_REGISTER */
+        CSYM_W(record, CSYM_FLAGS) |= 0x100;            /* CSF_ADDRESS_TAKEN */
+    TEXT(0) = 0;
+    u16 entry = FIND_OR_ADD_VARIABLE(record, 0, CSYM_B(record, CSYM_FLAGS));
+    ++VAR_W(entry, VAR_USE_COUNT);
+    VAR_B(entry, VAR_FLAGS) |= 4;                       /* VARF_IN_MEMORY */
+    switch (CSYM_B(record, CSYM_CLASS)) {
+    case 1:                                             /* SC_GLOBAL */
+        if (TYPE_B(CSYM_W(record, CSYM_TYPE), TYPE_C_KIND) != TK_FUNCTION && DATA_GROUP_NAME) {
+            STRING_COPY(TOKEN_TEXT_BUFFER_P, MK_FP(STRING_POOL_SEG, DATA_GROUP_NAME));
+            STRING_APPEND(TOKEN_TEXT_BUFFER_P, STR_COLON_2_P);
+        }
+        /* then written as an external */
+        /* fall through */
+    case 2: {                                           /* SC_EXTERN */
+        farptr dest = fp_add(TOKEN_TEXT_BUFFER_P, STRING_LENGTH(TOKEN_TEXT_BUFFER_P));
+        farptr p = name_text(CSYM_W(record, CSYM_NAME));
+        if (CSYM_W(record, CSYM_FLAGS) & 0x400) {       /* CSF_PASCAL */
+            while (SB(p)) {
+                B(dest) = (u8)RTL_TOUPPER(SB(p));
+                dest = fp_add(dest, 1);
+                p = fp_add(p, 1);
+            }
+            B(dest) = 0;
+        } else if (CSYM_W(record, CSYM_FLAGS) & 0x2000) {   /* CSF_AT_NAME */
+            STRING_COPY(dest, p);
+            dest = fp_add(dest, STRING_LENGTH(dest));
+            B(dest) = '$';      /* over the name's 0, as in the original */
+        } else {
+            if (OPTION_UNDERSCORES) {
+                B(dest) = '_';
+                dest = fp_add(dest, 1);
+            }
+            STRING_COPY(dest, p);
+        }
+        break;
+    }
+    case 3:
+    case 4:
+    case 5:
+    case 6:
+        TEXT(0) = 0x1A;
+        TEXT(1) = HEX_LETTER((u32)entry, 12);
+        TEXT(2) = HEX_LETTER((u32)entry, 8);
+        TEXT(3) = HEX_LETTER((u32)entry, 4);
+        TEXT(4) = HEX_LETTER((u32)entry, 0);
+        TEXT(5) = 0;
+        break;
+    case 9:                                             /* SC_CONSTANT */
+        RTL_ITOA10((i16)CSYM_W(record, CSYM_OFFSET), TOKEN_TEXT_BUFFER_P);
+        break;
+    default:
+        REPORT_ERROR(MSG_IMPROPER_USE_TYPEDEF);
+    }
 }

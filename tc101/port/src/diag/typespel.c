@@ -38,7 +38,10 @@
    0Eh, SYM_FUNC_KIND 0Eh); 1.01 has no tag body pool, so TAG_W(type, TAG_SYMBOL) and
    TYPE_B(type, TAG_CLASS_FLAGS) read the class's type record itself where 2.0 read its body
    through TYPE_TAG_BODY; FORMAT_CALL_SIGNATURE names the function with the caller's owner
-   only (2.0 took the call's scope class when it had one). */
+   only (2.0 took the call's scope class when it had one).
+
+   Stage 10c part 6 writes from 1.01's source, bc20/port's C read beside it:
+   APPEND_TYPE_SPELLING (1.01's differences in the comment above each). */
 #include "port.h"
 #include "data.h"
 #include "pool.h"
@@ -389,4 +392,110 @@ i32 FORMAT_SPECIAL_MEMBER(u16 kind, u16 reference, u16 type)
     APPEND_CHAR(')', BUFFER);
     APPEND_CHAR(0, BUFFER);
     return (i32)start;
+}
+
+/* ---- stage 10c part 6: APPEND_TYPE_SPELLING, written from 1.01's source ---- */
+
+#define TA_CONST_101 1
+#define TA_VOLATILE_101 2
+#define TA_DIM_EXPR_101 0x20
+#define TA_REFERENCE_101 0x20
+#define FF_FAR_101 1
+#define SC_TAG_101 11
+
+/* the compiler's own name of a type kind (C33_TYPE_NAMES: near pointers) */
+static farptr kind_name_101(u16 kind) { return DSPTR(W(fp_add(C33_TYPE_NAMES_P, kind * 2))); }
+
+/* the spelling of type appended to out: qualifiers, then by kind: enum/struct/union tag
+   names, pointers ("int near *", function pointers "int (far *)(int)", member pointers
+   "int (near X::*)()"), references with '&', arrays with their count, functions with their
+   parameters, plain kinds by name; 0 is "?".  1.01: no "pascal" before "*)"; a struct's
+   tag is read through TYPE_TAG_BODY, an enum's from the record itself */
+void APPEND_TYPE_SPELLING(u16 type, farptr out)
+{
+    if (!type) {
+        APPEND_CHAR('?', out);
+        return;
+    }
+    /* leading const/volatile, except for the pointer kinds, whose qualifiers follow '*' */
+    if (!(EXPR_FLAGS_AT(TYPE_W(type, TYPE_KIND)) & KF_PTR_OR_SEG)) {
+        if (TYPE_B(type, TYPE_ATTRS) & TA_CONST_101)
+            APPEND_TEXT(STR_CONST_P, out);
+        if (TYPE_B(type, TYPE_ATTRS) & TA_VOLATILE_101)
+            APPEND_TEXT(STR_VOLATILE_P, out);
+    }
+    switch (TYPE_W(type, TYPE_KIND)) {
+    case TK_ENUM:
+        if (!CPP_MODE)
+            APPEND_TEXT(STR_ENUM_P, out);
+        if ((SYM_B(TAG_W(type, TAG_SYMBOL), SYM_STORAGE_CLASS) >> 3) == SC_TAG_101)
+            APPEND_SYMBOL_NAME(TAG_W(type, TAG_SYMBOL), out);
+        else if (CPP_MODE)
+            APPEND_TEXT(STR_ENUM_2_P, out);
+        break;
+    case TK_NEAR_PTR:
+    case TK_SEG_PTR:
+    case TK_FAR_PTR:
+    case TK_HUGE_PTR:
+        if (TYPE_W(TYPE_W(type, TYPE_TARGET), TYPE_KIND) == TK_FUNCTION) {
+            /* pointer to function: result type, "(", then "far X::" for a member pointer or
+               the pointer word, then "*)" and the parameter list */
+            u16 function = TYPE_W(type, TYPE_TARGET);
+            u8 member_pointer = CPP_MODE && TYPE_SC(type, TYPE_PTR_MODE) == PTM_MEMBER;
+            APPEND_TYPE_SPELLING(TYPE_W(function, TYPE_TARGET), out);
+            APPEND_CHAR('(', out);
+            if (member_pointer) {
+                APPEND_TEXT((TYPE_B(function, TYPE_FUNC_FLAGS) & FF_FAR_101) ? STR_FAR_P : STR_NEAR_P, out);
+                APPEND_TYPE_SPELLING(TYPE_W(function, TYPE_MEMBER_CLASS), out);
+                APPEND_TEXT(STR_COLON_COLON_P, out);
+            } else
+                APPEND_TEXT(kind_name_101(TYPE_W(type, TYPE_KIND)), out);
+            APPEND_TEXT(STR_STAR_RPAREN_P, out);
+            APPEND_PARAM_LIST(function, 0, out);
+        } else {
+            APPEND_TYPE_SPELLING(TYPE_W(type, TYPE_TARGET), out);
+            APPEND_CHAR(' ', out);
+            if (CPP_MODE && TYPE_W(TYPE_W(type, TYPE_TARGET), TYPE_MEMBER_CLASS)) {
+                APPEND_TYPE_SPELLING(TYPE_W(TYPE_W(type, TYPE_TARGET), TYPE_MEMBER_CLASS), out);
+                APPEND_TEXT(STR_COLON_COLON_P, out);
+            } else
+                APPEND_TEXT(kind_name_101(TYPE_W(type, TYPE_KIND)), out);
+            /* a near pointer with mode 1..3 gets its qualifier word from
+               C33_POINTER_QUALIFIERS (far pointers) */
+            if (TYPE_W(type, TYPE_KIND) == TK_NEAR_PTR && TYPE_SC(type, TYPE_PTR_MODE) != 0 &&
+                TYPE_SC(type, TYPE_PTR_MODE) < PTM_DS)
+                APPEND_TEXT(D(fp_add(C33_POINTER_QUALIFIERS_P, TYPE_SC(type, TYPE_PTR_MODE) * 4)), out);
+            APPEND_CHAR((TYPE_B(type, TYPE_ATTRS) & TA_REFERENCE_101) ? '&' : '*', out);
+        }
+        if (TYPE_B(type, TYPE_ATTRS) & TA_CONST_101)
+            APPEND_TEXT(STR_CONST_2_P, out);
+        if (TYPE_B(type, TYPE_ATTRS) & TA_VOLATILE_101)
+            APPEND_TEXT(STR_VOLATILE_2_P, out);
+        break;
+    case TK_ARRAY:
+        APPEND_TYPE_SPELLING(TYPE_W(type, TYPE_TARGET), out);
+        APPEND_CHAR('[', out);
+        /* an array whose size is still an expression (TA_DIM_EXPR) is printed as "[]" */
+        if (!(TYPE_B(type, TYPE_ATTRS) & TA_DIM_EXPR_101))
+            APPEND_DECIMAL((u32)TYPE_L(type, TYPE_ARRAY_COUNT), out);
+        APPEND_CHAR(']', out);
+        break;
+    case TK_STRUCT:
+    case TK_UNION:
+        type = TYPE_W(type, TYPE_TAG_BODY);
+        if (!CPP_MODE)
+            APPEND_TEXT(kind_name_101(TYPE_W(type, TYPE_KIND)), out);
+        if ((SYM_B(TAG_W(type, TAG_SYMBOL), SYM_STORAGE_CLASS) >> 3) == SC_TAG_101)
+            APPEND_SYMBOL_NAME(TAG_W(type, TAG_SYMBOL), out);
+        else if (CPP_MODE)
+            APPEND_TEXT(TYPE_W(type, TYPE_KIND) == TK_STRUCT ? STR_STRUCT_P : STR_UNION_P, out);
+        break;
+    case TK_FUNCTION:
+        APPEND_TYPE_SPELLING(TYPE_W(type, TYPE_TARGET), out);
+        APPEND_PARAM_LIST(type, 0, out);
+        break;
+    default:
+        APPEND_TEXT(kind_name_101(TYPE_W(type, TYPE_KIND)), out);
+        break;
+    }
 }
