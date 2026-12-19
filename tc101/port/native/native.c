@@ -845,6 +845,31 @@ static struct {
     char dos_directory[160];    /* the directory as TCC named it, for the memory files */
 } searches[16];
 
+/* a file's time.  Windows: the UCRT's stat turns the file's time to local time by the
+   system's time zone and back by TZ's, so with TZ naming another zone (golden.py's TZ=UTC0
+   on a machine not set to UTC) st_mtime is off by the difference; the file's own time (100 ns
+   units since 1601, UTC) is read instead.  <windows.h> is not included: its macros (OUT,
+   FIELD_OFFSET ...) clash with the port's names, so kernel32's one function is declared here,
+   with WIN32_FILE_ATTRIBUTE_DATA's layout (DWORDs: attributes, then the creation, access and
+   write times as low and high halves, then the size) */
+#ifdef _WIN32
+__declspec(dllimport) int __stdcall GetFileAttributesExA(const char *name, int level, void *data);
+#endif
+
+static time_t file_time(const char *path, const struct stat *st)
+{
+#ifdef _WIN32
+    unsigned long data[9];          /* level 0, GetFileExInfoStandard */
+    if (GetFileAttributesExA(path, 0, data)) {
+        unsigned long long t = (unsigned long long)data[6] << 32 | data[5];
+        return (time_t)((t - 116444736000000000ULL) / 10000000);
+    }
+#else
+    (void)path;
+#endif
+    return st->st_mtime;
+}
+
 static u32 dos_time(time_t t)
 {
     struct tm *tm = localtime(&t);
@@ -899,7 +924,7 @@ static i16 find_next_in(unsigned slot, farptr record)
             if (find_mem_file(dos) >= 0)
                 continue;
         }
-        found(record, dos_time(st.st_mtime), (u32)st.st_size, entry->d_name);
+        found(record, dos_time(file_time(full, &st)), (u32)st.st_size, entry->d_name);
         return 0;
     }
     if (searches[slot].dir) {
