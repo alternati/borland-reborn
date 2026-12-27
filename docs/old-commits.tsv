@@ -1,0 +1,4 @@
+# commits of tc101/ that its notes and messages cite by the hash they had before this
+# repository was prepared, and the hash they have here
+# old	new	subject
+05b8df8	887a33d898	Port: a found file's time on Windows from GetFileAttributesExA

@@ -19,7 +19,7 @@ Tested on macOS (Apple silicon) and Linux. Windows users can use WSL.
 ## 2. Get the code
 
 ```sh
-git clone --recurse-submodules https://github.com/abedegno/borland-reborn
+git clone --recurse-submodules https://github.com/alternati/borland-reborn
 cd borland-reborn
 python3 -m venv .venv
 .venv/bin/pip install -r exhume/tools/requirements.txt
@@ -38,7 +38,7 @@ historic software:
 |---|---|---|---|
 | Borland C++ 2.0 (DOS) | [winworldpc.com/product/borland-c/20](https://winworldpc.com/product/borland-c/20) | **Borland CPP 2.0 (1991) (3.5-720k)**: eleven 3.5" 720 KB floppy images | 12 MB |
 | Borland Turbo C 2.01 | [winworldpc.com/product/borland-turbo-c/2x](https://winworldpc.com/product/borland-turbo-c/2x) | **Borland Turbo C 2.01 (1989) (3.5-720k)**: three 3.5" 720 KB floppy images | 3 MB |
-| Borland Turbo C++ 1.01 (only for the utilities: `bc20/touch`) | [winworldpc.com/product/turbo-c/1x](https://winworldpc.com/product/turbo-c/1x) | **Turbo C++ 1.01 (3.5)**: four 3.5" 720 KB floppy images | 3 MB |
+| Borland Turbo C++ 1.01 (only for `tc101/` and the utilities: `bc20/touch`) | [winworldpc.com/product/turbo-c/1x](https://winworldpc.com/product/turbo-c/1x) | **Turbo C++ 1.01 (3.5)**: four 3.5" 720 KB floppy images | 3 MB |
 
 Pick exactly these sets. Other disk sets of the same products exist, and a different release
 (even a 5.25" set) may contain different files. The setup script checks every file it
@@ -149,6 +149,30 @@ cp -R src ../my-src                                   # edit the copy, then:
 
 It uses the same emu2 and tracing emu2 as above. [tc101/tcc/README.md](../tc101/tcc/README.md),
 "The modding build", and [tc101/tcc/docs/LAYOUT.md](../tc101/tcc/docs/LAYOUT.md) explain it.
+
+## Turbo C++ 1.01: the native compiler and the decompiler
+
+`tc101/port` builds with GNU make and a C compiler (`apt install build-essential`; Xcode's command
+line tools), without Borland's programs, and checks itself against the outputs of TCC.EXE it keeps.
+From the root of the repository:
+
+```sh
+make -C tc101/port native lib shlib                   # build/tcc, libtcc101
+python3 tc101/port/tools/golden.py check              # against TCC.EXE's stored outputs
+```
+
+`tc101/inverse` uses that library and the `.venv` of section 2. Its checks compile C that includes
+Turbo C++'s headers, so they need the toolchain of section 4 (`--tc101`):
+
+```sh
+cd tc101/inverse
+make check                                            # what TCC does, rule by rule
+make deccheck                                         # the decompiler, and planted faults (5 minutes)
+../../.venv/bin/python tools/decompile.py --opts "-ms -G -O" --src tests/dict/known.c
+```
+
+The last one compiles a file and decompiles the object, without looking at its source. For an object
+of your own give `--obj X.OBJ` and the options it was compiled with.
 
 ## The preprocessor, CPP.EXE
 

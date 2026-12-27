@@ -1,3 +1,20 @@
+> **This is a personal fork of [borland-reborn](https://github.com/abedegno/borland-reborn), by
+> abedegno.** The method, `bc20/` and most of the names in the recovered sources are theirs; their
+> README follows below.
+>
+> The fork adds [`tc101/`](tc101/), Turbo C++ 1.01's compiler, in the branch `tc101-decompilation`
+> (`main` is the author's, as it was when the fork was made):
+>
+> - [`tc101/tcc`](tc101/tcc/): `TCC.EXE` as source, carried back from `bc20/bcc`; it rebuilds the
+>   original byte for byte.
+> - [`tc101/port`](tc101/port/): that compiler as a native program and a library, `libtcc101`.
+> - [`tc101/inverse`](tc101/inverse/): experimental, in progress. A decompiler for programs built with
+>   Turbo C++ 1.01: it writes C, compiles it with `libtcc101` and compares the bytes, with no AI agent
+>   in the loop.
+>
+> The work is done by AI agents (Claude) that I direct and review. Borland's programs, libraries and
+> headers are not here: see [NOTICE.md](NOTICE.md).
+
 # borland-reborn
 
 **Borland's DOS compilers, rebuilt from their own binaries.**
@@ -11,7 +28,7 @@ wrong.
 | Directory | Product | Status |
 |---|---|---|
 | [`bc20/`](bc20/) | **Borland C++ 2.0** (1991): the compiler `BCC.EXE`, `CPP`, `TLINK`, `TASM`, `TLIB`, `MAKE`, the protected-mode tools (`TKERNEL`, `BCCX`, `TLINKX`, `TASMX`) and the utilities, 22 executables in all; plus its run-time library modules and a native port of the compiler | Every program rebuilds byte-identical; [bc20/README.md](bc20/README.md) lists each one |
-| [`tc101/`](tc101/) | **Turbo C++ 1.01** (1990): the compiler `TCC.EXE` | Work in progress: compiler proved, carrying bc20/bcc's sources back |
+| [`tc101/`](tc101/) | **Turbo C++ 1.01** (1990): the compiler `TCC.EXE` | `TCC.EXE` rebuilds byte-identical; a native port of it, and a decompiler built on the port; [tc101/README.md](tc101/README.md) |
 
 More Borland and Turbo versions will join as further top-level directories (`tc201/`, ...), sharing the
 [`scripts/`](scripts/) and the [Exhume](https://github.com/abedegno/Exhume) build tools.
@@ -22,7 +39,7 @@ You need the original Borland programs (not included: see [NOTICE.md](NOTICE.md)
 guide is [docs/SETUP.md](docs/SETUP.md); in short:
 
 ```sh
-git clone --recurse-submodules https://github.com/abedegno/borland-reborn
+git clone --recurse-submodules https://github.com/alternati/borland-reborn
 cd borland-reborn
 # 1. download Borland C++ 2.0 and Turbo C 2.01 from WinWorld (links in docs/SETUP.md)
 python3 scripts/setup-toolchains.py --bc20 "Borland CPP 2.0 (1991) (3.5-720k).7z" --tc201 "<Turbo C 2.01>.7z"
