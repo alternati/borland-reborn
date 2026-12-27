@@ -1,0 +1,159 @@
+# The grammar of the inverse dictionary's fragments (tools/gendict.py, docs/DICTIONARY.md).
+# Everything the generator varies is here; the typing rules (which combinations are C) are
+# in gendict.py.  Nothing here comes from a decompiled program: the struct layouts, the array
+# sizes and the constants are arbitrary, and lookups replace them (tools/fit.py).
+
+# struct tag -> members in order (name = type); no padding (TCC without -a)
+[structs]
+S = { c = "c", d = "uc", i = "i", u = "u", l = "l", q = "up" }   # 14 bytes: index by imul
+Q = { i = "i", c = "c", d = "uc" }                              # 4 bytes: index by shifts
+R = { q = "up", i = "i", d = "uc", c = "c" }                    # 8 bytes
+W = { t = "m8", v = "m4", w = "mi" }                            # tables of two dimensions
+
+# option sets: the switches every fragment is compiled with (-c is added).  No -a: its pads
+# depend on offsets in the file (RULES.md R-001), and no -y/-v/-S (N-015).
+[optsets]
+uw2 = ["-mm", "-1", "-G", "-O", "-Z"]
+bumpy = ["-mc", "-G", "-O", "-N"]
+bumpyz = ["-mc", "-G", "-O", "-N", "-Z"]
+
+# types: decl is the declarator with %s for the name; cls i (integer up to 16 bits),
+# l (long), p (pointer; elem what it points to), sp (pointer to struct), ar (array of elem),
+# f (pointer to function), fa (array of them)
+[types]
+c   = { decl = "char %s",                       cls = "i", size = 1 }
+uc  = { decl = "unsigned char %s",              cls = "i", size = 1 }
+i   = { decl = "int %s",                        cls = "i", size = 2 }
+u   = { decl = "unsigned %s",                   cls = "i", size = 2 }
+l   = { decl = "long %s",                       cls = "l", size = 4 }
+ul  = { decl = "unsigned long %s",              cls = "l", size = 4 }
+np  = { decl = "int near *%s",                  cls = "p", elem = "i", size = 2 }
+ncp = { decl = "char near *%s",                 cls = "p", elem = "c", size = 2 }
+nup = { decl = "unsigned char near *%s",        cls = "p", elem = "uc", size = 2 }
+fp  = { decl = "int far *%s",                   cls = "p", elem = "i", size = 4 }
+cp  = { decl = "char far *%s",                  cls = "p", elem = "c", size = 4 }
+up  = { decl = "unsigned char far *%s",         cls = "p", elem = "uc", size = 4 }
+lp  = { decl = "long far *%s",                  cls = "p", elem = "l", size = 4 }
+upp = { decl = "unsigned char far *far *%s",    cls = "p", elem = "up", size = 4 }
+nsp = { decl = "struct S near *%s",             cls = "sp", elem = "S", size = 2 }
+fsp = { decl = "struct S far *%s",              cls = "sp", elem = "S", size = 4 }
+nqp = { decl = "struct Q near *%s",             cls = "sp", elem = "Q", size = 2 }
+fqp = { decl = "struct Q far *%s",              cls = "sp", elem = "Q", size = 4 }
+ca  = { decl = "char %s[10]",                   cls = "ar", elem = "c" }
+uca = { decl = "unsigned char %s[10]",          cls = "ar", elem = "uc" }
+ia  = { decl = "int %s[8]",                     cls = "ar", elem = "i" }
+ua  = { decl = "unsigned %s[8]",                cls = "ar", elem = "u" }
+la  = { decl = "long %s[8]",                    cls = "ar", elem = "l" }
+pa  = { decl = "unsigned char far *%s[8]",      cls = "ar", elem = "up" }
+sa  = { decl = "struct S %s[8]",                cls = "ar", elem = "S" }
+qa  = { decl = "struct Q %s[8]",                cls = "ar", elem = "Q" }
+ra  = { decl = "struct R %s[8]",                cls = "ar", elem = "R" }
+m8  = { decl = "unsigned char %s[5][8]",        cls = "m", elem = "uc", size = 40 }
+m4  = { decl = "unsigned char %s[5][4]",        cls = "m", elem = "uc", size = 20 }
+m5  = { decl = "unsigned char %s[5][5]",        cls = "m", elem = "uc", size = 25 }
+mi  = { decl = "int %s[5][8]",                  cls = "m", elem = "i", size = 80 }
+fwp = { decl = "struct W far *%s",              cls = "wp", elem = "W", size = 4 }
+st  = { decl = "struct S %s",                   cls = "st", elem = "S", size = 14 }
+fn  = { decl = "void (*%s)()",                  cls = "f" }
+fa  = { decl = "void (*%s[8])()",               cls = "fa" }
+
+# storages and the type classes each takes.  g: static data (an extern global; a static, a
+# member of a global struct or an element at a constant index is the same fixup); a: in the
+# frame (an auto or a parameter: SI and DI are kept busy, so it never lands there); r: in SI
+# or DI.
+[storages]
+g = ["i", "l", "p", "sp", "ar", "m", "wp", "st", "f", "fa"]
+a = ["i", "l", "p", "sp", "ar", "wp", "st", "f"]
+r = ["i", "p", "sp"]
+
+# types that can be in a register (int-sized: RULES.md N-002)
+[registers]
+types = ["i", "u", "np", "ncp", "nup", "nsp", "nqp"]
+
+# relative weights when a variable is drawn (1 when not here)
+[weights.types]
+uc = 4
+i = 4
+u = 2
+up = 3
+fp = 2
+nup = 2
+np = 2
+fsp = 3
+nsp = 2
+uca = 3
+ia = 2
+sa = 2
+ul = 0.5
+lp = 0.5
+upp = 0.5
+ra = 0.5
+
+[weights.storages]
+g = 3
+a = 3
+r = 1
+
+# the constants: one of each kind the code generator treats apart (0, 1, 2, -1, a power of
+# two, a byte, a word); a lookup puts the target's own in their place
+[constants]
+i = ["0", "1", "2", "-1", "5", "8", "300"]
+l = ["0L", "1L", "5L", "100000L", "327680L"]
+
+[ops]
+binary = ["+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>"]
+compare = ["==", "!=", "<", "<=", ">", ">="]
+unary = ["-", "~"]
+
+# the core: one fragment for each combination of simple operands, by form; a form with more
+# combinations than its cap is a seeded sample of cap (--cap replaces every cap)
+[core]
+copy = 14000           # place = place;            (one of the two a plain variable)
+copyp = 9000           # place = place;            (pointers, one a variable)
+copyx = 6000           # x[i] = y[j];  *p and p->m too
+hold_op = 14000        # place = $ op constant or variable;
+const = 5000           # place = constant;
+hold = 12000           # place = $;
+opassign_k = 12000     # place op= constant;
+opassign = 5000        # place op= variable or $;
+incdec = 1200          # place++;
+head_k = 9000          # if (place rel constant) {
+head = 14000           # if (place rel variable) {
+head_hold = 5000       # if ($ rel constant or place) {
+back = 9000            # do ... while (place rel constant or variable);
+arg = 3000             # f(..., place)
+arg_op = 14000         # f(..., place op constant)
+ret = 2500             # return place;
+ret_op_k = 8000        # return place op constant;
+ret_op = 12000         # return place op variable;
+ret_hold_k = 2000      # return $ op constant;
+ret_hold = 4000        # return $ op place;
+ret_rel = 3000         # return place rel constant;
+live = 26000           # any of these with the pointer in ES:BX or BX already
+same = 14000           # place = place op constant or variable;  (the same place)
+chain = 10000          # place = place = place, constant or $;
+grid = 7000            # any simple form on a table of two dimensions
+shift = 3000           # place op= 3, and place op 3 as a value or an argument
+padd = 6000            # pointer = pointer op constant or variable;
+stcopy = 60            # struct = struct;
+rop = 7000             # constant op place, as an argument, a value, a condition
+test = 8000            # if ((variable = place or $) rel constant) {
+mask = 5000            # if (place & constant) {
+leg = 2000             # ... && place rel constant or variable) {    (chars only)
+legback = 2000         # the same at a loop's end
+arg2 = 200             # f(..., constant, constant): one register for both
+point = 5000           # pointer = &place;
+select = 9000          # f(..., place rel constant ? x : y), return
+ret_wide = 600         # return place;  a char from an int function
+ret_byte = 20          # return constant;  from a char function
+call = 700             # f(n words); once the arguments are pushed
+switch = 400           # switch (place) {  with a jump table
+
+# the random part: forms and their relative weights (expressions to --depth)
+[forms]
+assign = 6
+opassign = 1
+head = 4
+back = 1
+arg = 4
+ret = 5

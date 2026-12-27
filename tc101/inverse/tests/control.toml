@@ -1,0 +1,683 @@
+# compiler.md, "Control flow, tail merging and jumps"
+
+[[probe]]
+id = "P-100"
+rules = ["N-012"]
+title = "-G: tails are merged only into a block that falls through to the join; without -G any two blocks reaching it"
+src = '''
+int r, x, y, a, b; void k(int);
+void f(void) { r = 0; for (;;) { if (x) { a = 1; k(5); continue; } if (y) { b = 1; k(5); continue; } break; } }
+'''
+checks = [
+  {v = "G", fn = "f", asm = '(?s)(call near ptr _k.*){2}'},
+  {v = "N", fn = "f", asm = '(?s)^(?!(.*call near ptr _k){2}).*$'},
+]
+[probe.variants.G]
+opts = ["-mc", "-G", "-O"]
+[probe.variants.N]
+opts = ["-mc", "-O"]
+
+[[probe]]
+id = "P-101"
+rules = ["R-172", "R-173", "R-176"]
+title = "if/else calling the same function shares one call; the ternary argument is one push"
+src = '''
+void f(int); int c, n, a;
+void s(void) { if (c) f(52); else f(n + 70); }
+void t(void) { f(c ? 52 : n + 70); }
+void u(void) { if (a == 1) f(1); else if (a == 2) f(2); else if (a == 3) f(3); else f(4); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "s", asm = '(?s)^(?!(.*call){2}).*call'},
+  {fn = "s", asm = 'push 52\njmp short'},
+  {fn = "t", asm = 'mov ax,52\n'},
+  {fn = "u", asm = '(?s)^(?!(.*call){2}).*call'},
+]
+
+[[probe]]
+id = "P-102"
+rules = ["R-174", "R-201"]
+title = "two switch cases ending in the same call share it; fallthrough shares the tail"
+src = '''
+void f(int); int x, v;
+void s(void) { switch (x) { case 1: v = 2; f(v); break; case 5: v = 3; f(v); break; case 9: v = 7; break; } }
+void t(void) { switch (x) { case 4: v = 90; case 6: v += 35; f(v); break; } }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "s", asm = '(?s)^(?!(.*call){2}).*call'},
+  {fn = "t", asm = '(?s)^(?!(.*call){2}).*call'},
+]
+
+[[probe]]
+id = "P-103"
+rules = ["R-177", "R-178"]
+title = "an identical final store is shared: the repeated x = 0 becomes a jump"
+src = '''
+int x, a, b, e;
+void s(void) { if (a) x = 0; else if (b) x = e; else x = 0; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "s", asm = '(?s)^(?!(.*mov word ptr DGROUP:_x,0){2}).*mov word ptr DGROUP:_x,0'},
+]
+
+[[probe]]
+id = "P-104"
+rules = ["R-184"]
+title = "guard then loop: for a simple while loop both forms come out the same size (the rule is not reproduced)"
+src = '''
+int *p; int n;
+void a(void) { if (p == 0) return; while (n) n--; }
+'''
+opts = ["-ms", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", sizediff = ["B", "A"], eq = 0},
+]
+[probe.variants.A]
+[probe.variants.B]
+src = '''
+int *p; int n;
+void a(void) { if (p != 0) { while (n) n--; } }
+'''
+
+[[probe]]
+id = "P-105"
+rules = ["R-186"]
+title = "&& with the success body first against its || form: the two returns in the other order, the same size"
+src = '''
+int a(int c) { if (c > 20 && c != 33) return c * 3; return 9; }
+'''
+opts = ["-ms", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", sizediff = ["B", "A"], eq = 0},
+  {fn = "a", differ = ["A", "B"]},
+]
+[probe.variants.A]
+[probe.variants.B]
+src = '''
+int a(int c) { if (c <= 20 || c == 33) return 9; return c * 3; }
+'''
+
+[[probe]]
+id = "P-106"
+rules = ["R-193"]
+title = "unreachable code after an if/else that returns in both arms is dropped, with a warning"
+src = '''
+int a(int c) { if (c) return 1; else return 2; return 3; }
+'''
+opts = ["-ms", "-1", "-G", "-O"]
+checks = [
+  {console = 'Unreachable code'},
+  {fn = "a", noasm = 'mov ax,3'},
+]
+
+[[probe]]
+id = "P-107"
+rules = ["R-195", "R-196", "R-197"]
+title = "an empty if keeps its test and emits no jump"
+src = '''
+unsigned char g, x; unsigned char f(void);
+void a(void) { if (g) ; }
+void b(void) { if ((x = f()) == 0) ; }
+'''
+opts = ["-ms", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'cmp byte ptr DGROUP:_g,0\npop bp'},
+  {fn = "b", asm = 'mov byte ptr DGROUP:_x,al\nor al,al\npop bp'},
+]
+
+[[probe]]
+id = "P-108"
+rules = ["R-198"]
+title = "x ? f() : (void)0 leaves a jump to the next instruction; if does not"
+src = '''
+void f(void); int x;
+void a(void) { x ? f() : (void)0; }
+void b(void) { if (x) f(); }
+'''
+opts = ["-ms", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'call near ptr _f\njmp short (@\d+@\d+)\n\1:'},
+  {fn = "b", noasm = 'jmp'},
+]
+
+[[probe]]
+id = "P-109"
+rules = ["R-199", "R-200"]
+title = "a one-case switch is cmp, je, jmp; if gives one jne"
+src = '''
+int x, r;
+void a(void) { switch (x) { case 3: r = 1; } }
+void b(void) { if (x == 3) r = 1; }
+'''
+opts = ["-ms", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'cmp ax,3\nje short @\d+@\d+\njmp short'},
+  {fn = "b", asm = 'cmp word ptr DGROUP:_x,3\njne short'},
+]
+
+[[probe]]
+id = "P-110"
+rules = ["R-202", "N-013"]
+title = "a jump table follows its function's code"
+src = '''
+int sw(int x) { switch (x) { case 0: return 10; case 1: return 20; case 2: return 30; case 3: return 40; case 4: return 50; } return 0; }
+'''
+opts = ["-mc", "-G", "-O"]
+checks = [
+  {fn = "sw", asm = 'jmp word ptr cs:@1@C\d+\[bx\]'},
+  {asmfile = '^@1@C\d+ label word$'},
+]
+
+[[probe]]
+id = "P-111"
+rules = ["R-204", "R-205", "R-206"]
+title = "loop shapes: for-step comma order kept; same init and step; a break folded into the test"
+src = '''
+struct N { char n; }; struct N *p; int A, B, i, step; int *q;
+void a(void) { register int k; for (k = 0; k < A; k++, q -= step) B++; }
+void b(void) { for (p->n++; p->n < 50; p->n++) B++; }
+void c(void) { while (A && B) i++; }
+void d(void) { while (A) { if (!B) break; i++; } }
+'''
+opts = ["-ms", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'inc si\nmov ax,word ptr DGROUP:_step'},
+  {fn = "b", asm = '^push bp\nmov bp,sp\njmp short (@2@\d+)\n(.*\n)*\1:\nmov bx,word ptr DGROUP:_p\ninc byte ptr \[bx\]'},
+  {fn = "c", differ = ["A", "B"]},
+]
+[probe.variants.A]
+[probe.variants.B]
+src = '''
+struct N { char n; }; struct N *p; int A, B, i, step; int *q;
+void c(void) { while (A) { if (!B) break; i++; } }
+'''
+
+[[probe]]
+id = "P-112"
+rules = ["N-014"]
+title = "a sparse switch (range over 3 x cases, 4 cases or more) scans a value table without -G; with -G it compares"
+src = '''
+int r;
+void s(int x) { switch (x) { case 1: r = 5; break; case 100: r = 6; break; case 200: r = 7; break; case 300: r = 8; break; } }
+'''
+checks = [
+  {v = "N", fn = "s", asm = 'cs:'},
+  {v = "G", fn = "s", noasm = 'cs:'},
+  {v = "G", fn = "s", asm = 'cmp ax,100|cmp bx,100'},
+]
+[probe.variants.N]
+opts = ["-ms", "-O"]
+[probe.variants.G]
+opts = ["-ms", "-G", "-O"]
+
+# Cross-jumping runs after jump optimisation (codegen/cgdriver.c:33-36, 52-55), so
+# the jumps it leaves are never threaded, merged or removed. The -S listing does not always
+# show its merges (N-015): these probes check the object code (hex, fixup bytes 00) where
+# merging decides the result. In medium model a far call is 9a00000000.
+
+[[probe]]
+id = "P-113"
+rules = ["R-170"]
+title = "statement order is kept, even for independent stores"
+src = '''
+int x, y;
+void a(void) { x = 1; y = 2; }
+void b(void) { y = 2; x = 1; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'mov word ptr DGROUP:_x,1\nmov word ptr DGROUP:_y,2'},
+  {fn = "b", asm = 'mov word ptr DGROUP:_y,2\nmov word ptr DGROUP:_x,1'},
+]
+
+[[probe]]
+id = "P-114"
+rules = ["R-171", "N-015"]
+title = "jmp short $+2: a block wholly equal to the tail of the block laid out after it keeps only its jump, to the next instruction"
+src = '''
+int x, y, b; void f(int); void g(void);
+void s(void) { if (x) { if (y) f(1); else g(); } else g(); }
+void t(void) { if (x) { b = 1; g(); } else g(); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "s", code = '^(..)*?6a019a000000004444eb07eb009a00000000'},
+  {fn = "t", code = '^(..)*?c70600000100eb009a00000000'},
+  {fn = "s", noasm = 'jmp short (@\d+@\d+)\n\1:'},
+]
+
+[[probe]]
+id = "P-115"
+rules = ["R-175", "R-192"]
+title = "calls merge only when what follows matches; the merged blocks leave dead jmps in a row"
+src = '''
+int a, b, c, r; void f(int);
+void s(void) { if (a) { if (c) f(2); else f(3); r = 1; } else if (b) { f(4); r = 1; } }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "s", code = '^(?!(..)*?9a00000000(..)*?9a00000000)'},
+  {fn = "s", code = '^(..)*?6a03eb..eb..eb..'},
+  {v = "B", fn = "s", code = '^(..)*?9a00000000(..)*?9a00000000'},
+]
+[probe.variants.A]
+[probe.variants.B]
+src = '''
+int a, b, c, r; void f(int);
+void s(void) { if (a) { if (c) f(2); else f(3); r = 1; } else if (b) { f(4); } }
+'''
+
+[[probe]]
+id = "P-116"
+rules = ["R-179", "R-182"]
+title = "jcc L; ...; jmp X; L: jmp X: a block reduced to a jump by cross-jumping, never threaded"
+src = '''
+struct O { int x; }; struct O *f(int); int g(struct O *); int h(void); int c, d; struct O *item; void k(void);
+void s(void) { if (c) h(); item = f(0); while (!g(item)) item = f(0); }
+char t(int a) { if (a) { k(); if (c) k(); return 0; } else { d = 1; } return 0; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "s", code = '^(..)*?74079a00000000eb02eb006a009a00000000'},
+  {fn = "t", code = '^(..)*?74079a00000000eb08eb06'},
+  {v = "B", fn = "u", code = '^(..)*?740ec70600000200c70600000100eb08ebf6'},
+]
+[probe.variants.A]
+[probe.variants.B]
+opts = ["-mm", "-1", "-O"]
+src = '''
+int a, b, c, r, w;
+void u(void) { if (c) { if (a) { b = 2; r = 1; } else r = 1; } else w = 5; }
+'''
+
+[[probe]]
+id = "P-117"
+rules = ["R-177", "R-180", "R-194", "N-017"]
+title = "equal trailing stores in both arms give the bytes of one copy after the if/else; a test never merges"
+src = '''
+int a, b, c, x, y, z, w; void k(void);
+void s(void) { if (a) { x = 1; z = 3; w = 4; } else { y = 2; z = 3; w = 4; } }
+void t(void) { if (a) { c = 1; if (b) k(); } else { c = 2; if (b) k(); } }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "s", same = ["A", "B"]},
+  {fn = "t", sizediff = ["A", "B"], eq = 7},
+  {fn = "t", code = '^(..)*?833e000000(..)*?833e000000(..)*?833e000000'},
+]
+[probe.variants.A]
+[probe.variants.B]
+src = '''
+int a, b, c, x, y, z, w; void k(void);
+void s(void) { if (a) x = 1; else y = 2; z = 3; w = 4; }
+void t(void) { if (a) c = 1; else c = 2; if (b) k(); }
+'''
+
+[[probe]]
+id = "P-118"
+rules = ["R-181"]
+title = "the first assignment and the loop step share the call: a jump from the first push into the call"
+src = '''
+struct O { int x; int y; }; struct O *f(int *); int c; struct O *cur, *a;
+void s(void) { cur = f(&a->x); while (c > 2 && cur) cur = f(&cur->y); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "s", code = '^558becff360000eb06a100004040509a00000000'},
+]
+
+[[probe]]
+id = "P-119"
+rules = ["R-183", "N-016"]
+title = "unsigned long early return against the nested block: jb/ja against ja/jne, the same size"
+src = '''
+unsigned long ul; void k(void);
+void a(void) { if (ul > 1000) return; k(); }
+void b(void) { if (ul <= 1000) { k(); } }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'cmp word ptr DGROUP:_ul\+2,0\njb short @\d+@\d+\nja short'},
+  {fn = "b", asm = 'cmp word ptr DGROUP:_ul\+2,0\nja short @\d+@\d+\njne short'},
+  {fn = "a", size = 27},
+  {fn = "b", size = 27},
+]
+
+[[probe]]
+id = "P-120"
+rules = ["R-185"]
+title = "how a guard is written changes the byte test: cmp byte against a widened load"
+src = '''
+char *ptr; char g; unsigned char u; void k(void);
+void a(void) { if (ptr != 0 && g) k(); }
+void b(void) { if (ptr == 0 || !g) return; k(); }
+void c(void) { if (ptr == 0 || !u) return; k(); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'cmp byte ptr DGROUP:_g,0'},
+  {fn = "b", asm = 'mov al,byte ptr DGROUP:_g\ncbw\nor ax,ax'},
+  {fn = "c", asm = 'mov al,byte ptr DGROUP:_u\nmov ah,0\nor ax,ax'},
+]
+
+[[probe]]
+id = "P-121"
+rules = ["R-187", "R-190"]
+title = "a reachable final return 0 is shared: each early return 0 becomes jcc +2; jmp short"
+src = '''
+int a, b; void k(void);
+char s(void) { if (a) return 0; k(); if (b) return 0; k(); return 0; }
+char t(void) { if (a) return 0; k(); if (b) return 0; k(); return 1; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "s", code = '^558bec833e0000007402eb139a00000000833e0000007402eb059a00000000b0005dcb$'},
+  {fn = "t", code = '^(..)*?b000eb(..)*?b000eb'},
+]
+
+[[probe]]
+id = "P-122"
+rules = ["R-188"]
+title = "return 0 in switch cases: a case jumps to a lone jmp before the shared tail; break threads and grows"
+src = '''
+int a, b; void k(void);
+char s(int x) { switch (x) { case 1: k(); return 0; case 2: a = 1; break; case 3: b = 1; return 0; } k(); return 0; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "s", code = '^(..)*?eb12eb10'},
+  {fn = "s", sizediff = ["B", "A"], eq = 3},
+]
+[probe.variants.A]
+[probe.variants.B]
+src = '''
+int a, b; void k(void);
+char s(int x) { switch (x) { case 1: k(); break; case 2: a = 1; break; case 3: b = 1; break; } k(); return 0; }
+'''
+
+[[probe]]
+id = "P-123"
+rules = ["R-189"]
+title = "an || whose body is a shared return 0 jumps to a one-instruction jmp; goto threads"
+src = '''
+int a, b; void k(void);
+char s(void) { k(); if (a || b) return 0; k(); return 0; }
+char t(void) { k(); if (a || b) goto out; k(); out: return 0; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "s", code = '^(..)*?7507833e0000007402eb05'},
+  {fn = "t", nocode = '^(..)*?eb'},
+]
+
+[[probe]]
+id = "P-124"
+rules = ["R-184"]
+title = "guard then loop: the guard's jcc goes straight to the loop test; 2 bytes shorter only when the block form ends in its own return"
+src = '''
+struct N { struct N *next; int v; }; int n;
+void a1(struct N *p) { if (p == 0) return; while (p->next) p = p->next; n = p->v; }
+int a2(struct N *p) { if (p == 0) return 0; while (p->v) { p->v--; n++; } return 1; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a1", code = '^558bec568b76060bf67504eb0d8b34833c00'},
+  {fn = "a1", sizediff = ["B", "A"], eq = 0},
+  {fn = "a2", sizediff = ["B", "A"], eq = 2},
+]
+[probe.variants.A]
+[probe.variants.B]
+src = '''
+struct N { struct N *next; int v; }; int n;
+void a1(struct N *p) { if (p != 0) { while (p->next) p = p->next; n = p->v; } }
+int a2(struct N *p) { if (p != 0) { while (p->v) { p->v--; n++; } return 1; } return 0; }
+'''
+
+[[probe]]
+id = "P-125"
+rules = ["R-186"]
+title = "&& success-first against its || form: same size for char, unsigned char and register-local shapes"
+src = '''
+int g;
+int a5(char c) { if (c > 8 && c < 90) return g; return 17; }
+char a6(char c) { if (c != 'x' && c > 'd') return c; return 'n'; }
+int a7(int c) { int t = g; if (c != 5 && t < 70) return t - c; return 250; }
+int a8(unsigned char c) { if (c >= 11 && c <= 60) return g - c; return 1; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a5", sizediff = ["B", "A"], eq = 0},
+  {fn = "a6", sizediff = ["B", "A"], eq = 0},
+  {fn = "a7", sizediff = ["B", "A"], eq = 0},
+  {fn = "a8", sizediff = ["B", "A"], eq = 0},
+  {fn = "a5", differ = ["A", "B"]},
+]
+[probe.variants.A]
+[probe.variants.B]
+src = '''
+int g;
+int a5(char c) { if (c <= 8 || c >= 90) return 17; return g; }
+char a6(char c) { if (c == 'x' || c <= 'd') return 'n'; return c; }
+int a7(int c) { int t = g; if (c == 5 || t >= 70) return 250; return t - c; }
+int a8(unsigned char c) { if (c < 11 || c > 60) return 1; return g - c; }
+'''
+
+[[probe]]
+id = "P-126"
+rules = ["R-200"]
+title = "grouped case labels compare AX twice; an || chain reloads the bitfield"
+src = '''
+struct B { unsigned q:3; unsigned r:5; }; struct B *b; void k(void);
+void s(void) { switch (b->q) { case 2: case 3: k(); } }
+void t(void) { if (b->q == 2 || b->q == 3) k(); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "s", asm = 'and ax,7\ncmp ax,2\nje short @\d+@\d+\ncmp ax,3\nje short'},
+  {fn = "t", asm = '(?s)mov al,byte ptr \[bx\]\nand ax,7\ncmp ax,2.*mov al,byte ptr \[bx\]\nand ax,7\ncmp ax,3'},
+]
+
+[[probe]]
+id = "P-127"
+rules = ["R-203"]
+title = "a forward goto gives the same bytes as the equivalent nested if"
+src = '''
+int x, y, z; void k(void);
+void s(void) { if (x) goto out; y = 1; if (z) k(); out: x = 2; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "s", same = ["A", "B"]},
+]
+[probe.variants.A]
+[probe.variants.B]
+src = '''
+int x, y, z; void k(void);
+void s(void) { if (!x) { y = 1; if (z) k(); } x = 2; }
+'''
+
+[[probe]]
+id = "P-128"
+rules = ["R-207", "R-208"]
+title = "while (f()) if (a <= b) break; puts the compare first; a comma-form far pointer test reloads"
+src = '''
+int f(void); int a, bb; char far *g(int); int n;
+void s(void) { while (f()) if (a <= bb) break; }
+void t(void) { char far *q; for (n = 9; q = g(n), q; n--) *q = 4; }
+void u(void) { char far *q; for (n = 9; (q = g(n)) != 0; n--) *q = 4; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "s", asm = '^push bp\nmov bp,sp\njmp short (@\d+@\d+)\n(@\d+@\d+):\nmov ax,word ptr DGROUP:_a\ncmp ax,word ptr DGROUP:_bb\njle short @\d+@\d+\n\1:\ncall far ptr _f\nor ax,ax\njne short \2'},
+  {fn = "t", asm = 'mov word ptr \[bp-2\],dx\nmov ax,word ptr \[bp-4\]\nor ax,word ptr \[bp-2\]'},
+  {fn = "u", asm = 'mov word ptr \[bp-2\],dx\nor ax,dx'},
+]
+
+[[probe]]
+id = "P-129"
+rules = ["N-015"]
+title = "line marks (-y, -v, and the -S listing) change cross-jumping: the object differs"
+src = '''
+int a, b, c, r, w;
+void u(void) { if (c) { if (a) { b = 2; r = 1; } else r = 1; } else w = 5; }
+'''
+checks = [
+  {fn = "u", sizediff = ["Y", "A"], eq = 6},
+  {fn = "u", same = ["Y", "V"]},
+  {fn = "u", asm = '(?s)(mov word ptr DGROUP:_r,1.*){2}'},
+]
+[probe.variants.A]
+opts = ["-mm", "-1", "-O"]
+[probe.variants.Y]
+opts = ["-mm", "-1", "-O", "-y"]
+[probe.variants.V]
+opts = ["-mm", "-1", "-O", "-v"]
+
+[[probe]]
+id = "P-130"
+rules = ["N-016"]
+title = "a forward jump of exactly +127 is not shortened: jne +3; jmp near 007Fh"
+src = '''
+int g, h, v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19;
+void f(int c) { register int i = c; if (g) { v0 = 1; v1 = 1; v2 = 1; v3 = 1; v4 = 1; v5 = 1; v6 = 1; v7 = 1; v8 = 1; v9 = 1; v10 = 1; v11 = 1; v12 = 1; v13 = 1; v14 = 1; v15 = 1; v16 = 1; v17 = 1; v18 = 1; v19 = 1; i++; i++; i++; i++; i++; i++; i++; } h = i; }
+'''
+opts = ["-ms", "-O"]
+checks = [
+  {fn = "f", code = '^558bec568b7604833e0000007503e97f00'},
+  {v = "B", fn = "f", code = '^558bec568b7604833e000000747e'},
+]
+[probe.variants.A]
+[probe.variants.B]
+src = '''
+int g, h, v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19;
+void f(int c) { register int i = c; if (g) { v0 = 1; v1 = 1; v2 = 1; v3 = 1; v4 = 1; v5 = 1; v6 = 1; v7 = 1; v8 = 1; v9 = 1; v10 = 1; v11 = 1; v12 = 1; v13 = 1; v14 = 1; v15 = 1; v16 = 1; v17 = 1; v18 = 1; v19 = 1; i++; i++; i++; i++; i++; i++; } h = i; }
+'''
+
+[[probe]]
+id = "P-131"
+rules = ["R-191"]
+title = "an explicit return x at the end of a then-block: no lone jump when the block holds more than the return (P-202 has the case that leaves one)"
+src = '''
+int a, b; void k(void);
+int s(int x) { if (a) { k(); return x; } else if (b) { k(); } return 0; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "s", nocode = '^(..)*?eb..eb'},
+]
+
+[[probe]]
+id = "P-200"
+rules = ["R-123", "N-018", "R-198"]
+title = "a value without effect at the end of an arm keeps its call out of the shared tail: ?: with (void)0, if/else with (void)0 or 0; alike"
+src = '''
+unsigned char a, b, c, d; void f(unsigned char);
+void t(void) { a >= b ? f(1) : (a & 1) ? (c ? f(1) : (f(3), (void)0)) : f(d ? 1 : 4); }
+'''
+opts = ["-mc", "-G", "-O"]
+checks = [
+  {v = "T", fn = "t", code = 'b00350e800004444eb13'},
+  {fn = "t", same = ["T", "I"]},
+  {fn = "t", same = ["T", "Z"]},
+  {fn = "t", sizediff = ["T", "N"], eq = 6},
+  {v = "N", fn = "t", nocode = '50e80000.*50e80000'},
+  {fn = "t", same = ["N", "NI"]},
+  {fn = "t", same = ["N", "B"]},
+  {fn = "t", same = ["N", "E"]},
+  {v = "Z", console = 'Code has no effect'},
+  {v = "I", noconsole = 'Code has no effect'},
+]
+[probe.variants.T]
+[probe.variants.I]
+src = '''
+unsigned char a, b, c, d; void f(unsigned char);
+void t(void) { if (a >= b) f(1); else if (a & 1) { if (c) f(1); else { f(3); (void)0; } } else f(d ? 1 : 4); }
+'''
+[probe.variants.Z]
+src = '''
+unsigned char a, b, c, d; void f(unsigned char);
+void t(void) { if (a >= b) f(1); else if (a & 1) { if (c) f(1); else { f(3); 0; } } else f(d ? 1 : 4); }
+'''
+[probe.variants.N]
+src = '''
+unsigned char a, b, c, d; void f(unsigned char);
+void t(void) { a >= b ? f(1) : (a & 1) ? (c ? f(1) : f(3)) : f(d ? 1 : 4); }
+'''
+[probe.variants.NI]
+src = '''
+unsigned char a, b, c, d; void f(unsigned char);
+void t(void) { if (a >= b) f(1); else if (a & 1) { if (c) f(1); else f(3); } else f(d ? 1 : 4); }
+'''
+[probe.variants.B]
+src = '''
+unsigned char a, b, c, d; void f(unsigned char);
+void t(void) { if (a >= b) f(1); else if (a & 1) { if (c) f(1); else { 0; f(3); } } else f(d ? 1 : 4); }
+'''
+[probe.variants.E]
+src = '''
+unsigned char a, b, c, d; void f(unsigned char);
+void t(void) { a >= b ? (f(1), (void)0) : (a & 1) ? (c ? (f(1), (void)0) : (f(3), (void)0)) : (f(d ? 1 : 4), (void)0); }
+'''
+
+[[probe]]
+id = "P-202"
+rules = ["R-191"]
+title = "a then-block ending in if (..) return K; return x; leaves a lone jmp before the else when the function ends in the same return x"
+src = '''
+int a, b; void k(int);
+int s(int x) { if (a > 3) { k(x); if (b) return 8; return x; } else k(x - 5); return x; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {v = "A", fn = "s", code = '^(..)*7405b80800eb11eb0d8bc6'},
+  {v = "B", fn = "s", nocode = '^(..)*?eb..eb'},
+  {v = "C", fn = "s", nocode = '^(..)*?eb..eb'},
+  {v = "C", fn = "s", code = '^(..)*7405b80800eb148bc6eb10'},
+  {fn = "s", sizediff = ["A", "B"], eq = 2},
+]
+[probe.variants.A]
+[probe.variants.B]
+src = '''
+int a, b; void k(int);
+int s(int x) { if (a > 3) { k(x); if (b) return 8; } else k(x - 5); return x; }
+'''
+[probe.variants.C]
+src = '''
+int a, b; void k(int);
+int s(int x) { if (a > 3) { k(x); if (b) return 8; return x; } else k(x - 5); return 90; }
+'''
+
+[[probe]]
+id = "P-203"
+rules = ["R-186"]
+title = "&& success-first and its || form are the same size, with one epilogue; two separate guards are 5 bytes longer"
+src = '''
+int lo, w;
+int a(int k) { if (lo + k > 40 && w != 77) return w - k; return 300; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", size = 34},
+  {fn = "a", sizediff = ["B", "A"], eq = 0},
+  {fn = "a", differ = ["A", "B"]},
+  {fn = "a", sizediff = ["C", "A"], eq = 5},
+  {v = "A", fn = "a", nocode = '5dcb.*5dcb'},
+  {v = "B", fn = "a", nocode = '5dcb.*5dcb'},
+  {v = "C", fn = "a", nocode = '5dcb.*5dcb'},
+  {v = "C", fn = "a", code = 'b82c01eb.*b82c01eb'},
+  {v = "B", fn = "a", nocode = 'b82c01.*b82c01'},
+]
+[probe.variants.A]
+[probe.variants.B]
+src = '''
+int lo, w;
+int a(int k) { if (lo + k <= 40 || w == 77) return 300; return w - k; }
+'''
+[probe.variants.C]
+src = '''
+int lo, w;
+int a(int k) { if (lo + k <= 40) return 300; if (w == 77) return 300; return w - k; }
+'''

@@ -1,0 +1,191 @@
+# compiler.md, "Pointers, memory model and far data"
+
+[[probe]]
+id = "P-160"
+rules = ["R-230", "R-231", "R-232"]
+title = "medium model: near globals, no ss: on stack arrays; argument forms of far pointers; 0L is two push 0"
+src = '''
+int g; void h(char far *);
+void a(void) { char x[4]; x[1] = 1; g = x[1] + g; h(x); }
+void b(void) { h("lit"); }
+void c(void) { h(0L); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'mov byte ptr \[bp-3\],1\n'},
+  {fn = "a", asm = 'add ax,word ptr DGROUP:_g\n'},
+  {fn = "a", noasm = 'ss:'},
+  {fn = "a", asm = 'push ss\nlea ax,word ptr \[bp-4\]\npush ax\n'},
+  {fn = "b", asm = 'push ds\npush offset DGROUP:s@\n'},
+  {fn = "c", code = '^558bec6a006a009a'},
+]
+
+[[probe]]
+id = "P-161"
+rules = ["R-233"]
+title = "a far function address argument under -Y is push seg; push offset, two fixups"
+src = '''
+void hf(void (far *)(void)); void ext(void); void cb(void) { }
+void a(void) { hf(cb); }
+void b(void) { hf(ext); }
+'''
+opts = ["-mm", "-1", "-G", "-O", "-Y"]
+checks = [
+  {fn = "a", asm = 'push seg _cb\npush offset _cb\n'},
+  {fn = "b", asm = 'push seg _ext\npush offset _ext\n'},
+  {fn = "a", code = '^558bec6800006800009a'},
+]
+
+[[probe]]
+id = "P-162"
+rules = ["R-234", "R-235"]
+title = "far pointers compare by offset for < and >=, both halves for == 0; subtraction divides with F_LDIV@"
+src = '''
+int g, r; char far *fp;
+struct P { char b[24]; }; struct P far *fq1, far *fq2;
+void a(char far *p) { if (p < fp) g = 1; if (p >= fp) g = 2; if (p == 0) g = 3; }
+void b(void) { r = fq1 - fq2; }
+void c(void) { r = (int)(fq1 - fq2) >> 3; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'mov ax,word ptr \[bp\+6\]\ncmp ax,word ptr DGROUP:_fp\njae'},
+  {fn = "a", asm = 'mov ax,word ptr \[bp\+6\]\ncmp ax,word ptr DGROUP:_fp\njb'},
+  {fn = "a", asm = 'mov ax,word ptr \[bp\+6\]\nor ax,word ptr \[bp\+8\]\njne'},
+  {fn = "b", asm = 'push 0\npush 24\nmov ax,word ptr DGROUP:_fq1\nxor dx,dx\nsub ax,word ptr DGROUP:_fq2\nsbb dx,0\npush dx\npush ax\ncall far ptr F_LDIV@\n'},
+  {fn = "c", asm = 'call far ptr F_LDIV@\nsar ax,3\n'},
+]
+
+[[probe]]
+id = "P-163"
+rules = ["R-236", "R-237"]
+title = "indexing a far byte array: pointer plus offset loads with les; the index's signedness changes the form"
+src = '''
+unsigned char far *fb; int x, y, w, r;
+int ii; unsigned uu; unsigned char far *fq;
+void a(void) { r = (fb + y * w)[x + 5]; }
+void b(void) { r = fb[y * w + x + 5]; }
+void c(void) { r = fq[ii - 1]; }
+void d(void) { r = fq[uu - 1]; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'les bx,dword ptr DGROUP:_fb\nadd bx,ax\nadd bx,word ptr DGROUP:_x\nmov al,byte ptr es:\[bx\+5\]'},
+  {fn = "b", asm = 'mov es,word ptr DGROUP:_fb\+2\nadd ax,word ptr DGROUP:_fb\nmov bx,ax\nmov al,byte ptr es:\[bx\+5\]'},
+  {fn = "c", asm = 'mov bx,word ptr DGROUP:_ii\nmov es,word ptr DGROUP:_fq\+2\nadd bx,word ptr DGROUP:_fq\nmov al,byte ptr es:\[bx-1\]'},
+  {fn = "d", asm = 'dec ax\nles bx,dword ptr DGROUP:_fq\nadd bx,ax\n'},
+]
+
+[[probe]]
+id = "P-164"
+rules = ["R-238", "R-239", "R-241"]
+title = "p += n adds to the offset in memory; p = p + 1 against p++; a = b = expr stores both from DX:AX"
+src = '''
+int n; int *ip; char far *fa, far *fb; char far *mk(void);
+void a(char far *p) { p += n; *p = 0; }
+void b(char far *p) { p = p + n; *p = 0; }
+void c(void) { int *p = ip; p = p + 1; ip = p; }
+void d(void) { int *p = ip; p++; ip = p; }
+void e(void) { fa = fb = mk(); }
+void f(void) { fa = mk(); fb = fa; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'mov ax,word ptr DGROUP:_n\nadd word ptr \[bp\+6\],ax\n'},
+  {fn = "b", asm = 'mov ax,word ptr \[bp\+8\]\nmov dx,word ptr \[bp\+6\]\nadd dx,word ptr DGROUP:_n\nmov word ptr \[bp\+6\],dx\nmov word ptr \[bp\+8\],ax\n'},
+  {fn = "c", asm = 'mov ax,si\ninc ax\ninc ax\nmov si,ax\n'},
+  {fn = "d", asm = 'inc si\ninc si\n'},
+  {fn = "e", asm = 'call far ptr _mk\nmov word ptr DGROUP:_fb,ax\nmov word ptr DGROUP:_fb\+2,dx\nmov word ptr DGROUP:_fa,ax\nmov word ptr DGROUP:_fa\+2,dx\n'},
+  {fn = "f", asm = 'mov ax,word ptr DGROUP:_fa\+2\nmov dx,word ptr DGROUP:_fa\n'},
+]
+
+[[probe]]
+id = "P-165"
+rules = ["R-240"]
+title = "tmp = *p++ in a used expression: the increment comes after the use; the comma form right after the load (an expression statement; P-205 has the other places)"
+src = '''
+int r; int far *gp;
+int a(int far *p) { int tmp; r = (tmp = *p++) + 1; gp = p; return tmp; }
+int b(int far *p) { int tmp; r = (tmp = *p, p++, tmp) + 1; gp = p; return tmp; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'les bx,dword ptr \[bp\+6\]\nmov ax,word ptr es:\[bx\]\nmov si,ax\ninc ax\nmov word ptr DGROUP:_r,ax\nadd word ptr \[bp\+6\],2\n'},
+  {fn = "b", asm = 'les bx,dword ptr \[bp\+6\]\nmov si,word ptr es:\[bx\]\nadd word ptr \[bp\+6\],2\n'},
+]
+
+[[probe]]
+id = "P-166"
+rules = ["R-242", "R-243", "R-244", "R-245"]
+title = "dos.h's MK_FP, FP_OFF, FP_SEG: segment evaluated first; FP_OFF drops a side-effect-free segment; FP_SEG of a near expression re-evaluates it"
+src = '''
+#include <dos.h>
+#include <string.h>
+#include <mem.h>
+unsigned f(void); unsigned fs(void); unsigned fo(void); char far *buf; unsigned ws, sg, of; int r; char s[10];
+void a(void) { buf = MK_FP(fs(), fo()); }
+void b(void) { buf = (char far *)(((unsigned long)fs() << 16) | fo()); }
+void c(void) { buf = MK_FP(ws = f(), 0); }
+void d(void) { register unsigned v; v = f(); ws = v; buf = MK_FP(v, 0); }
+void e(void) { r = FP_OFF(MK_FP(sg, of)); }
+void g(void) { r = FP_OFF(MK_FP(fs(), of)); }
+void h(void) { movedata(FP_SEG(s + strlen(s)), FP_OFF(s + strlen(s)), 0, 0, 4); }
+void i(void) { char *d = s + strlen(s); movedata(FP_SEG(d), FP_OFF(d), 0, 0, 4); }
+void j(void) { char loc[8]; movedata(FP_SEG(loc), FP_OFF(loc), 0, 0, 4); }
+'''
+opts = ["-mm", "-1", "-G", "-O", "-IC:\\INCLUDE"]
+checks = [
+  {fn = "a", asm = 'call far ptr _fs\npush ax\ncall far ptr _fo\nmov word ptr DGROUP:_buf,ax\npop ax\nmov word ptr DGROUP:_buf\+2,ax\n'},
+  {fn = "b", asm = 'call far ptr _fs\npush ax\ncall far ptr _fo\npop dx\n'},
+  {fn = "c", asm = 'call far ptr _f\nmov word ptr DGROUP:_ws,ax\nmov word ptr DGROUP:_buf,0\nmov word ptr DGROUP:_buf\+2,ax\n'},
+  {fn = "d", asm = 'mov word ptr DGROUP:_buf\+2,si\n'},
+  {fn = "e", asm = '^push bp\nmov bp,sp\nmov ax,word ptr DGROUP:_of\nmov word ptr DGROUP:_r,ax\npop bp\nret$'},
+  {fn = "g", asm = 'call far ptr _fs\nmov ax,word ptr DGROUP:_of\n'},
+  {fn = "h", asm = '(?s)(call far ptr _strlen.*){2}push ds\ncall far ptr _movedata'},
+  {fn = "i", asm = '(?s)^(?!(.*call far ptr _strlen){2}).*push si\npush ds\ncall far ptr _movedata'},
+  {fn = "j", asm = 'push ax\npush ss\ncall far ptr _movedata'},
+]
+
+[[probe]]
+id = "P-167"
+rules = ["R-246", "R-247"]
+title = "a DGROUP address as a number is the name's bytes without the fixup; a far function-pointer table recomputes the index"
+src = '''
+extern signed char tbl_[]; int c, r;
+void a(void) { r = ((signed char near *)0x0a35)[c]; }
+void b(void) { r = (tbl_ + 1)[c]; }
+int (far *tab[5])(int); int ix;
+void t(void) { if (tab[ix]) r = tab[ix](c); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", code = '^558bec8b1e00008a87350a98a300005dcb$'},
+  {fn = "b", code = '^558bec8b1e00008a87000098a300005dcb$'},
+  {fn = "t", asm = '(?s)(mov bx,word ptr DGROUP:_ix\nshl bx,2\n.*){2}call dword ptr DGROUP:_tab\[bx\]'},
+  {fn = "t", asm = 'mov ax,word ptr DGROUP:_tab\[bx\]\nor ax,word ptr DGROUP:_tab\[bx\+2\]'},
+]
+
+[[probe]]
+id = "P-205"
+rules = ["R-240", "N-019"]
+title = "*p++ increments before the load in a condition, a return, an argument or a ?: arm, after the use in an expression statement; the comma form loads first"
+src = '''
+int c, n; int far *q; void k(int);
+void st(int far *p) { int t; c = (t = *p++) + 1; n = t; }
+void cn(int far *p) { int t; if ((t = *p++) > n) c = t - 6; }
+void cm(int far *p) { int t; if ((t = *p, p++, t) > n) c = t - 6; }
+int rt(void) { return *q++; }
+void ar(int far *p) { k(*p++); }
+void tn(int far *p) { int t; c = n > 3 ? 70 : (t = *p++); }
+void tc(int far *p) { int t; c = n > 3 ? 70 : (t = *p, p++, t); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "st", code = 'c45e06268b07.*83460602'},
+  {fn = "cn", code = 'c45e0683460602268b07'},
+  {fn = "cm", code = 'c45e06268b3783460602'},
+  {fn = "rt", code = 'c41e00008306000002268b07'},
+  {fn = "ar", code = 'c45e068346060226ff37'},
+  {fn = "tn", code = 'c45e0683460602268b07'},
+  {fn = "tc", code = 'c45e06268b3783460602'},
+]

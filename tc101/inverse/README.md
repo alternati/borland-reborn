@@ -1,0 +1,76 @@
+# tc101/inverse: Turbo C++ 1.01 read backwards
+
+Decompiling a program built with Turbo C++ 1.01 means finding C that TCC.EXE turns into the
+given bytes. Exhume's `profiles/borland-tc101/compiler.md` collects what TCC does, learned
+from outside by byte-matching. This folder checks those rules against TCC's own code
+generator, recovered in [`../port`](../port/README.md), and goes the other way: from the machine
+code back to C, proved by compiling it.
+
+It reads TCC's source and calls its library, nothing else of this repository. It is experimental
+and in progress.
+
+## What there is
+
+| | |
+|---|---|
+| The rules against the source | [docs/RULES.md](docs/RULES.md): 233 rules, 171 confirmed, 31 refined, 11 corrected, 20 out of scope; 19 new rules. `make check` compiles 143 probes for them |
+| The inverse dictionary | [docs/DICTIONARY.md](docs/DICTIONARY.md): 220,000 fragments of C compiled for two option sets, lookup of bytes, and a cover of whole functions whose C is proved by compiling |
+| The decompiler | [docs/DECOMPILER.md](docs/DECOMPILER.md): a whole function to a C file that compiles by itself, and an object with its data to one C file that compiles to the same object, when every function is exact. How far it gets is under Results there |
+
+## Use
+
+```sh
+make check                                   # every probe in tests/ (tools/rulecheck.py)
+python3 tools/rulecheck.py P-015 P-100       # some of them; -v prints the compiler's messages
+python3 tools/probe.py -o "-mc -G -O" T.C    # one file: each function's asm, bytes, explain
+
+make dictionary                              # build/dict.sqlite (docs/DICTIONARY.md)
+make dictcheck                               # a small one: round trip, cover of tests/dict/known.c
+P=../../.venv/bin/python3
+$P tools/lookup.py --optset bumpyz --hex "8b46fe 0346fc 8946fa"   # ?? for a fixup byte
+$P tools/lookup.py --optset bumpyz --obj X.OBJ [--func _f]        # cover each function
+$P tools/lookup.py --optset uw2 --src T.C                        # compile, then cover
+
+$P tools/decompile.py --opts "-mc -G -O -Z" --obj X.OBJ [--func _f]   # whole functions to C
+                                             # --strings LIST: where strings begin, if known
+                                             # --constants LIST: "offset size" of 8087 numbers
+$P tools/decompile.py ... --whole                                     # the object as one C file
+make deccheck                                # the decompiler on hand-written functions
+```
+
+`tools/probe.py` disassembles with iced-x86 when it is installed; the checks need only
+Python 3.11 or later. The dictionary's tools and the decompiler need iced-x86 (`DICTPY` in the
+Makefile, by default this repository's `.venv`).
+
+## Dependencies
+
+- `TCC101_LIB`: the tc101 port's shared library (`../port`: `make shlib`), default
+  `../port/build/libtcc101.so`. `TCC101_ROOT`, the installed
+  Turbo C++ 1.01 that stands for `C:\` (for `<...>` headers), defaults to
+  `tc101/tcc/toolchain/TC101` beside the library's port.
+- TCC's source, for reading: `tc101/port/src` at commit 05b8df8
+  ([old-commits.tsv](../../docs/old-commits.tsv)), which docs/RULES.md cites as file:line.
+
+## Layout
+
+- `docs/RULES.md`: each compiler.md rule with its status, mechanism and probe; new rules.
+  `docs/DICTIONARY.md`: the inverse dictionary's design and numbers. `docs/DECOMPILER.md`: the
+  decompiler's.
+- `tests/*.toml`: the probes, as data ([tests/README.md](tests/README.md) has the format).
+  `tests/dict/known.c`: functions the dictionary check covers. `tests/decompile/*.c`:
+  hand-written functions for `make deccheck`.
+- `tools/tcclib.py`: the ctypes binding of libtcc101. `tools/probe.py`: compile and take
+  apart. `tools/rulecheck.py`: run the probes.
+- `tools/grammar.toml`, `tools/gendict.py`: the fragments and the generator.
+  `tools/dictlib.py`: OMF with fixup targets, the frame cut, the keys. `tools/lookup.py`:
+  look up and cover. `tools/fit.py`: the target's constants and variables into the C found,
+  and the joining of pieces. `tools/dictcheck.py`: `make dictcheck`.
+- `tools/decompile.py`: a function to C, its proof and the search. Its passes: `tools/objview.py`
+  (the object, the comparison), `tools/callwords.py` (the arguments of pascal calls),
+  `tools/lift.py` (instructions to statements), `tools/shape.py` (control flow), `tools/cgen.py`
+  (types, names and text), with `tools/headers.py` (what the library's headers say) and
+  `tools/kinds.py` (which types TCC cannot tell apart).
+  `tools/whole.py`: the functions of an object and its data as one C file, and
+  the comparison of the two objects. `tools/deccheck.py`: `make deccheck`, with
+  `tools/style.py` (one definition of each struct).
+- `build/` (not in git): the generated dictionaries.

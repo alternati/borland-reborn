@@ -1,0 +1,302 @@
+# compiler.md, "Types and widening"
+
+[[probe]]
+id = "P-060"
+rules = ["R-110", "R-113"]
+title = "parameter and return types show in the widening; a char return of a char call keeps AL"
+src = '''
+unsigned char b;
+void ki(int); void kc(char);
+void f(void) { ki(b); kc(b); }
+char rc(void) { return 5; }
+int ri(void) { return 5; }
+char cf(int);
+char pass(void) { return cf(0); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "f", asm = 'mov al,byte ptr DGROUP:_b\nmov ah,0\npush ax\ncall far ptr _ki'},
+  {fn = "f", asm = 'mov al,byte ptr DGROUP:_b\npush ax\ncall far ptr _kc'},
+  {fn = "rc", asm = 'mov al,5'},
+  {fn = "ri", asm = 'mov ax,5'},
+  {fn = "pass", asm = 'call far ptr _cf\ninc sp\ninc sp\npop bp'},
+]
+
+[[probe]]
+id = "P-061"
+rules = ["R-111", "R-112"]
+title = "a caller's widening shows the callee's return type; only !f() widens an unsigned char result"
+src = '''
+unsigned char uf(void);
+char cf(void);
+int r;
+void a(void) { r = !uf(); }
+void b(void) { r = !cf(); }
+void t1(void) { if (!uf()) r = 1; }
+void t2(void) { if (uf()) r = 1; }
+void t3(void) { if (uf() != 0) r = 1; }
+void t4(void) { if ((int)uf()) r = 1; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'mov ah,0\nneg ax\nsbb ax,ax\ninc ax'},
+  {fn = "b", asm = 'cbw\nneg ax\nsbb ax,ax\ninc ax'},
+  {fn = "t1", asm = 'mov ah,0\nor ax,ax'},
+  {fn = "t2", asm = 'or al,al'},
+  {fn = "t3", asm = 'or al,al'},
+  {fn = "t4", asm = 'or al,al'},
+]
+
+[[probe]]
+id = "P-062"
+rules = ["R-114", "R-115", "R-116"]
+title = "! against == 0 on bytes"
+src = '''
+unsigned char g; int r;
+void a(void) { if (!(g >> 1)) r = 1; }
+void b(void) { if ((g >> 1) == 0) r = 1; }
+void c1(char c) { if (!c) r = 1; }
+void c2(char c) { if (c == 0) r = 1; }
+void u1(unsigned char c) { if (c) r = 1; }
+void u2(unsigned char c) { if (!c) return; r = 1; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'or ax,ax'},
+  {fn = "b", asm = 'or al,al'},
+  {fn = "c1", asm = 'mov al,byte ptr \[bp\+6\]\ncbw\nor ax,ax'},
+  {fn = "c2", asm = 'cmp byte ptr \[bp\+6\],0'},
+  {fn = "u1", asm = 'cmp byte ptr \[bp\+6\],0'},
+  {fn = "u2", asm = 'mov al,byte ptr \[bp\+6\]\nmov ah,0\nor ax,ax'},
+]
+
+[[probe]]
+id = "P-063"
+rules = ["R-117", "R-118"]
+title = "mask tests: == 0 tests the byte, ! widens first"
+src = '''
+unsigned char g, c; int r;
+void a(void) { if ((g & 0x29) == 0) r = 1; }
+void b(void) { if (!(g & 0x29)) r = 1; }
+void d(void) { if (((c >> 3) & 1) == 0) r = 1; }
+void e(void) { if (!((c >> 3) & 1)) r = 1; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'test byte ptr DGROUP:_g,41'},
+  {fn = "b", asm = 'mov al,byte ptr DGROUP:_g\nmov ah,0\n'},
+  {fn = "d", asm = 'test al,1'},
+  {fn = "e", asm = 'test ax,1'},
+]
+
+[[probe]]
+id = "P-064"
+rules = ["R-119"]
+title = "x -= k against x = x - k; on a register int; g = g + -e against g += -e (BUMPY)"
+src = '''
+int g; int *p;
+void a(void) { g -= 4; }
+void b(void) { g = g - 4; }
+void c(void) { g = g + -p[1]; }
+void d(void) { g += -p[1]; }
+'''
+opts = ["-mc", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'sub word ptr DGROUP:_g,4'},
+  {fn = "b", asm = 'mov ax,word ptr DGROUP:_g\nadd ax,65532\nmov word ptr DGROUP:_g,ax'},
+  {fn = "c", asm = 'mov dx,word ptr DGROUP:_g\nadd dx,ax\nmov word ptr DGROUP:_g,dx'},
+  {fn = "d", asm = 'add word ptr DGROUP:_g,ax'},
+]
+
+[[probe]]
+id = "P-065"
+rules = ["R-119"]
+title = "y += 2 against y = y + 2 on a register int (BUMPY)"
+src = '''
+int g;
+void a(void) { register int y; y = g; y += 2; g = y; g = y; }
+void b(void) { register int y; y = g; y = y + 2; g = y; g = y; }
+'''
+opts = ["-mc", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'inc si\ninc si'},
+  {fn = "b", asm = 'mov ax,si\ninc ax\ninc ax\nmov si,ax'},
+]
+
+[[probe]]
+id = "P-066"
+rules = ["R-120"]
+title = "an increment in a ternary statement keeps the value; ++g goes through AL (BUMPY)"
+src = '''
+char g; int c;
+void a(void) { c ? g++ : (g = 0); }
+void b(void) { c ? ++g : (g = 0); }
+void d(void) { if (c) g++; else g = 0; }
+'''
+opts = ["-mc", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'inc byte ptr DGROUP:_g\nmov al,byte ptr DGROUP:_g'},
+  {fn = "b", asm = 'mov al,byte ptr DGROUP:_g\ninc al\nmov byte ptr DGROUP:_g,al'},
+  {fn = "d", asm = 'inc byte ptr DGROUP:_g\n(?!mov al)'},
+]
+
+[[probe]]
+id = "P-067"
+rules = ["R-121"]
+title = "assignment in a condition tests the register; as two statements the variable (BUMPY)"
+src = '''
+char f(void); void k(char *);
+void a(void) { char c; if ((c = f()) != 0) k(&c); }
+void b(void) { char c; c = f(); if (c) k(&c); }
+'''
+opts = ["-mc", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'mov byte ptr \[bp-1\],al\nor al,al'},
+  {fn = "b", asm = 'mov byte ptr \[bp-1\],al\ncmp byte ptr \[bp-1\],0'},
+]
+
+[[probe]]
+id = "P-068"
+rules = ["R-122"]
+title = "a local aggregate initialiser is copied from the file's own _DATA (BUMPY)"
+src = '''
+void k(char **);
+void f(void) { char *msg[1] = { "AAAAAA" }; k(msg); }
+'''
+opts = ["-mc", "-G", "-O"]
+checks = [
+  {seg = "_DATA", hex = "0400000041414141414100"},
+  {fn = "f", asm = 'mov ax,offset DGROUP:d@w\+0\npush ax\nmov cx,4\ncall near ptr N_SCOPY@'},
+]
+
+[[probe]]
+id = "P-069"
+rules = ["R-124"]
+title = "repeated calls in an else-if chain share one call"
+src = '''
+void f(void); int a;
+void g(void) { if (a == 1) a = 2; else if (a == 0x12) f(); else if (a == 0x1F) f(); }
+'''
+opts = ["-mc", "-G", "-O"]
+checks = [
+  {fn = "g", asm = '(?s)^(?!(.*call){2}).*call'},
+]
+
+[[probe]]
+id = "P-070"
+rules = ["R-125", "R-126"]
+title = "+= on a byte with a char right side works in memory; x = x + y loads; i++ on a byte local is inc byte"
+src = '''
+struct S { char pad; unsigned char x; }; struct S *p; char ch; int in;
+void a(void) { p->x += ch; }
+void b(void) { p->x = p->x + ch; }
+void c(void) { p->x += in; }
+void k(unsigned char *);
+void d(void) { unsigned char i; i = 0; i++; k(&i); }
+void e(void) { unsigned char i; i = 0; i = i + 1; k(&i); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'add byte ptr \[bx\+1\],al'},
+  {fn = "b", noasm = 'add byte ptr \['},
+  {fn = "c", noasm = 'add byte ptr \['},
+  {fn = "d", asm = 'inc byte ptr \[bp-1\]'},
+  {fn = "e", asm = 'inc al'},
+]
+
+[[probe]]
+id = "P-071"
+rules = ["R-127", "R-128"]
+title = "x - 1 on unsigned char is add al,0FFh, on char dec al; --g == 0 on a byte global"
+src = '''
+unsigned char u; char c; int r;
+void a(void) { u = u - 1; }
+void b(void) { u -= 1; }
+void d(void) { c = c - 1; }
+void e(void) { if (--u == 0) r = 1; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'add al,255'},
+  {fn = "b", asm = 'add al,255|dec byte ptr'},
+  {fn = "d", asm = 'dec al'},
+  {fn = "e", asm = 'mov al,byte ptr DGROUP:_u\nadd al,255\nmov byte ptr DGROUP:_u,al\nor al,al'},
+]
+
+[[probe]]
+id = "P-072"
+rules = ["R-129", "R-130"]
+title = "p->a[i]++ is inc byte; - K stays a subtraction only when the expression is unsigned"
+src = '''
+struct S { char pad; unsigned char a[4]; }; struct S *p; int i; unsigned char x, w; unsigned uw;
+void a(void) { p->a[i]++; }
+void b(void) { x = w + 0xE1; }
+void c(void) { x = w - 0x1F; }
+void d(void) { x = uw - 0x1F; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'inc byte ptr \[bx\+1\]'},
+  {fn = "b", asm = 'add al,225'},
+  {fn = "c", asm = 'add al,225'},
+  {fn = "d", asm = 'sub al,31'},
+]
+
+[[probe]]
+id = "P-073"
+rules = ["R-131", "R-132", "R-133"]
+title = "a (signed char) cast shows as cbw; unsigned mask compares unsigned; an always-true unsigned test is compiled"
+src = '''
+unsigned char b1; int lim, r, s; unsigned u;
+void a(void) { r = (signed char)b1 + lim; }
+void b(void) { if ((s & 0xFE00u) <= lim) r = 1; }
+void c(void) { if ((int)(s & 0xFE00u) <= lim) r = 1; }
+void d(void) { unsigned char b; for (b = 0; b < 9; b++) { if (b < 0) continue; r++; } }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'mov al,byte ptr DGROUP:_b1\ncbw'},
+  {fn = "b", asm = 'ja short'},
+  {fn = "c", asm = 'jg short'},
+  {fn = "d", asm = 'or al,al\njb short'},
+]
+
+[[probe]]
+id = "P-074"
+rules = ["R-134", "R-135"]
+title = "&= with an unsigned constant goes through AX, with ~ in memory; return !x against x == 0"
+src = '''
+int x; int g;
+void a(void) { x &= 0xFFDF; }
+void b(void) { x &= ~0x20; }
+int c(void) { register unsigned v; v = g; g = v; return !v; }
+int d(void) { register unsigned v; v = g; g = v; return v == 0; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'mov ax,word ptr DGROUP:_x\nand ax,-33|and ax,65503'},
+  {fn = "b", asm = 'and word ptr DGROUP:_x,-33|and word ptr DGROUP:_x,65503'},
+  {fn = "c", asm = 'mov ax,si\nneg ax\nsbb ax,ax\ninc ax'},
+  {fn = "d", asm = 'mov ax,1'},
+]
+
+[[probe]]
+id = "P-075"
+rules = ["R-136", "R-137", "R-138"]
+title = "long subtraction with an unsigned cast; int += (int)(long - long); += on a word global"
+src = '''
+unsigned char c; long l, lo, hi; int m; unsigned um; int i;
+void a(void) { l = 100L - (unsigned)c; }
+void b(void) { l = 100L - c; }
+void d(void) { m += (int)(hi - lo); }
+void e(void) { m += i; }
+void f(void) { um += i; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'xor dx,dx\nmov (ax|bx),100\nsub (ax|bx),(ax|bx)\nsbb dx,0'},
+  {fn = "b", asm = 'cwd'},
+  {fn = "d", asm = 'sub ax,word ptr DGROUP:_lo\nadd word ptr DGROUP:_m,ax'},
+  {fn = "e", asm = 'add word ptr DGROUP:_m,ax'},
+  {fn = "f", asm = 'add word ptr DGROUP:_um,ax'},
+]

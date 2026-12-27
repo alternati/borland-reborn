@@ -1,0 +1,97 @@
+# compiler.md, "Calls, prototypes and the library"
+
+[[probe]]
+id = "P-040"
+rules = ["R-080", "R-081"]
+title = "medium model: a call to a function defined earlier in the file is push cs; call near, to a later or other-file one a far call"
+src = '''
+void before(void) { }
+void after(void);
+void other(void);
+void f(void) { before(); after(); other(); }
+void after(void) { }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "f", asm = 'push cs\ncall near ptr _before\ncall far ptr _after\ncall far ptr _other'},
+]
+
+[[probe]]
+id = "P-041"
+rules = ["R-082", "R-083"]
+title = "an old-style declaration pushes an int as it is; a char prototype converts it"
+src = '''
+int x;
+void old();
+void proto(char);
+void f(void) { old(x); proto(x); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "f", asm = 'push word ptr DGROUP:_x\ncall far ptr _old'},
+  {fn = "f", asm = 'mov al,byte ptr DGROUP:_x\npush ax\ncall far ptr _proto'},
+]
+
+[[probe]]
+id = "P-042"
+rules = ["R-084"]
+title = "sizeof is unsigned; passed to an unsigned long parameter it is widened and pushed as two words"
+src = '''
+struct Rec { char c[26]; };
+void far *lalloc(unsigned long);
+void far *p;
+void f(void) { p = lalloc(sizeof(struct Rec)); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "f", asm = 'push 0\npush 26\ncall far ptr _lalloc'},
+]
+
+[[probe]]
+id = "P-043"
+rules = ["R-085", "R-086"]
+title = "struct assignment calls the struct-copy helper with the size in CX; long arithmetic calls the model's helpers"
+src = '''
+struct S { char c[9]; };
+struct S a, b;
+struct S far *fp;
+long la, lb;
+void f(void) { a = b; }
+void g(void) { *fp = a; }
+long m(void) { return la * lb; }
+long d(void) { return la / lb; }
+'''
+checks = [
+  {v = "M", fn = "g", asm = 'mov cx,9\ncall far ptr F_SCOPY@'},
+  {v = "M", fn = "m", asm = 'call far ptr F_LXMUL@'},
+  {v = "M", fn = "d", asm = 'call far ptr F_LDIV@'},
+  {v = "C", fn = "g", asm = 'mov cx,9\ncall near ptr N_SCOPY@'},
+  {v = "C", fn = "d", asm = 'call near ptr N_LDIV@'},
+]
+[probe.variants.M]
+opts = ["-mm", "-1", "-G", "-O"]
+[probe.variants.C]
+opts = ["-mc", "-G", "-O"]
+
+[[probe]]
+id = "P-044"
+rules = ["R-087", "R-088", "R-089"]
+title = "library inlines: abs, isdigit, outportb; atoi is atol"
+src = '''
+#include <stdlib.h>
+#include <ctype.h>
+#include <dos.h>
+int x, y;
+char c;
+void f(void) { y = abs(x); }
+void g(void) { if (isdigit(c)) y = 1; }
+void h(void) { outportb(0x3C8, c); }
+int i(char *s) { return atoi(s); }
+'''
+opts = ["-mm", "-1", "-G", "-O", "-IC:\\INCLUDE"]
+checks = [
+  {fn = "f", asm = 'cwd\nxor ax,dx\nsub ax,dx'},
+  {fn = "g", asm = 'test byte ptr DGROUP:__ctype\[bx\+1\],2'},
+  {fn = "h", asm = 'mov dx,968\nmov al,byte ptr DGROUP:_c\nout dx,al'},
+  {fn = "i", asm = 'call far ptr _atol'},
+]

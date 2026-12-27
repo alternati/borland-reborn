@@ -1,0 +1,96 @@
+# compiler.md, "Reloads and register reuse"
+
+[[probe]]
+id = "P-050"
+rules = ["R-101", "N-010"]
+title = "without -Z: a store through a pointer forgets values loaded from globals; within one statement and into an if body BX is kept"
+src = '''
+struct S { int a, b; };
+struct S *rec;
+void f(void) { if (rec->a) rec->b = 1; rec->a = 2; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "f", asm = 'mov bx,word ptr DGROUP:_rec\ncmp word ptr \[bx\],0\nje short @1@\d+\nmov word ptr \[bx\+2\],1\n@1@\d+:\nmov bx,word ptr DGROUP:_rec\nmov word ptr \[bx\],2'},
+]
+
+[[probe]]
+id = "P-051"
+rules = ["R-102"]
+title = "a direct store to a global keeps the register (no reload), even without -Z"
+src = '''
+unsigned char g, h, t;
+void k(void);
+void f(void) { g = t + 3; if ((g & 12) == h) k(); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "f", asm = 'mov byte ptr DGROUP:_g,al\nmov ah,0\nand ax,12|mov byte ptr DGROUP:_g,al\n(?!mov al,byte ptr DGROUP:_g)'},
+  {fn = "f", noasm = 'mov al,byte ptr DGROUP:_g'},
+]
+
+[[probe]]
+id = "P-052"
+rules = ["R-103", "N-010"]
+title = "a pointer kept in a parameter survives stores through it; one kept in a global is reloaded (without -Z)"
+src = '''
+struct S { int a, b, c; };
+struct S far *gp;
+void par(struct S far *p) { p->a = 1; p->b = 2; p->c = 3; }
+void glo(void) { gp->a = 1; gp->b = 2; gp->c = 3; }
+void arms(struct S far *p, int x) { if (x) p->a = 1; else p->b = 2; p->c = 3; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "par", asm = 'les bx,dword ptr \[bp\+6\]\nmov word ptr es:\[bx\],1\nmov word ptr es:\[bx\+2\],2\nmov word ptr es:\[bx\+4\],3'},
+  {fn = "glo", asm = '(les bx,dword ptr DGROUP:_gp\nmov word ptr es:.*\n){3}'},
+  {fn = "arms", asm = '@3@\d+:\nles bx,dword ptr \[bp\+6\]\nmov word ptr es:\[bx\+4\],3'},
+]
+
+[[probe]]
+id = "P-053"
+rules = ["R-104", "N-010"]
+title = "an early return makes the following code a jump target, which reloads; the nested form falls through and reuses ES:BX"
+src = '''
+struct S { int a, b; };
+void ret(struct S far *p) { if (p->a) return; p->b = 1; }
+void nest(struct S far *p) { if (!p->a) { p->b = 1; } }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "ret", asm = 'jne short @1@\d+\nles bx,dword ptr \[bp\+6\]\nmov word ptr es:\[bx\+2\],1'},
+  {fn = "nest", asm = 'jne short @2@\d+\nmov word ptr es:\[bx\+2\],1'},
+]
+
+[[probe]]
+id = "P-054"
+rules = ["R-106", "R-100"]
+title = "if (x != K) continue; makes the rest of the body a jump target (reload); the nested if does not"
+src = '''
+struct S { int a, b; };
+struct S far *p;
+int n;
+void cont(void) { int i; for (i = 0; i < n; i++) { if (p->a != 3) continue; p->b = 1; } }
+void nest(void) { int i; for (i = 0; i < n; i++) { if (p->a == 3) { p->b = 1; } } }
+'''
+opts = ["-mm", "-1", "-G", "-O", "-Z"]
+checks = [
+  {fn = "cont", asm = '(?s)(les bx,dword ptr DGROUP:_p.*){2}'},
+  {fn = "nest", asm = '(?s)^(?!(.*les bx,dword ptr DGROUP:_p){2}).*$'},
+]
+
+[[probe]]
+id = "P-055"
+rules = ["R-105"]
+title = "an empty if arm before else-if makes the next test a jump target (reload); one && condition reuses BX"
+src = '''
+struct S { int a, b, c; };
+struct S *p;
+void empty(void) { if (p->a == 1) { } else if (p->b == 2) p->c = 1; }
+void fold(void) { if (p->a != 1 && p->b == 2) p->c = 1; }
+'''
+opts = ["-mm", "-1", "-G", "-O", "-Z"]
+checks = [
+  {fn = "empty", asm = '(?s)(mov bx,word ptr DGROUP:_p.*){2}'},
+  {fn = "fold", asm = '(?s)^(?!(.*mov bx,word ptr DGROUP:_p){2}).*$'},
+]

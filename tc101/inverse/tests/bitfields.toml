@@ -1,0 +1,182 @@
+# compiler.md, "Bitfields"
+
+[[probe]]
+id = "P-140"
+rules = ["R-210"]
+title = "(w >> 6) & 7 in a condition is test ax,7; a bitfield read is shr, and, or ax,ax"
+src = '''
+struct S { unsigned a:6; unsigned x:3; unsigned b:7; }; struct S *p; unsigned w; void k(void);
+void s(void) { if ((w >> 6) & 7) k(); }
+void t(void) { if (p->x) k(); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "s", asm = 'shr ax,6\ntest ax,7\nje'},
+  {fn = "t", asm = 'shr ax,6\nand ax,7\nor ax,ax\nje'},
+]
+
+[[probe]]
+id = "P-141"
+rules = ["R-211", "R-212"]
+title = "bitfield reads: shift then mask; a byte load when the field fits in its unit's low byte; signed fields shl then sar"
+src = '''
+struct S { unsigned a:6; unsigned x:3; unsigned b:7; }; struct S *p; int r;
+struct T { unsigned lo:12; unsigned hi:4; }; struct T *t;
+struct M { unsigned l:2; unsigned m:4; }; struct M *mm;
+struct G { int s:3; int u:5; }; struct G *sg;
+void a(void) { r = p->x; }
+void b(void) { r = (*(unsigned *)p & 0x1C0) >> 6; }
+void c(void) { r = p->a; }
+void d(void) { r = t->hi; }
+void e(void) { r = mm->m; }
+void f(void) { r = sg->u; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'mov ax,word ptr \[bx\]\nshr ax,6\nand ax,7\n'},
+  {fn = "b", asm = 'mov ax,word ptr \[bx\]\nand ax,448\nshr ax,6\n'},
+  {fn = "c", asm = 'mov al,byte ptr \[bx\]\nand ax,63\nmov word ptr'},
+  {fn = "d", asm = 'mov al,byte ptr \[bx\+1\]\nshr ax,4\nand ax,15\n'},
+  {fn = "e", asm = 'mov al,byte ptr \[bx\]\nshr ax,2\nand ax,15\n'},
+  {fn = "f", asm = 'mov al,byte ptr \[bx\]\nshl ax,8\nsar ax,11\n'},
+]
+
+[[probe]]
+id = "P-142"
+rules = ["R-213", "R-214", "R-215"]
+title = "fields straddle bytes; a char after a 1-bit field is at +1; byte ops when the field fits in one byte"
+src = '''
+struct U { char c0; unsigned f1:5; unsigned f2:6; unsigned f3:7; char arr[3]; }; struct U *u;
+struct V { unsigned b:1; char arr[4]; }; struct V *v;
+struct S { unsigned a:6; unsigned x:3; unsigned b:7; }; struct S *p; int r;
+void a(void) { r = u->f3; }
+void b(void) { u->f2 = 0; }
+void c(void) { v->arr[0] = 1; r = sizeof(struct V); }
+void d(void) { v->b = 1; }
+void e(void) { v->b = 0; }
+void f(void) { p->x = 1; }
+void g(void) { p->a = 5; }
+void h(void) { r = sizeof(struct U); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'mov ax,word ptr \[bx\+2\]\nshr ax,3\nand ax,127\n'},
+  {fn = "b", asm = 'and word ptr \[bx\+1\],63519\n'},
+  {fn = "c", asm = 'mov byte ptr \[bx\+1\],1\nmov word ptr DGROUP:_r,5\n'},
+  {fn = "d", asm = 'or byte ptr \[bx\],1\n'},
+  {fn = "e", asm = 'and byte ptr \[bx\],254\n'},
+  {fn = "f", asm = 'and word ptr \[bx\],65087\nor word ptr \[bx\],64\n'},
+  {fn = "g", asm = 'and byte ptr \[bx\],192\nor byte ptr \[bx\],5\n'},
+  {fn = "h", asm = 'mov word ptr DGROUP:_r,7\n'},
+]
+
+[[probe]]
+id = "P-143"
+rules = ["R-216", "R-217"]
+title = "x > 0 on an unsigned bitfield is jbe; unsigned char bitfields are one byte and test or al,al"
+src = '''
+struct S { unsigned a:6; unsigned x:3; unsigned b:7; }; struct S *p; void k(void); int r;
+struct C { unsigned char c1:1; unsigned char c4:4; }; struct C *q;
+struct D { unsigned u1:1; unsigned u4:4; unsigned v4:4; }; struct D *d;
+void a(void) { if (p->x > 0) k(); }
+void b(void) { if (p->x != 0) k(); }
+void c(void) { if (q->c1) k(); r = sizeof(struct C); }
+void e(void) { if (d->u1) k(); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'or ax,ax\njbe short'},
+  {fn = "b", asm = 'or ax,ax\nje short'},
+  {fn = "c", asm = 'and ax,1\nor al,al\nje short'},
+  {fn = "c", asm = 'mov word ptr DGROUP:_r,1\n'},
+  {fn = "e", asm = 'and ax,1\nor ax,ax\nje short'},
+]
+
+[[probe]]
+id = "P-144"
+rules = ["R-218", "R-219"]
+title = "a stored value is always masked: char to a char bitfield, bitfield to bitfield masks twice; a cast keeps a doubled mask"
+src = '''
+struct C { unsigned char c1:1; unsigned char c4:4; }; struct C *q; char ch;
+struct D { unsigned u1:1; unsigned u4:4; unsigned v4:4; }; struct D *d;
+unsigned w; int x;
+void a(void) { q->c4 = ch; }
+void b(void) { d->v4 = d->u4; }
+void c(void) { w = ((unsigned)(x & 7) & 7) << 13; }
+void e(void) { w = ((x & 7) & 7) << 13; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'mov al,byte ptr DGROUP:_ch\nand ax,15\n'},
+  {fn = "b", asm = 'and ax,15\nand ax,15\n'},
+  {fn = "c", asm = 'and ax,7\nand ax,7\nshl ax,13'},
+  {fn = "e", asm = 'and ax,7\nshl ax,13'},
+]
+
+[[probe]]
+id = "P-145"
+rules = ["R-220"]
+title = "x = p->bitfield-- leaves an unbalanced push bx (push bx; push es through a far pointer)"
+src = '''
+struct S { unsigned a:6; unsigned x:3; unsigned b:7; }; struct S *p; struct S far *fp; int r, i;
+void a(void) { int t; t = p[i].x--; r = t; }
+void b(void) { r = fp->x--; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = '(?s)push bx\n.*or word ptr \[di\],ax'},
+  {fn = "a", noasm = 'pop bx'},
+  {fn = "b", asm = 'and ax,448\npush bx\npush es\nand word ptr es:\[bx\],65087'},
+  {fn = "b", noasm = 'pop (bx|es)'},
+]
+
+[[probe]]
+id = "P-146"
+rules = ["R-221"]
+title = "a mask macro with a ternary argument: mov al,1 / mov al,0 then and al,1; shl al,5; a real bitfield store and byte, shl ax, or"
+src = '''
+struct E { int pad; unsigned char b; }; struct E *e; int cond;
+#define SETB(v) e->b = e->b & 0xDF | ((v) & 1) << 5
+struct F { unsigned char lo:5; unsigned char hi:1; }; struct F *f;
+void a(void) { SETB(cond ? 1 : 0); }
+void c(void) { f->hi = cond; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'mov al,1\njmp short (@\d+@\d+)\n@\d+@\d+:\nmov al,0\n\1:\nand al,1\nshl al,5\n'},
+  {fn = "c", asm = 'and byte ptr \[bx\],223\nshl ax,5\nor byte ptr \[bx\],al\n'},
+]
+
+[[probe]]
+id = "P-147"
+rules = ["R-222"]
+title = "two bitfield-macro stores in an if/else share one store tail"
+src = '''
+unsigned ww; int a, n;
+#define SETF(v) ww = ww & 0xF87F | ((v) & 0xF) << 7
+void s(void) { if (a) SETF(n & 3); else SETF(n + 6); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "s", code = '^(?!(..)*?c1e007(..)*?c1e007)(..)*?c1e007'},
+  {fn = "s", code = '^(..)*?a10000250300eb..a10000050600250f00c1e007'},
+]
+
+[[probe]]
+id = "P-148"
+rules = ["R-223", "R-224"]
+title = "chained assignments into bitfields: a stray xor ax,ax; three deep stores an unset DX"
+src = '''
+struct G { unsigned b0:1; unsigned b1:1; unsigned b6:1; }; struct G s;
+struct O { unsigned f1:9; unsigned f2:7; }; struct O *o;
+void a(void) { s.b0 = s.b1 = s.b6 = 0; }
+void b(void) { s.b0 = s.b1 = 0; }
+void c(void) { o->f1 = o->f2 = 0; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'xor ax,ax\nshl dx,1\nor byte ptr DGROUP:_s,dl\n'},
+  {fn = "a", noasm = 'mov d[xl],'},
+  {fn = "b", asm = 'and byte ptr DGROUP:_s,253\nxor ax,ax\nand byte ptr DGROUP:_s,254\nor byte ptr DGROUP:_s,al\n'},
+  {fn = "c", asm = 'and word ptr \[bx\],65024\nor word ptr \[bx\],0\n'},
+]

@@ -1,0 +1,229 @@
+# compiler.md, "Expressions, operand order and constants"
+
+[[probe]]
+id = "P-080"
+rules = ["R-140", "R-141"]
+title = "a constant argument keeps its value as written; x - K on a signed int is x + (-K)"
+src = '''
+void ms(char *, int, unsigned);
+char buf[4]; int n, r;
+void a(void) { ms(buf, -1, n); }
+void b(void) { ms(buf, 0xFF, n); }
+void c(void) { r = n - 600; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'push -1|push 65535'},
+  {fn = "b", asm = 'push 255'},
+  {fn = "c", asm = 'add ax,-600|add ax,64936'},
+]
+
+[[probe]]
+id = "P-081"
+rules = ["R-142"]
+title = "~ constants: the zero test of a sum uses the add's flags; the spelled-out mask adds or ax,ax"
+src = '''
+int a, b, r;
+void t(void) { if ((a & ~0x1F) + (b & ~0x1F)) r = 1; }
+void u(void) { if ((a & 0xFFE0) + (b & 0xFFE0)) r = 1; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "t", asm = 'add ax,dx\nje short'},
+  {fn = "u", asm = 'add ax,dx\nor ax,ax\nje short'},
+]
+
+[[probe]]
+id = "P-082"
+rules = ["R-143"]
+title = "a constant on the right of | is an immediate; on the left it is loaded into DX"
+src = '''
+int i, r;
+void a(void) { r = (i + 0x23) | 0x900; }
+void b(void) { r = 0x900 | (i + 0x23); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'or ax,2304'},
+  {fn = "b", asm = 'mov dx,2304\nor dx,ax'},
+]
+
+[[probe]]
+id = "P-083"
+rules = ["R-144", "N-011"]
+title = "constants move to the end of an addition chain; a cast stops it"
+src = '''
+int a, c, r;
+void x(void) { r = a + 42 + c; }
+unsigned ua;
+void y(void) { r = (int)(ua + 42) + c; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "x", asm = 'add ax,word ptr DGROUP:_c\nadd ax,42'},
+  {fn = "y", asm = 'add ax,42\nadd ax,word ptr DGROUP:_c'},
+]
+
+[[probe]]
+id = "P-084"
+rules = ["R-145", "R-146"]
+title = "addition operand order is kept: a + (b << n) and (b << n) + a differ"
+src = '''
+int a, b, r; char *buf; int x, y; char cr;
+void p(void) { r = a + (b << 3); }
+void q(void) { r = (b << 3) + a; }
+void s(void) { cr = *(buf + (x + (y << 4))); }
+void t(void) { cr = *(buf + ((y << 4) + x)); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "p", differ = ["A", "B"]},
+  {fn = "s", differ = ["A", "B"]},
+]
+[probe.variants.A]
+[probe.variants.B]
+src = '''
+int a, b, r; char *buf; int x, y; char cr;
+void p(void) { r = (b << 3) + a; }
+void s(void) { cr = *(buf + ((y << 4) + x)); }
+'''
+
+[[probe]]
+id = "P-085"
+rules = ["R-147", "R-148"]
+title = "multiply operand order; x *= K loads K first"
+src = '''
+char a; int f(void); int r, x;
+void m1(void) { r = a * (f() - 0x40); }
+void m2(void) { r = (f() - 0x40) * a; }
+void k1(void) { x *= 5; }
+void k2(void) { x = x * 5; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "m1", asm = 'push ax\nmov al,byte ptr DGROUP:_a\ncbw\npop dx\nimul dx'},
+  {fn = "k1", asm = 'mov dx,5\nmov ax,word ptr DGROUP:_x\nimul dx'},
+  {fn = "k2", asm = 'mov ax,word ptr DGROUP:_x\nmov dx,5\nimul dx'},
+]
+
+[[probe]]
+id = "P-086"
+rules = ["R-149", "R-150"]
+title = "lx *= K against lx = lx * K; long arithmetic inside an int expression"
+src = '''
+long lx; int k0, m1, m2, r;
+void a(void) { lx *= 7; }
+void b(void) { lx = lx * 7; }
+void c(void) { r = k0 + (int)(((long)m1 * m2) / 300L); }
+'''
+opts = ["-mc", "-G", "-O"]
+checks = [
+  {fn = "a", differ = ["A", "B"]},
+  {fn = "c", asm = '(?s)call near ptr N_LXMUL@.*call near ptr N_LDIV@\nmov dx,word ptr DGROUP:_k0\nadd dx,ax'},
+]
+[probe.variants.A]
+[probe.variants.B]
+src = '''
+long lx; int k0, m1, m2, r;
+void a(void) { lx = lx * 7; }
+void c(void) { r = k0 + (int)(((long)m1 * m2) / 300L); }
+'''
+
+[[probe]]
+id = "P-087"
+rules = ["R-152", "R-153"]
+title = "chained assignment stores right to left; assignment evaluates the right side first"
+src = '''
+int *a, *b;
+struct W { int w; }; struct W *f(int); int i;
+void c(void) { *a = *b = 3; }
+void d(void) { f(i)->w = f(i)->w & 0x0F | 0x30; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "c", asm = 'mov bx,word ptr DGROUP:_b\nmov ax,3\nmov word ptr \[bx\],ax\nmov bx,word ptr DGROUP:_a'},
+  {fn = "d", asm = '(?s)call far ptr _f.*push ax.*call far ptr _f.*pop ax\nmov word ptr \[bx\],ax'},
+]
+
+[[probe]]
+id = "P-088"
+rules = ["R-154", "R-155"]
+title = "a redundant assignment leaves a doubled load; x = x; on a char local survives -O"
+src = '''
+int count, g; void k(char *);
+void a(void) { register int left; left = count; for (left = count; left; left--) g++; }
+void b(void) { char x; x = 1; k(&x); x = x; k(&x); }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'mov si,word ptr DGROUP:_count\nmov si,word ptr DGROUP:_count'},
+  {fn = "b", asm = 'mov al,byte ptr \[bp-1\]\nmov byte ptr \[bp-1\],al'},
+]
+
+[[probe]]
+id = "P-089"
+rules = ["R-156"]
+title = "g = g & ~bit goes through registers (not); g |= e is or [g],ax"
+src = '''
+int g, bit;
+void a(void) { g = g & ~bit; }
+void b(void) { g |= bit; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'not ax'},
+  {fn = "b", asm = 'or word ptr DGROUP:_g,ax'},
+]
+
+[[probe]]
+id = "P-090"
+rules = ["R-157", "R-158", "R-159"]
+title = "assignment inside a condition compares the register; as two statements the variable"
+src = '''
+int x, r, n, ok; int op(void); char far *fp; char far *gf(void);
+void a(void) { if ((x -= 9) > 75) r = 1; }
+void b(void) { x -= 9; if (x > 75) r = 1; }
+void c(void) { ok = (n = op()) != 30; }
+void d(void) { if ((fp = gf()) != 0) r = 1; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'sub word ptr DGROUP:_x,9\nmov ax,word ptr DGROUP:_x\ncmp ax,75'},
+  {fn = "b", asm = 'cmp word ptr DGROUP:_x,75'},
+  {fn = "c", asm = 'mov word ptr DGROUP:_n,ax\ncmp ax,30'},
+  {fn = "d", asm = 'or ax,dx'},
+]
+
+[[probe]]
+id = "P-091"
+rules = ["R-160", "R-161", "R-162"]
+title = "a call result compared with a byte field stays in AX; x++ then test compares the register; switch on a chained assignment"
+src = '''
+struct B { char p; unsigned char b; int m; }; struct B *p; int f(void); int r, n, c, a;
+void s(void) { int v; if ((v = f()) > p->b) r = v; }
+void t(void) { register int x; x = r; x++; if (x >= n) r = x; }
+void u(void) { register int x; x = r; if (++x >= n) r = x; }
+void w(void) { switch (a = p->m = c) { case 1: r = 1; break; case 2: r = 2; break; } }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "s", asm = 'mov dl,byte ptr \[bx\+1\]\nmov dh,0\ncmp ax,dx'},
+  {fn = "t", asm = 'inc si\ncmp si,word ptr DGROUP:_n'},
+  {fn = "u", asm = 'inc si\nmov ax,si\ncmp ax,word ptr DGROUP:_n'},
+  {fn = "w", asm = 'mov word ptr \[bx\+2\],ax\nmov word ptr DGROUP:_a,ax'},
+]
+
+[[probe]]
+id = "P-092"
+rules = ["R-151"]
+title = "split chained divisions keep the first quotient in a register variable; one expression pushes and pops it"
+src = '''
+int x, y, g;
+void a(void) { int c; c = x / 7; c -= y / 11; g = c; }
+void b(void) { int c; c = x / 7 - y / 11; g = c; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'idiv bx\nmov si,ax\n'},
+  {fn = "b", asm = 'idiv bx\npush ax\n(.*\n)*pop dx\n'},
+]

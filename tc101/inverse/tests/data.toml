@@ -1,0 +1,193 @@
+# compiler.md, "Names and public order" and "Data layout"
+
+[[probe]]
+id = "P-030"
+rules = ["R-040", "R-285"]
+title = "identifiers keep 32 characters (33 with the underscore)"
+src = '''
+int count_every_lighthouse_between_two_harbours = 1;
+'''
+opts = ["-mc", "-G", "-O"]
+checks = [
+  {public_at = ["_count_every_lighthouse_between_t", "_DATA", 0]},
+]
+
+[[probe]]
+id = "P-031"
+rules = ["R-042", "R-043"]
+title = "publics are listed by descending name key, ties in reverse order of first sight; a prototype is a sighting"
+# keys (c0 + 256*c1 + 8*c[n-2] + 64*n) & 1023: abc 561, ab 489, af 489, ca 251, ba 242
+src = '''
+void ab(void) { }
+void ba(void) { }
+void abc(void) { }
+void ca(void) { }
+'''
+opts = ["-mc", "-G", "-O"]
+checks = [
+  {v = "A", public_order = ["_abc", "_ab", "_ca", "_ba"]},
+  {v = "T", public_order = ["_af", "_ab"]},
+  {v = "P", public_order = ["_ab", "_af"]},
+]
+[probe.variants.A]
+[probe.variants.T]
+src = '''
+void ab(void) { }
+void af(void) { }
+'''
+[probe.variants.P]
+src = '''
+void af(void);
+void ab(void) { }
+void af(void) { }
+'''
+
+[[probe]]
+id = "P-032"
+rules = ["R-050", "R-052", "R-056"]
+title = "_DATA: initialised data in definition order, not aligned between items, a local array's initialiser where its function is, then the literal pool"
+src = '''
+char t[3] = { 1, 2, 3 };
+int x = 5;
+void k(char *, char *);
+void f(void) { char n[3] = "00"; k(n, "lit"); }
+int y = 7;
+'''
+opts = ["-ms", "-G", "-O"]
+checks = [
+  {seg = "_DATA", hex = "010203050030300007006c697400"},
+  {asmfile = '^_DATA segment word public .DATA.$'},
+]
+
+[[probe]]
+id = "P-033"
+rules = ["R-053"]
+title = "if (0) f(\"...\") emits no code but keeps the literal in the pool"
+src = '''
+void k(char *);
+void f(void) { if (0) k("dead"); }
+'''
+opts = ["-ms", "-G", "-O"]
+checks = [
+  {seg = "_DATA", hex = "6465616400"},
+  {fn = "f", noasm = 'call'},
+]
+
+[[probe]]
+id = "P-034"
+rules = ["R-059", "R-061", "R-062", "R-063"]
+title = "_BSS: file-scope data by ascending name key, words at even offsets; a public is a PUBDEF in _BSS, not a COMDEF"
+src = '''
+char ca;
+int ab;
+static char bb;
+int ba;
+'''
+opts = ["-ms", "-G", "-O"]
+checks = [
+  {public_at = ["_ba", "_BSS", 0]},
+  {public_at = ["_ca", "_BSS", 2]},
+  {public_at = ["_ab", "_BSS", 4]},
+  {no_comdef = true},
+  {v = "T", public_at = ["_af", "_BSS", 0]},
+  {v = "T", public_at = ["_ab", "_BSS", 2]},
+]
+[probe.variants.A]
+[probe.variants.T]
+src = '''
+int af;
+int ab;
+'''
+
+[[probe]]
+id = "P-035"
+rules = ["R-066"]
+title = "each far variable gets its own segment FILE<n>_FAR (class FAR_DATA, paragraph aligned), in definition order"
+src = '''
+int far fa = 1;
+char far fb[3] = { 1, 2, 3 };
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {asmfile = '^T5_FAR segment para public .FAR_DATA.$'},
+  {asmfile = '^T6_FAR segment para public .FAR_DATA.$'},
+  {public_at = ["_fa", "T5_FAR", 0]},
+  {public_at = ["_fb", "T6_FAR", 0]},
+]
+
+[[probe]]
+id = "P-036"
+rules = ["R-066"]
+title = "an uninitialised far definition after an extern declaration of the same name comes out as near data"
+src = '''
+extern int far fx;
+int far fx;
+int far fy;
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {public_at = ["_fx", "_BSS", 0]},
+  {public_at = ["_fy", "T6_FAR", 0]},
+]
+
+[[probe]]
+id = "P-037"
+rules = ["R-067", "R-068", "R-069"]
+title = "constant index offsets fold into the displacement"
+src = '''
+struct R { char b[7]; };
+struct R tab[10];
+char m[3][3];
+int i, a, b;
+char f(void) { return tab[i - 1].b[0]; }
+char g(void) { return m[a + 1][b + 1]; }
+'''
+opts = ["-ms", "-G", "-O"]
+checks = [
+  {fn = "f", asm = 'imul|mul'},
+  {fn = "f", asm = 'DGROUP:_tab\[bx-7\]'},
+  {fn = "g", asm = 'DGROUP:_m\[bx\+4\]'},
+]
+
+[[probe]]
+id = "P-038"
+rules = ["R-047", "R-048", "N-004"]
+title = "-d merges a literal only into bytes already in the pool: a later tail merges, an earlier one does not; \"\" takes the first NUL"
+src = '''
+char *a(void) { return "garden gate"; }
+char *b(void) { return "gate"; }
+char *c(void) { return ""; }
+'''
+opts = ["-ms", "-G", "-O", "-d"]
+checks = [
+  {seg = "_DATA", hex = "67617264656e206761746500"},
+  {fn = "b", asm = 'mov ax,offset DGROUP:s@\+7'},
+  {fn = "c", asm = 'mov ax,offset DGROUP:s@\+11'},
+]
+
+[[probe]]
+id = "P-039"
+rules = ["N-005"]
+title = "floating constants share one copy in the pool even without -d"
+src = '''
+double a(void) { return 1.5; }
+double b(void) { return 1.5; }
+'''
+opts = ["-ms", "-G", "-O"]
+checks = [
+  {seg = "_DATA", hex = "0000c03f"},
+]
+
+[[probe]]
+id = "P-180"
+rules = ["R-060", "R-040"]
+title = "the _BSS key is the key of the name cut to 32 characters (cut: 896, full: 512, ac: 745)"
+src = '''
+int xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxabqqqqqqqq;
+int ac;
+'''
+opts = ["-ms", "-G", "-O"]
+checks = [
+  {public_at = ["_ac", "_BSS", 0]},
+  {public_at = ["_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxab", "_BSS", 2]},
+]

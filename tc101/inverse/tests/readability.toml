@@ -1,0 +1,251 @@
+# compiler.md, "Readability changes: what keeps the bytes" and "Porting"
+
+[[probe]]
+id = "P-190"
+rules = ["R-250", "R-251"]
+title = "an unused extern or prototype leaves no EXTDEF; an #include changes no code"
+src = '''
+#include <stdlib.h>
+extern int unused_var; void unused_fn(int); extern int used;
+int f(void) { return used + abs(used); }
+'''
+opts = ["-ms", "-G", "-O", "-IC:\\INCLUDE"]
+checks = [
+  {extdefs = ["_used"]},
+  {fn = "f", same = ["A", "B"]},
+]
+[probe.variants.A]
+[probe.variants.B]
+src = '''
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+extern int used;
+int f(void) { return used + abs(used); }
+'''
+
+[[probe]]
+id = "P-191"
+rules = ["R-252"]
+title = "a #define of a name is a sighting: it reorders a tie group of publics"
+# ab and af share the key 489 (P-031); ties come out in reverse order of first sight
+src = '''
+void ab(void) { }
+void af(void) { }
+'''
+opts = ["-ms", "-G", "-O"]
+checks = [
+  {v = "A", public_order = ["_af", "_ab"]},
+  {v = "B", public_order = ["_ab", "_af"]},
+]
+[probe.variants.A]
+[probe.variants.B]
+src = '''
+#define af af
+void ab(void) { }
+void af(void) { }
+'''
+
+[[probe]]
+id = "P-192"
+rules = ["R-255", "R-256"]
+title = "struct X; works and an undefined tag warns; a tag first named in a prototype has prototype scope"
+src = '''
+struct X; struct X *px; struct Y *py;
+struct X { int a; };
+int f(void) { return px->a; }
+'''
+opts = ["-ms", "-G", "-O"]
+checks = [
+  {console = 'Undefined structure .Y.'},
+  {noconsole = 'Error'},
+  {v = "B", console = 'Type mismatch in redeclaration of .f.'},
+]
+[probe.variants.A]
+[probe.variants.B]
+src = '''
+void f(struct Node *a);
+struct Node { int n; };
+void f(struct Node *a) { a->n = 0; }
+'''
+
+[[probe]]
+id = "P-193"
+rules = ["R-258", "R-259", "R-260"]
+title = "|= works in memory on an unsigned and on an int field alike when the right side is int (P-206: unsigned); byte views compile like a char field"
+src = '''
+struct S { unsigned u; int i; int arr[4]; int sc; }; struct S *p; int x;
+struct W { int value; }; struct W s[4];
+struct B { unsigned char lo; unsigned char hi; }; struct B b[4]; int r;
+void a(void) { p->u |= x; }
+void b2(void) { p->i |= x; }
+void c(int i) { r = (unsigned char)s[i].value; }
+void d(int i) { r = b[i].lo; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'or word ptr \[bx\],ax\n'},
+  {fn = "b2", asm = 'or word ptr \[bx\+2\],ax\n'},
+  {fn = "c", asm = 'mov al,byte ptr DGROUP:_s\[bx\]\nmov ah,0\n'},
+  {fn = "d", asm = 'mov al,byte ptr DGROUP:_b\[bx\]\nmov ah,0\n'},
+]
+
+[[probe]]
+id = "P-194"
+rules = ["R-260", "R-262"]
+title = "a scalar field and the array element at its offset, and a cast at the same address, give the same bytes; a different scaling does not"
+src = '''
+struct S { int a; int arr[4]; int b; }; struct S *p; struct S far *o; int r, i;
+void f(void) { r = p->b; }
+void g(void) { r = o->b; }
+void h(void) { r = p[i].b; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "f", same = ["A", "B"]},
+  {fn = "g", same = ["A", "B"]},
+  {fn = "h", differ = ["A", "B"]},
+]
+[probe.variants.A]
+[probe.variants.B]
+src = '''
+struct S { int a; int arr[4]; int b; }; struct S *p; struct S far *o; int r, i;
+void f(void) { r = p->arr[4]; }
+void g(void) { r = *(int far *)((char far *)o + 10); }
+void h(void) { r = ((int *)p)[i * 6 + 5]; }
+'''
+
+[[probe]]
+id = "P-195"
+rules = ["R-261"]
+title = "an anonymous union member is an error in C"
+src = '''
+struct S { union { int w; char c[2]; }; int x; };
+'''
+opts = ["-ms"]
+checks = [
+  {console = 'Error'},
+]
+
+[[probe]]
+id = "P-196"
+rules = ["R-264", "R-265", "R-266", "R-280"]
+title = "0x8000 is unsigned, 32768 long; a #define or enum of the literal compiles as the literal; constants fold"
+src = '''
+int i, r; void k(int);
+enum { TWO = 2, FLAG = 0x50 };
+void a(void) { if (i < 0x8000) r = 1; }
+void b(void) { if (i < 32768) r = 1; }
+void c(void) { k(TWO); r = sizeof(0x8000) + sizeof(32768); }
+void d(void) { k(FLAG | 2); }
+'''
+opts = ["-ms", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", differ = ["A", "A2"]},
+  {fn = "b", asm = 'cwd|or dx|cmp dx'},
+  {fn = "c", asm = 'push 2\n'},
+  {fn = "c", asm = 'mov word ptr DGROUP:_r,6\n'},
+  {fn = "d", asm = 'push 82\n'},
+  {fn = "a", same = ["A", "D"]},
+  {fn = "c", same = ["A", "D"]},
+]
+[probe.variants.A]
+[probe.variants.A2]
+src = '''
+int i, r; void k(int);
+void a(void) { if (i < 0x7FFF) r = 1; }
+'''
+[probe.variants.D]
+src = '''
+#define LIMIT 0x8000
+#define TWO 2
+int i, r; void k(int);
+void a(void) { if (i < LIMIT) r = 1; }
+void c(void) { k(TWO); r = sizeof(0x8000) + sizeof(32768); }
+'''
+
+[[probe]]
+id = "P-197"
+rules = ["R-267"]
+title = "a setter macro with a constant 0 compiles like x = x & 0xF00F (load, and, store), not like x &= 0xF00F; a shift by 0 costs shr ax,0"
+src = '''
+unsigned x, w; int r;
+void a(void) { x = x & 0xF00F | ((0) & 0xFF) << 4; }
+void b(void) { r = (w & 0x3F) >> 0; }
+'''
+opts = ["-ms", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", same = ["A", "B"]},
+  {fn = "b", asm = 'shr ax,0'},
+  {fn = "a", differ = ["A", "C"]},
+]
+[probe.variants.A]
+[probe.variants.B]
+src = '''
+unsigned x, w; int r;
+void a(void) { x = x & 0xF00F; }
+void b(void) { r = (w & 0x3F) >> 0; }
+'''
+[probe.variants.C]
+src = '''
+unsigned x;
+void a(void) { x &= 0xF00F; }
+'''
+
+[[probe]]
+id = "P-198"
+rules = ["R-269"]
+title = "the code segment is named after the file"
+src = { "GAME.C" = "int f(void) { return 1; }\n" }
+opts = ["-mm"]
+checks = [
+  {asmfile = 'GAME_TEXT\s+segment'},
+]
+
+[[probe]]
+id = "P-199"
+rules = ["R-281", "R-282", "R-286"]
+title = "structs are byte-aligned without -a; a function with no return leaves AX as it is; char is signed"
+src = '''
+struct S { char c; int i; }; int r; int g(void); char ch;
+void a(void) { r = sizeof(struct S); }
+int b(void) { g(); }
+void c(void) { r = ch; }
+'''
+opts = ["-ms", "-1", "-G", "-O"]
+checks = [
+  {fn = "a", asm = 'mov word ptr DGROUP:_r,3\n'},
+  {v = "P", fn = "a", asm = 'mov word ptr DGROUP:_r,4\n'},
+  {fn = "b", asm = 'call near ptr _g\npop bp\nret'},
+  {fn = "c", asm = 'mov al,byte ptr DGROUP:_ch\ncbw\n'},
+]
+[probe.variants.A]
+[probe.variants.P]
+opts = ["-ms", "-1", "-G", "-O", "-a"]
+
+[[probe]]
+id = "P-206"
+rules = ["R-258"]
+title = "|= on an int field is load/or/store when the right side is unsigned (or a constant from 8000h up), in memory when it is int; an unsigned field always in memory"
+src = '''
+struct S { int i; unsigned u; }; struct S *p; int x; unsigned y;
+void iu(void) { p->i |= y; }
+void ii(void) { p->i |= x; }
+void ic(void) { p->i |= (int)y; }
+void uu(void) { p->u |= y; }
+void ui(void) { p->u |= x; }
+void ih(void) { p->i |= 0x8000; }
+void il(void) { p->i |= 0x4000; }
+void au(void) { p->i += y; }
+'''
+opts = ["-mm", "-1", "-G", "-O"]
+checks = [
+  {fn = "iu", code = '8b070b0600008907'},
+  {fn = "ii", code = 'a100000907'},
+  {fn = "ic", code = 'a100000907'},
+  {fn = "uu", code = 'a10000094702'},
+  {fn = "ui", code = 'a10000094702'},
+  {fn = "ih", code = '8b070d00808907'},
+  {fn = "il", code = '810f0040'},
+  {fn = "au", code = '8b07030600008907'},
+]

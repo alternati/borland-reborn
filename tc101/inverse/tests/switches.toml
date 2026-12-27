@@ -1,0 +1,272 @@
+# compiler.md, "Switches" and "Compact model and stack checking (BUMPY.EXE)"
+# Format: tests/README.md.  A probe's checks come before its variant tables.
+
+[[probe]]
+id = "P-001"
+rules = ["R-001", "R-047"]
+title = "-d stores a repeated literal once, and merges a literal that is the tail of another"
+src = '''
+char *a(void) { return "garden gate"; }
+char *b(void) { return "gate"; }
+char *c(void) { return "garden gate"; }
+'''
+checks = [
+  {v = "A", seg = "_DATA", hex = "67617264656e206761746500"},
+  {v = "B", seg = "_DATA", hex = "67617264656e206761746500676174650067617264656e206761746500"},
+  {v = "C", seg = "_DATA", hex = "676174650067617264656e206761746500"},
+]
+[probe.variants.A]
+opts = ["-mm", "-1", "-G", "-O", "-d"]
+[probe.variants.B]
+opts = ["-mm", "-1", "-G", "-O"]
+[probe.variants.C]
+src = '''
+char *b(void) { return "gate"; }
+char *a(void) { return "garden gate"; }
+'''
+opts = ["-mm", "-1", "-G", "-O", "-d"]
+
+[[probe]]
+id = "P-002"
+rules = ["R-002", "R-004"]
+title = "-Y: a same-file far function's segment is a fixup, not CS"
+src = '''
+void f(void) { }
+void (far *p)(void);
+void g(void) { p = f; }
+void k(void (far *q)(void));
+void h(void) { k(f); }
+'''
+checks = [
+  {v = "A", fn = "g", asm = 'mov word ptr DGROUP:_p\+2,seg _f'},
+  {v = "B", fn = "g", asm = 'mov word ptr DGROUP:_p\+2,cs'},
+  {v = "A", fn = "h", asm = '^push seg _f\npush offset _f'},
+  {v = "B", fn = "h", asm = '^push cs$'},
+]
+[probe.variants.A]
+opts = ["-mm", "-1", "-G", "-O", "-Y"]
+[probe.variants.B]
+opts = ["-mm", "-1", "-G", "-O"]
+
+[[probe]]
+id = "P-003"
+rules = ["R-003", "R-006"]
+title = "without -Z a store through a pointer forces the pointer's reload; -Z keeps it"
+src = '''
+struct S { int a, b, c; };
+struct S *rec;
+struct S far *fp;
+void f(void) { rec->a = 1; rec->b = 2; rec->c = 3; }
+void g(void) { fp->a = 1; fp->b = 2; fp->c = 3; }
+'''
+checks = [
+  {v = "A", fn = "f", asm = '(mov bx,word ptr DGROUP:_rec\n.*\n){3}'},
+  {v = "B", fn = "f", asm = 'mov bx,word ptr DGROUP:_rec\n(mov word ptr \[bx.*\n){2}mov word ptr \[bx'},
+  {v = "A", fn = "g", asm = '(les bx,dword ptr DGROUP:_fp\n.*\n){3}'},
+  {v = "B", fn = "g", asm = 'les bx,dword ptr DGROUP:_fp\n(mov word ptr es:\[bx.*\n){2}mov word ptr es:\[bx'},
+]
+[probe.variants.A]
+opts = ["-mm", "-1", "-G", "-O"]
+[probe.variants.B]
+opts = ["-mm", "-1", "-G", "-O", "-Z"]
+
+[[probe]]
+id = "P-004"
+rules = ["R-005"]
+title = "-k-: no frame for a function without locals or parameters; -Y makes one again for far functions"
+src = '''
+int g;
+void f(void) { g = 1; }
+'''
+checks = [
+  {v = "A", fn = "f", asm = '^mov word ptr DGROUP:_g,1\nret$'},
+  {v = "B", fn = "f", asm = '^push bp\nmov bp,sp\nmov word ptr DGROUP:_g,1\npop bp\nret$'},
+  {v = "C", fn = "f", asm = '^push bp\nmov bp,sp\n'},
+  {v = "D", console = 'Overlays only supported in medium, large, and huge memory models'},
+]
+[probe.variants.A]
+opts = ["-mm", "-1", "-G", "-O", "-k-"]
+[probe.variants.B]
+opts = ["-mm", "-1", "-G", "-O", "-k-", "-Y"]
+[probe.variants.C]
+opts = ["-mm", "-1", "-G", "-O"]
+[probe.variants.D]
+opts = ["-mc", "-G", "-O", "-Y"]
+
+[[probe]]
+id = "P-005"
+rules = ["R-007"]
+title = "-N: stack check in every function, even one with no locals"
+src = '''
+int g;
+void f(void) { g = 1; }
+'''
+checks = [
+  {v = "A", fn = "f", asm = '^push bp\nmov bp,sp\ncmp word ptr __stklen,sp\nja short @1@\d+\ncall near ptr N_OVERFLOW@\n'},
+  {fn = "f", sizediff = ["A", "B"], eq = 9},
+]
+[probe.variants.A]
+opts = ["-mc", "-G", "-O", "-N"]
+[probe.variants.B]
+opts = ["-mc", "-G", "-O"]
+
+[[probe]]
+id = "P-006"
+rules = ["R-009"]
+title = "-a pads a jump table to an even offset in the file's code segment; #pragma option -a works mid-file"
+src = '''
+int g;
+void pre(void) { g = 1; }
+int sw(int x) { switch (x) { case 0: return 10; case 1: return 20; case 2: return 30; case 3: return 40; case 4: return 50; } return 0; }
+'''
+checks = [
+  {fn = "sw", sizediff = ["Ea", "E"], eq = 0},
+  {fn = "sw", sizediff = ["Oa", "O"], eq = 1},
+  {fn = "sw", same = ["Oa", "Op"]},
+  {fn = "sw", same = ["E", "Ep"]},
+]
+[probe.variants.E]
+opts = ["-mc", "-G", "-O"]
+[probe.variants.Ea]
+opts = ["-mc", "-G", "-O", "-a"]
+[probe.variants.Ep]
+opts = ["-mc", "-G", "-O"]
+src = '''
+int g;
+void pre(void) { g = 1; }
+#pragma option -a
+int sw(int x) { switch (x) { case 0: return 10; case 1: return 20; case 2: return 30; case 3: return 40; case 4: return 50; } return 0; }
+#pragma option -a-
+'''
+[probe.variants.O]
+opts = ["-mc", "-G", "-O"]
+src = '''
+char g;
+void pre(void) { g = 1; }
+int sw(int x) { switch (x) { case 0: return 10; case 1: return 20; case 2: return 30; case 3: return 40; case 4: return 50; } return 0; }
+'''
+[probe.variants.Oa]
+opts = ["-mc", "-G", "-O", "-a"]
+src = '''
+char g;
+void pre(void) { g = 1; }
+int sw(int x) { switch (x) { case 0: return 10; case 1: return 20; case 2: return 30; case 3: return 40; case 4: return 50; } return 0; }
+'''
+[probe.variants.Op]
+opts = ["-mc", "-G", "-O"]
+src = '''
+char g;
+void pre(void) { g = 1; }
+#pragma option -a
+int sw(int x) { switch (x) { case 0: return 10; case 1: return 20; case 2: return 30; case 3: return 40; case 4: return 50; } return 0; }
+#pragma option -a-
+'''
+
+[[probe]]
+id = "P-007"
+rules = ["R-010"]
+title = "-O- turns cross-jumping off: equal call tails stay separate"
+src = '''
+void f(int);
+void g(int a) { if (a) { f(1); f(2); } else { f(3); f(2); } }
+'''
+checks = [
+  {v = "A", fn = "g", asm = '(?s)^(?!(.*call){4}).*$'},
+  {v = "B", fn = "g", asm = '(?s)(.*call){4}'},
+]
+[probe.variants.A]
+opts = ["-mc", "-G", "-O"]
+[probe.variants.B]
+opts = ["-mc", "-G", "-O-"]
+
+[[probe]]
+id = "P-008"
+rules = ["R-011"]
+title = "compact model: a plain pointer is far, a literal argument is DS:offset, helpers are N_ near calls"
+src = '''
+char *p;
+void k(char *s);
+char rd(void) { return *p; }
+void h(void) { k("x"); }
+long la, lb;
+long m(void) { return la * lb; }
+'''
+checks = [
+  {v = "A", fn = "rd", asm = 'les bx,dword ptr DGROUP:_p\nmov al,byte ptr es:\[bx\]'},
+  {v = "A", fn = "h", asm = 'push ds\nmov ax,offset DGROUP:s@\npush ax\ncall near ptr _k'},
+  {v = "A", fn = "m", asm = 'call near ptr N_LXMUL@'},
+  {v = "S", fn = "rd", asm = 'mov bx,word ptr DGROUP:_p\nmov al,byte ptr \[bx\]'},
+  {fn = "rd", sizediff = ["A", "S"], eq = 1},
+]
+[probe.variants.A]
+opts = ["-mc", "-G", "-O"]
+[probe.variants.S]
+opts = ["-ms", "-G", "-O"]
+
+[[probe]]
+id = "P-009"
+rules = ["R-013"]
+title = "without -1 a constant argument is moved through AX (AL for a char), with -1 pushed"
+src = '''
+void k(int);
+void kc(char);
+void h(void) { k(5); kc(5); }
+'''
+checks = [
+  {v = "A", fn = "h", asm = 'mov ax,5\npush ax\ncall near ptr _k\ninc sp\ninc sp\nmov al,5\npush ax\ncall near ptr _kc'},
+  {v = "B", fn = "h", asm = 'push 5\ncall near ptr _k\ninc sp\ninc sp\npush 5\ncall near ptr _kc'},
+]
+[probe.variants.A]
+opts = ["-mc", "-G", "-O"]
+[probe.variants.B]
+opts = ["-mc", "-1", "-G", "-O"]
+
+[[probe]]
+id = "P-010"
+rules = ["R-014"]
+title = "two int copies against one long copy"
+src = '''
+int a[2], b[2];
+long la, lb;
+void f(void) { b[0] = a[0]; b[1] = a[1]; }
+void g(void) { lb = la; }
+'''
+opts = ["-mc", "-G", "-O"]
+checks = [
+  {fn = "f", asm = '^mov ax,word ptr DGROUP:_a\nmov word ptr DGROUP:_b,ax\nmov ax,word ptr DGROUP:_a\+2\nmov word ptr DGROUP:_b\+2,ax\n'},
+  {fn = "g", asm = 'mov ax,word ptr DGROUP:_la\+2\nmov dx,word ptr DGROUP:_la\nmov word ptr DGROUP:_lb,dx\nmov word ptr DGROUP:_lb\+2,ax\n'},
+  {fn = "g", size = 19},
+  {fn = "f", size = 17},
+]
+
+[[probe]]
+id = "P-201"
+rules = ["R-009"]
+title = "-a rounds struct sizes up to even: a 3-byte element becomes 4, its index two shifts instead of imul, one byte shorter; a plain array does not change"
+src = '''
+struct R { char h[8]; struct { unsigned char a, b, c; } m[2]; char t; }; extern struct R *r;
+struct F { char h[8]; unsigned char m[20][13][3]; }; extern struct F *q;
+int g;
+void f(int x, int y) { g = r[x].m[y].a; }
+void k(int x, int y) { g = q->m[x][y][0]; }
+'''
+opts = ["-mc", "-G", "-O"]
+checks = [
+  {v = "N", fn = "f", code = 'ba0f00f7ea.*ba0300f7ea'},
+  {v = "P", fn = "f", code = 'ba1200f7ea.*d1e0d1e0'},
+  {fn = "f", sizediff = ["N", "P"], eq = 1},
+  {fn = "k", same = ["N", "P"]},
+  {fn = "f", same = ["N", "D"]},
+]
+[probe.variants.N]
+[probe.variants.P]
+opts = ["-mc", "-G", "-O", "-a"]
+[probe.variants.D]
+opts = ["-mc", "-G", "-O", "-a"]
+src = '''
+#pragma option -a-
+struct R { char h[8]; struct { unsigned char a, b, c; } m[2]; char t; }; extern struct R *r;
+#pragma option -a
+int g;
+void f(int x, int y) { g = r[x].m[y].a; }
+'''
