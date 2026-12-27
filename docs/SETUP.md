@@ -25,7 +25,8 @@ python3 -m venv .venv
 .venv/bin/pip install -r exhume/tools/requirements.txt
 ```
 
-`exhume/` is the [Exhume](https://github.com/abedegno/Exhume) toolkit, pinned as a git
+`exhume/` is the [Exhume](https://github.com/abedegno/Exhume) toolkit, in
+[a fork](https://github.com/alternati/Exhume) that knows Turbo C++ 1.01, pinned as a git
 submodule. If you cloned without `--recurse-submodules`, run `git submodule update --init`.
 
 ## 3. Download the original Borland programs
