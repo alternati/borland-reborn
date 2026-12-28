@@ -48,13 +48,14 @@ historic software:
 |---|---|---|---|
 | Borland C++ 2.0 (DOS) | [winworldpc.com/product/borland-c/20](https://winworldpc.com/product/borland-c/20) | **Borland CPP 2.0 (1991) (3.5-720k)**: eleven 3.5" 720 KB floppy images | 12 MB |
 | Borland Turbo C 2.01 | [winworldpc.com/product/borland-turbo-c/2x](https://winworldpc.com/product/borland-turbo-c/2x) | **Borland Turbo C 2.01 (1989) (3.5-720k)**: three 3.5" 720 KB floppy images | 3 MB |
-| Borland Turbo C++ 1.01 (only for `tc101/` and the utilities: `bc20/touch`) | [winworldpc.com/product/turbo-c/1x](https://winworldpc.com/product/turbo-c/1x) | **Turbo C++ 1.01 (3.5)**: four 3.5" 720 KB floppy images | 3 MB |
+| Borland Turbo C++ 1.01 (only for `tc101/` and the utilities: `bc20/touch`) | [winworldpc.com/product/turbo-c/1x](https://winworldpc.com/product/turbo-c/1x) | **Borland Turbo C++ 1.01 (3.5)**: four 3.5" 720 KB floppy images | 3 MB |
 
 Pick exactly these sets. Other disk sets of the same products exist, and a different release
 (even a 5.25" set) may contain different files. The setup script checks every file it
 installs against [scripts/toolchain-manifest.sha256](../scripts/toolchain-manifest.sha256),
 so a wrong set is caught at once. WinWorld gives the Turbo C 2.01 set's SHA-1 as
-`38be5268aed873fbecea89843c79553ae77f19da`.
+`38be5268aed873fbecea89843c79553ae77f19da`. Each download has several servers: if one answers with
+an error, use another.
 
 Borland C++ 2.0 provides the compiler `BCC.EXE` that is rebuilt, and the Borland C++ 2.0
 compiler, TASM 2.51 and TLINK 4.0 that rebuild it. Turbo C 2.01 compiled 29 of BCC.EXE's
@@ -199,12 +200,15 @@ Turbo C++'s headers, so they need the toolchain of section 4 (`--tc101`):
 ```sh
 cd tc101/inverse
 make check                                            # what TCC does, rule by rule
-make deccheck                                         # the decompiler, and planted faults (5 minutes)
+make deccheck                                         # the decompiler, and planted faults (2 to 5 minutes)
 ../../.venv/bin/python tools/decompile.py --opts "-ms -G -O" --src tests/dict/known.c
 ```
 
 The last one compiles a file and decompiles the object, without looking at its source. For an object
-of your own give `--obj X.OBJ` and the options it was compiled with.
+of your own give `--obj X.OBJ` and the options it was compiled with. EXACT beside a function means
+that its C compiles to the same bytes, with each address pointing to the same thing; not that it is
+the author's text. NEAR and INCOMPLETE say what is missing
+([DECOMPILER.md](../tc101/inverse/docs/DECOMPILER.md)).
 
 ## The preprocessor, CPP.EXE
 

@@ -53,9 +53,10 @@ python3 tools/nativetest.py --corpus-dir PROG   # with an outside program's sour
 drive C:'s root for the compiler ([docs/NATIVE.md](docs/NATIVE.md)); an absolute path of the host
 is not found.
 
-Without an outside program `nativetest.py` ends with `1745 of 1759 steps identical` and exit status
-1: the 14 it names are the known differences ([docs/NATIVE.md](docs/NATIVE.md#known-differences)),
-and any other name in that list is a fault.
+Without an outside program `nativetest.py` ends with `673 of 673 steps identical`. With GCC's and
+cfront's tests, which `../tcc/tools/fetch-testsuites.py` fetches, it ends with `1745 of 1759` and
+exit status 1: the 14 it names are the known differences
+([docs/NATIVE.md](docs/NATIVE.md#known-differences)), and any other name in that list is a fault.
 
 The library (docs/LIBRARY.md):
 
