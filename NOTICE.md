@@ -28,6 +28,9 @@ with, endorsed by or supported by either company.
 - **Compiler output kept as a reference** (`tc101/port/tests/golden/`): what `TCC.EXE` writes,
   object files and messages, for sources of `tc101/tcc`, compiled with `-c` and so without any
   library code. They derive from Borland's program as those sources do.
+- **A patch to emu2** (`tc101/tcc/tools/emu2-code.patch`): a change to
+  [emu2](https://github.com/dmsc/emu2), the DOS emulator, which is not included here. The patch
+  is GPL-2.0 like emu2; the MIT licence in `LICENSE` does not apply to it.
 - **Project material** (`scripts/`, the build tools, `tc101/inverse/`, `docs/`, the READMEs and the findings):
   written for this project and licensed under the MIT licence in `LICENSE`.
 

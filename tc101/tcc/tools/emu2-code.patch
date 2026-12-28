@@ -1,3 +1,6 @@
+A change to emu2 (https://github.com/dmsc/emu2), applied after Exhume's emu2-trace.patch.
+GPL-2.0, like emu2.
+
 --- a/src/cpu.c
 +++ b/src/cpu.c
 @@ -16,6 +16,16 @@
