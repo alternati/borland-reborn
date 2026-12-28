@@ -40,8 +40,9 @@ submodule. If you cloned without `--recurse-submodules`, run `git submodule upda
 
 ## 3. Download the original Borland programs
 
-The build needs two Borland products. Neither is included in this repository (see
-[NOTICE.md](../NOTICE.md)). Both are on [WinWorld](https://winworldpc.com), which preserves
+`BCC.EXE` needs the first two of these Borland products; Turbo C++ 1.01's `TCC.EXE` needs the
+three. None is included in this repository (see
+[NOTICE.md](../NOTICE.md)). All are on [WinWorld](https://winworldpc.com), which preserves
 historic software:
 
 | Product | WinWorld page | Download to pick | Size |

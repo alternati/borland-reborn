@@ -23,7 +23,17 @@ request, run in `bc20/bcc/`:
 ../../.venv/bin/python ../../exhume/tools/gate.py check --all
 ```
 
-and include its last lines. Renames, comments and header changes usually cannot change the
+and include its last lines. For a change in `tc101/tcc/` the same holds for Turbo C++ 1.01's `TCC.EXE`;
+run there:
+
+```sh
+../../.venv/bin/python ../../exhume/tools/gate.py --config exhume.toml check --all
+```
+
+For one in `tc101/port/` or `tc101/inverse/` run their checks
+([docs/SETUP.md](docs/SETUP.md#turbo-c-101-the-native-compiler-and-the-decompiler)).
+
+Renames, comments and header changes usually cannot change the
 code, but the gate is the proof. Things to know:
 
 - Some code shapes look odd on purpose; their `match:` comments explain why. Changing them
