@@ -44,10 +44,18 @@ toolchain and emu2:
 
 ```sh
 make native                                     # build/tcc
-build/tcc -c -ml -O HELLO.C                     # writes hello.obj, as TCC.EXE would
+build/tcc -c -ml -O -I../tcc/toolchain/TC101/INCLUDE HELLO.C   # writes hello.obj, as TCC.EXE would
 python3 tools/nativetest.py --jobs 10           # build/tcc against TCC.EXE over the corpus
 python3 tools/nativetest.py --corpus-dir PROG   # with an outside program's sources (FILES.TSV)
 ```
+
+`-I` says where Borland's headers are. Give it a path relative to the current directory, which is
+drive C:'s root for the compiler ([docs/NATIVE.md](docs/NATIVE.md)); an absolute path of the host
+is not found.
+
+Without an outside program `nativetest.py` ends with `1745 of 1759 steps identical` and exit status
+1: the 14 it names are the known differences ([docs/NATIVE.md](docs/NATIVE.md#known-differences)),
+and any other name in that list is a fault.
 
 The library (docs/LIBRARY.md):
 

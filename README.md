@@ -55,6 +55,9 @@ The last command compiles all 298 sources in DOS, checks every function against 
 original byte for byte, verifies every relocation and name, and links a new `BCC.EXE` that is
 identical to Borland's.
 
+Turbo C++ 1.01's `TCC.EXE` needs its own disks too (`--tc101`), and not `prepare.py`: see
+[docs/SETUP.md](docs/SETUP.md#turbo-c-101-rebuild-tccexe).
+
 To change the compiler, use the **modding build**. It links the same sources with a layout
 TLINK chooses, so any function may grow or shrink, new data may go between any two data
 items, and new source files may be added. It is checked by running 1836 compiles with both

@@ -2,19 +2,28 @@
 
 This guide takes you from a fresh clone to a rebuilt `BCC.EXE` that is byte-identical to
 Borland's. Expect about 20 minutes, most of it the DOS emulator assembling and compiling.
+For Turbo C++ 1.01 follow sections 1 to 4, and then
+[rebuild TCC.EXE](#turbo-c-101-rebuild-tccexe) or build
+[the native compiler and the decompiler](#turbo-c-101-the-native-compiler-and-the-decompiler).
 
 ## 1. What you need
 
 | Tool | Why | Install |
 |---|---|---|
-| Python 3.11 or later | build tools, checks | python.org, or your package manager |
-| Node.js 18 or later | drives the DOS emulator | nodejs.org, `brew install node`, `apt install nodejs` |
+| Python 3.11 or later | build tools, checks | python.org, or your package manager; on Debian and Ubuntu `python3-venv` too |
+| Node.js 20 or later (Ubuntu 24.04's 18.19 worked too, with warnings from npm) | drives the DOS emulator | nodejs.org, `brew install node`, `apt install nodejs` |
 | DOSBox-X | runs Borland's DOS compiler, assembler and linker | `brew install --cask dosbox-x`, `apt install dosbox-x`, dosbox-x.com |
 | 7-Zip | unpacks the WinWorld archives | `brew install p7zip`, `apt install p7zip-full` |
 | mtools | reads files off the floppy images | `brew install mtools`, `apt install mtools` |
 | unzip | unpacks Borland's disk archives | usually preinstalled |
 
-Tested on macOS (Apple silicon) and Linux. Windows users can use WSL.
+Tested on macOS (Apple silicon) and Linux. Windows users can use WSL. On Ubuntu 24.04 this installs
+all of it, with what Turbo C++ 1.01's native compiler needs too:
+
+```sh
+sudo apt update
+sudo apt install git python3-venv nodejs dosbox-x p7zip-full mtools unzip build-essential
+```
 
 ## 2. Get the code
 
@@ -133,12 +142,34 @@ cp -R src ../my-src                                   # edit the copy, then:
 It needs the objects that `gate.py check` compiles. [bc20/bcc/docs/MODDING.md](../bc20/bcc/docs/MODDING.md)
 explains how it works, how it is checked and what cannot be changed yet.
 
-Turbo C++ 1.01's TCC.EXE has the same, in `tc101/tcc` (install the toolchains with `--tc101` too).
-Its modding build is an option of the linker script:
+## Turbo C++ 1.01: rebuild TCC.EXE
+
+Sections 1 to 4 are all it needs, with the three products of section 4 installed. Section 5 is only for
+`BCC.EXE`. From the root of the repository:
 
 ```sh
-cd ../../tc101/tcc
+cd tc101/tcc
 ../../.venv/bin/python ../../exhume/tools/gate.py --config exhume.toml check --all
+```
+
+It compiles the 282 sources, compares them and links them as section 6 says, in a few minutes, and
+ends with:
+
+```
+pass  match + verify             282/282 sources
+pass  symbols.tsv from scratch   2413 names
+pass  exact link                 byte-identical to the original
+pass  modding build = exact      byte-identical
+
+CHECK PASSED
+```
+
+The rebuilt program is `build-source/LINK/run/TCC.EXE`, and Borland's is `toolchain/TC101/BIN/TCC.EXE`.
+To change the compiler, its modding build is an option of the linker script. In the same directory:
+
+```sh
+sh ../../exhume/tools/setup-emu2.sh                      # once: the DOS emulator the comparison uses
+sh ../../exhume/tools/setup-emu2-trace.sh                # once, for modtrace.py: the tracing emu2
 ../../.venv/bin/python tools/link.py --mod               # the modding build
 ../../.venv/bin/python tools/fetch-testsuites.py         # once, optional: GCC's and cfront's tests (git)
 ../../.venv/bin/python tools/modtest.py                  # 1759 compiles, compared with Borland's TCC.EXE
@@ -148,7 +179,7 @@ cp -R src ../my-src                                   # edit the copy, then:
 ../../.venv/bin/python tools/link.py --mod --src ../my-src --out build-source/MYBUILD
 ```
 
-It uses the same emu2 and tracing emu2 as above. [tc101/tcc/README.md](../tc101/tcc/README.md),
+[tc101/tcc/README.md](../tc101/tcc/README.md),
 "The modding build", and [tc101/tcc/docs/LAYOUT.md](../tc101/tcc/docs/LAYOUT.md) explain it.
 
 ## Turbo C++ 1.01: the native compiler and the decompiler
