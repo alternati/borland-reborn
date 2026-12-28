@@ -1,7 +1,7 @@
 /* opts: -ml -O -Z */
 /* What is on each side of the conditions of TCC that the rules stand for. Invented, of no
    program. */
-/* near: mincdec54 mopassign28 nlong15 */
+/* near: mincdec54 nlong15 */
 int a, b, c, d, i, j, k, n; long l, m, q4; unsigned u, v, w; unsigned long ul, um; char ch, dh,
     s[40]; unsigned char uc, ud;
 int t[20], tt[6][4]; float x, y; double dx, dy, dz; long double lx; struct P { int i; char c;

@@ -414,6 +414,8 @@ class Decompiler:
             out.append({"bare": 1})          # return; in a function that returns a value
         if getattr(getattr(f, "lifter", None), "machine", False):
             out.insert(0, {"machine": 1})
+        if getattr(getattr(f, "lifter", None), "idled", False):
+            out.insert(0, {"idle": 1})       # c ? *p : f(); whose value nothing uses
         if getattr(getattr(f, "lifter", None), "either", False):
             out.insert(0, {"inner": 1})      # *++p for ++p; *p where the code does not tell
         if any(x.raw[0] == 0xC4 and x.raw[1] >> 3 & 7 != 3 for x in f.body):

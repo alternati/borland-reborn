@@ -137,6 +137,15 @@ the code after the meeting is copied back into each path. Compares in a row beco
 compares of one value with constants, a table, or a search in a table become a `switch`; pairs of
 words become longs and far pointers.
 
+A long with an int in its high half, `l |= (long)i << 16`, is `or [l],0; or [l+2],ax`: a shift by 16
+only moves the words (cgexpr.c:367-370). The 0 and the int are one value when the int was loaded
+before the 0 was used.
+
+A value that nothing uses is a statement of its own. TCC makes the code of the whole expression
+though its value is dropped: `c ? *p : f();` loads `*p`, and `n * k;` multiplies. What is left in
+AX or BX and set again before it is read may be one, and it may be a load that belongs to
+something else, so the first text is without them and the configuration `idle` writes them.
+
 Bit-fields: one inside a byte is read from its `and` and shifts. One across a byte's edge has the
 code of a mask on an unsigned, but for two things: what is stored is masked before the word is
 cleared, and its value is tested by `and ax,k; or ax,ax`. With such a field in the struct, what
@@ -296,12 +305,23 @@ An array that is indexed has more than one element: what is used right after its
 A local that is only set, or only read, and lies after one whose address is taken is a part of that
 one, with all between them: who does the other half does it by the address.
 
+With far data four bytes that are only copied and compared for equality may be a long or a far
+pointer. If they are copied from or to a long, and nothing says pointer of either, they are a long.
+TCC takes one for the other with a warning, but refuses `i = p = l` with an int i
+(exprpars.c:936-941, :974-978).
+
 ### Writing C
 
 `tools/cgen.py` too: declarations in an order that gives the frame and the registers, then the
 text. A far pointer put together from a segment and an offset is written with `MK_FP`, as TC++
 1.01's dos.h has it, `(void _seg *)(seg) + (void near *)(off)`: the C carries the macro. Whether
 the offset is added inside it or to its result is seen in what is loaded first.
+
+A variable of an inner block is declared with its value where only that gives the code. Before a
+statement is compiled `++x` of a variable goes in front of all of it and `x++` after all of it
+(constfld.c:91-132, called at stmtc.c:507 and :871); an initialiser does not go that way. So a
+pointer that is stepped before what it pointed to is stored is `char c = *p++;` and not
+`c = *p++;`, and a block begins there, in a register or in the frame (`Gen.begun`).
 
 Names: what has a name in the object is declared so that it gets that one. Measured on the
 compiler, for functions and variables, `extern` or not, wherever `near`, `far` or `cdecl` stand: a
@@ -517,9 +537,9 @@ likely.
 
 Where bytes do not say which of several forms was written, the passes ask `choose(key, n,
 address)`, whose first answer is what the evidence favours. Kinds: a variable's type and sign, a
-scratch register read as a register variable, declaration order, `if` or `?:`, the sense and the
-arms of an `if`, `for` or `while`, the order of operands, a tail copied or not, where a value is
-assigned.
+scratch register read as a register variable, declaration order and which variables are `register`
+(worth more than any number of uses, regvars.c:228-229), `if` or `?:`, the sense and the arms of
+an `if`, `for` or `while`, the order of operands, a tail copied or not, where a value is assigned.
 
 Which of two terms of an address is the pointer: with both in memory the one loaded first, but
 in `p[i - 1]` with elements of a byte the second. Where the code does not tell, the configuration `near` 1 takes the other; `near` 2 does so everywhere.
@@ -807,11 +827,11 @@ EXACT functions, of objects that the compiler made from sources that are known:
 | | options | functions | EXACT | bytes | in EXACT |
 |---|---|---|---|---|---|
 | a game | `-mc` and its files' own | 252 | 252 | 29,485 | 29,485 |
-| TCC.EXE, eleven directories of `tc101/tcc/src` | `-mm` and its files' own | 285 | 265 | 43,094 | 35,597 |
+| TCC.EXE, eleven directories of `tc101/tcc/src` | `-mm` and its files' own | 285 | 266 | 43,094 | 35,693 |
 | zlib 1.1.4 | `-ms` | 106 | 102 | 31,148 | 28,868 |
 | zlib 1.1.4 | `-mc` | 106 | 103 | 41,789 | 36,237 |
-| gzip 1.2.4a | `-ms` | 99 | 95 | 29,922 | 24,777 |
-| gzip 1.2.4a | `-mc` | 99 | 94 | 33,599 | 27,165 |
+| gzip 1.2.4a | `-ms` | 99 | 98 | 29,922 | 28,222 |
+| gzip 1.2.4a | `-mc` | 99 | 98 | 33,599 | 31,743 |
 | Lua, most of its files | `-mc` | 161 | 157 | 22,751 | 17,144 |
 | Yacc, most of its files | `-mc` | 144 | 141 | 38,615 | 34,122 |
 
@@ -826,7 +846,7 @@ hundredths of a second, the longest some tens of seconds.
 
 ## The check (`make deccheck`)
 
-tests/decompile/*.c (2573 functions), each under the options of its first line, must come back
+tests/decompile/*.c (2614 functions), each under the options of its first line, must come back
 EXACT, or what a line `/* near: f */` or `/* incomplete: f */` says, and twice the same. A line `/*
 text f: x */` says what f's C must have in it, `/* emit: f */` which ones need `__emit__`, and no
 other may; x can have the names by use or those by place. Then faults are planted in each exact C,
@@ -969,6 +989,9 @@ with the header when no function asks for one.
   one variable. A long over two ints, a struct over an array come out as one of them with casts,
   EXACT or NEAR. An array of char of an odd size in a block, used by constant indexes only, is
   often NEAR.
+- The difference of two far pointers as an int inside a larger expression, `i + (n = p - q)`; three
+  bytes joined into a long, `p[0] | (long)p[1] << 8 | (long)p[2] << 16`; `long l = t[++n];` in a
+  block where t has ints: NEAR.
 - `f(5 || g)` with `-O`: the test of g is gone, and the arm for 0 is left with nothing that goes
   there. NEAR.
 - Weak: bit-fields with `-a`, or `s.b++` used as a value; the large model without `-Z`;

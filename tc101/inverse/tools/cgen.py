@@ -819,6 +819,8 @@ class Gen:
         self.known = {}                      # {(area's key, offset): the library's type of it}
         self.changed()
         self.spoken = {}                     # {id of a statement: (it, registers)}: see said()
+        self.rinit, self.finit = {}, {}      # see begin_registers() and begin_frame()
+        self.begins = set()                  # ids of the statements that finit's declarations say
 
     # ---- the trees, each walked once
 
@@ -1269,6 +1271,22 @@ class Gen:
                     a.ways.update(b.ways)
                     a.mult += b.mult
                 change = True
+        self.join_longs()
+
+    def join_longs(self):
+        """what is copied from or to a long is a long too, when nothing says that it is a
+        pointer.  Between a long and a far pointer TCC only warns, but it refuses a far pointer
+        for an int, i = p = l (exprpars.c:936-941, :974-978)"""
+        pairs = [(c, d) for p in self.copies for c, d in (p, p[::-1])]
+        more = True
+        while more:
+            more = False
+            for c, d in pairs:
+                c, d = c.find(), d.find()
+                if c.sz == d.sz == 4 and (c.long or c.u or c.s) and \
+                        not (d.long or d.u or d.s) and \
+                        not any(x.isptr or x.ptr or x.fn or x.fp or x.type for x in (c, d)):
+                    d.long, more = 1, True
 
     def unlike(self, c, d):
         """p = q + 14, and p steps by less than something that q points to is wide: p does not
@@ -3188,16 +3206,6 @@ class Gen:
         """the assignments the function begins with, up to the last in which a variable is stepped
         within the value: r = *p++; steps p last (constfld.c:41-51, HOIST_SIDE_EFFECTS), and int
         r = *p++; does not go that way"""
-        def own(x):
-            if x.op in ("old", "ref") and x.a[0].op in ("pre", "o=") and \
-                    isinstance(x.a[0].a[0].base, tuple) and not x.a[0].a[0].terms and \
-                    (x.a[0].op == "pre" or x.a[0].f in "+-"):
-                return x.op == "old"
-            if x.op in ("call", "?", "&&", "||", ",", "=", "o=", "pre", "bf="):
-                return False
-            return any(own(y) for y in x.a if isinstance(y, N)) or any(
-                own(t) for y in x.a if isinstance(y, LV)
-                for t in [z for _, z in y.terms] + [y.base] * isinstance(y.base, N))
         seen, last, got = [], 0, set()
         for k, s in enumerate(self.body):
             x = s.x if s.kind == "e" else None
@@ -3207,12 +3215,85 @@ class Gen:
                 break
             got.add(key)
             seen.append((key, x))
-            if own(x.a[1]):
+            if self.steps_inside(x.a[1]):
                 last = k + 1
         if last and self.choose(("init", "step"), 2, seen[0][1].at) == 0:
             self.early.update(seen[:last])
             self.ran += [key for key, _ in seen[:last]]
             self.body = self.body[last:]
+
+    def steps_inside(self, x):
+        """is a variable stepped inside the value x before the rest of it is worked out, r = *p++,
+        where a statement would do it (constfld.c:91-132)?  What a ?:, && or a call has inside stays
+        there in a statement too"""
+        if x.op in ("old", "ref") and x.a[0].op in ("pre", "o=") and \
+                isinstance(x.a[0].a[0].base, tuple) and not x.a[0].a[0].terms and \
+                (x.a[0].op == "pre" or x.a[0].f in "+-"):
+            return x.op == "old"
+        if x.op in ("call", "?", "&&", "||", ",", "=", "o=", "pre", "bf="):
+            return False
+        return any(self.steps_inside(y) for y in x.a if isinstance(y, N)) or any(
+            self.steps_inside(t) for y in x.a if isinstance(y, LV)
+            for t in [z for _, z in y.terms] + [y.base] * isinstance(y.base, N))
+
+    def begun(self):
+        """the assignments that are the initialiser of a block's declaration: [(list, index of its
+        first statement, index of the assignment)].  Before a statement is compiled ++x of a
+        variable goes in front of all of it, and x++ after all of it (constfld.c:91-132, called
+        for a statement and for the first part of a for, stmtc.c:507, :871); an initialiser
+        keeps them where they are.  So c = *p++ with p stepped before the load, and
+        n = t[++k] = v with v worked out before the step, are `char c = *p++;` and
+        `int n = t[++k] = v;`.  Not where the next statement uses the value from the register, if
+        ((c = *p++) == 0): there nothing is moved either"""
+        out, self.ends = [], None
+
+        def visit(lst, top):
+            for k, s in enumerate(lst):
+                for sub in self.lists(s):
+                    visit(sub, False)
+                x = s.x if s.kind == "e" else None
+                if x is None or x.op != "=" or x.f == "copy" or not self.whole_local(x.a[0]):
+                    top = False
+                    continue
+                nxt, i = lst[k + 1] if k + 1 < len(lst) else None, k
+                if nxt is not None and nxt.kind in ("if", "sw", "ret") and nxt.x is not None and \
+                        self.uses(nxt.x, x):
+                    continue
+                if top:                      # the function's own declarations: stepping()
+                    continue
+                while i and lst[i - 1].kind == "e" and self.uses(x, lst[i - 1].x):
+                    i -= 1                   # n = t[++k] = v is three until they are written
+                if self.steps_inside(x.a[1]) or any(
+                        y.op in ("pre", "o=") and isinstance(y.a[0].base, tuple) and
+                        not y.a[0].terms and (y.op == "pre" or y.f in "+-") and
+                        self.under_way(x, y) for y in (q.x for q in lst[i:k])):
+                    out.append((lst, i, k))
+        visit(self.body, True)
+        self.ends = None
+        return out
+
+    def whole_local(self, lv):
+        """is it a whole variable of the function's or of a block's, no parameter?"""
+        return not lv.terms and (lv.base == ("f",) and lv.off < 0 or isinstance(
+            lv.base, tuple) and lv.base[0] == "r" and lv.base[1] not in self.f.regparams)
+
+    def begin_registers(self):
+        """self.rinit {id of a statement: (register variable, its assignment, the statements
+        before it that are part of its value, id of the last one that names it)}: those of begun()
+        in a register, where the list has all the uses of it"""
+        for lst, i, k in self.begun():
+            lv = lst[k].x.a[0]
+            n = lv.base[-1]
+            if lv.base[0] != "r" or n in {v[0] for v in self.rinit.values()}:
+                continue
+            at = [j for j in range(i, len(lst)) if self.named([lst[j]], {n})]
+            if len(at) > 1 and self.named(lst[i:], {n}) == self.named(self.body, {n}):
+                self.rinit[id(lst[i])] = n, lst[k].x, lst[i:k], id(lst[at[-1]])
+
+    def begin(self, x, parts):
+        """the text of an initialiser from its assignment, and the statements written inside it"""
+        self.inline |= {id(s.x) for s in parts}
+        return " = " + self.ex(x, 0, -1)[0].split(" = ", 1)[1]
 
     def initialiser(self, t, seg, off):
         """the C that gives a t the bytes at seg:off, or None"""
@@ -5281,7 +5362,8 @@ class Gen:
         """{the first statement of a list: the variables declared at its top}: a variable in a
         register that only the code of an inner block leaves free (regvars.c:157) is declared in
         the innermost block that has all its uses"""
-        names = {x[3] for x in getattr(getattr(self.f.lifter, "regvars", None), "scoped", ())}
+        names = {x[3] for x in getattr(getattr(self.f.lifter, "regvars", None), "scoped", ())} - \
+            {v[0] for v in self.rinit.values()}
         found = {}
         if not names:
             return {}
@@ -5477,9 +5559,17 @@ class Gen:
     def fdecls(self, g, pad):
         """the declarations of a block's variables in the frame, in the order of their places
         (frame.c:71-94)"""
-        out = []
-        for off, name, t in sorted(self.flocals.get(g, ()), key=lambda v: -v[0]):
-            if self.f.lifter.cfg.get("volatile") and t.k in ("int", "ptr") and t.size() == 2:
+        out, here = [], sorted(self.flocals.get(g, ()), key=lambda v: -v[0])
+        mine = {off: v for off, v in self.finit.items() if fgroup(off) == g}
+        if sum(off in mine and t.k in ("int", "ptr", "fp") and t.size() == mine[off][0].a[0].sz
+               for off, _, t in here) != len(mine):      # a member of a struct is set there:
+            for off, (_, parts, s) in mine.items():      # they stay statements
+                self.begins -= {id(q) for q in [*parts, s]}
+                del self.finit[off]
+        for off, name, t in here:
+            if off in self.finit:
+                out.append(f"{pad}{self.decl(t, name)}{self.begin(*self.finit[off][:2])};")
+            elif self.f.lifter.cfg.get("volatile") and t.k in ("int", "ptr") and t.size() == 2:
                 out.append(pad + (f"volatile {self.decl(t, name)}" if t.k == "int" else
                                   self.decl(t, "volatile " + name)) + ";")
             else:
@@ -5520,8 +5610,24 @@ class Gen:
                     self.fopen.discard(id(s))
                 k = n + 1
                 continue
+            if id(s) in self.begins:         # it is in a declaration
+                k += 1
+                continue
+            if id(s) in self.rinit:          # int n = t[++k] = v; and the statements that use n
+                n, e, parts, last = self.rinit[id(s)]
+                j = next((q for q in range(k, len(lst)) if id(lst[q]) == last), len(lst) - 1)
+                more = "" if host and k == 0 else "    "
+                t = self.scalar(self.cells.get(("r", n)) or Cell(("r", n), 1 + (n[1] not in "lh")))
+                out += [pad + "{"] * bool(more) + [
+                    f"{pad}{more}{self.decl(t, self.regname(n))}{self.begin(e, parts)};"]
+                k += 1 + len(parts)
+                if more:
+                    self.block(lst[k:j + 1], depth + 1, out)
+                    out.append(pad + "}")
+                    k = j + 1
+                continue
             nxt = lst[k + 1] if k + 1 < len(lst) else None
-            if nxt is not None and self.framed(nxt) is not None:
+            if nxt is not None and (self.framed(nxt) is not None or id(nxt) in self.rinit):
                 nxt = None                   # what begins a block is not joined to what is before
             if s.kind == "e":
                 # x = v whose value the next statement uses from the register
@@ -5551,6 +5657,7 @@ class Gen:
                     k += 2
                     continue
                 if s.x.op == "?" and "nil" not in [y.op for y in s.x.a] and \
+                        id(s.x) not in self.f.lifter.dropped and \
                         self.fine("ifelse", s.x.at):         # c ? (x = a) : (x = b);
                     c, a, b = s.x.a
                     self.branch(type(s)("if", c, [type(s)("e", a, at=a.at)],
@@ -6054,6 +6161,7 @@ class Gen:
                 c.type = t
             self.rtype = self.scalar(c)
         lines = []
+        self.begin_registers()
         self.scopes_ = self.scopes()
         self.block(self.body, 1, lines)
         return self.assemble(lines), self.names
@@ -6171,6 +6279,48 @@ class Gen:
             return []
         return runs
 
+    def fcut(self, occs, lst, i):
+        """the uses of a place from the statement i of the list lst on, and the others; the first
+        empty if something that they read is not set by them: then it is one variable's"""
+        here = [o for o in occs if any(lid == id(lst) and j >= i for lid, j in o[2])]
+        rest = [o for o in occs if not any(o is q for q in here)]
+        done = set()
+        for lv, y, _ in sorted(here, key=lambda o: (tuple(j for _, j in o[2]),
+                                                    getattr(o[1], "at", 0) or 0)):
+            w = 1 if y is None or y.op == "lea" or lv.terms else int(lv.sz)
+            us = set(range(lv.off, lv.off + w))
+            if y is not None and (y.op == "lea" or y.op == "=" and y.a[0] is lv):
+                done |= us
+            elif us - done:
+                return [], occs
+        return here, rest
+
+    def begin_frame(self, begun, order, inner):
+        """self.finit {place of a block's variable: (its assignment, the statements before it that
+        are part of its value, itself)}: those of begun(), where the block begins with them.  The
+        ones before them in the block go with them, and have to be in the order of the places: the
+        initialisers run in the order of the declarations, and that is the order of the frame
+        (frame.c:71-94).  fdecls() takes back what turns out to be a member of a struct"""
+        for g, sc in enumerate(order, 1):
+            lst = self.finfo[sc[0]][0]
+            mine = {id(o[0]) for (_, s2), sub in inner.items() if s2 == sc for o in sub}
+            marks = {i: k for q, i, k in begun if q is lst}
+            i, low, got, run = sc[1], 0, [], []
+            while i < sc[2]:
+                k = marks.get(i, i)
+                x = lst[k].x if lst[k].kind == "e" else None
+                if x is None or x.op != "=" or x.f == "copy" or id(x.a[0]) not in mine or \
+                        x.a[0].terms or x.a[0].off >= low:
+                    break
+                low = x.a[0].off
+                run.append((low - SHIFT * g, x, lst[i:k], lst[k]))
+                if i in marks:
+                    got = list(run)
+                i = k + 1
+            for off, x, parts, s in got:
+                self.finit[off] = x, parts, s
+                self.begins |= {id(q) for q in [*parts, s]}
+
     @staticmethod
     def fset(occs, store=False):
         """does the first of the uses set the place or take its address?  store: set it.
@@ -6224,8 +6374,14 @@ class Gen:
         temps = sorted([list(s) for s in f.slots] +
                        [[o, o + n] for o, n in getattr(f, "temps", {}).items()])
         edge = max((a for a, _ in temps), default=None)
-        if not self.fblock and (edge is None or not any(o[0].off < edge and not any(
-                a <= o[0].off < b for a, b in temps) for o in self.frame_places())):
+
+        def values():
+            return [v for v in self.begun() if v[0][v[2]].x.a[0].base == ("f",)]
+
+        def below():
+            return edge is not None and any(o[0].off < edge and not any(
+                a <= o[0].off < b for a, b in temps) for o in self.frame_places())
+        if not self.fblock and not values() and not below():
             return
         probe = Gen(f, self.body0, lambda key, n, at=0: 0)
         probe.flat = True                    # the frame as one scope's: its variables
@@ -6236,7 +6392,8 @@ class Gen:
         except (lift.Fail, LookupError, AttributeError, TypeError, ValueError, ArithmeticError,
                 StopIteration, RecursionError):
             return
-        occs = self.frame_places()           # now: that look puts the words of a call together
+        self.changed()                       # now: that look puts the words of a call together, and
+        occs, begun = self.frame_places(), values()      # the two halves of a long in one statement
         spans = sorted(v[:2] for v in probe.vars.get(("f",), ()) if v[0] < 0)
         small = [v for v in spans if v[1] - v[0] <= 10]
         size = {v[0]: v[1] - v[0] for v in small}
@@ -6250,9 +6407,37 @@ class Gen:
         placed = {a: self.fplace(by[a], 0, a in forced) for a in by}
         cut = max((a for a, p in placed.items() if len(p) > 1), default=None) \
             if self.fblock else None
+        firsts, own = {}, set()              # {id of a block's first statement: its list, index}
+        for lst, i, k in begun:              # a declaration with its value: a block from there on
+            off = lst[k].x.a[0].off
+            a = max((v for v in by if v <= off < v + size[v]), default=None)
+            here, _ = self.fcut(by[a], lst, i) if a is not None else ((), ())
+            if any(o[1] is not None and o[1].op != "=" and o[0].off == off for o in here):
+                firsts[id(lst[i])] = lst, i
+                own.add(a)
+                cut = a if cut is None else max(a, cut)
         for a in by:                         # below a block's variable: a block's too
-            if cut is not None and a < cut and a not in forced:
-                placed[a] = self.fplace(by[a], 0, True)
+            if cut is not None and (a < cut or a in own) and a not in forced:
+                got = [(None, by[a])]
+                for lst, i in firsts.values():       # what is used on both sides of its beginning
+                    new = []
+                    for _, sub in got:
+                        here, rest = self.fcut(sub, lst, i)
+                        new += [(None, v) for v in (rest, here) if v]
+                    got = new
+                placed[a] = [q for _, sub in got for q in self.fplace(sub, 0, True)]
+        forced |= {a for a in by if firsts and a <= cut}
+        for lst, i in firsts.values():       # what begins inside such a block and ends after it
+            mine = [sc for p in placed.values() for sc, _ in p      # is of one that has both
+                    if sc is not None and sc[0] == id(lst) and sc[1] >= i]
+            end, more = i + 1, True
+            while more:
+                more = [sc[2] for sc in mine if sc[1] < end < sc[2]]
+                end = max(more, default=end)
+            if i == 0 and self.finfo[id(lst)][3]:
+                end = len(lst)               # it has braces already
+            for p in placed.values():
+                p[:] = [((id(lst), i, end) if sc in mine and sc[1] < end else sc, v) for sc, v in p]
         parts = {}                           # {(place, block): uses}
         for a, p in placed.items():
             if a not in forced and (cut is None or a > cut):
@@ -6348,6 +6533,7 @@ class Gen:
             self.flists[g] = lst, sc[1], sc[2]
             self.fscopes_[id(lst[sc[1]])] = [
                 id(lst[sc[2] - 1]), g, self.finfo[sc[0]][3] and sc[1] == 0 and sc[2] == len(lst)]
+        self.begin_frame(begun, order, inner)
         self.fslots = [[min(offs) if bigs else -f.locals,
                         min((a for a in tops if a > max(offs)), default=0)]]
         seen = set()
@@ -6377,7 +6563,8 @@ class Gen:
         """the declarations of the register variables, in the order and with the `register`
         the search picked: SI goes to the highest score, ties to the later one (N-001)"""
         regs = []
-        inner = {x[3] for x in getattr(self.f.lifter.regvars, "scoped", ())}
+        inner = {x[3] for x in getattr(self.f.lifter.regvars, "scoped", ())} | \
+            {v[0] for v in self.rinit.values()}
         for key, c in self.cells.items():
             if key[0] == "r" and key[1] not in self.f.regparams and key[1] not in inner:
                 regs.append((key[1], self.scalar(c)))
@@ -6401,6 +6588,8 @@ class Gen:
             if n > 2:
                 opts += [(list(p), tuple(names))
                          for p in itertools.permutations(regs) if list(p) != regs][:11]
+            if len(names) > 2:               # it is worth more than any use (regvars.c:228-229)
+                opts += [(regs, two) for two in itertools.combinations(names, 2)][:10]
         return opts[self.choose(("reg",), len(opts), 0)]
 
     def arglist(self):

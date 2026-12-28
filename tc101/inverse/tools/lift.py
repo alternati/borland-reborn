@@ -582,6 +582,7 @@ class Block:
         self.stmts, self.term, self.out, self.done = [], None, None, False
         self.fall, self.ret, self.scanned = None, UNSET, None
         self.joined = None                   # the block where the arms of its ?: met
+        self.idle = None                     # the register whose value at its end nothing uses
 
     def succ(self):
         t = self.term
@@ -695,6 +696,8 @@ class Lifter:
         self.apart = set()                   # terms of a sum whose constant the instruction adds
         self.plain = {}                      # two terms of p[i], no constant -> the pointer
         self.told = False                    # did the code show which term is a pointer?
+        self.idled = False                   # is there a value that nothing uses (idle_values)?
+        self.dropped = set()                 # ids of the statements that are such a value
         self.either = False                  # is there a ++p; *p that could be *++p?
         self.seam = None                     # the loads that tell where a block began (seams)
         self.taken = []                      # [(pascal function, words)] as guessed
@@ -1608,6 +1611,70 @@ class Lifter:
                     out.add(x.start)
         return out
 
+    def idle_values(self):
+        """{address: ax or bx} of the last instruction of each value that is worked out and that
+        nothing uses.  TCC makes the code of a whole expression, though it is a statement and its
+        value is dropped (flowblk.c:460): `c ? *p : f();` loads *p,
+        `n * k;` multiplies.  Not what may be the function's result"""
+        out, last = {}, set()
+        full = {}                            # does the block set AX before anything reads it?
+        for b in self.blocks:
+            for x in self.raw[b.id]:
+                r, w = self._uses(x)
+                if {"al", "ah"} & (r | w):
+                    full[b.id] = "al" in w and "al" not in r
+                    break
+        change = {EXIT}
+        while change:                        # from where AX gets to the end as it was
+            last |= change
+            change = {b.id for b in self.blocks if b.id not in last and b.id not in full and
+                      last & set(self.rawsucc[b.id])}
+        for b in self.blocks:
+            code = self.raw[b.id]
+            for k, x in enumerate(code):
+                i = x.ins
+                r = R16.get(i.op0_register) if i.op_count and i.op0_kind == _K.REGISTER else None
+                if i.mnemonic in (_M.CBW, _M.IMUL, _M.MUL) or i.op_count and \
+                        i.op0_kind == _K.REGISTER and i.op0_register in (_R.AL, _R.AH):
+                    r = "ax"
+                if r not in ("ax", "bx") or r in self.regvars.at(x.start) or \
+                        i.mnemonic not in _VALUE or x.start in self.dead or \
+                        x.start in self.tables or "cf" in self.live_at(b.id, k + 1):
+                    continue
+                y = next((y for y in code[k + 1:] if y.cc is not None or y.ins.mnemonic not in (
+                    _M.MOV, _M.PUSH, _M.POP, _M.LES, _M.LEA)), None)
+                if i.mnemonic not in (_M.MOV, _M.CBW) and y is not None and (
+                        y.cc is not None or y.ins.mnemonic in _JCC):
+                    continue                 # and ax,4; jne: its flags are what is used
+                lo, hi = UNITS[r]
+                for y in code[k + 1:]:       # the next that reads or sets it
+                    rd, wr = self._uses(y)
+                    if {lo, hi} & (rd | wr):
+                        if lo in wr and not {lo, hi} & rd:
+                            out[x.start] = r
+                        break
+                else:
+                    if not {lo, hi} & self.live_at(b.id, k + 1) and not (
+                            r == "ax" and last & set(self.rawsucc[b.id])):
+                        out[x.start] = r
+        return out
+
+    def drop(self, st, b, r):
+        """the value in AX or BX is a statement of its own: *p, for an address in BX"""
+        v = st.r.get(r)
+        if v is None or v[0] is None and v[1] is None:
+            return
+        v = v[0] if v[0] is not None and v[0].op != "bw" else st.byte(r, 0)
+        e = b.stmts[-1] if b.stmts else None
+        if e is not None and (v.op == "ref" and v.a[0] is e or v.op == "ld" and
+                              e.op in ("=", "o=", "pre") and same_place(v.a[0], e.a[0])):
+            return                           # x++; mov ax,[x]: see _dead_load
+        if r == "bx":
+            v = N("ld", (LV(v, (), 0, 1),), 1, None, self.at)
+        self.effect(st, b, v)
+        self.dropped.add(id(v))
+        del st.r[r]
+
     # -- operands
 
     def lin(self, x):
@@ -2041,7 +2108,9 @@ class Lifter:
         if lv.sz == 2 and op in ("&", "|", "^") and p is not None and p.op == "o=" and \
                 p.f == op and p.a[0].sz == 2 and same_place(p.a[0].moved(2, 2), lv):
             j = join(y, p.a[1], at)          # the other half of a long
-            if related(j):
+            by16 = p.a[1].op == "k" and not p.a[1].a[0] and y.op != "k" and 0 < y.at < p.at and \
+                self.f.next_to(p.at, at)     # l |= (long)i << 16 (cgexpr.c:367-370)
+            if related(j) or by16:
                 b.stmts.pop()
                 e = self.effect(st, b, N("o=", (p.a[0].moved(0, 4), j), 4, op, p.at))
                 self.after(st, e, e.a[0])
@@ -3346,6 +3415,11 @@ class Lifter:
                 return x
             self.step(st, b, x)
             self.prev = x.start
+            if x.start in self.idles and self.cfg.get("idle"):
+                if x is code[-1] or x is code[-2] and code[-1].ins.mnemonic == _M.JMP:
+                    b.idle = self.idles[x.start]     # where the paths meet, it may be a ?:
+                else:
+                    self.drop(st, b, self.idles[x.start])
         return None
 
     def finish(self, st, b, last, fall):
@@ -3576,6 +3650,8 @@ class Lifter:
         self.targets = {v for x in self.f.body for _, _, kind, v in x.parts if kind == "br"}
         self.cleaned, self.halved, self.fielded, self.whole = set(), set(), set(), False
         self.stepped = set()                 # stores to a field that are s.b++, its value used
+        self.idles, self.dropped = self.idle_values(), set()
+        self.idled = self.idled or bool(self.idles)
         self.tested = set()
         for x in self.f.body:
             if x.ins.mnemonic == _M.CALL and "@" not in str(self.f.callee(x)):
@@ -3665,6 +3741,10 @@ class Lifter:
             again = self.backwards(b)
             if again:
                 return again
+        for b in self.blocks:                # what goes back to a loop's test
+            if b.idle and b.out is not None:
+                self.drop(b.out, b, b.idle)
+                b.idle = None
         self.reduce(None)
         return None
 
@@ -3799,6 +3879,9 @@ class Lifter:
         if not pred:
             return None, None
         if len(pred) == 1 and pred[0].succ().count(b.id) == 1:
+            if pred[0].idle:
+                self.drop(pred[0].out, pred[0], pred[0].idle)
+                pred[0].idle = None
             late = [q for q, to in self.rawsucc.items() if b.id in to and q != pred[0].id and
                     self.order.get(q, -1) > self.order.get(b.id, 1e9)]
             if late and self.carried(b.id) and not any(self.reaches(b.id, q) for q in late) and \
@@ -3808,6 +3891,13 @@ class Lifter:
         live = self.live[b.id]
         while True:
             pred = self.preds(b.id)
+            if any(p.idle for p in pred):    # c ? x : f(); and nobody uses it
+                if self.ternary(b, pred, live | {"al", "ah"}):
+                    continue
+                for p in pred:
+                    if p.idle and p.term == ("j", b.id):
+                        self.drop(p.out, p, p.idle)
+                    p.idle = None
             sts = [p.out for p in pred]
             for s in sts:
                 self.fill(s, self.fneed.get(b.id, 0))
@@ -3970,6 +4060,8 @@ class Lifter:
             d.out = st
             d.term = ("j", b.id)
             d.joined = b.id
+            if x.idle or y.idle:
+                d.idle = "ax"                # it may be the arm of another ?:
             for arm in (x, y):
                 self.blocks.remove(arm)
             self.reduce(b.id)
@@ -4550,6 +4642,7 @@ def pred_of(blocks, pred):
 
 _ALU = {_M.ADD: "+", _M.SUB: "-", _M.AND: "&", _M.OR: "|", _M.XOR: "^"}
 _SHIFT = {_M.SHL: "<<", _M.SAL: "<<", _M.SHR: ">>u", _M.SAR: ">>s"}
+_VALUE = {_M.MOV, _M.CBW, _M.IMUL, _M.MUL, _M.INC, _M.DEC, _M.NEG, _M.NOT, *_ALU, *_SHIFT}
 _JCC = {_M.JE: ("==", ""), _M.JNE: ("!=", ""), _M.JB: ("<", "u"), _M.JAE: (">=", "u"),
         _M.JBE: ("<=", "u"), _M.JA: (">", "u"), _M.JL: ("<", "s"), _M.JGE: (">=", "s"),
         _M.JLE: ("<=", "s"), _M.JG: (">", "s"), _M.JS: ("s", "s"), _M.JNS: ("ns", "s"),
