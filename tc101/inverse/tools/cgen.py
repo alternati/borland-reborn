@@ -892,6 +892,12 @@ class Gen:
         c.find().fp |= isfp(lv.sz)
         return c.find()
 
+    def held(self, lv):
+        """is a place known to hold a pointer?  cell() would make one that nothing uses"""
+        c = self.cells.get((self.area_of(lv).key, tuple(sorted(
+            (c for c, _ in lv.terms), key=lambda c: -abs(c))), lv.off, lv.sz))
+        return c is not None and self.scalar(c.find()).k == "ptr"
+
     def by_segment(self, seg, base):
         """note a variable that the code reaches by its segment: far, or, in the huge model,
         declared extern (cdecl.c:1513)"""
@@ -1076,6 +1082,9 @@ class Gen:
             if c is not None and d is not None and c is not d and c.sz == d.sz == 2 and \
                     "p" not in (c.key[0], d.key[0]) and not self.far_data:
                 (self.likes if op == "c" else self.froms).append((c, d) if op == "c" else (d, c))
+        if op == "b" and x.f in ("/s", ">>s") and x.a[1].op == "k" and not self.far_data and \
+                x.a[0].op == "b" and x.a[0].f == "-" and x.a[0].sz == 2 and x.a[0].a[1].op != "k":
+            self.quotients.append(x.a[0].a)
         if op == "c" and self.far_data and x.sz == 2 and x.f[1] == "u" and x.f[0] in SWAP and all(
                 y.op == "ld" and not lift._isreg(y.a[0]) for y in x.a):
             self.orders.append([y.a[0] for y in x.a])
@@ -1088,8 +1097,16 @@ class Gen:
                 all(y.op == "z" and y.a[0].sz == 2 for y in x.a[0].a):
             for y in x.a[0].a:               # xor dx,dx; sub ax,[q]; sbb dx,0 and only AX used
                 for z in y.a[0].a[1:] if y.a[0].op == "?" else (y.a[0],):
-                    if z.op == "ld" and not lift._isreg(z.a[0]):
+                    z = self.offset_in(z)
+                    if z is not None:
                         self.cell(z.a[0].moved(0, 4)).isptr += 2
+        if op == "b" and x.f == "-" and x.sz == 4 and self.far_data and \
+                all(y.op == "z" and y.a[0].sz == 2 for y in x.a):
+            # both halves used: (long)u - v of two unsigned leaves the same
+            z = [self.offset_in(y.a[0]) for y in x.a]
+            if None not in z and self.choose(("offsets", x.at), 2, x.at):
+                for y in z:
+                    self.cell(y.a[0].moved(0, 4)).isptr += 4
         if op in ("z", "s"):
             self.vote(x.a[0], op == "z", 4 if x.a[0].sz == 1 else 2)
         elif op == "b":
@@ -1100,6 +1117,15 @@ class Gen:
                 self.vote(x.a[0], False, 4)
             elif f == "*u":
                 self.vote(x, True, 2)
+            elif x.sz == 2 and f == "+" and x.a[1].op == "b" and x.a[1].f == "+" and \
+                    x.a[1].a[1].op == "k" and x.a[0].op == "ld":
+                self.vote(x.a[0], True, 3)   # u + (i + 4): the same
+                self.vote(x.a[1], False, 3)
+            elif x.sz == 2 and f in ("*", "&", "|", "^") and x.a[1].op != "k" and any(
+                    y.op == "b" and y.f == f and y.a[1].op == "k" for y in x.a):
+                for y in x.a:                # i * 3 * u: TCC moves the 3 to the end unless i * 3
+                    apart = y.op == "b" and y.f == f and y.a[1].op == "k"    # is converted
+                    self.vote(y, not apart, 3)       # (constfld.c:340-343, :714-741)
             elif x.sz == 2 and f in ("+", "*", "&", "|", "^") and x.a[1].op == "b" and \
                     x.a[1].f == f and all(y.op != "k" for y in x.a[1].a):
                 self.vote(x.a[0], True, 3)   # u + (i + j): TCC makes one sum of them unless i + j
@@ -1191,6 +1217,19 @@ class Gen:
             # whoever takes it.  So the function gives an int, also where another call's result is
             # used as a char
             self.retcell(x.a[0], 2)
+
+    def summands(self, z):
+        """(the loads of places in memory among what a word z adds, the terms, the constant): if
+        z is the offset of a far pointer, p + i + 5, one of them is the pointer's"""
+        base, terms, off = None, ((1, z),), 0
+        if z.op == "b" and z.sz == 2:
+            base, terms, off = self.f.lifter.lin(z)
+        return [t for c, t in terms if base is None and c == 1 and t.op == "ld" and t.sz == 2 and
+                not lift._isreg(t.a[0])], terms, off
+
+    def offset_in(self, z):
+        """the load of the pointer whose offset z is, by itself or with something added"""
+        return next(iter(self.summands(z)[0]), None)
 
     @staticmethod
     def minus1(v):
@@ -2483,6 +2522,7 @@ class Gen:
         self.adds = []                       # (u, i) of i += u in memory
         self.likes, self.froms = [], []      # p == q; (q, p) of p - q: a pointer if q is
         self.orders = []                     # p < q in words
+        self.quotients = []                   # (p, q) of (p - q) / n
         self.now = self.f.start
         rets, self.sets = [], set()
         for x in self.early.values():
@@ -2550,6 +2590,7 @@ class Gen:
         self.longs()
         self.ordered_far()
         self.join_copies()
+        self.divided()
         self.share()
         self.settle_calls()
         self.library()
@@ -2572,6 +2613,34 @@ class Gen:
             for lv, c, d in zip(lvs, cells, cells[::-1]):
                 if c is None and d is not None and (d.ptr is not None or d.isptr > d.long):
                     self.cell(lv.moved(0, 4)).isptr += 2
+
+    def divided(self):
+        """p - q of near pointers is divided by the size of what they point to (exprpars.c:
+        1281-1297): what is taken from a pointer, or a pointer from it, and then divided, is a
+        pointer to the same, for p - n is a pointer and those are not divided (:1125, :504-515)"""
+        more = True
+        while more:
+            more = False
+            for sides in self.quotients:
+                got = []
+                for y in sides:
+                    base = self.f.lifter.lin(y)[0]
+                    got.append((base, [] if isinstance(base, tuple) else [
+                        c.find() for c in self.bases(y if base is None else base)]))
+                for (_, p), (base, q) in (got, got[::-1]):
+                    for d in p:
+                        if d.sz != 2 or d.nums or d.fn is not None or d.type is not None or \
+                                d.ptr is not None:
+                            continue
+                        if isinstance(base, tuple) and base[0] in ("g", "f"):    # t + n - d
+                            d.isptr, d.ptr, more = d.isptr + 1, self.area(("*", d.key)), True
+                            if base[0] == "g" and base[1] not in self.ob.funcs and \
+                                    not base[1].startswith("@"):
+                                self.points.append((d, LV(base, (), 0, 1)))
+                        for c in q:
+                            if c.fn is None and d.ptr is None and (
+                                    c.ptr is not None or c.isptr and not d.isptr):
+                                d.isptr, d.ptr, more = d.isptr + 1, c.ptr, True
 
     def several(self, spans, tops, live, slots):
         """an array that is indexed has more than one element: x[1] and &x[2] right after x[0], all
@@ -2987,8 +3056,13 @@ class Gen:
                     len({o for _, o, _, _ in only}) > 1:
                 deep = True                  # members, and an array after them
                 a.votes[low] = 1
+            elif not a.votes and low >= S > 1 and a.key[0] == "*":
+                deep = True                  # p->a[i], or (p + k)[i]: the constant past a loaded
+                                             # pointer is not the index's (constfld.c:712-720)
             if a.way:                        # t[i][j], or t[i * 8 + j]
                 deep = a.way == 1
+            if a.key[0] == "*" and S in a.mult and all(m % S == 0 for m in a.mult):
+                deep = False                 # p++ of S bytes: what p points to has no more
             a.member = self.choose(("member", a.key), 2, tuple(a.ats[:8])) == (0 if deep else 1)
         idx = [x for x in accs if x[0] and abs(x[0][0]) == S]
         sizes = {x[2] for x in plain}
@@ -3015,7 +3089,8 @@ class Gen:
             a.stride = S
             inner = []
             for s, o, z, c in accs:
-                rest = s[1:] if s and abs(s[0]) == S else s
+                # (p + i)[j]: both step over things of S bytes, and neither is inside one
+                rest = tuple(k for k in s if abs(k) != S)
                 inner.append((rest, o % S, z, c))
             return self.fields(self.group(inner, a), S)
         return self.fields(self.group(accs, a), 0)
@@ -3229,7 +3304,7 @@ class Gen:
         if x.op in ("old", "ref") and x.a[0].op in ("pre", "o=") and \
                 isinstance(x.a[0].a[0].base, tuple) and not x.a[0].a[0].terms and \
                 (x.a[0].op == "pre" or x.a[0].f in "+-"):
-            return x.op == "old"
+            return x.op == "old" or lift._isreg(x.a[0].a[0])     # inc si; mov bx,si; mov al,[bx]
         if x.op in ("call", "?", "&&", "||", ",", "=", "o=", "pre", "bf="):
             return False
         return any(self.steps_inside(y) for y in x.a if isinstance(y, N)) or any(
@@ -3561,7 +3636,7 @@ class Gen:
                     return None
                 if sz == 0 and not mine and not k and not off and not rest:
                     return text, prec, t
-                text = self.sub(text, [(c // w, x) for c, x in mine], k)
+                text = self.sub(text, [(c // w, x) for c, x in mine], k, w)
                 prec, t, terms = 16, t.to, rest
             elif t.k == "struct":
                 self.touched.add(t.st.name)
@@ -3604,11 +3679,12 @@ class Gen:
         return None
 
     def index(self, terms, k, alone=True):
-        """the text of an index; alone: in brackets, not after p +"""
+        """the text of an index; alone: in brackets, not after p +; None: after p + ("""
         out = ""
         for c, x in terms:
             if c == 1:
-                p, q, _ = self.ex(x, 12)
+                plain = alone or alone is None and not out or len(terms) == 1 and not k and x.op == "b" and x.f in ("+", "-")
+                p, q, _ = self.ex(x, 12 if plain else 12.5)
                 if alone and len(terms) == 1 and not k and p[0] == "(" and self.fine("parens"):
                     p = self.unwrap(p)[0]
             else:
@@ -3619,16 +3695,47 @@ class Gen:
             out = f"{out} {'-' if k < 0 else '+'} {abs(k)}" if out else str(k)
         return out
 
-    def sub(self, text, terms, k):
+    def sub(self, text, terms, k, w=1, own=False):
         """text[terms + k].  Not where the index has a constant of its own: n - 1 + 2 is folded
         to n + 1 (constfld.c:343-346, REASSOCIATE_OPERANDS), so a dec in the index and a
         constant added to the address are two sums, (p + 2)[n - 1]: the product is not opened
-        (constfld.c:712-720)"""
-        if k and len(terms) == 1 and terms[0][0] == 1 and terms[0][1].op == "b" and \
+        (constfld.c:712-720).  So for things of w bytes, more than one, terms that were each
+        multiplied were added one by one, (p + i)[j]: p[i + j] multiplies the sum.  One with a
+        multiplier of its own, i * 13, is more likely a row of an array of arrays.  Past a
+        pointer that is loaded the constant is the pointer's, (p - 1)[i]: p[i - 1] leaves a dec
+        before the product.  In a named array both are in its address, and more than 0 past a
+        member is another member; own: text is the pointer"""
+        whole = text
+        if w > 1 and len(terms) > 1 and all(c == 1 for c, _ in terms):
+            # a sum among them was multiplied whole, (p + (a - b))[i]
+            whole = text + "".join(f" + {self.ex(x, 12.5)[0]}" for _, x in terms[:-1])
+            text, terms = f"({whole})", terms[-1:]
+        if k and terms and w > 1 and self.via is not None and (own or k < 0) or \
+                k and len(terms) == 1 and terms[0][0] == 1 and terms[0][1].op == "b" and \
                 terms[0][1].sz == 2 and terms[0][1].f in ("+", "-") and \
                 terms[0][1].a[1].op == "k":
-            return f"({text} {'-' if k < 0 else '+'} {abs(k)})[{self.index(terms, 0)}]"
+            return f"({whole} {'-' if k < 0 else '+'} {abs(k)})[{self.index(terms, 0)}]"
+        if k and terms and w > 1 and self.via is None and any(self.unsigned(x) for _, x in terms):
+            # an unsigned i is converted, and t[i - 1] takes 1 from it first (constfld.c:340-343)
+            return f"({whole} {'-' if k < 0 else '+'} {abs(k)})[{self.index(terms, 0)}]"
         return f"{text}[{self.index(terms, k)}]"
+
+    def onto(self, at):
+        """is what comes after the pointer loaded at at added to its own register?  The sum of an
+        int and an unsigned is made apart and then added: that is p[i + u]"""
+        ins, k = self.f.ins, self.f.index.get(at)
+        r = ins[k].ins.op0_register if k is not None else None
+        for x in ins[k + 1:k + 12] if r else ():
+            if x.ins.mnemonic == _M.ADD:
+                return x.ins.op0_register == r
+        return False
+
+    def unsigned(self, x):
+        if x.op == "b" and x.sz == 2 and x.f == "+":
+            return any(self.unsigned(y) for y in x.a)    # g + i, with one of them
+        c = self.pointer(x) if x.op in ("ld", "ref", "old", "=", "o=", "pre") else None
+        t = self.scalar(c) if c is not None and c.sz == x.sz == 2 else INT
+        return t.k == "int" and t.u
 
     def led(self, lv):
         """was p loaded before i, both in memory?  *(p + i - 1): p[i - 1] loads i first (constfld.c:
@@ -3657,6 +3764,13 @@ class Gen:
         if lv.off and lv.sz == 1 and e.k == "int" and e.size() == 1 and self.led(lv):
             idx = self.index([(1, lv.terms[0][1])], lv.off, False)
             return f"*({self.paren(text, prec, 12)} + {idx})", 14, e
+        if lv.sz == 1 and e.k == "int" and e.size() == 1 and len(lv.terms) > 1 and \
+                0 < lv.base.at < lv.terms[-1][1].at and self.onto(lv.base.at) and \
+                not any(lift.same(x, lv.base) for _, x in lv.terms):
+            # (p + i)[j] takes p first; p[i + j] is the sum, and p the last (constfld.c:712-743)
+            idx = self.index(lv.terms[:-1], 0, False)
+            return f"({self.paren(text, prec, 12)} + {idx})[{self.index(lv.terms[-1:], lv.off)}]", \
+                16, e
         old, self.via = self.via, far
         got = self.through(text, e, lv.terms, lv.off, lv.sz)
         self.via = old
@@ -3708,7 +3822,7 @@ class Gen:
         else:
             k, o = divmod(off, w)
         if mine or k:
-            base = self.sub(text, [(c // w, x) for c, x in mine], k)
+            base = self.sub(text, [(c // w, x) for c, x in mine], k, w, True)
             return self.descend(e, base, 16, rest, o, sz)
         if e.k == "struct":
             got = self.descend(e, "\1", 16, rest, o, sz)
@@ -4297,9 +4411,11 @@ class Gen:
         if v.op == "k":
             return "ptr?" if v.a[0] == 0 else "int"
         if v.op == "b" and v.f == "-" and v.sz == 2 and not self.far_data and \
-                v.a[1].op != "k" and getattr(self.choose, "plain", None) is not None:
+                v.a[1].op != "k":
             p, q = (self.quick(y) for y in v.a)
             return "ptr" if p == "ptr" and q != "ptr" else "int"
+        if v.op == "b" and v.f not in ("+", "-"):        # (unsigned)p & 7: no other operator takes
+            return "int"                                 # a pointer (exprpars.c:1125, :504-515)
         if v.op == "b" and v.sz == 2 and not self.far_data:
             return "ptr" if any(self.quick(y) == "ptr" for y in v.a) else "int"
         return "int"
@@ -4403,7 +4519,7 @@ class Gen:
                 mine = [x for x in terms if abs(x[0]) >= w and x[0] % w == 0]
                 rest = [x for x in terms if not (abs(x[0]) >= w and x[0] % w == 0)]
                 k, off = divmod(off, w)
-                text = self.sub(text, [(c // w, x) for c, x in mine], k)
+                text = self.sub(text, [(c // w, x) for c, x in mine], k, w)
                 t, terms = t.to, rest
             elif t.k == "struct":
                 f = None
@@ -4436,18 +4552,28 @@ class Gen:
                 idx = self.index([(c // w, x) for c, x in lv.terms if x not in neg], 0,
                                  False)
                 return f"{self.paren(text, prec, 12)} + {idx}{self.taken(neg)}", 12, t
-            idx = self.index([(c // w, x) for c, x in lv.terms], lv.off // w, False)
+            if len(lv.terms) == 1 and lv.off and lv.terms[0][0] == w and \
+                    lv.terms[0][1].op == "b" and lv.terms[0][1].f in ("+", "-") and \
+                    lv.terms[0][1].a[1].op == "k":       # p + (n - 1) + 2: two sums, as in sub
+                idx, k = self.index([(1, lv.terms[0][1])], 0, False), lv.off // w
+                return f"{self.paren(text, prec, 12)} + ({idx}) " \
+                    f"{'-' if k < 0 else '+'} {abs(k)}", 12, t
+            first = (len(lv.terms) > 1 or lv.terms and lv.off) and self.summed(lv, w) and \
+                all(y.at < lv.base.at for _, x in lv.terms for y in walk(x) if y.at)
+            idx = self.index([(c // w, x) for c, x in lv.terms], lv.off // w,
+                             None if first else False)
             if len(lv.terms) == 1 and not lv.off and lv.terms[0][0] == w and \
                     lv.terms[0][1].op == "b" and lv.terms[0][1].f in ("+", "-"):
                 return f"{self.paren(text, prec, 12)} + ({idx})", 12, t      # p + (n - 1)
-            if (len(lv.terms) > 1 or lv.terms and lv.off) and self.summed(lv, w) and \
-                    all(y.at < lv.base.at for _, x in lv.terms for y in walk(x) if y.at):
+            if first:
                 return f"{self.paren(text, prec, 12)} + ({idx})", 12, t      # n was loaded first
             if idx.startswith("-") and not (lv.terms and lv.terms[0][1].f == "-"):
                 return f"{self.paren(text, prec, 12)} - {idx[1:]}", 12, t
             return f"{self.paren(text, prec, 12)} + {idx}", 12, t
+        old, self.via = self.via, far
         got = self.descend_addr(T("arr", to=t.to, n=1), "\1", lv.terms, lv.off) \
             if t.to.k == "struct" else None
+        self.via = old
         if got:
             s = got[0].replace("\1[0].", self.paren(text, prec, 15) + "->", 1)
             s = s.replace("\1", self.paren(text, prec, 15), 1)
@@ -4674,6 +4800,9 @@ class Gen:
         if b.op == "k" and op not in ("<<", ">>"):
             if op == "-" and b.f == "add" and tya.k == "int" and tya.u and x.sz == 4:
                 op, b = "+", K(-b.a[0], x.sz, b.at)          # of an unsigned x - 1 is a sub
+            elif op == "-" and b.f == "add" and x.sz == 2 and a.op == "b" and a.f in ("+", "-") and \
+                    tya.k == "int" and tya.u and a.a[1].op != "k":
+                ta, pa, tya = f"(int){self.paren(ta, pa, 14)}", 14, INT      # n - (unsigned)p - 8
             tb, tyb = self.mask(b, op, tya, ("k", b.at, x.at)) if op in ("&", "|", "^") else \
                 self.constant(b, tya, ("k", b.at, x.at))
             pb = 16 if tb[0] != "-" else 14
@@ -4713,8 +4842,27 @@ class Gen:
             tb = f"({nm}){self.paren(tb, pb, 14)}"       # no C for it on pointers
             if tya.k == "ptr" and op == "-":
                 ta = f"({nm}){self.paren(ta, pa, 14)}"
+            elif tya.k == "ptr" and x.sz == 2:   # p + (unsigned)q is still a pointer
+                if not self.strides(tya):
+                    return f"{ta} {op} {tb}", prec, tya
+                ta = f"(int){self.paren(ta, pa, 14)}"
+        elif x.sz == 2 and op in "+-":
+            # p - n of bytes: C would multiply n by the size of what p points to (exprpars.c:
+            # 897-902).  (int)(p + i) - n is another sum than p + i - n
+            if self.strides(tya) and not self.strides(tyb) and a.op != "ld":
+                return f"(int)((char *){self.paren(ta, pa, 14)} {op} " \
+                    f"{self.paren(tb, pb, 12.5)})", 14, INT
+            if self.strides(tya):
+                ta = f"(int){self.paren(ta, pa, 14)}"
+            if self.strides(tyb):
+                tb = f"(int){self.paren(tb, pb, 14)}"
         t = T("int", 4 if x.sz == 4 else 2, bool(u))
         return f"{ta} {op} {tb}", prec, t
+
+    @staticmethod
+    def strides(t):
+        """is it a pointer to things of more than one byte?"""
+        return t.k == "ptr" and (t.to is None or t.to.k in ("fn", "void") or t.to.size() != 1)
 
     def trial(self, fn, *args):
         """fn(*args), forgetting what it wrote when it gives None: its text is not used"""
@@ -4751,6 +4899,16 @@ class Gen:
                                          for z in y.a[1:]), 4, None, y.at)
         elif y.op == "ld" and y.sz == 2 and not lift._isreg(y.a[0]):
             y = N("ld", (y.a[0].moved(0, 4),), 4, None, y.at)
+        elif y.op == "b" and y.f in ("+", "-") and self.summands(y)[0]:      # p + i + 5 - q
+            got, terms, off = self.summands(y)
+            for p in got:
+                lv = LV(N("ld", (p.a[0].moved(0, 4),), 4, None, p.at),
+                        tuple(t for t in terms if t[1] is not p), off, 1)
+                if self.held(p.a[0].moved(0, 4)):
+                    break
+            else:
+                return None
+            y = N("lea", (lv,), 4, None, y.at)
         elif y.op != "lea" and not (y.op == "b" and y.f == "+"):
             return None
         text, p, t = self.ex(y)
@@ -5253,6 +5411,8 @@ class Gen:
         if n is None:
             cast = self.cast(self.ptr_to(self.ptr_to(CHAR, t.far) if t.k == "ptr" else INT,
                                          self.far_data))
+            if abs(x.f) == 1 and ctx != -1:              # its value is used: the one after it
+                return f"{sg}{sg}*{cast}&{text}", 14, t
             return f"(*{cast}&{text}){sg}{sg}" if abs(x.f) == 1 else \
                 f"*{cast}&{text} {sg}= {abs(x.f)}", 2, t
         if abs(n) == 1:

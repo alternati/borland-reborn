@@ -8,7 +8,7 @@
 /* text index: arg_4->a_8[arg_6] */
 /* text follow: struct s2 *p_10; */
 /* text call: int (*p_6)(); */
-/* text table: struct t2 *arg_4 */
+/* text table: struct s1 *arg_4 */
 /* text odd: struct s1 *arg_4 */
 /* text pick: if (arg_4) */
 struct leaf { int a, b; long c; };

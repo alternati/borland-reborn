@@ -380,12 +380,26 @@ def _unzeroed(hi, lo, at):
     if ZEROS[0] and lo.op == "b" and lo.f in ("|", "^") and lo.sz == 2:
         for k in (0, 1):
             p, q = lo.a[k], lo.a[1 - k]
-            if p.op != "k" and q.op in ("k", "z", "ld"):
+            if p.op != "k" and q.op in ("k", "z", "ld", "b"):
                 x = join(hi, p, at)
                 if x.op in ("j", "x", "z", "k", "pa"):
                     continue
                 y = K(q.a[0], 4, q.at) if q.op == "k" else N("z", (q,), 4, None, q.at)
                 return N("b", (y, x) if k else (x, y), 4, lo.f, at)
+    return None
+
+
+def _raised(hi, lo, at):
+    """y | (long)w << 16 with -O: the low half is y's, for that of w << 16 is a 0
+    (cgexpr.c:367-370) and is left out as those of _unzeroed are"""
+    if ZEROS[0] and hi.op == "b" and hi.f in ("|", "^") and hi.sz == 2:
+        for k in (1, 0):
+            y = join(hi.a[1 - k], lo, at)
+            if y.op not in ("j", "x", "z", "k", "pa"):
+                w = hi.a[k]
+                x = K(w.a[0] << 16, 4, w.at) if w.op == "k" else \
+                    N("b", (N("z", (w,), 4, None, at), K(16, 1, at)), 4, "<<", at)
+                return N("b", (y, x) if k else (x, y), 4, hi.f, at)
     return None
 
 
@@ -430,19 +444,22 @@ def join(hi, lo, at=0):
                                 N("n", (q,), 2, "sub", at)), 4, None, at)
     if hi.op == "b" and lo.op == "b" and hi.f == lo.f and hi.f in ("&", "|", "^"):
         x, y = (N("b", (N("z", (p,), 4, None, at), K(16, 1, at)), 4, "<<", at)      # x << 16
-                if hi.f == "|" and q.op == "k" and q.a[0] == 0 and p.op != "k" else join(p, q, at)
+                if hi.f != "&" and q.op == "k" and q.a[0] == 0 and p.op != "k" else join(p, q, at)
                 for p, q in zip(hi.a, lo.a))
         if x.op not in ("j", "x") and y.op not in ("j", "x"):
             return N("b", (x, y), 4, hi.f, at)
     if hi.op == "b" and hi.f == "|" and lo.op in ("lo", "ld"):           # (long)x << 16 | y
         for k in (0, 1):
+            if hi.a[k].op == "sgn":          # (long)i | (long)w << 16: that is i's
+                continue
             y = join(hi.a[1 - k], lo, at)
             if y.op == "ld" and not _isreg(y.a[0]) or y.op == "s":
                 x = N("b", (N("z", (hi.a[k],), 4, None, at), K(16, 1, at)), 4, "<<", at)
                 return N("b", (y, x) if k else (x, y), 4, "|", at)
-    x = _unzeroed(hi, lo, at)
-    if x is not None:
-        return x
+    for fn in (_raised, _unzeroed) if hi.at > lo.at else (_unzeroed, _raised):
+        x = fn(hi, lo, at)                   # the last | made first
+        if x is not None:
+            return x
     if hi.op == lo.op == "n" and hi.f == lo.f == "~":
         x = join(hi.a[0], lo.a[0], at)
         if x.op not in ("j", "x"):
@@ -4040,6 +4057,10 @@ class Lifter:
                 tmp = Block("tmp")
                 tmp.stmts = list(arm.stmts)
                 new = []
+                if b.id != EXIT:
+                    for v in vals:
+                        v.a = tuple(self._stepped(arm, y) if j == k else y
+                                    for j, y in enumerate(v.a))
                 for v in vals:
                     self.pull(tmp, v.a[k])
                     w = self.embed(tmp, v.a[k])
@@ -4067,6 +4088,22 @@ class Lifter:
             self.reduce(b.id)
             return True
         return False
+
+    def _stepped(self, arm, v):
+        """inc si; mov ax,si where an arm of c ? x : y ends: the value of ++i.  An if with
+        i++; x = i; in it would store SI itself.  Of i = n only if it is the whole arm: in
+        (i = n) * 5 the register that n came in is used.  Where the value has the step
+        already, as what i was before it, t[i * 2 + --i], it is not taken twice"""
+        e, y = arm.stmts[-1] if arm.stmts else None, v
+        if e is None or e.op not in ("=", "o=", "pre") or e.sz != 2:
+            return v
+        if any(z.op in ("old", "ref") and z.a[0] is e for z in walk(v)):
+            return v
+        while y.op in ("t", "s", "z"):
+            y = y.a[0]
+        return rebuild(v, lambda z: N("ref", (e,), 2, None, z.at) if z.op == "ld" and
+                       z.sz == 2 and (e.op != "=" or z is y) and
+                       same_place(z.a[0], e.a[0]) and self.f.next_to(e.at, z.at) else None)
 
     def _arms_alike(self, pred, live):
         """c ? x : x: without -O TCC does not make one of two ends that are the same

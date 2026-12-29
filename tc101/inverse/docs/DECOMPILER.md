@@ -141,6 +141,15 @@ A long with an int in its high half, `l |= (long)i << 16`, is `or [l],0; or [l+2
 only moves the words (cgexpr.c:367-370). The 0 and the int are one value when the int was loaded
 before the 0 was used.
 
+Bytes joined into a long, `p[0] | (long)p[1] << 8 | (long)p[2] << 16`, are full of zeros: the high
+half of `(long)c`, the low half of what was shifted by 16. With `-O` TCC leaves out `x | 0` and
+`x ^ 0` (codepass.c:597-658), so each half of the long shows only the operands that are not 0 in it.
+`join` puts back the ones left out in the high half and those in the low half, and of two operators in
+a chain it undoes first the one made last.
+
+`c ? ++i : 0` with i in SI and `-O` ends its arm with `inc si; mov ax,si`: that is the value of the
+step. An if with `i++; x = i;` stores SI itself.
+
 A value that nothing uses is a statement of its own. TCC makes the code of the whole expression
 though its value is dropped: `c ? *p : f();` loads `*p`, and `n * k;` multiplies. What is left in
 AX or BX and set again before it is read may be one, and it may be a load that belongs to
@@ -310,6 +319,25 @@ pointer. If they are copied from or to a long, and nothing says pointer of eithe
 TCC takes one for the other with a warning, but refuses `i = p = l` with an int i
 (exprpars.c:936-941, :974-978).
 
+The difference of two far pointers is the difference of their offsets: TCC makes both unsigned and
+takes one from the other as longs (exprpars.c:1288-1295), which is `sub` and `sbb` with constant
+zeros (cgoper.c:307-313). So the words taken there are the offsets of pointers, also in `p + i + 5 - q`,
+where one of the words added is (`Gen.summands`). Where both halves of the result are used
+`(long)u - v` of two unsigned leaves the same, and the search asks which it was.
+
+The difference of two near pointers is that of the words, divided by the size of what they point
+to (exprpars.c:1281-1297). `p - n` with a number is a pointer, and C does not divide those
+(:1125, :504-515). So where a difference is divided and one side is known to be a pointer, the
+other is a pointer to the same, also a variable that nothing else shows to be one, and the base in
+`p + i - base` (`Gen.divided`). Where nothing is divided and the elements are of more than a byte,
+the text takes bytes, `(int)p - n`: in `p - n` C would multiply n.
+The same with a sum of two words that are both pointers, one variable having held several
+things: `(int)p + (unsigned)q`.
+
+`i * 3 * u`: with operands of one type TCC moves the 3 to the end (constfld.c:340-343, :714-741).
+If the 3 is multiplied first, `i * 3` was converted: i is an int and the other side is unsigned.
+The same is true of `&`, `|` and `^`, and of `u + (i + 4)`.
+
 ### Writing C
 
 `tools/cgen.py` too: declarations in an order that gives the frame and the registers, then the
@@ -321,7 +349,19 @@ A variable of an inner block is declared with its value where only that gives th
 statement is compiled `++x` of a variable goes in front of all of it and `x++` after all of it
 (constfld.c:91-132, called at stmtc.c:507 and :871); an initialiser does not go that way. So a
 pointer that is stepped before what it pointed to is stored is `char c = *p++;` and not
-`c = *p++;`, and a block begins there, in a register or in the frame (`Gen.begun`).
+`c = *p++;`, and a block begins there, in a register or in the frame (`Gen.begun`). With the pointer or
+the index in SI, `long l = t[++n];` is told by `inc si; mov bx,si`.
+
+A sum in an index is multiplied once by the size of the element; a product is not opened
+(constfld.c:712-720). So `p[a + i]` is one product, two products added one by one are `(p + a)[i]`,
+and a constant added after the product of `n - 1` is `p + (n - 1) + 2` or `(p + 2)[n - 1]`: `n - 1 + 2`
+would be folded to `n + 1`. A constant past a pointer that is loaded is a displacement, `[bx-2]`,
+only if it is the pointer's: `(p - 1)[i]`; `p[i - 1]` leaves a `dec` before the product. If every
+index past the pointer has a constant of an element or more, it is read as an array in a struct,
+`p->a_12[i]`. In an array with a name both are in its address, and the text is `t[i - 1]`; with an
+unsigned index it is `(t - 1)[i]`, for there TCC takes the 1 from the index first. With elements of
+a byte there is no product, and the order of the loads tells: the pointer first and each index added
+to its register is `(p + i)[j]`, the sum of the indexes made first is `p[i + j]`.
 
 Names: what has a name in the object is declared so that it gets that one. Measured on the
 compiler, for functions and variables, `extern` or not, wherever `near`, `far` or `cdecl` stand: a
@@ -832,7 +872,7 @@ EXACT functions, of objects that the compiler made from sources that are known:
 | zlib 1.1.4 | `-mc` | 106 | 103 | 41,789 | 36,237 |
 | gzip 1.2.4a | `-ms` | 99 | 98 | 29,922 | 28,222 |
 | gzip 1.2.4a | `-mc` | 99 | 98 | 33,599 | 31,743 |
-| Lua, most of its files | `-mc` | 161 | 157 | 22,751 | 17,144 |
+| Lua, most of its files | `-mc` | 161 | 158 | 22,751 | 17,533 |
 | Yacc, most of its files | `-mc` | 144 | 141 | 38,615 | 34,122 |
 
 These programs were read while the decompiler was written, so the figures say which of their
@@ -846,7 +886,7 @@ hundredths of a second, the longest some tens of seconds.
 
 ## The check (`make deccheck`)
 
-tests/decompile/*.c (2614 functions), each under the options of its first line, must come back
+tests/decompile/*.c (2879 functions), each under the options of its first line, must come back
 EXACT, or what a line `/* near: f */` or `/* incomplete: f */` says, and twice the same. A line `/*
 text f: x */` says what f's C must have in it, `/* emit: f */` which ones need `__emit__`, and no
 other may; x can have the names by use or those by place. Then faults are planted in each exact C,
@@ -863,7 +903,7 @@ public before it. Of numbers: the last bit of each constant, float for double an
 
 With the 8087 the objects are damaged too, after the compiler: the right C against its own object
 with each fixup of the emulator made another or left out, and one bit of each byte of each constant
-changed, 3,392 in all.
+changed, 3,630 in all.
 
 The structs that the functions of a file share (`s1`, `s2`...) must have one definition in all their
 texts, and all of them must compile in one file.
@@ -989,9 +1029,10 @@ with the header when no function asks for one.
   one variable. A long over two ints, a struct over an array come out as one of them with casts,
   EXACT or NEAR. An array of char of an odd size in a block, used by constant indexes only, is
   often NEAR.
-- The difference of two far pointers as an int inside a larger expression, `i + (n = p - q)`; three
-  bytes joined into a long, `p[0] | (long)p[1] << 8 | (long)p[2] << 16`; `long l = t[++n];` in a
-  block where t has ints: NEAR.
+- `m & 0xFFFF | (long)c << 16` with `-O`; `c ? ++i : i` and `c ? ++i : --i` with i in a register;
+  `(f(1), ++i)` as a value: NEAR.
+- Arithmetic of huge pointers, `p + n` and `p - q`: TCC calls helpers of its own for it (N_PADD@,
+  N_PSBP@...), which are not read. INCOMPLETE.
 - `f(5 || g)` with `-O`: the test of g is gone, and the arm for 0 is left with nothing that goes
   there. NEAR.
 - Weak: bit-fields with `-a`, or `s.b++` used as a value; the large model without `-Z`;
