@@ -25,7 +25,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Tools
-        run: sudo apt-get install -y -qq age > /dev/null
+        run: sudo apt-get install -y -qq age ${{ matrix.n == 1 && 'dosbox-x' || '' }} > /dev/null
       - name: Open
         env:
           DEPLOY_KEY: ${{ secrets.CI_ASSETS_DEPLOY_KEY }}
