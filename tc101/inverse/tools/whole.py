@@ -56,6 +56,9 @@ class Shown(cgen.Gen):
     def fnargs(self, t):
         return ", ".join(self.decl(p, "") for p in t.n or ())
 
+    def is_cdecl(self, name):
+        return self.ob.is_cdecl(name)
+
 
 class Types:
     """the structs of all the functions, each once: the same members, one name.  s1, s2... keep
@@ -188,6 +191,7 @@ class Whole:
         self.orig = Facts(ob.obj)
         decompile.with_headers(ob)
         self.results = results or {n: self.alone(n) for n in ob.funcs}
+        ob.capitals.update(n for r in self.results.values() if r.parts for n in r.parts["capitals"])
         self.show, self.types = Shown(ob), Types()
         self.compiles, self.why, self.causes = 0, [], {}
         self.left = {n: r for n, r in self.results.items()
@@ -1266,7 +1270,7 @@ class Whole:
         its last letter but one and how many there are say its place, but for the last three bits,
         which are the first letter's.  So a static, which may have to be right between two
         publics, can have a letter more at the beginning too"""
-        cdecl = not it.sym or self.ob.opt.is_cdecl(it.sym)
+        cdecl = not it.sym or self.ob.is_cdecl(it.sym)
         for first in ("",) if it.sym else ("", "a_", "b_", "c_", "d_", "e_", "f_", "g_", "h_"):
             if first:
                 yield None, first + it.name

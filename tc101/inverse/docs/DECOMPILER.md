@@ -178,6 +178,10 @@ settles it: the stack is empty between statements, so along each path what the c
 was pushed; an equation for each path of each function of the object, solved together. A function
 the equations leave open gets one guess for all its calls, the most that every one of them finds.
 
+With `-u-` the name of a cdecl function is written as it is, and one in capitals looks like a pascal
+one. If the caller takes off the stack all that it pushed, it is `cdecl STOP(int)`: a pascal function
+leaves at most what stands for the dots of `(int, ...)`.
+
 So the words each call takes are often proved, but not always: **where a pascal call is an
 argument of another and the equations do not settle it, the split of the arguments between the two
 may not be the author's, in a C that is EXACT**, because the bytes are the same.
@@ -266,7 +270,7 @@ tried when that is not exact.
 `for`, `switch`, `break`, `continue` and early `return`s. TCC lays code out in source order, so
 the order is evidence, not only the graph. `goto` is what is left when nothing fits.
 
-What stands before a loop, or in place of a `case`, tells more than the graph does:
+What the graph does not tell, the code around a jump may:
 
 - `jne T; jmp B` and a `while` after it. TCC starts a `while` with a jump to its test, and a test
   that goes there goes straight to it; the jump left is what comes first in the C. If it goes to the
@@ -290,6 +294,15 @@ What stands before a loop, or in place of a `case`, tells more than the graph do
   A jump to the next instruction with `-O` is an else without
   code, `(void)0`.
 - A way out of a function with a value that leaves in AX only what was there: `return;`.
+- `if (c) S; else return;` against `if (!c) return; S`, with `-O`, and so with `break`, `continue` and
+  `goto`. In the second TCC has a label before S and forgets there what the registers hold, also when
+  the jump to it goes (jumpopt.c:273, peephole.c:142-143): S loads again what a register had. In the
+  first S uses it. And a char is widened to be compared with 0 only by a `!` on it, so the test itself
+  says which way round it was written; `a || c` with c widened is `!(!a && !c)`, and where nothing else
+  fits, it is `!!c`. A load that nothing but a label asks for also tells where S ends. When only a
+  `goto` explains the load, the search tries it.
+- A then part whose last test goes past what follows has no else: `if (a) { ...; if (c) return; } S`. One
+  that ends in a jump over a jump goes, if the test holds, somewhere else than past the else.
 - With `-G` a `for` and a `while` are told apart by where the step stands and what the loop jumps to
   first; without `-G` they are the same code (stmtc.c:592-699).
 - With `-O` two arms that both jump to what they share are two statements with one tail; the last arm
@@ -340,6 +353,17 @@ other is a pointer to the same, also a variable that nothing else shows to be on
 the text takes bytes, `(int)p - n`: in `p - n` C would multiply n.
 The same with a sum of two words that are both pointers, one variable having held several
 things: `(int)p + (unsigned)q`.
+
+`s + (p - q)`: where the difference is made first and s, loaded after it, is what it is added to, `p - q`
+is a number, for of a pointer and an int TCC adds to the pointer. So p and q are both pointers or
+neither.
+
+What a sum of an address begins with says nothing: `(p + i)[j]` begins with p, but `q[n + i]` with n, for
+the operand that needs more is made first (flowblk.c:528-588), and with q in a register the two are the
+same code. The first reading takes p for an index; the other comes last, when no C was exact.
+
+What `p++` adds is the size of one element, also where only its old value is used and nothing shows
+what p points to (cgexpr.c:977-1015).
 
 `i * 3 * u`: with operands of one type TCC moves the 3 to the end (constfld.c:340-343, :714-741).
 If the 3 is multiplied first, `i * 3` was converted: i is an int and the other side is unsigned.
@@ -900,7 +924,7 @@ hundredths of a second, the longest some tens of seconds.
 
 ## The check (`make deccheck`)
 
-tests/decompile/*.c (2894 functions), each under the options of its first line, must come back
+tests/decompile/*.c (3000 functions), each under the options of its first line, must come back
 EXACT, or what a line `/* near: f */` or `/* incomplete: f */` says, and twice the same. A line `/*
 text f: x */` says what f's C must have in it, `/* emit: f */` which ones need `__emit__`, and no
 other may; x can have the names by use or those by place. Then faults are planted in each exact C,

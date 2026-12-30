@@ -83,6 +83,7 @@ class Func:
         self.params, self.locals, self.saved, self.regparams = 0, 0, [], {}
         self.checked = self.restores_sp = self.framed = False
         self.regvars, self.returns_in, self.returns, self.maybe = set(), set(), None, 0
+        self.capitals = set()                # cdecl names in capitals (-u-): how it calls them
         self.body0, self.whole, self.regparams0 = [], [], {}
         self.held = {}
         self.body, self.body_end = [], self.start
@@ -409,7 +410,10 @@ class Func:
     def is_pascal(self, name):
         if name.startswith("sub_") and name in self.ob.funcs:
             return self.ob.funcs[name].left_first
-        return not name.startswith("_")
+        return not self.is_cdecl(name)
+
+    def is_cdecl(self, name):
+        return self.opt.is_cdecl(name) or name in self.capitals
 
     def takes_args(self):
         first = 6 if self.far else 4
@@ -548,6 +552,7 @@ class Object:
             f.far for fs in self.obj.fixups.values() for f in fs))
         self.agreed = self.widths = None     # the types its functions share: cgen.agree
         self.records = None                  # the structs its functions share: cgen.records
+        self.capitals = set()                # those of all its functions: Func.capitals
         self.words = {}                      # {pascal function of another file: words it takes}
         self.pubs = {}
         for name, (seg, off) in self.obj.publics.items():
@@ -569,6 +574,9 @@ class Object:
                 self.notices.append(f"no constant of {n} bytes at {off:#x} of {self.home}: {why}")
             else:
                 self.constants[off] = n
+
+    def is_cdecl(self, name):
+        return self.opt.is_cdecl(name) or name in self.capitals
 
     def _list(self, strings):
         """strings: those of the given offsets that can be the start of a string"""

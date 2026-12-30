@@ -234,8 +234,9 @@ def after_step(func, x):
 def seams(func):
     """the loads of a place of the frame that -O should have dropped and did not: {where the
     second is: where the first is}.  The register still holds the variable: nothing between
-    the two writes it, stores to the place or through a pointer, calls or is jumped to
-    (peephole.c:55-80, :168-176, :218-221).  So the registers were forgotten between them,
+    the two writes it, stores to the place, calls or is jumped to (peephole.c:55-80, :168-176,
+    :218-221); nor stores through a pointer, where the function takes an address in the frame
+    (:73, a variable whose address is taken).  So the registers were forgotten between them,
     which is done at the start of a block that a jump went to when the jumps were resolved
     (jumpopt.c:273, peephole.c:142-143).  No jump goes there now: the ends of the blocks
     before it were the same and are kept once, in a block that all of them go to
@@ -247,6 +248,7 @@ def seams(func):
     info, regs = iced_x86.InstructionInfoFactory(), iced_x86.RegisterExt.full_register
     R = iced_x86.Register
     ways = {v for x in body for _, _, kind, v in x.parts if kind == "br"}
+    lent = any(x.ins.mnemonic == _M.LEA and x.ins.memory_base == R.BP for x in body)
     out = {}
     for k, one in enumerate(body):
         if one.ins.mnemonic not in (_M.MOV, _M.LES) or one.ins.op0_kind != _K.REGISTER or \
@@ -255,7 +257,8 @@ def seams(func):
             continue
         mine = {regs(u.register) for u in info.info(one.ins).used_registers()
                 if u.access in objview.WRITES}
-        at = one.ins.memory_displacement
+        at, wide = _s16(one.ins.memory_displacement), iced_x86.MemorySizeExt.size(
+            one.ins.memory_size)
         for x in body[k + 1:]:
             if x.start in ways:
                 break
@@ -264,12 +267,15 @@ def seams(func):
                     out[x.start] = one.start
                 break
             i = info.info(x.ins)
-            if x.ins.flow_control != iced_x86.FlowControl.NEXT or \
+            if x.ins.flow_control not in (iced_x86.FlowControl.NEXT,
+                                          iced_x86.FlowControl.CONDITIONAL_BRANCH) or \
                     any(regs(u.register) in mine and u.access in objview.WRITES
                         for u in i.used_registers()) or \
                     any(m.access in objview.WRITES and (
-                        m.index != R.NONE or m.base not in (R.SP, R.BP, R.NONE) or
-                        m.base == R.BP and abs(_s16(m.displacement) - _s16(at)) < 4 or
+                        m.base in (R.SP, R.BP) and m.index != R.NONE or
+                        lent and m.base not in (R.SP, R.BP, R.NONE) or
+                        m.base == R.BP and _s16(m.displacement) < at + wide and
+                        at < _s16(m.displacement) + iced_x86.MemorySizeExt.size(m.memory_size) or
                         x.ins.op1_kind == _K.REGISTER and regs(x.ins.op1_register) in mine)
                         for m in i.used_memory()):   # a register stored holds what it was
                     #                                  stored to from then on (peephole.c:192-213)
@@ -539,6 +545,14 @@ TURN = {"<": ">", ">": "<", "<=": ">=", ">=": "<="}
 NEG = {"==": "!=", "!=": "==", "<": ">=", ">=": "<", ">": "<=", "<=": ">"}
 
 
+def widened(c):
+    """how the chars that were made an int to be compared with 0 are compared in c: a set of == and
+    !=.  Only a ! on it does that: !c is c == 0 on an int, c and c != 0 test the byte (R-116)"""
+    return {x.f[0] for x in walk(c) if x.op == "c" and x.sz == 2 and
+            x.a[0].op in ("z", "s", "bw") and x.a[0].a[0].op == "ld" and
+            x.a[1].op == "k" and x.a[1].a[0] == 0}
+
+
 def negate(c):
     if c.op == "c":
         return N("c", c.a, c.sz, (NEG[c.f[0]], c.f[1]), c.at)
@@ -745,6 +759,7 @@ class Lifter:
         self.apart = set()                   # terms of a sum whose constant the instruction adds
         self.plain = {}                      # two terms of p[i], no constant -> the pointer
         self.told = False                    # did the code show which term is a pointer?
+        self.leads = False                   # may it be another, what a sum begins with?
         self.idled = False                   # is there a value that nothing uses (idle_values)?
         self.dropped = set()                 # ids of the statements that are such a value
         self.either = False                  # is there a ++p; *p that could be *++p?
@@ -1819,7 +1834,7 @@ class Lifter:
                 if not ones or es.op == "k":
                     return LV(join(es, _sum(terms, off), at), (), 0, sz)
                 # a segment, and an offset in it: a member is what the instruction adds
-                k = self._pointer(terms, ones, disp, alone)
+                k = self._pointer(terms, ones, disp, alone, self._led(e, at))
                 p = terms[k][1]
                 first = p.at if p.op == "ld" and not _isreg(p.a[0]) else 0
                 return LV(join(es, _sum((terms[k],), added), at), terms[:k] + terms[k + 1:],
@@ -1836,13 +1851,26 @@ class Lifter:
                 return LV(K(off), (), 0, sz, seg)
             if not ones:
                 return LV(K(off), terms, 0, sz, seg)
-            k = self._pointer(terms, ones, disp, alone)
+            k = self._pointer(terms, ones, disp, alone, self._led(e, at))
             return LV(terms[k][1], terms[:k] + terms[k + 1:], off, sz, seg)
         if isinstance(b, N):
             return LV(b, terms, off, sz, seg)
         return LV(b, terms, off, sz, seg if seg not in ("ss", "ds") else None)
 
-    def _pointer(self, terms, ones, disp, alone):
+    @staticmethod
+    def _led(e, at):
+        """mov bx,[p]; add bx,si: what the register of a sum was loaded with, where the sum was made
+        before the instruction at at.  (p + n)[i] begins with p: the operand that needs more is
+        made first, and of two that need the same the left one (flowblk.c:528-588).  By the same
+        rule n + i is made before p in p[n + i], so that begins with n"""
+        while e.op == "b" and e.f == "+" and e.at == at:
+            e = e.a[0]                       # [bx+si] is no sum of its own
+        made = False
+        while e.op == "b" and e.f == "+":
+            e, made = e.a[0], True
+        return e if made and e.op == "ld" else None
+
+    def _pointer(self, terms, ones, disp, alone, led=None):
         """which of the terms of a near address is the pointer"""
         if len(ones) == 1:
             return ones[0]
@@ -1873,9 +1901,16 @@ class Lifter:
         first = all(terms[k][1].op == "ld" and not _isreg(terms[k][1].a[0]) and
                     terms[k][1].at > 0 for k in ones)
         self.told |= first
-        flip = flip > first
+        led = next((k for k in ones if terms[k][1] is led), None)
+        lead, flip = flip == 3, flip % 3 > first
         turn = -1 if bool(flip) != (first and disp != 0) else 1
         order = sorted(ones, key=lambda k: (-score(k), (terms[k][1].at if first else -k) * turn))
+        # mov bx,[x]; add bx,si; [bx+di] is (x + i)[j] with x the pointer, and p[x + i] with p in
+        # DI: no code tells them apart, so x is the pointer only when "near" 3 asks for it
+        if led is not None and order[0] != led and score(led) == score(order[0]):
+            self.leads = True
+            if lead:
+                order.insert(0, order.pop(order.index(led)))
         keys = []
         for k in order:
             t = terms[k][1]
@@ -2087,7 +2122,8 @@ class Lifter:
                     lohi = (v, x, q)
                 elif same_place(lv.moved(2, 2), q):
                     lohi = (x, v, lv)
-                if lohi and not (x.op == "ld" and x.at > p.at):     # both halves loaded first
+                if lohi and not (x.op == "ld" and p.at < x.at < at):     # both halves loaded first,
+                    # which come after the stores where a loop jumps back into a tail: backwards()
                     lo, hi = (y.a[0].a[1] if y.op == "ref" and y.a[0] is p else
                               self.before.get(id(y), (y, y))[1] for y in lohi[:2])
                     if hi.op == "sgn":       # cwd came before the first store
@@ -3086,6 +3122,10 @@ class Lifter:
             loose = words                    # takes off only what stands for the dots
             words = max(words, self._pascal_words(st, name, x))
             pascal = False
+            if words == loose and name is not None and not f.opt.under:
+                f.capitals.add(name)         # nothing before the dots: no pascal function, but
+                                             # a cdecl one whose own name is in capitals
+                loose = 0
         if words == 0 and st.stack:
             if pascal:
                 words = self._pascal_words(st, name, x)
@@ -3904,8 +3944,8 @@ class Lifter:
                     not all(same(p.v, q.v) for p, q in zip(s.stack, s0.stack)) or \
                     len(s.fs) != len(s0.fs) or not all(map(same, s.fs, s0.fs)):
                 return False
-        for u in live:
-            if u in self.regvars or u in ("si", "di"):
+        for u in sorted(live):               # in order: it ends at the first that differs, and what
+            if u in self.regvars or u in ("si", "di"):   # it looked at until then is work (Work)
                 continue
             if u == "cf":                    # adc shared by two adds
                 if any(s.flags is not s0.flags for s in states):
@@ -4497,6 +4537,9 @@ class Lifter:
                 break
             y = min((y for y in walk(c) if y.op == "ld" and y.at > e.at and
                      same_place(y.a[0], e.a[0])), key=lambda y: y.at, default=None)
+            if every and c.op == "c" and c.a[0] is y and c.a[1].op == "k" and not c.a[1].a[0]:
+                break                        # dec si; or si,si: --i leaves the flags itself
+                #                              (cgexpr.c:117, :607), so this is i--; if (i)
             if y is None or not more and not any(
                     z.op == "ld" and 0 < z.at < e.at and not same_place(z.a[0], e.a[0])
                     for z in walk(c)):

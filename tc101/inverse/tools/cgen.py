@@ -167,6 +167,7 @@ class Area:
         self.rec = None                      # its Record, when the object has one
         self.ways, self.way = {}, 0          # two indexes: added one by one, or summed first
         self.span = 0                        # bytes copied whole of what has bit-fields
+        self.post = 0                        # what p++ adds, where its old value was used
 
     def find(self):
         a = self
@@ -1146,6 +1147,10 @@ class Gen:
                     self.vote(x.a[0], True, 3)
                 elif x.a[1].f == "add":
                     self.vote(x.a[0], False, 1)
+            if self.ahead(x):                # s + (p - q): p and q are both pointers, or neither
+                p, q = (self.pointer(y) for y in x.a[1].a)
+                if p is not None and q is not None and p is not q and p.sz == q.sz == 2:
+                    self.copies.append((p, q))
             if x.sz == 4:
                 for y in x.a:
                     c = self.pointer(y) if y.op in ("ld", "ref", "old", "rv") else None
@@ -1219,10 +1224,14 @@ class Gen:
         elif op == "old" and x.a[0].op == "o=" and x.a[0].f in "+-" and x.a[1].op == "ld" and \
                 x.a[0].a[1].op == "k" and x.a[0].a[1].a[0] not in (1, 0xFFFF):    # f(p++): an
             # int only steps by 1, and p by the size of what it points to
+            # And only ++ and -- load the old value and then step (cgexpr.c:977-1015), so what is
+            # added is the size of one element, also of two or four bytes
             c = self.pointer(x.a[1])
-            if c is not None and c.ptr is None:
-                c.isptr += 2
-                c.ptr = self.area(("*", c.key))
+            if c is not None:
+                if c.ptr is None:
+                    c.isptr += 2
+                    c.ptr = self.area(("*", c.key))
+                c.ptr.find().post = abs(lift._s16(x.a[0].a[1].a[0]))
         elif op == "call":
             self.call_seen(x)
         elif op == "rv" and x.sz == 2 and x.a[0].op == "call" and not x.a[0].f.fp:
@@ -1260,6 +1269,16 @@ class Gen:
     def _mult(self, a, x):
         b, t, c = self.f.lifter.lin(x)
         a.mult += [abs(k) for k, _ in t] + ([abs(c)] if c else [])
+
+    @staticmethod
+    def ahead(x):
+        """is x a + (b - c), b - c made first and added to an a that was loaded after it?  Then
+        b - c is a number: of an int and a pointer the pointer is what TCC adds to"""
+        if x.op != "b" or x.f != "+" or x.sz != 2:
+            return False
+        a, b = x.a
+        return a.op == "ld" and b.op == "b" and b.f == "-" and b.a[1].op != "k" and \
+            a.at > b.at and all(y.op in ("ld", "ref") for y in b.a)
 
     def link(self, c, v):
         """a pointer copied from another points to the same things"""
@@ -1322,6 +1341,7 @@ class Gen:
                     a.votes.update(b.votes)
                     a.ways.update(b.ways)
                     a.mult += b.mult
+                    a.post = a.post or b.post
                 change = True
         self.join_longs()
 
@@ -1679,7 +1699,7 @@ class Gen:
         lent, barred = [], self.barred()
         for key, pat in list(self.params.items()):
             f = h.funcs.get(self.cname(key)) if isinstance(key, str) and \
-                key not in self.ob.funcs and self.ob.opt.is_cdecl(key) else None
+                key not in self.ob.funcs and self.f.is_cdecl(key) else None
             if f is None or f.args is None or f.odd or not set(f.files) - barred or \
                     any(x.f.near not in (None, not self.far_code) or x.f.pascal
                         for x in self.protos[key]) or not self.fine(("lib", key)):
@@ -1712,7 +1732,7 @@ class Gen:
                     self.given(v, t, lent)
         for s in self.ob.obj.externals:
             n = self.cname(s)
-            if ("g", s) in self.areas and n in h.vars and self.ob.opt.is_cdecl(s) and \
+            if ("g", s) in self.areas and n in h.vars and self.f.is_cdecl(s) and \
                     (s in self.segs) == (self.f.model == "h") and \
                     set(h.vars[n][1]) - barred and self.fine(("lib", s)):
                 self.lib[s] = h.vars[n]
@@ -2030,7 +2050,7 @@ class Gen:
         for x in nodes:
             t = x.f.target if x.op == "call" else None
             f = h.funcs.get(self.cname(t)) if isinstance(t, str) and t not in self.ob.funcs and \
-                self.ob.opt.is_cdecl(t) else None
+                self.f.is_cdecl(t) else None
             if f is None or f.args is None or f.odd or x.f.pascal:
                 continue
             want = [max(1, (p.size() + 1) // 2) for p in f.args]
@@ -2061,7 +2081,7 @@ class Gen:
             return None
         h = getattr(self.ob, "headers", None)
         f = h.funcs.get(self.cname(t)) if h is not None and t not in self.ob.funcs and \
-            self.ob.opt.is_cdecl(t) else None
+            self.f.is_cdecl(t) else None
         if f is not None and f.args is not None and not f.odd:
             want, loose = [F(p.sz // 2) if p.k == "fp" else max(1, p.size() // 2)
                            for p in f.args], f.loose
@@ -2315,6 +2335,7 @@ class Gen:
                 old.votes.update(a.votes)
                 old.ways.update(a.ways)
                 old.mult += a.mult
+                old.post = old.post or a.post
             else:
                 mine[r.st.name] = a
                 a.rec = r
@@ -3070,6 +3091,8 @@ class Gen:
             return self.fields(self.group(accs, a), a.fixed)
         plain = [x for x in accs if x[2]]
         tops = [abs(s[0]) for s, _, _, _ in accs if s]
+        if not accs and a.post in (2, 4) and all(m % a.post == 0 for m in a.mult):
+            return INT if a.post == 2 else LONG
         if not accs and a.mult and min(a.mult) not in (1, 2, 4):
             return self.blob(min(a.mult))    # only its size is known
         if not tops:
@@ -3212,6 +3235,7 @@ class Gen:
                         p.accs += q.accs
                         p.votes.update(q.votes)
                         p.mult += q.mult
+                        p.post = p.post or q.post
             d.up = c
         return c
 
@@ -3558,11 +3582,11 @@ class Gen:
         """the same of a name that the object could have"""
         opt, s = self.f.opt, sym
         if named:
-            if opt.is_cdecl(sym):
+            if self.f.is_cdecl(sym):
                 s = sym[1:] if opt.under else sym
             else:                            # any case will do: not that of a cdecl name
                 taken = {n[1:] if opt.under else n for n in
-                         [*self.ob.obj.publics, *self.ob.obj.externals] if opt.is_cdecl(n)}
+                         [*self.ob.obj.publics, *self.ob.obj.externals] if self.f.is_cdecl(n)}
                 forms = (sym.lower(), sym) if opt.pascal else (sym, sym.lower())
                 s = next((n for n in forms + (sym.capitalize(),)
                           if n not in taken and n not in KEYWORDS), forms[0])
@@ -3577,7 +3601,7 @@ class Gen:
             left = self.ob.funcs[sym].left_first
             return "" if left == self.f.opt.pascal or not self.ob.funcs[sym].takes_args() else \
                 "pascal " if left else "cdecl "
-        if self.f.opt.is_cdecl(sym):
+        if self.f.is_cdecl(sym):
             return "cdecl " if self.f.opt.pascal else ""
         return "" if self.f.opt.pascal else "pascal "
 
@@ -5049,6 +5073,8 @@ class Gen:
             return None
         if self.far_data:
             return None
+        if self.ahead(x) and self.quick(x.a[0]) != "ptr":
+            return None
         base, terms, off = self.f.lifter.lin(x)
         if base is not None:
             if isinstance(base, tuple) and base[0] in ("g", "f"):
@@ -5268,6 +5294,9 @@ class Gen:
 
     def _x_logic(self, x, ctx):
         p = PREC[x.op]
+        if x.op == "||" and lift.widened(x) == {"!="}:       # a || c with c made an int, which
+            # only a ! on it does (RULES.md, R-116): !(!a && !c)
+            return f"!({self.ex(lift.negate(x), 0)[0]})", 14, INT
         clear = 5.5 if x.op == "||" and self.fine("parens") else 0           # (a && b) || c
         return f" {x.op} ".join(self.ex(y, max(p + 0.5, clear * (y.op == "&&")))[0]
                                 for y in x.a), p, INT
@@ -5297,6 +5326,9 @@ class Gen:
             if b.a[0] == 0 and rel in ("==", "!=") and a.op not in ("=", "k"):
                 if tya.k == "ptr" or self.choose(("zero", x.at), 2, x.at) == 0:
                     return self._zero(x, rel, ta, a, pa)
+                if rel == "!=" and x.sz == 2 and a.op in ("z", "s", "bw") and a.a[0].op == "ld":
+                    # a char made an int: if (c) and c != 0 look at the byte (RULES.md, R-116)
+                    return f"!!{self.paren(ta, pa, 14)}", 14, INT
             if tya.k == "ptr" and b.a[0] == 0:
                 return f"{ta} {rel} {'NULL' if self.null(tya, x.at) else 0}", prec, INT
             hint = tya
@@ -6335,12 +6367,14 @@ class Gen:
 
     def fnargs(self, t):
         """the parameters of a function reached through a pointer: only where one is a char, which
-        is an int without a prototype"""
+        is an int without a prototype, or gets a long, of which a prototype pushes a word"""
         if t.st is None:                     # one settled for the object
             return ", ".join(self.decl(p, "") for p in t.n or ())
         key = ("*", t.st.find().key)
         if key not in self.params or key in self.loose or not self.params[key] or \
-                not any(y.op == "bw" for x in self.protos[key] for y in x.a):
+                not any(y.op == "bw" or y.op == "lo" and y.sz == 2 and y.a[0].op == "b"
+                        for x in self.protos[key] for y in self.fit(
+                            self.ordered(x), self.params[key])):
             return ""
         return ", ".join(self.decl(p, "") for p in self.ptypes(key))
 
@@ -7105,6 +7139,7 @@ class Gen:
                "calls": [], "padded": self.f.padded and not self.f.opt.align,
                "inits": [(*at, n) for n, at in self.inits.values()],
                "unsaid": self.unsaid, "mods": self.mods, "heads": sorted(self.heads),
+               "capitals": sorted(self.f.capitals),
                "lib": {self.cname(s): f.files if hasattr(f, "files") else f[1]
                        for s, f in self.lib.items()}}
         for (key, name), v in sorted(self.used.items(), key=lambda kv: str(kv[0])):

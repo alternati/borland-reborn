@@ -53,6 +53,7 @@ class Shaper:
         self.ret = g.func.returns
         self.gotos = 0
         self.copied = 0
+        self.seam = None                     # lift.seams(), when it is asked for
         self.undo, self.back_to = [], []     # blocks written again; (block, its term) to restore
         for b in self.blocks:
             if self.ret and b.ret is lift.UNSET and b.term[0] == "j" and self._out(b.term[1]):
@@ -490,8 +491,10 @@ class Shaper:
                 yes[0].kind in ("break", "cont", "goto") or yes[0].kind == "ret" and
                 (yes[0].x is None or yes[0].x.op == "k")) else None
             if jump is None:
+                # a char that is widened, with no ! on it in if (c): with -O leapt() has seen to it
+                seen = not self.g.func.opt.jumps and s.x.op == "c" and lift.widened(s.x) == {"!="}
                 if k == len(lst) and yes and (last or cont) and \
-                        self.choose(("guard", s.at), 2, s.at):
+                        self.choose(("guard", s.at), 2, s.at) != seen:
                     lst[k:] = s.body         # if (c) { ... } at the end: if (!c) return; ...
                     s.x, s.body = lift.negate(s.x), [S("ret" if last else "cont")]
                 continue
@@ -771,6 +774,11 @@ class Shaper:
                 if len(b.code[-1].raw) == 5 and away and away[-1].kind == "ret":
                     return [S("if", c, away, None, at)] + here, i + 2
                 return [S("if", lift.negate(c), here, None, at)] + away, i + 2
+            if self.g.func.opt.jumps and i + 2 == end and yes == ctx.next and yes != no and \
+                    len(q.code) == 1 and q.code[0].raw[0] in (0xEB, 0xE9) and \
+                    not self.onward(i + 1):  # the same at the end of a then part: past goto B
+                away = self.leave(no, ctx, b)  # comes the jump over the else
+                return [S("if", lift.negate(c), away, None, at)], end
         got = self.jumped(i, end, ctx)
         if got is not None:
             return got
@@ -803,11 +811,31 @@ class Shaper:
         if k is not None and i + 1 < k < end and self.crossed(i + 1, k, away):
             k = None
         if k is None or k == i + 1 and k != end:
+            if self.held(i, end, on) and self.choose(("held", at), 2, at) == 0:
+                other, q = self.leave(away, ctx.to(None), b), self.blocks[end - 1]
+                if other[-1].kind != "ret" and q.term[0] == "j" and \
+                        self.go(q.term[1]) == away and self.choose(("joins", at), 2, at) == 0:
+                    body, rest = self.parted(i + 1, self.seq(i + 1, end, ctx.to(away)))
+                    if rest:                     # S goes there too: if (on) S; break;
+                        rest += self.leave(away, ctx.to(None), b)
+                        return [S("if", on, body, other, at)] + rest, end
+                    return [S("if", on, body, None, at)] + other, end
+                body, rest = self.parted(i + 1, self.seq(i + 1, end, ctx))
+                return [S("if", on, body, other, at)] + rest, end
             return [S("if", off, self.leave(away, ctx.to(None), b), None, at)], i + 1
         # then: [i+1, k); is there an else?
         e = self.other(i + 1, k, end, ctx)
         if e is None:
-            body = self.seq(i + 1, k, ctx.to(away))
+            over = self.leapt(i, k, end, on, away, ctx)
+            if over is not None:
+                return over
+            body, rest = self.seq(i + 1, k, ctx.to(away)), []
+            if k == end and away in (ctx.cont, EXIT) and b.ret is None and self.g.func.opt.jumps:
+                body, rest = self.parted(i + 1, body)
+            if rest and self.choose(("held", at), 2, at) == 0:       # else continue; else return;
+                other = [S("ret" if away == EXIT else "cont")]
+                return [S("if", on, body, other, at)] + rest, k
+            body += rest
             last = [S("ret", b.ret, at=at)] if k == end and away == ctx.next == EXIT and \
                 lift.is_pseudo(b.ret) else []    # if (_FLAGS & 1) return -1; return _AX;
             return [S("if", on, body, self.idle_else(k, body, away, ctx), at)] + last, k
@@ -815,6 +843,82 @@ class Shaper:
         body = self.seq(i + 1, k, ctx.to(nx, k - 1))
         other = self.seq(k, e, ctx.to(nx))
         return [self.either(on, body, other, at)], e
+
+    def held(self, i, end, on):
+        """with -O, does the code show that what follows the test at the end of block i is its
+        then part, if (on) S; else break;, and not what an if (!on) break; jumps over?  In the
+        second TCC has a label before S, and forgets there what the registers hold, also when
+        the jump to it goes (jumpopt.c:273, :107-118; peephole.c:142-143): S then begins with
+        nothing in them.  And a char is widened to be compared with 0 only by a ! on it:
+        !c is c == 0 on an int, c alone and c != 0 are tests of the byte (RULES.md, R-116)"""
+        if not self.g.func.opt.jumps or i + 1 >= end:
+            return False
+        b, q, lf = self.blocks[i], self.blocks[i + 1], self.g.lifter
+        if q.id not in b.term[2:4] or q.id not in lf.live or q.id in self.back or \
+                sum(q.id in p.succ() for p in self.blocks) != 1:
+            return False
+        if lf.carried(q.id) - {"cf"}:
+            return True
+        return self.addr(q) not in self.seams() and lift.widened(on) == {"=="}
+
+    def leapt(self, i, k, end, on, away, ctx):
+        """the then part [i + 1, k) of a test at the end of block i, where the code shows that the
+        C jumped over it, if (!c) break; S or if (!c) goto L; S; L: -> (the statements, the index
+        after them), or None.  It is what held() says, the other way round: S loads again what a
+        register had, or the char that is widened has no ! on it in if (c) S.  Where that char
+        comes after another test, if (a && c) S, the jump is inside: if (a) { if (!c) break; S }"""
+        b, q = self.blocks[i], self.blocks[i + 1]
+        if not self.g.func.opt.jumps or q.id not in b.term[2:4] or b.ret is not None:
+            return None
+        terms = on.a if on.op == "&&" else (on,)
+        m = next((m for m, x in enumerate(terms) if "!=" in lift.widened(x)), None)
+        if m is not None and any(lift.widened(x) - {"!="} for x in terms[m:]):
+            m = None
+        widened = m is not None
+        if not widened and (sum(q.id in p.succ() for p in self.blocks) != 1 or
+                            not self.reloads(q)):
+            return None
+        go = "ret" if away == EXIT else "cont" if away == ctx.cont else "break" \
+            if away == ctx.brk else None
+        over = [S(go)] if go and k == end else None
+        if self.choose(("leapt", on.at), 2, on.at) != (0 if widened and over else 1):
+            return None
+        if over is None:                     # also to a return k; that others share: one written
+            if away == EXIT:                 # here too would leave a jump over a jump
+                return None
+            self.labels.add(away)
+            self.gotos += 1
+            over = [S("goto", away)]
+        if not m:
+            return [S("if", lift.negate(on), over, None, on.at)], i + 1
+        outer, inner = (N("&&", x, 2, None, x[0].at) if len(x) > 1 else x[0]
+                        for x in (terms[:m], terms[m:]))
+        body = [S("if", lift.negate(inner), over, None, inner.at)]
+        return [S("if", outer, body + self.seq(i + 1, k, ctx.to(away)), None, on.at)], k
+
+    def reloads(self, q):
+        """does block q load what a register had before the test that leads to it?"""
+        first = self.addr(q)
+        mine = {x.start for x in self.g.lifter.raw.get(q.id, ())}
+        return any(y in mine and x < first <= y for y, x in self.seams().items())
+
+    def parted(self, i, lst):
+        """the statements that start at block i -> (those of a then part that begins there, those
+        after it): all of them, but for a load that TCC would have dropped with no label
+        before it (lift.seams)"""
+        b, lf = self.blocks[i], self.g.lifter
+        first, held = self.addr(b), lf.carried(b.id) if b.id in lf.live else ()
+        mine = {x.start for x in lf.raw.get(b.id, ())}       # up to the next test: an if (d)
+        cut = min((y for y, x in self.seams().items() if first < y and y in mine and (  # return;
+            x >= first or held)), default=1 << 30)           # there has a label after it too
+        k = next((k for k, s in enumerate(lst) if k and s.at >= cut), len(lst))
+        return lst[:k], lst[k:]
+
+    def seams(self):
+        """lift.seams() of the function, worked out once"""
+        if self.seam is None:
+            self.seam = lift.seams(self.g.func)
+        return self.seam
 
     def crossed(self, i, k, t):
         """if (c) return -1; far before the copy of that return which TCC kept, at block k: what
@@ -901,12 +1005,22 @@ class Shaper:
                 if w is not None and w > k and (best is None or w > best):
                     if q == k - 1 or best is None:
                         best = w
-        if len(ways) > 1 and self.choose(("short", start), 2, self.blocks[i].id):
-            best = min(ways)                 # the other way out leaves both
+        if len(ways) > 1:
+            p, q = self.blocks[max(k - 2, i)], self.blocks[k - 1]        # if (c) goto B; and if
+            w = self.where(self.go(p.term[2]), k, end, ctx) if (  # (c) return 0; at the end of the
+                p.term[0] == "c" and p.term[3] == q.id and (      # then part: branch()
+                    q.id in self.thread or q.succ() == [EXIT])) else None
+            on = [w if w in ways else best, min(ways)]
+            on += [best] * (best not in on)
+            best = on[self.choose(("short", start), len(on), self.blocks[i].id)]
         if best is not None:
             last = self.blocks[k - 1]
             if last.term[0] == "j" and self.go(last.term[1]) == start:
                 return None                  # it falls into what follows: no else
+            if last.term[0] == "c" and last.term[2] != last.term[3] and \
+                    self.blocks[k].id in last.term[2:4] and \
+                    self.choose(("falls", start), 2, last.id):
+                return None                  # so does a last if (c) return;, or it is a goto
         return best
 
     def through(self, t):

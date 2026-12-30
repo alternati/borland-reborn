@@ -880,7 +880,21 @@ class Decompiler:
                     best = t
             if best.score != 0 and self.some:
                 best = self.fewer(plain, best)
+            if best.score:
+                best = self.led(best)
         return best
+
+    def led(self, best):
+        """(p + i)[j] where the best reading has q[p + i], which is the same code
+        (lift.Lifter._pointer): last, for nothing says that it is so but a C that comes nearer"""
+        lifter = self.graphs.get(repr(sorted(best.cfg.items())), (None,) * 3)[2]
+        if not getattr(lifter, "leads", False) or best.cfg.get("near"):
+            return best
+        self.budget += 1
+        t = self.tried({**best.cfg, "near": 3}, best.choices.picked)
+        if t.score and t.rank() < best.rank():
+            t = self.climb(t, self.compiles + self.budget // 16)
+        return min(best, t, key=lambda t: t.rank())
 
     def result(self, best, t0, work):
         """the names, the proof, and the Result"""

@@ -80,7 +80,8 @@
    there may be; one whose text doubles with each instruction (doubled) ends as well.  An error
    put in the tools for one function is its verdict, with its place, and the others of the object
    and the whole file lose nothing; nor by one that has no ret (ruined).  A type of the others
-   that is wrong is left out alone, and the rest of what reads better stays (misled).
+   that is wrong is left out alone, and the rest of what reads better stays (misled).  And the
+   steps are the same in each run, whatever order the sets have in it (seeded).
    And no function of 1 may meet an error of the tools' own (Result.faults), whatever its verdict.
 
     python3 tools/deccheck.py [--files REGEX] [--func REGEX] [--budget N] [--jobs N] [-v]"""
@@ -93,6 +94,7 @@ import os
 import random
 import re
 import struct
+import subprocess
 import sys
 import time
 import types
@@ -2044,7 +2046,23 @@ def ends():
     if r.verdict == "EXACT" or r.cut or r.work > decompile.WORK // 8:
         bad.append(f"a text that doubles: {r.verdict}, {r.work} steps, {r.why}")
     more, n = ruined()
-    return len(some) * 2 + 4 + n, bad + more + misled()
+    return len(some) * 2 + 5 + n, bad + more + misled() + seeded()
+
+
+SEEDED = """extern int g, h, t[]; int f(int n, int *p) { int k = 0; while (n--) {
+    if (p[n] == g) k = t[n]; else if (p[n] > h) k += p[n]; else g++; t[k] = n; } return k; }"""
+
+
+def seeded():
+    """the order of a set of names is another in each run (PYTHONHASHSEED); the steps of work and
+    the text are not -> what is wrong"""
+    run = [sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); import deccheck; "
+           "r = deccheck._work(deccheck.SEEDED); print(r.work, r.compiles, r.verdict, r.text)",
+           str(Path(__file__).resolve().parent)]
+    got = {subprocess.run(run, env={**os.environ, "PYTHONHASHSEED": str(k)}, text=True,
+                          stdout=subprocess.PIPE).stdout for k in range(3)}
+    return [] if len(got) == 1 and " EXACT " in min(got) else [
+        "not the same steps in each run: " + "; ".join(x[:20] for x in sorted(got))]
 
 
 def misled():
