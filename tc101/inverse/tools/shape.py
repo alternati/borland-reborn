@@ -779,6 +779,17 @@ class Shaper:
                     not self.onward(i + 1):  # the same at the end of a then part: past goto B
                 away = self.leave(no, ctx, b)  # comes the jump over the else
                 return [S("if", lift.negate(c), away, None, at)], end
+            if self.g.func.opt.jumps and i + 2 < end and len(q.code) == 1 and \
+                    q.code[0].raw[0] in (0xEB, 0xE9) and yes not in (self.blocks[i + 2].id, no) and \
+                    yes == self.entry(i + 2, end, ctx) and not self.onward(i + 1):
+                # jne T; jmp B before a loop whose test is at T: if (==) goto B; while.  Of an if
+                # (!=) around the loop the first jump goes to B, and jmp T is there (jumpopt.c:147).
+                # An if (!=) gives the same where the loop is left in other ways, and reads better:
+                # this is for when nothing else is exact (Decompiler.search)
+                self.g.lifter.past = True
+                if self.g.lifter.cfg.get("past"):
+                    here = self.leave(no, ctx.to(None), b)
+                    return [S("if", lift.negate(c), here, None, at)], i + 2
         got = self.jumped(i, end, ctx)
         if got is not None:
             return got
@@ -825,7 +836,13 @@ class Shaper:
             return [S("if", off, self.leave(away, ctx.to(None), b), None, at)], i + 1
         # then: [i+1, k); is there an else?
         e = self.other(i + 1, k, end, ctx)
-        if e is None:
+        last = self.blocks[k - 1].term           # the last test is other()'s, falls
+        into = next((q.code[-1].start for q in self.blocks[i + 1:k - 1] if q.term[0] == "c" and
+                     q.code and self.blocks[k].id in q.term[2:4]), None) if e is not None and not (
+            last[0] == "c" and self.blocks[k].id in last[2:4]) else None
+        if into is not None and self.choose(("skips", at), 2, into):
+            e = None                         # a test in the then part goes there: it may be no else,
+        if e is None:                        # but what follows, if (a) { if (b) return x; else .. }
             over = self.leapt(i, k, end, on, away, ctx)
             if over is not None:
                 return over

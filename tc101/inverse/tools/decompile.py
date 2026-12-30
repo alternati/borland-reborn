@@ -229,6 +229,16 @@ class Decompiler:
         t.choices.seen = dict(old.choices.seen)
         return t
 
+    def aside(self, cfg, picked):
+        """tried(), for a reading that only counts if it is exact: if not, what the passes noted
+        of the function is as before, for blocks() looks at the last reading's (Func.body)"""
+        was = dict(vars(self.f))
+        t = self.tried(cfg, picked)
+        if t.score != 0:
+            vars(self.f).clear()
+            vars(self.f).update(was)
+        return t
+
     def origin(self, cfg, picked):
         """all that the text of a try is written from, or None: the configuration, the choices
         that are not the first, and the graph as it is.  The first try of a graph settles what
@@ -790,6 +800,12 @@ class Decompiler:
             tries.sort(key=lambda t: t.rank())
             if tries[0].score != 0 and not self.f.problem:   # two of them together
                 top = tries[0].cfg
+                if tries[0].score is not None and "regvars" in top and "scratch" not in top:
+                    more = [{**top, "scratch": (r,)} for r in self.f.saved
+                            if r not in self.f.regparams]    # i in DX, and *p++ through SI: BX
+                    self.budget += len(more)                 # holds x[i].  Exact at once, or no
+                    tries = [t for t in (self.aside(c, {}) for c in more)
+                             if t.score == 0][:1] + tries
                 for t in tries[1:9]:
                     if self.compiles >= self.budget // 3 or t.score is None and top:
                         break
@@ -877,6 +893,29 @@ class Decompiler:
                 self.budget += self.budget // 8
                 t = self.climb(even, self.budget)
                 if t.rank() < best.rank():
+                    best = t
+            if best.score and "regvars" in best.cfg and "scratch" not in best.cfg:
+                for r in [r for r in self.f.saved if r not in self.f.regparams]:
+                    t = self.tried({**best.cfg, "scratch": (r,)}, {})
+                    if t.rank() < best.rank():               # one register more is explained
+                        self.budget += self.budget // 16
+                        best = self.climb(t, self.compiles + self.budget // 16)
+                        break
+            if best.score and not self.f.problem and self.f.locals and self.f.opt.regs and \
+                    not any("volatile" in t.cfg for t in (best, plain)):
+                # in the frame though DX, BX or CX was free, with no call (regvars.c:192-247), or
+                # loaded again there: int v[2].  Only if that is all: a start it is not
+                for cfg, picked in (({}, {}), ({"fblock": 1}, {}), (best.cfg, best.choices.picked)):
+                    t = self.aside({**cfg, "volatile": 1}, picked)
+                    if t.score == 0:
+                        best = t
+                        break
+            if best.score and "past" not in best.cfg and getattr(self.graphs.get(
+                    repr(sorted(best.cfg.items())), (None,) * 3)[2], "past", False):
+                self.budget += self.budget // 8      # if (!s) goto bad; before a loop
+                t = self.climb(self.tried({**best.cfg, "past": 1}, {}),
+                               self.compiles + self.budget // 8)
+                if t.score == 0:
                     best = t
             if best.score != 0 and self.some:
                 best = self.fewer(plain, best)

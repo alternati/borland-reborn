@@ -312,6 +312,23 @@ class Func:
         """is the instruction at `b` the one after that at `a`?"""
         return a in self.index and self.index.get(b) == self.index[a] + 1
 
+    def after(self, e, at):
+        """is the instruction at `at` the one after those of the step e, which can be inc si; inc si?"""
+        a, b = self.index.get(e.at), self.index.get(at)
+        return a is not None and b is not None and (b == a + 1 or e.op == "pre" and b == a + 2 and
+                                                    self.ins[a].raw == self.ins[a + 1].raw)
+
+    def by_way_of_ax(self, at):
+        """does the instruction at `at` store AX in a place, from where the one before it loaded
+        something else into AX?"""
+        k = self.index.get(at)
+        if not k:
+            return False
+        a, b, mov = self.ins[k - 1].ins, self.ins[k].ins, iced_x86.Mnemonic.MOV
+        return a.mnemonic == b.mnemonic == mov and a.op0_register == b.op1_register == \
+            iced_x86.Register.AX and b.op1_kind == iced_x86.OpKind.REGISTER and \
+            iced_x86.OpKind.REGISTER in (a.op1_kind, b.op0_kind)
+
     def handed_on(self, at, two):
         """the register that gets at once, by a mov, what the store at `at` wrote from another (one
         of two stores, for a long), or None"""
@@ -324,11 +341,47 @@ class Func:
             return None
         return lst[-1].op0_register
 
+    def scaled(self, a, b, n):
+        """how what the instruction at `a` loaded is multiplied by n before the one at `b`: True,
+        by n at once, as an index is by the size of an element (exprpars.c:897-902); False, in
+        two steps, i * 8 and then by the size; None, not known.  4 bits and more are shifted by
+        CL, fewer one by one"""
+        i, j = self.index.get(a), self.index.get(b)
+        if i is None or j is None or j <= i:
+            return None
+        M, imm, by, ones = iced_x86.Mnemonic, {}, None, 0
+        for x in self.ins[max(0, i - 8):j + 1]:
+            y = x.ins
+            r = iced_x86.RegisterExt.full_register(y.op0_register) if y.op_count else 0
+            if y.mnemonic == M.MOV and y.op0_kind == iced_x86.OpKind.REGISTER:
+                imm[r] = y.immediate(1) & 0xFFFF if y.op1_kind in (
+                    iced_x86.OpKind.IMMEDIATE8, iced_x86.OpKind.IMMEDIATE16) else None
+            elif x.start < a:
+                continue
+            elif y.mnemonic == M.SHL and y.op0_kind == iced_x86.OpKind.REGISTER:
+                if y.op1_kind != iced_x86.OpKind.REGISTER:
+                    ones += 1
+                    if by is None and 1 << ones == n >= 16:
+                        return False
+                    if by and by << ones == n:
+                        return False
+                else:
+                    k = imm.get(iced_x86.RegisterExt.full_register(iced_x86.Register.CL))
+                    by, ones = 1 << k if k is not None and k < 16 else None, 0
+            elif y.mnemonic == M.IMUL and y.op_count == 1 and \
+                    y.op0_kind == iced_x86.OpKind.REGISTER:
+                by, ones = imm.get(r), 0
+            else:
+                continue
+            if by == n:
+                return True
+        return None
+
     def subtracts(self, at):
-        """is the instruction at `at` a sub of a number from a register or a place of two bytes?"""
+        """is the instruction at `at` a sub of a number from a register or a place?"""
         k = self.index.get(at)
         return k is not None and self.ins[k].ins.mnemonic == iced_x86.Mnemonic.SUB and \
-            self.ins[k].ins.op1_kind in (iced_x86.OpKind.IMMEDIATE16,
+            self.ins[k].ins.op1_kind in (iced_x86.OpKind.IMMEDIATE16, iced_x86.OpKind.IMMEDIATE8,
                                          iced_x86.OpKind.IMMEDIATE8TO16)
 
     def loaded_again(self, at):
@@ -1284,8 +1337,14 @@ class Compare:
             off = 0
         at = ob.absolute(sym, off)
         if at is not None:
-            return ("at",) + ((at[0], "seg") if loc == "s" else at)
+            return ("at",) + ((at[0], "seg") if loc == "s" else self._wrap(at))
         return "ext", sym, off
+
+    @staticmethod
+    def _wrap(at):
+        """a place of a segment: its offset has 16 bits, so the four bytes below a table at 0,
+        t[i - 1], are at 0FFFCh in the original's fixup and at 0 - 4 by the C's name for it"""
+        return at[0], at[1] & 0xFFFF
 
     def _mine(self, t, loc, f):
         if t[0] in "SG" and t[1] in (f.seg, "code") and f.start <= t[2] < f.end:
@@ -1313,7 +1372,7 @@ class Compare:
                     self.alone and not self._held(sym, *self.a.absolute(s, o))):
                 return "past", s, o + off    # a variable for a string, or with other bytes
             if at is not None:
-                return ("at",) + ((at[0], "seg") if loc == "s" else at)
+                return ("at",) + ((at[0], "seg") if loc == "s" else self._wrap(at))
             return "ext", s, (o + off if loc != "s" else 0)
         if sym.startswith("@"):              # a literal of the C: compared by what it holds
             return "text", sym[1:], off

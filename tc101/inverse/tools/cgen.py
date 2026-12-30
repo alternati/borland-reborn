@@ -168,6 +168,7 @@ class Area:
         self.ways, self.way = {}, 0          # two indexes: added one by one, or summed first
         self.span = 0                        # bytes copied whole of what has bit-fields
         self.post = 0                        # what p++ adds, where its old value was used
+        self.whole = {}                      # {scale: is an index multiplied by it at once}
 
     def find(self):
         a = self
@@ -1019,12 +1020,22 @@ class Gen:
             for y in x.a:
                 self.counts(y)
 
+    def scales(self, lv, a):
+        """note how the indexes of a place were multiplied, where they tell m[i][0] from m[i * 8]"""
+        for n, t in lv.terms:
+            if abs(n) > 4:
+                how = self.f.scaled(t.at, self.now, abs(n))
+                if how is not None:
+                    a.whole[abs(n)] = how
+
     def look(self, x):
         """collect from one expression"""
         lift.WORK[0].spend()
         if isinstance(x, LV):
             c = self.cell(x)
             c.ats.append(self.now)
+            if x.terms:
+                self.scales(x, self.area_of(x))
             if not isinstance(x.base, N) and x.terms:
                 self.places.append(x)
             if isinstance(x.base, N) and x.terms and x.off > 0:
@@ -1056,6 +1067,7 @@ class Gen:
             a = self.area_of(lv)
             a.accs.append((tuple(sorted((c for c, _ in lv.terms), key=lambda c: -abs(c))),
                            lv.off, 0, None))
+            self.scales(lv, a)
             if op == "fa" and isinstance(lv.base, tuple):
                 self.by_segment(x.a[0].f, lv.base)
             if isinstance(lv.base, N):
@@ -1339,6 +1351,7 @@ class Gen:
                     b.up = a
                     a.accs += b.accs
                     a.votes.update(b.votes)
+                    a.whole.update(b.whole)
                     a.ways.update(b.ways)
                     a.mult += b.mult
                     a.post = a.post or b.post
@@ -1491,8 +1504,9 @@ class Gen:
                 j.op == "j" and how[k + 1] in ("AX", "DX", "BX", "CX"):
             return j
         if j.op == "j" and j.a[1].op == "b" and j.a[0].op != "k" and \
-                self.f.pushed(j.a[0].at) and self.added(*j.a):
-            return j                         # push [seg] after the offset's sum
+                self.f.pushed(j.a[0].at) and self.added(*j.a) and j.a[1].at < j.a[0].at:
+            return j                         # push [seg] after the offset's sum: before it, the
+            #                                  two are f(x + 1, x)
         return None
 
     def unpaired(self, calls):
@@ -2333,6 +2347,7 @@ class Gen:
                 a.up = old
                 old.accs += a.accs
                 old.votes.update(a.votes)
+                old.whole.update(a.whole)
                 old.ways.update(a.ways)
                 old.mult += a.mult
                 old.post = old.post or a.post
@@ -3111,7 +3126,10 @@ class Gen:
             return CHAR
         S = max(tops)
         sizes = {x[2] for x in plain}
+        if len(sizes) == 1 and a.way < 2 and all(a.whole.get(n) is False for n in tops):
+            tops.append(max(sizes))          # t[i * 8], and nothing else
         if a.way < 2 and len(sizes) == 1 and min(tops) in sizes and S > min(tops) and \
+                not a.whole.get(S) and \
                 all(t % min(tops) == 0 for t in tops) and all(o % min(tops) == 0 for _, o, _, _ in
                                                               plain) and \
                 not any(len(s) > 1 for s, _, _, _ in accs):
@@ -3234,6 +3252,7 @@ class Gen:
                         q.up = p
                         p.accs += q.accs
                         p.votes.update(q.votes)
+                        p.whole.update(q.whole)
                         p.mult += q.mult
                         p.post = p.post or q.post
             d.up = c
@@ -3370,10 +3389,64 @@ class Gen:
             self.ran += [key for key, _ in seen[:last]]
             self.body = self.body[last:]
 
+    def set_by_step(self, lst):
+        """i += 2; n = i; as the one n = i += 2, for the initialiser of n's declaration: only there
+        the step stays inside the value, which is then in AX and moved to n from it.  In a
+        statement it goes in front (constfld.c:91-132, called at stmtc.c:507, :871), and n is set
+        from i's own place.  Without a move from AX nothing tells the two apart but who gets a
+        register, so the statements are the first choice"""
+        k = 1
+        while k < len(lst):
+            e, x = lst[k - 1].x, lst[k].x
+            k += 1
+            if lst[k - 2].kind != "e" or lst[k - 1].kind != "e" or e.op not in ("pre", "o=") or \
+                    x.op != "=" or x.f == "copy" or e.sz != 2 or e.a[0].terms or \
+                    not isinstance(e.a[0].base, tuple) or not self.whole_local(x.a[0]):
+                continue
+            ys = [y for y in walk(x.a[1]) if y.op in ("ld", "ref", "old") and y.sz == 2 and (
+                y.a[0] is e if y.op != "ld" else lift.same_place(y.a[0], e.a[0]))]
+            if len(ys) != 1 or ys[0].op == "old" or not self.f.after(e, ys[0].at):
+                continue
+            y = ys[0]
+            sure = x.a[1] is y and self.f.by_way_of_ax(x.at)
+            if self.choose(("whole", x.at), 2, x.at) == (0 if sure else 1):
+                k -= 1
+                v = lift.rebuild(x.a[1], lambda z, y=y, e=e: N(
+                    "ref", (e,), 2, "set", y.at) if z is y else None)
+                lst[k - 1:k + 1] = [S("e", N("=", (x.a[0], v), x.sz, x.f, x.at), at=lst[k].at)]
+        for s in lst:
+            for sub in self.lists(s):
+                self.set_by_step(sub)
+
+    def set_wide(self, lst):
+        """a.lo = u; a.hi = 0; as the one a = u of a long and an unsigned.  The value is then
+        worked out before the pointer that the two halves are stored through, which is loaded once
+        (cgexpr.c:367-370).  Two words may give the same bytes: they are the first choice, but
+        where the place is an element's, that a second statement would work out again"""
+        for k in range(len(lst) - 1, 0, -1):
+            a, b = lst[k - 1].x, lst[k].x
+            if lst[k - 1].kind != "e" or lst[k].kind != "e" or a.op != "=" or b.op != "=" or \
+                    not a.sz == b.sz == a.a[0].sz == b.a[0].sz == 2 or a.f or b.f or \
+                    lift._isreg(a.a[0]) or b.a[1].op != "k" or b.a[1].a[0] or \
+                    a.a[1].op == "k" or not isinstance(a.a[0].base, tuple) and \
+                    not isinstance(a.a[0].base, N) or \
+                    not lift.same_place(a.a[0].moved(2, 2), b.a[0]) or \
+                    not self.f.next_to(a.at, b.at):
+                continue
+            if self.choose(("wide", a.at), 2, a.at) == (0 if a.a[0].terms else 1):
+                x = N("z", (a.a[1],), 4, None, a.a[1].at)
+                lst[k - 1:k + 1] = [S("e", N("=", (a.a[0].moved(0, 4), x), 4, None, a.at),
+                                      at=lst[k - 1].at)]
+        for s in lst:
+            for sub in self.lists(s):
+                self.set_wide(sub)
+
     def steps_inside(self, x):
         """is a variable stepped inside the value x before the rest of it is worked out, r = *p++,
         where a statement would do it (constfld.c:91-132)?  What a ?:, && or a call has inside stays
         there in a statement too"""
+        if x.op == "ref" and x.f == "set":
+            return True
         if x.op in ("old", "ref") and x.a[0].op in ("pre", "o=") and \
                 isinstance(x.a[0].a[0].base, tuple) and not x.a[0].a[0].terms and \
                 (x.a[0].op == "pre" or x.a[0].f in "+-"):
@@ -4059,7 +4132,7 @@ class Gen:
 
     def _x_ref(self, x, ctx):
         e = x.a[0]
-        if x.f == "in":                      # ++p, far
+        if x.f in ("in", "set"):             # ++p, far; set_by_step()
             return self._ex(e, ctx)
         if id(e) in self.inline:
             self.inline -= {id(e)}           # once: after that its place holds the value
@@ -4067,11 +4140,16 @@ class Gen:
         if e.op == "bf=":
             return self._x_field(N("bf", e.a[:1], 2, e.f, x.at), ctx)
         v = e.a[1] if e.op == "=" else None  # still in a register: named by where it was read
+        far = e.a[0].terms or isinstance(e.a[0].base, N)
         while v is not None and v.op == "ref" and v.a[0].op == "=":
-            v = v.a[0].a[1]
+            c = v.a[0].a[0]                  # c = x; *p = c;
+            v = N("ld", (c,), c.sz, None, v.at) if far and not c.terms and \
+                not isinstance(c.base, N) and c.base[0] in "rf" else v.a[0].a[1]
         if v is not None and v.op == "ld" and v.sz == x.sz and \
                 not isinstance(v.a[0].base, N) and not v.a[0].terms and \
-                v.a[0].base[0] == "g":
+                (v.a[0].base[0] == "g" or v.a[0].base[0] in "rf" and far):
+            # after *p = c the register still holds c, a variable, and never *p: only a plain
+            # variable is found again in a register (peephole.c:64-88, :192-213)
             if self.choose(("src", x.at, e.at), 2, x.at) == 0:
                 return self._ex(v, ctx)
         return self.lvalue(self.all_of(x))
@@ -4916,7 +4994,7 @@ class Gen:
             tb, tyb = self.mask(b, op, tya, ("k", b.at, x.at)) if op in ("&", "|", "^") else \
                 self.constant(b, tya, ("k", b.at, x.at))
             pb = 16 if tb[0] != "-" else 14
-            if op == "-" and b.f == "sub" and x.sz == 2 and sign != "s" and tb.isdigit() and \
+            if op == "-" and b.f == "sub" and x.sz < 4 and sign != "s" and tb.isdigit() and \
                     tya.k == "int" and not self.is_u(tya) and self.f.subtracts(b.at):
                 tb, tyb = tb + "U", UINT     # x - K stays a sub only where it is unsigned, and
                 #                              of an int it is x + -K (constfld.c:384-387)
@@ -5250,7 +5328,12 @@ class Gen:
                     c.sz <= 2 and self.choose(("not", x.at), 2, x.at) == 0:
                 return f"{self.ex(c0, 3.5)[0]} ? {a.a[0]} : {b.a[0]}", 3, INT    # !x has no jump
             if self.choose(("bool", x.at), 2, x.at) == asis:
-                return self.truth(c)
+                if id(x) not in self.commas:
+                    return self.truth(c)
+                s, (t, p, _) = self.commas[id(x)], self.truth(c)
+                if s is None:
+                    return f"{self.paren(t, p, 9)} != 0", 9, INT
+                return f"{self.ex(s, 2, -1)[0]}, {t}", 1, INT
             if a.a[0] == 0:
                 return f"{self.ex(c0, 3.5)[0]} ? 0 : 1", 3, INT
             return f"{self.ex(c, 3.5)[0]} ? 1 : 0", 3, INT
@@ -5273,6 +5356,18 @@ class Gen:
                 4 not in (ty.size(), tyb.size()):            # each arm made long: else TCC does
             ta, ty = f"(long){self.again(a, 14, 4)[0]}", LONG            # it once, after them
         return f"{tc} ? {ta} : {tb}", 3, ty if a.op != "k" else tyb
+
+    def word_test(self, s):
+        """the value 0 or 1 that the if s tests as a word, or None: mov ax,1; xor ax,ax; or ax,ax.
+        A test of a && b only jumps.  It is made a word where a value is wanted (cgexpr.c:540-552):
+        by a comma, if (x = v, a && b), or by what compares it, (a && b) != 0"""
+        c = s.x if s is not None and s.kind == "if" else None
+        if not isinstance(c, N) or c.op != "c" or c.f[0] not in ("==", "!=") or \
+                c.a[1].op != "k" or c.a[1].a[0] or c.a[0].op != "?" or c.a[0].sz >= 4:
+            return None
+        _, a, b = c.a[0].a
+        return c.a[0] if a.op == b.op == "k" and {a.a[0], b.a[0]} == {0, 1} and \
+            self.word_arms(a, b) else None
 
     def word_arms(self, a, b):
         """are the 1 and the 0 loaded as words, mov ax,1 and xor ax,ax, though a byte is
@@ -5459,6 +5554,9 @@ class Gen:
             if whole:
                 return f"{whole[0]} {op}= {self.ex(v.a[0], 2)[0]}", 2, whole[2]
         text, prec, t = self.lvalue(lv)
+        if ctx != -1 and text.startswith("((int *)&") and self.choose(("word", x.at), 2, x.at):
+            # if (((unsigned *)&p)[0] -= n): an unsigned is loaded again to be tested, an int leaves
+            text, t = "((unsigned *)&" + text[9:], UINT      # the flags (cgexpr.c:118-142)
         if t.k == "ptr" or lv.sz == 2 and t.size() == 4:
             w = max(t.to.size(), 1) if t.k == "ptr" and t.to else 1
             b, terms, off = self.f.lifter.lin(v)
@@ -5744,7 +5842,7 @@ class Gen:
             out += [pad + d for n, d in said.items() if n not in inner]
             self.set_apart(inner, said, lst, depth, out, host)
             return
-        i, j = uses[0], len(lst) if how and not host else uses[-1] + 1
+        i, j = uses[0], len(lst) if how and not host else self.held_on(mine, lst, uses[-1] + 1)
         for k, s in enumerate(lst):          # a block of the frame is inside or outside, whole
             fs = self.framed(s)
             n = next((q for q in range(k, len(lst)) if id(lst[q]) == fs[0]), len(lst) - 1) \
@@ -5757,6 +5855,21 @@ class Gen:
         self.set_apart(inner, said, lst[i:j], depth + 1, out, False)
         out.append(pad + "}")
         self.block(lst[j:], depth, out)
+
+    def held_on(self, mine, lst, j):
+        """where the block of the variables ends in the list lst, j or further on: SI or DI, which
+        the code uses for its own addresses outside the block, is still the variable's where BX
+        is saved with a push for want of a register (regalloc.c:664-685, SPILL_REGISTER)"""
+        f = self.f
+        his = [hi for r, _, hi, n in f.lifter.regvars.scoped
+               if n in mine and r in f.lifter.cfg.get("scratch", ())]
+        saves = [x.start for x in f.body if x.raw == b"\x53" and x.start < max(his)] if his else []
+        for k in range(j, len(lst)) if saves else ():
+            lo, hi = self.span(lst[k:k + 1])
+            if any(lo <= at <= hi and any(x.raw == b"\x5b" and at < x.start <= hi for x in f.body)
+                   for at in saves):
+                j = k + 1
+        return j
 
     def set_apart(self, inner, said, lst, depth, out, host):
         """a list where the register of some variables, inner, is taken elsewhere (crowded):
@@ -5792,6 +5905,7 @@ class Gen:
         out = []
         for i, j, n in sorted((at[0], at[-1] + 1, n) for n in names
                               for at in [[k for k, s in enumerate(lst) if self.named([s], {n})]]):
+            j = self.held_on([n], lst, j)
             for k, s in enumerate(lst):
                 fs = self.framed(s)
                 last = next((q for q in range(k, len(lst)) if id(lst[q]) == fs[0]),
@@ -5908,6 +6022,12 @@ class Gen:
             if nxt is not None and (self.framed(nxt) is not None or id(nxt) in self.rinit):
                 nxt = None                   # what begins a block is not joined to what is before
             if s.kind == "e":
+                w = self.word_test(nxt)
+                if w is not None and s.x.op in ("=", "o=", "pre", "call") and \
+                        self.choose(("asked", s.x.at), 2, nxt.at or s.x.at) == 0:
+                    self.commas[id(w)] = s.x
+                    k += 1
+                    continue
                 # x = v whose value the next statement uses from the register
                 if nxt is not None and nxt.x is not None and isinstance(nxt.x, N) and \
                         nxt.kind in ("e", "ret", "if", "sw") and \
@@ -5944,6 +6064,9 @@ class Gen:
                     continue
                 out.append(pad + self.ex(s.x, 0, -1)[0] + ";")
             elif s.kind == "if":
+                w = self.word_test(s)
+                if w is not None:
+                    self.commas.setdefault(id(w), None)
                 r = s.other[0] if s.other and len(s.other) == 1 else nxt
                 if len(s.body) == 1 and r is not None and s.body[0].kind == r.kind == "ret" and \
                         s.body[0].x is not None and r.x is not None and (r is nxt or not s.other):
@@ -6142,6 +6265,8 @@ class Gen:
         inside it by default?"""
         lv = e.a[0]
         x = nxt.x
+        if lift.too_early(e, x):
+            return False
         if nxt.kind in ("if", "sw"):
             return True
         if isinstance(lv.base, tuple) and lv.base[0] == "r":
@@ -6393,8 +6518,11 @@ class Gen:
 
     def start(self):
         self.inline, self.done, self.subst = frozenset(), frozenset(), {}
+        self.commas = {}
         self.shifted, self.low = set(), set()
         lift.unshift(self.f)
+        self.set_by_step(self.body)
+        self.set_wide(self.body)
         self.turn()
         self.parameters()
         self.f.lifter = getattr(self.f, "lifter", None)

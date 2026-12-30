@@ -426,6 +426,16 @@ def _unzeroed(hi, lo, at):
     return None
 
 
+def _anded(hi, x):
+    """l | (ul & u) with -O: its or dx,0 is there, for what is no 0 yet when TCC leaves those out
+    is ul's high half & 0 (codepass.c:597-658, from the last to the first).  So a long is anded"""
+    if x.op != "z" or hi.op != "k" or x.a[0].op != "b" or x.a[0].f != "&":
+        return x
+    y = x.a[0]
+    return N("b", tuple(K(p.a[0] & 0xFFFF, 4, p.at) if p.op == "k" else N("z", (p,), 4, None, p.at)
+                        for p in y.a), 4, "&", y.at)
+
+
 def _raised(hi, lo, at):
     """y | (long)w << 16 with -O: the low half is y's, for that of w << 16 is a 0
     (cgexpr.c:367-370) and is left out as those of _unzeroed are"""
@@ -484,6 +494,8 @@ def join(hi, lo, at=0):
                 if hi.f != "&" and q.op == "k" and q.a[0] == 0 and p.op != "k" else join(p, q, at)
                 for p, q in zip(hi.a, lo.a))
         if x.op not in ("j", "x") and y.op not in ("j", "x"):
+            if ZEROS[0] and hi.f != "&":
+                x, y = _anded(hi.a[0], x), _anded(hi.a[1], y)
             return N("b", (x, y), 4, hi.f, at)
     if hi.op == "b" and hi.f == "|" and lo.op in ("lo", "ld"):           # (long)x << 16 | y
         for k in (0, 1):
@@ -690,6 +702,28 @@ class Regs(set):
     def name(self, r):
         """what the variable in r is called here: r, or the name of the block's"""
         return self.scoped and self.here(r) or r
+
+
+def too_early(e, x):
+    """g = h; m[i][g]: was e done before what TCC works out first in m[i][g = h]?  That is the row,
+    and a far pointer loaded through another one, r->vals[g = h]: the side of a sum that needs more
+    registers goes first, the left one if both need the same (flowblk.c:529-590)"""
+    steps = [y for y in walk(e) if y.op in ("o=", "pre") and y.at > e.at]
+    if steps and any(z.op == "ld" and z.at > y.at and same_place(z.a[0], y.a[0])
+                     for y in steps for z in walk(x)):
+        return True                          # g = *p++; if (p[g]): e ended with the step
+    for y in walk(x):
+        lv = y.a[0] if y.op in ("ld", "=", "o=", "pre", "lea") and y.a else None
+        if not isinstance(lv, LV) or not lv.terms:
+            continue
+        for n, t in lv.terms:
+            if any(z.op == "ref" and z.a[0] is e for z in walk(t)):
+                b = lv.base
+                rows = [[z.at for z in walk(u) if z.op == "ld"] for m, u in lv.terms if m > n]
+                return any(r and min(r) > e.at for r in rows) or \
+                    isinstance(b, N) and b.op == "ld" and b.sz == 4 and b.at > e.at and \
+                    isinstance(b.a[0].base, N)
+    return False
 
 
 class Lifter:
@@ -1663,9 +1697,9 @@ class Lifter:
                 n = at[x.start] + 1
                 for _ in range(9):           # the jump may be further on, in a shared tail
                     y = ins[n] if n is not None and n < len(ins) else None
-                    if y is not None and y.ins.mnemonic == _M.POP:
-                        n += 1               # cmp bx,dx; pop dx; jl
-                        continue
+                    if y is not None and (y.ins.mnemonic == _M.POP or y.raw[0] == 0x8E):
+                        n += 1               # cmp bx,dx; pop dx; jl.  Or mov es,dx, where what was
+                        continue             # kept of ES went (regalloc.c:664-685)
                     if y is None or y.raw[0] not in (0xEB, 0xE9):
                         break
                     n = at.get(next((v for _, _, kind, v in y.parts if kind == "br"), None))
@@ -2192,10 +2226,15 @@ class Lifter:
         p = b.stmts[-1] if b.stmts else None
         if lv.sz == 2 and op in ("&", "|", "^") and p is not None and p.op == "o=" and \
                 p.f == op and p.a[0].sz == 2 and same_place(p.a[0].moved(2, 2), lv):
-            j = join(y, p.a[1], at)          # the other half of a long
+            # the other half of a long.  l |= d - l: what was read of l is from before both
+            y4 = rebuild(y, lambda z: z.a[1] if z.op == "old" and z.a[0] is p else None)
+            j = join(y4, p.a[1], at)
             by16 = p.a[1].op == "k" and not p.a[1].a[0] and y.op != "k" and 0 < y.at < p.at and \
                 self.f.next_to(p.at, at)     # l |= (long)i << 16 (cgexpr.c:367-370)
-            if related(j) or by16:
+            # x |= 0 is no operation on a word: a long's half (constfld.c:359-367)
+            none = op != "&" and j.op in ("k", "z") and any(
+                z.op == "k" and not z.a[0] for z in (y, p.a[1]))
+            if related(j) or by16 or none:
                 b.stmts.pop()
                 e = self.effect(st, b, N("o=", (p.a[0].moved(0, 4), j), 4, op, p.at))
                 self.after(st, e, e.a[0])
@@ -3542,7 +3581,7 @@ class Lifter:
         else:
             c = self.cond(st, last.ins, last, last.start)
             self.pull(b, c)
-            c = self.embed(b, c)
+            c = self.unembed(b, self.embed(b, c))
             b.term = ("c", c, self.entry(last.start, t), fall)
 
     def entry(self, at, t):
@@ -3586,12 +3625,29 @@ class Lifter:
         if v.op == "ref" and v.a[0] is e or v.op == "ld" and same_place(v.a[0], e.a[0]):
             self.valued.add(e.at)
 
+    def unembed(self, b, c):
+        """while (x = v, y < x + (x >> 5)): what a comma leaves is a value, 0 or 1 loaded as a
+        word (cgexpr.c:425-429, :546-552), and what it did first is no part of the comparison if
+        that reads x elsewhere too: not in v, as (x = x) != 7 does, whose x is in the register"""
+        v = c.a[0] if c.op == "c" else c
+        if v.op != "?" or v.sz != 2 or c.a[1].op != "k" or c.a[1].a[0] or not all(
+                y.op == "k" and y.a[0] in (0, 1) for y in v.a[1:]):
+            return c
+        ys = list(walk(v.a[0]))
+        z = next((y for y in ys if y.op == "="), None)
+        own = {id(y) for y in walk(z)} if z is not None else ()
+        if z is None or not any(y.op == "ld" and id(y) not in own and same_place(y.a[0], z.a[0])
+                                for y in ys):
+            return c
+        b.stmts.append(z)
+        return rebuild(c, lambda y: N("ld", (z.a[0],), z.sz, None, y.at) if y is z else None)
+
     def embed(self, b, c):
         """if ((x = f()) != 0): the test uses the value where it was made, so the assignment is
         part of the condition"""
         while b.stmts:
             e = b.stmts[-1]
-            if not any(y.op == "ref" and y.a[0] is e for y in walk(c)):
+            if not any(y.op == "ref" and y.a[0] is e for y in walk(c)) or too_early(e, c):
                 break
             used = [0]
 
@@ -4122,6 +4178,10 @@ class Lifter:
                         and not _eq(u[1], v[1]) or \
                         not self.f.opt.jumps and self._again(x, y, r):
                     diff.append(r)           # c ? x : x: without -O no two ends become one
+            if "bx" in diff and self.f.opt.jumps:
+                continue                     # what ?: leaves is in AX, or DX:AX, the first that
+            #                                  is free (regalloc.c:444-471): BX is the pointer of
+            #                                  two statements that end alike (crossjmp.c:99-151)
             es = "es" in live and not _eq(x.out.es, y.out.es)
             other = [r for r in regs if r not in diff and not (r == "dx" and "ax" in diff)]
             if bad or diff and any(self._again(x, y, r) for r in other):
@@ -4211,7 +4271,7 @@ class Lifter:
             y = y.a[0]
         return rebuild(v, lambda z: N("ref", (e,), 2, None, z.at) if z.op == "ld" and
                        z.sz == 2 and (e.op != "=" or z is y) and
-                       same_place(z.a[0], e.a[0]) and self.f.next_to(e.at, z.at) else None)
+                       same_place(z.a[0], e.a[0]) and self.f.after(e, z.at) else None)
 
     def _arms_alike(self, pred, live):
         """c ? x : x: without -O TCC does not make one of two ends that are the same
@@ -4445,9 +4505,14 @@ class Lifter:
             return False
         h1, h2 = c1.a
         c2 = n.term[1]
-        if c2.op != "c":
-            return False
+        if c2.op != "c" or any(len(q.code) > 1 and q.code[-2].ins.mnemonic == _M.TEST
+                               for q in (b, n)):
+            return False                     # a & 1 || b & 1: test is for a word (cgexpr.c:606),
+            #                                  a long's halves are worked out and or'ed
         z = h1.a[0] if h1.op == "hi" and h1.a[0].op in ("=", "o=", "pre") else None
+        # with -O a jump to a jump goes straight on (jumpopt.c:147-150): if (l >= m) break; has
+        # jne to where its jmp goes
+        far = self._onward if self.f.opt.jumps else lambda t: t
 
         def mine(c):                         # if ((x = y) == 5): the value is in the registers
             return c if z is None else rebuild(c, lambda y: z if y.op == "ref" and
@@ -4465,7 +4530,7 @@ class Lifter:
                 x = whole(x)                 # each half worked out: (long)lo | (long)hi << 16
             u = x.a[0] if x.op == "z" else None
             if u is not None and h1.op == "k" and u.op == "b" and u.f == "&" and \
-                    u.a[1].op == "k" and y.op == "k":        # (l & 15) == 3: of a word TCC
+                    u.a[1].op == "k" and y.op in "ksz":      # (l & 15) == 3: of a word TCC
                 w = u.a[0]                                   # compares the word alone
                 w = w.a[0] if w.op == "lo" else N("ld", (w.a[0].moved(0, 4),), 4, None, w.at) \
                     if w.op == "ld" and not _isreg(w.a[0]) else None
@@ -4475,10 +4540,10 @@ class Lifter:
             wide = x.op == "z" and h1.op == "k"      # xor dx,dx; cmp dx,[p + 2]: a constant
             if x.op in ("j", "x", "k") or x.op == "z" and not wide or y.op in ("x", "j"):
                 return False                         # goes on the right, but for a long's half
-            if c2.f[0] == "==" and n.term[3] == miss:
-                b.term = ("c", N("c", (x, y), 4, ("==", ""), c1.at), n.term[2], miss)
-            elif c2.f[0] == "!=" and n.term[2] == miss:
-                b.term = ("c", N("c", (x, y), 4, ("!=", ""), c1.at), miss, n.term[3])
+            if c2.f[0] == "==" and (n.term[3] == miss or far(n.term[3]) == far(miss)):
+                b.term = ("c", N("c", (x, y), 4, ("==", ""), c1.at), n.term[2], n.term[3])
+            elif c2.f[0] == "!=" and (n.term[2] == miss or far(n.term[2]) == far(miss)):
+                b.term = ("c", N("c", (x, y), 4, ("!=", ""), c1.at), n.term[2], n.term[3])
             else:
                 return False
             b.out = n.out
@@ -4507,17 +4572,28 @@ class Lifter:
         want = {("<", ">"): None, (">", "<"): None}
         if (r1, r2) not in want and r2 != "!=":
             return False
+        t1, t2 = far(t1), far(t2)
         for rel, goyes in ((r3, yes),):
             up = t1 if r1 == ">" else t2 if r2 == ">" or r2 == "!=" and lt == "<" else None
             down = t1 if r1 == "<" else t2 if r2 == "<" or r2 == "!=" and lt == ">" else None
-            if rel in (">", ">=") and up == yes and down == no or \
-                    rel in ("<", "<=") and down == yes and up == no:
+            if rel in (">", ">=") and up == far(yes) and down == far(no) or \
+                    rel in ("<", "<=") and down == far(yes) and up == far(no):
                 b.term = ("c", N("c", (x, y), 4, (rel, sign), c1.at), yes, no)
                 b.out = m.out
                 self.blocks.remove(n)
                 self.blocks.remove(m)
                 return True
         return False
+
+    def _onward(self, t):
+        """where the jumps from t go, if there is nothing but them there"""
+        for _ in range(4):
+            b = next((q for q in self.blocks if q.id == t), None)
+            if b is None or b.stmts or len(b.code) != 1 or b.code[0].ins.mnemonic != _M.JMP or \
+                    len(self.rawsucc.get(t, ())) != 1:
+                break
+            t = next(iter(self.rawsucc[t]))
+        return t
 
     @staticmethod
     def _jcc(b):
@@ -4540,9 +4616,12 @@ class Lifter:
             if every and c.op == "c" and c.a[0] is y and c.a[1].op == "k" and not c.a[1].a[0]:
                 break                        # dec si; or si,si: --i leaves the flags itself
                 #                              (cgexpr.c:117, :607), so this is i--; if (i)
+            # what a statement before it loaded, g = *p++; if (p[g]), says nothing
+            own = {id(w) for z in walk(c) if z.op == "ref" and any(z.a[0] is q for q in left)
+                   for w in walk(z.a[0])}
             if y is None or not more and not any(
-                    z.op == "ld" and 0 < z.at < e.at and not same_place(z.a[0], e.a[0])
-                    for z in walk(c)):
+                    z.op == "ld" and 0 < z.at < e.at and not same_place(z.a[0], e.a[0]) and
+                    id(z) not in own for z in walk(c)):
                 break
             c = rebuild(c, lambda z, y=y, e=e: N(e.op, e.a, y.sz, e.f, e.at) if z is y else None)
             left.pop()
@@ -4582,8 +4661,7 @@ class Lifter:
             return False
         if m and not m[0].done and c2.op == "c" and c2.f[0] == "!=" and c2.sz == 2 and \
                 n.term[3] == m[0].id and m[0].code and \
-                m[0].code[0].ins.mnemonic == _M.CMP and (
-                    all(y.op != "k" for y in c2.a) or c2.a[0].op == "b" and c2.a[0].f == "|"):
+                m[0].code[0].ins.mnemonic == _M.CMP:
             return False
         x = f1 if t1 == n.id else t1         # where b goes when it does not go on to n
         if x not in (t2, f2) and self.f.opt.jumps:

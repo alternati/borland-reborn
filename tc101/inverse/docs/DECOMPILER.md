@@ -582,7 +582,10 @@ What the bytes cannot tell, and EXACT does not claim:
 - of numbers: `2` from `2.0`, a cast that changes nothing (`(double)f`), the order of the operands
   of `+` and `*` when TCC changes it, a float constant from a static float with the same value
   that nothing writes to, `f()` that returns a float from one that returns a double;
-- why a local is in the frame when a register is free: `volatile` stands for all the reasons;
+- why a local is in the frame when a register is free: `volatile` stands for all the reasons, the
+  elements of an `int p[2]` that only constants index among them;
+- a step inside the value of a declaration, `int n = i += 2;`, from `i += 2; n = i;` where both give
+  the same: the two statements are written;
 - zeros after a string's NUL (`"ab"` and `"ab\0"`), and characters before the place pointed to
   (`"xab" + 1` for `"ab"`);
 - where a public ends, when the object does not show it: a static after it is written as a member of
