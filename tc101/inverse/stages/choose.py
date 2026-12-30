@@ -483,8 +483,10 @@ def plain_starts(problem):
                 yield tuple(spans)
 
 
-def search(problem, registers=False):
-    """an answer that comes out right, made as simple as it goes; None when there is none"""
+def search(problem, registers=False, left=None):
+    """an answer that comes out right, made as simple as it goes; None when there is none.
+    left: a list with the pieces that may be placed yet, in this search and those after it"""
+    left = left or [LIMIT * len(problem.pieces)]
     seen, turn, heap = set(), 0, []
 
     def look(options):
@@ -495,6 +497,9 @@ def search(problem, registers=False):
                 continue
             seen.add(spans)
             choice = Choice(problem, spans, registers)
+            left[0] -= len(spans)
+            if left[0] < 0:
+                break
             if choice.wrong is None:
                 continue
             if choice.wrong == 0 and (found is None or choice.cost < found.cost):
@@ -506,7 +511,7 @@ def search(problem, registers=False):
         return found
 
     found = look(starts(problem))
-    while not found and heap and len(seen) < LIMIT:
+    while not found and heap and len(seen) < LIMIT and left[0] >= 0:
         found = look(neighbours(problem, heapq.heappop(heap)[2]))
     return found and simpler(problem, found, registers)
 

@@ -22,6 +22,7 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `visible.py` | state B as the machine code shows it, and nothing more: the input of a program that undoes the stage |
 | `statecheck.py` | the test, part of `make check` |
 | `undo.py` | undoes the register stage: a visible file in, a small C and a state A out. `registers.md` explains it; with `-O` the state is O (`jumps.md`) |
+| `jumps.py`, `items.py` | the parts of it that write the jumps `-O` has changed, and what it reads |
 | `choose.py` | the part of it that finds the variables, by TCC's own sums |
 | `possible.py` | says whether some C can lead TCC to a state O or A |
 | `undocheck.py` | checks the two over a folder of C files |

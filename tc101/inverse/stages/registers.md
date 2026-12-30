@@ -22,6 +22,10 @@ one of a comparison (`cgexpr.c:647`), the arguments from the last (`cgcall.c:343
 those of `/`, `%` (`cgoper.c:191`), `*=` and the `/=` of bytes (`:258`), `!` (`:332`), `x++` as a value
 (`cgexpr.c:1022`), `?:` (`:307`) and calls (`cgcall.c:389`).
 
+A variable and a constant need no register, whatever they are cast to; an address that is made an `int` needs one, and so
+does an `int` read as a `char` for an op of bytes. `x /= y` and `x %= y` are made in the order of an assignment. A
+constant goes to the right of a sum, a product and a comparison (`simplify.c:431`, `cgexpr.c:651`).
+
 The same order tells expressions from statements: when a value was made before another that the
 front end would make first, it was a statement of its own, and its register a variable's. So
 does a word whose low byte is read, if it is a sum or a like op: a conversion to `char` is made on the
@@ -70,33 +74,41 @@ one that supposes least, and this is the order:
 The order of the table is taken from the choice: parameters, what is in the frame from the top down, and then the
 registers' so that the one chosen first goes last.
 
-**TCC is asked at the end**, to compare the visible file: 12 times for a function at most (`RUNS`, set before anything was
-measured). Two more bounds are only for time: 60 readings (`READINGS`) and 2500 answers for a reading
-(`choose.LIMIT`). When TCC says no to all of them the first is given, and it is wrong.
+**TCC is asked at the end**, to compare the visible file: 12 times for a function at most (`RUNS`, set before anything
+was measured). Three more bounds are only for time: 60 readings (`READINGS`), 2500 answers for a reading
+(`choose.LIMIT`), and `WORK`, the pieces placed in all of them together. Time goes with this last one, and it is twice
+what the longest right answer has needed: some 20 s. When TCC says no to all of them the first is given, and it is
+wrong.
 
 ## Which states are possible
 
-`possible.py` checks an A with the C around it: the fields that the stage fills are as they were made; the
-variable table is the C's (parameters, locals as declared, globals at their first use, `regvars.c:105`)
-and its flags are what the ops do (`codenode.c:105`), and their types allow the ops (a byte made a word with
-its sign or without, `x >>= n`, a comparison of bytes, `cgexpr.c:724`); every op belongs to a whole tree, in the order above, with
-the flags its users give it (`codenode.c:57`), or to one of the groups; what a call destroys, its pushes
-and what is taken off the stack agree; an argument is pushed as a byte when the prototype says `char`, and only then
-(`cgcall.c:153`); blocks, scopes and labels are nested as statements are, and a loop has its three labels
-(`stmtc.c:494`, `608`, `661`: `continue`, `break` and the top).
+`possible.py` checks an A with the C around it: the fields that the stage fills are as they were made; the variable
+table is the C's (parameters, locals as declared, globals at their first use, `regvars.c:105`) and its flags are what
+the ops do (`codenode.c:105`), and their types allow the ops (a byte made a word with its sign or without, `x >>= n`,
+a comparison of bytes, `cgexpr.c:724`); every op belongs to a whole tree, in the order above, with the flags its users
+give it (`codenode.c:57`), or to one of the groups; what a call destroys, its pushes and what is taken off the stack
+agree; an argument is pushed as a byte when the prototype says `char`, and only then (`cgcall.c:153`); blocks, scopes
+and labels are nested as statements are, and a loop has its three labels (`stmtc.c:494`, `608`, `661`: `continue`,
+`break` and the top).
 
 It lets through some states that no C gives. They do not touch the choice of registers:
 
-- **A label's `first`.** It is the op that came next when the label was made (`NEW_BLOCK`, `flowblk.c:53`), so a C leads
-  to one value only: that of the start of its `if` or loop. Checked: it is the start of a statement or of an operand of `?:`,
-  and not after the first test that jumps to it. Another earlier start passes. To know the exact one the
-  statements would have to be put together again. That of an empty block is as loose; a block's end (`kind=2`) is exact.
+- **A label's `first`.** It is the op that came next when the label was made (`NEW_BLOCK`, `flowblk.c:53`), so a C
+  leads to one value only: that of the start of its `if` or loop. Checked: it is the start of a statement or of an
+  operand of `?:`, and not after the first test that jumps to it. Another earlier start passes. To know the exact one
+  the statements would have to be put together again. That of an empty block is as loose; a block's end (`kind=2`) is
+  exact.
 - **Neighbours in the table of variables.** Two globals in each other's place are refused: they go in the order of their
   first use (`regvars.c:105`). Only their names changed is another C, and possible. A local and a global are
   refused, unless a local of the same block is before them: `int x = g; int y;` does put `g` between `x` and `y`
   (`extdecl.c:708`), and whether `g` is in that first value is not looked at.
-- Which of two labels at the same place a jump goes to, a label's flags when it may be a `goto`'s, and conversions
-  that need a cast.
+- Which of two labels at the same place a jump goes to, and conversions that need a cast.
+- **The mark of a loop** (`flags`, `flowblk.c:481`). A loop makes two or three labels at once, one of them is marked,
+  and the last, for `break`, never is: a mark that does not fit in that is refused. A loop with a label of the C
+  inside has none, and that is not looked at.
+
+A statement that does nothing, `5;` or `x;`, is possible: TCC makes the op and no code. Two operands that change
+places are another C, `b - a`, unless one is a constant that would be on the left.
 
 ## Out of it
 

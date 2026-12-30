@@ -3,7 +3,8 @@
   1 undo.py gives a C and a state A (with -O a state O) that take TCC to the same visible file and
     the same code, and possible.py accepts it, each in a process of its own that has nothing else;
   2 possible.py accepts TCC's own state of each;
-  3 it refuses a state with one thing changed, all of them changes that give the same code."""
+  3 it refuses a state with one thing changed: a value the code does not show, two ops in the other
+    order, a label marked as a loop's."""
 import sys
 
 import possible
@@ -30,6 +31,22 @@ int f(int a, char b, unsigned char c) { if (c > s[a]) a = k(b, c) + k(a, 3); ret
     "a block's own": """extern int k(int); extern int g, t[];
 int f(int n) { int a = k(n), b = k(a); if (n > a) { register int c = b; int d = k(c); g = t[c] + d + c; }
   else { int e = k(b); int h = e + n; t[h] = e; h = k(e); g += h; } while (n--) { int i = t[n]; b += i ^ a; } return b; }""",
+    "out of a loop": """extern int k(int); extern int g;
+int f(int n) { int i, r, c = 0; for (i = 0; i < n; i++) { r = k(i); if (r == 0) continue; if (r < 0) break; c += r; }
+  while (1) { if (c > g) break; c += k(c); if (c < 0) return c; } g = c; return 0; }""",
+    "one after another": """extern int st; extern int go(int);
+void f(void) { if (st == 0) { st = 1; } else if (st == 1) { st = 2; } else { go(st); st = 0; } }""",
+    "copies": """void f(char *d, char *s) { while (*d) d++; while (*s) *d++ = *s++; *d = 0; }""",
+    "gotos": """extern int k(int); extern int g;
+int f(int a) { again: a = k(a); if (a > 10) goto again; if (a < 0) goto out; k(g); goto again; out: g = a; return a; }""",
+    "without code": """extern int k(int); extern int g;
+int f(int a, int b) { if (a > b) 5; while (k(a)) 5; if (a > g) ; if (k(b)) ; return g; }""",
+    "a reference too many": """extern int g, h;
+int f(int a) { g = 1; goto over; dead: h = 2; over: return a; 5; goto dead; }""",
+    "nothing of it": """extern int g, h; extern unsigned char b;
+int f(int a) { register int x = 0 ^ a; g = (0 & a) == h; h |= 0 & b; if ((0 | g) >= x) g = x & a; return x; }""",
+    "between two arms": """extern int k(int); extern int g;
+int f(int a, int b) { if (a) { k(b); g = 2; } else return k(a); g = b > 3 ? a : b; return g; }""",
 }
 OPTIONS = (["-ms"], ["-ms", "-O"])
 
@@ -55,6 +72,25 @@ def spoilings(state, names):
                 fields[name] += step
                 yield what, states.write(records)
                 break
+    records = states.parse(state)               # `x + 5`: the 5 is not made first, and does not go on the left
+    ops = [fields for kind, _, fields in records if kind == "op"]
+    for n, op in enumerate(ops[2:], 3):
+        a, b = ops[n - 3], ops[n - 2]
+        if (op["code"], op.get("left"), a["code"], b["code"]) == (
+                number["ADD_W"], n - 2, number["VAR_W"], number["CONST_W"]) and not op["flags"] & 2:
+            first, second = dict(a), dict(b)
+            for fields, other in ((a, second), (b, first)):
+                fields.clear()
+                fields.update(other)
+            yield "the sides of a sum", states.write(records)
+            op["left"], op["right"] = op["right"], op["left"]
+            yield "the order of two ops", states.write(records)
+            break
+    records = states.parse(state)
+    labels = [fields for kind, _, fields in records if kind == "block" and fields["kind"] == 3]
+    if labels and not labels[-1]["flags"]:
+        labels[-1]["flags"] = 1                 # the last label is the return's or the one for break
+        yield "the mark of a loop", states.write(records)
 
 
 def main():

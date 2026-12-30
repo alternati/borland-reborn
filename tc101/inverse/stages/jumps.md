@@ -20,8 +20,8 @@ functions, of 2000 generated ones, where it happened. (`path.c:n` is a line of `
 | a jump to the next block, `:184` | taken out | 1985 | none. A `return` at the end is the usual one; a comparison without its jump, 19 times, shows by itself | the last `return` is put back always; the comparison is `if (c) goto L; L:` |
 | a block with one jump to it, `:191` | moved to that jump | 46 | none | enough, in the order seen |
 | a jump over a `jmp`, `:197` | one jump, the condition turned round | 15 | none | enough |
-| `x & 0`, `codepass.c:622` | the constant 0; `x` is still worked out if it is a call | 60 | none | enough |
-| `x \| 0`, `x ^ 0`, `codepass.c:643` | a copy of `x` | 36 | a `mov` through a register that an assignment does not need | write `x \| 0` where that `mov` is |
+| `0 & x`, `codepass.c:622` | the constant 0; `x` is still worked out | 60 | sometimes: a 0 where the front end leaves none, or a value nobody uses | write `0 & x` where that 0 is |
+| `0 \| x`, `0 ^ x`, `codepass.c:643` | a copy of `x`; not of bytes | 36 | a `mov` through a register that the instruction after it does not need | write `0 ^ x` where that `mov` is |
 | the mark of a jump taken out | stays at the block (`jumpopt.c:273`) | 147 | none in B. After B, `peephole.c:142` forgets there what the registers hold | the same B; the final code is another in 11 |
 
 **A reference too many** can be made in any function. After the last `return` nothing is reached, and code
@@ -50,4 +50,31 @@ in 1924 and not in 1975, and each leaves one mark more, after the jump. So an `i
 `undocheck.py` gives each function that does not come out one cause: reading, jumps or registers. It
 compares the ops with TCC's at O and at A, and then the jumps and the marks at A.
 
-`undo.py` knows one of these things so far: it puts back the `return` at the end.
+## How `undo.py` goes back over them
+
+Everything is worked out from the visible blocks, once, and nothing is tried. `jumps.py` has the jumps.
+
+- **An `if` where it fits.** A conditional jump that goes out of another's body half way is `if (c) goto L;`; the one that
+  crosses most others goes first, until none does. When the next block is only `jmp Y`, that would be a jump
+  over a `jmp` turned round again: it is written `if (!c) goto Y; goto X;`.
+- **Something without code.** `5;` as a statement is an op that gives no instruction, and its block is not empty for
+  `IS_BLOCK_EMPTY` (`jumpopt.c:371`). It explains what the passes would have taken out otherwise: a jump to the next
+  block, a block with only a `jmp` that others jump to, and a conditional jump over a `jmp`. The generated
+  functions have `x = x` there, with `x` in a register.
+- **A reference too many**, `5; goto L;` after a `return` or a `jmp`: for a block that nobody reaches, and for one
+  with a single `jmp` to it that was not moved to that `jmp`. When only the `return` at the end would have moved it, a
+  bare `goto L;` is enough. The dead code does not go after a block that it would let move.
+- **A comparison without a jump** is `if (c) ;`.
+- **A `?:` with other code between its arms.** The block after an `if` whose `else` leaves was moved to the end of the
+  first part, up to the first `jmp`, and that was the jump of an arm. The code between goes back to before the
+  statement: `goto K; ... K:`.
+- **`0 ^ x` and `0 & x`.** With the constant on the left the front end does not fold them. The first is written for a
+  variable or an element that is loaded where the instruction could have had it as an operand. The second, for a 0 on
+  the left of a sum or a comparison, for `and`, `or` and `xor` of a register with 0, and for a value that is worked
+  out and not used, which is its `x`; when no `x` shows, it is any global.
+
+At the end of the function there is no telling a `return` with a value from none: it has one when the last block makes
+something in AX at its end.
+
+Not told apart, because B is the same and only the final code differs: the mark, which `undocheck.py` counts under
+`jumps`; `x = x` used as a value, and `0 ^ x`; `return c ? a : b;`, and an `if` with two `return`s.

@@ -1,0 +1,202 @@
+"""The jumps with -O: what was read, written with ifs, loops and gotos that the passes before state A
+turn into the jumps seen (jumps.md).  undo.py uses it; nothing is tried here.
+
+A conditional jump is an `if` or the end of a loop where it nests with the others, and otherwise
+`if (c) goto L;`, which MERGE_JUMP_OVER_JUMP (jumpopt.c:107) makes one jump again."""
+from items import Jump, Node
+
+HALF = 0.5                      # the place after the goto, between block n and n + 1
+
+
+def nothing():
+    """a statement without code, `5;`: its block is not empty for IS_BLOCK_EMPTY (jumpopt.c:371)"""
+    return Node("NOTHING")
+
+
+def is_block(item, number=None):
+    return isinstance(item, tuple) and item[0] == "block" and (number is None or item[1] == number)
+
+
+def leaves(item):
+    return isinstance(item, Jump) and item.kind == 1 or isinstance(item, tuple) and item[0] == "return"
+
+
+class Graph:
+    """the visible blocks: the jump that ends each, and how many jumps go to it"""
+    def __init__(self, blocks, kinds, hidden, back=()):
+        self.back = back                        # the blocks that are to be moved
+        self.last = len(blocks) - 1
+        self.kind = [kinds[block[-1].name] if block and block[-1].jump else 0 for block in blocks]
+        self.target = [block[-1].operands[0] if block and block[-1].jump else None for block in blocks]
+        self.alone = [len(block) == 1 and block[0].jump for block in blocks]
+        self.refs = [0] * len(blocks)
+        for n, target in enumerate(self.target):
+            if target is not None and n not in hidden:
+                self.refs[target] += 1
+        self.refs[self.last] += 1               # the return label's block (jumpopt.c:348)
+
+    def moved(self, node, kind):
+        """MOVE_TARGET_AFTER_JUMP (jumpopt.c:64) would take block node away: the first jmp after it"""
+        cursor = node + 1
+        while cursor <= self.last and not self.refs[cursor]:
+            if kind[cursor] == 1:
+                return True
+            cursor += 1
+        return False
+
+    def silent(self):
+        """the blocks with a jmp alone that has something without code before it.  If not, who jumps there would go
+        to the end of the chain (jumpopt.c:148), and a conditional jump over it would be one with it (:197)"""
+        def over(n):
+            return self.kind[n - 1] > 1 and self.target[n - 1] == n + 1
+        return {n for n in range(1, self.last) if self.alone[n] and self.kind[n] == 1 and self.target[n] != n
+                and (self.refs[n] or over(n))}
+
+    def references(self, ends):
+        """(the blocks with a reference too many, those with one that lasts a round).  ends: a return is put at
+        the end, whose jump is there in the first round only"""
+        kept, round_ = [], []
+        for n in range(1, self.last):
+            if self.kind[n - 1] == 1 and not self.refs[n]:
+                self.refs[n] += 1               # nobody comes here, and it was not taken out (jumpopt.c:152)
+                kept.append(n)
+        first = [*self.kind]
+        if ends:
+            first[self.last - 1] = 1
+        for n in range(1, self.last):
+            if self.kind[n - 1] == 1 and self.refs[n] == 1 and n not in kept and n not in self.back:
+                if not any(kind == 1 and target == n for kind, target in zip(self.kind, self.target)):
+                    continue
+                if self.moved(n, self.kind):
+                    self.refs[n] += 1
+                    kept.append(n)
+                elif self.moved(n, first):
+                    round_.append(n)
+        return kept, round_
+
+
+    def host(self, items):
+        """the last item with a jump after which code can go that nobody reaches; not after a block that has one
+        jump to it, which would then be moved (jumpopt.c:64)"""
+        best = block = None
+        for n, item in enumerate(items):
+            if is_block(item):
+                block = item[1]
+            elif leaves(item):
+                alone = self.kind[block - 1] == 1 and self.refs[block] == 1 if block else False
+                if best is None or not alone:
+                    best = n
+        return best
+
+
+def crossed(items):
+    """the conditional jumps that are no `if` and no loop's end: one that goes out of another half way"""
+    at = {item[1]: n for n, item in enumerate(items) if is_block(item)}
+    spans = {}
+
+    def tests_only(n, end):
+        """from item n to block end there are only more tests: they are one condition with && and ||"""
+        while n < end:
+            item = items[n]
+            if isinstance(item, Node):
+                if not (isinstance(items[n + 1], Jump) and items[n + 1].kind > 1):
+                    return False
+            elif not is_block(item) and not (isinstance(item, Jump) and item.kind > 1):
+                return False
+            n += 1
+        return True
+
+    ends = {}                                   # block -> the loop that its jump ends
+    for item in items:
+        if isinstance(item, Jump) and item.kind > 1 and item.target <= item.at:
+            ends[item.at] = item
+    whole = set()
+    for n, item in enumerate(items):
+        if not isinstance(item, Jump) or item.kind < 2:
+            continue
+        if item.target > item.at:
+            spans[item] = 2 * item.at + 1, 2 * item.target
+            if tests_only(n + 1, at[item.target]) and (item.target > item.at + 1):
+                whole.add(item)
+        else:
+            spans[item] = 2 * item.target, 2 * item.at + 1
+    for n, item in enumerate(items):            # while (a && b): a leaves the loop where b does not go back
+        if item in spans and item.target > item.at and item.target - 1 in ends and item not in whole:
+            if tests_only(n + 1, items.index(ends[item.target - 1])):
+                whole.add(item)
+    out = []
+    while True:
+        cross = {item: 0 for item in spans}
+        for one, (a, b) in spans.items():
+            for two, (c, d) in spans.items():
+                if a < c < b < d and one not in whole and not (one in whole or two in whole and a % 2 == 0):
+                    cross[one] += 1
+                    cross[two] += 1
+        worst = max(cross, key=lambda item: (cross[item], item.target > item.at, item.at), default=None)
+        if worst is None or not cross[worst]:
+            return out
+        out.append(worst)
+        del spans[worst]
+
+
+def straight(items, blocks, kinds, inverse, frame):
+    """the items as the front end would have made them"""
+    last, hidden = len(blocks) - 1, frame["hidden"]
+    graph = Graph(blocks, kinds, hidden, frame["back"])
+    silent = graph.silent()
+    kept, round_ = graph.references(frame["ends"])
+    gotos = crossed(items)
+    out, waits = [], []
+
+    def go(target, at, time):
+        if target == last:
+            return "return", None, time
+        jump = Jump(1, target, at)
+        jump.time_made = time
+        return jump
+
+    def test(kind, item, place):
+        jump = Jump(kind, place, item.at)
+        jump.time_made = item.time_made
+        return jump
+
+    for n, item in enumerate(items):
+        if is_block(item):
+            before = item[1] - 1
+            if before >= 0 and graph.target[before] == item[1] and graph.kind[before] == 1 and not (
+                    item[1] == last and frame["ends"]):
+                item = (*item, True)            # a jmp to the next block: something is between them
+        if item in gotos:
+            time = item.time_made
+            after = item.at + 1
+            if after < last and graph.alone[after] and graph.kind[after] == 1 and after not in silent:
+                place = item.at + 1 + HALF      # jcc X; jmp Y: if (!c) goto Y; goto X;
+                out.append(test(item.kind, item, place))
+                waits.append((item.at + 1, [("label", ("if", place, item.at), time), go(item.target, item.at, time)]))
+            else:
+                place = item.at + HALF
+                out += [test(inverse[item.kind], item, place), go(item.target, item.at, time),
+                        ("label", ("if", place, item.at), time)]
+            continue
+        if leaves(item) and isinstance(items[n - 1], tuple) and items[n - 1][1] in silent:
+            out.append(nothing())
+            out[-1].time_made = item[2] if isinstance(item, tuple) else item.time_made
+        out.append(item)
+        if isinstance(item, Jump) and item.kind > 1 and item.target == item.at + 1 and item.at not in hidden:
+            out.append(nothing())
+            out[-1].time_made = item.time_made
+        if leaves(item):
+            for wait in [wait for wait in waits if isinstance(items[n - 1], tuple) and items[n - 1][1] == wait[0]]:
+                out += wait[1]
+                waits.remove(wait)
+    if kept or round_:
+        host = graph.host(out)
+        if host is not None:
+            time = out[host][2] if isinstance(out[host], tuple) else out[host].time_made
+            dead = []
+            for n in kept:
+                dead += [nothing(), go(n, last, time)]
+                dead[-2].time_made = time
+            dead += [go(n, last, time) for n in round_]
+            out[host + 1:host + 1] = dead
+    return out

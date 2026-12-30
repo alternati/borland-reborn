@@ -300,16 +300,30 @@ class State:
     def pair(self, n, left, right, assignment=False, fixed=False, either=False):
         """takes the two values that wait on top, in the order LABEL_REGISTER_NEED gives (flowblk.c:528)"""
         top = self.stack[-2:]
+        must(self.name(left)[:5] != "CONST" or self.name(n)[:3] not in ("ADD", "IMU"),
+             f"op {n}: the constant goes on the right (simplify.c:431)")
         must(left and right and left != right and top in ([left, right], [right, left]),
              f"op {n}: its operands are not the two values just made")
         del self.stack[-2:]
         first = top == [left, right]
         must(not fixed or first, f"op {n}: {fixed}")
+        for kid in (left, right):               # an int made a char, and there is no op for that
+            if self.name(kid) == "VAR_W" and self.name(n)[-2:] == "_B":
+                self.need[kid] = self.table[kid] = (0, 1)
         a, b = self.need[left], self.need[right]        # (the least, the most) each may have needed
         if first:
             must(a[1] > b[0] or a[1] == b[0] and not assignment, f"op {n}: the right operand is made first")
         elif not fixed:
-            must(b[1] > a[0] or b[1] == a[0] and (assignment or either), f"op {n}: the left operand is made first")
+            must(b[1] > a[0] or b[1] == a[0] and (assignment or either and self.put_back(n, left)),
+                 f"op {n}: the left operand is made first")
+
+    def put_back(self, n, left):
+        """the value of op n goes to where its operand left came from"""
+        user = next((m for m in range(n + 1, len(self.ops)) if n in (self.ops[m].get("left"), self.ops[m].get("right"))), 0)
+        place = self.ops[user].get("left", 0)
+        return (self.name(user)[:3] == "MOV" and self.ops[user]["flags"] & IN_PLACE and place != n
+                and self.name(place) == self.name(left)
+                and [self.ops[place].get(k) for k in ("var", "offset")] == [self.ops[left].get(k) for k in ("var", "offset")])
 
     def single(self, n, left):
         must(left and self.stack and self.stack[-1] == left, f"op {n}: its operand is not the value just made")
@@ -412,6 +426,8 @@ class State:
                 self.take(left, IN_OPERAND | (WRITTEN if name[:3] == "MOV" else 0))
             self.pair(n, left, right, assignment=bool(own))
             count = name[:3] in ("SHL", "SHR", "SAR")
+            must(not count or own or self.name(right) not in ("VAR_W", "IND_W", "CONST_W"),
+                 f"op {n}: the count of a shift is a char")
             return self.finish(n, 2 if count and name[-1] == "W" else 1, left, right, name[-1], count)
         raise Impossible(f"op {n}: {name} without what goes before it, or out of what this knows")
 
@@ -427,7 +443,8 @@ class State:
 
     def leaf(self, n, op, name):
         dropped = "var" in op and self.name(n + 1)[:5] == "CONST" and self.ops[n + 1]["low"] == 0      # x * 0
-        must(op["flags"] & USED or dropped, f"op {n}: an operand nobody uses")
+        alone = not self.stack and op["flags"] == 0 and name != "CONST_B"       # 5; or x; as a statement
+        must(op["flags"] & USED or dropped or alone, f"op {n}: an operand nobody uses")
         if "var" in op:
             must(0 < op["var"] < len(self.vars), f"op {n}: no such variable")
             kind = self.vars[op["var"]]["type_kind"]
@@ -437,7 +454,7 @@ class State:
                 must(op["offset"] == 0 or kind == ARRAY, f"op {n}: an offset in a variable without parts")
         else:
             must(op["high"] == 0 or op["high"] == 0xFFFF and op["low"] & 0x8000, f"op {n}: the constant has no such sign")
-        self.need[n], self.table[n] = (0, 1), (0, 1)    # 1 under a conversion that makes no op
+        self.need[n] = self.table[n] = (0, int(name == "ADDR_OFF"))     # 1 for an address made an int
         if op["flags"] & USED:
             self.stack.append(n)
         return n + 1
@@ -589,6 +606,8 @@ class State:
                  f"op {n}: the left operand is made first (cgexpr.c:651)")
         else:
             must(top == [left, right] and left != right, f"op {n}: its operands are not the two values just made")
+        must(self.name(left)[:5] != "CONST" or self.name(right) == "ADDR_OFF",
+             f"op {n}: the constant goes on the right (cgexpr.c:651)")
         del self.stack[-2:]
         self.sized(left, n, name[-1])
         self.sized(right, n, name[-1])
@@ -669,6 +688,16 @@ class State:
                 jumps = [self.asked(b) for b in blocks[1:] if b["kind"] == CODE and b["jump"] > 1 and b["target"] == n]
                 must(not jumps or block["first"] <= min(jumps),
                      f"block {n}: it was made at op {block['first']}, and it is used before")
+        made = {}
+        for n, block in enumerate(blocks[1:-1], 1):
+            if block["kind"] == LABEL:
+                made.setdefault(block["first"], []).append(n)
+        for numbers in made.values():           # a loop's labels are made at once, and the one for break goes last
+            marked = [n for n in numbers if blocks[n]["flags"]]     # (stmtc.c:494, 608 and 661)
+            enough = sum(2 if any(b["jump"] == 1 and b["target"] == n for b in blocks[1:] if b["kind"] == CODE) else 3
+                         for n in marked)
+            must(not marked or marked[-1] != numbers[-1] and enough <= len(numbers),        # while (1) and while (0) have two
+                 f"block {marked[-1:]}: marked as a loop's label, and it is not one")
         forward = []
         for n, block in enumerate(blocks[1:], 1):
             if block["kind"] == CODE:
