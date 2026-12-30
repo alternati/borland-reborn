@@ -104,9 +104,8 @@ A call to the function itself is seen: it has no fixup, and its bytes say how fa
 says `call self`. Other functions of the same file are not told apart from external ones.
 
 `long`, floating point, far data and `_seg`, `volatile`, `-rd`, calls through a pointer, `switch`, inline
-assembler; not read either: local arrays and the address of a local. Only with `-ms`. With `-O` the blocks are worked on
-before A (`RESOLVE_JUMP_TARGETS`, `OPTIMIZE_JUMPS`, `cgdriver.c`): it is another stage's work to undo, and
-both programs refuse the option.
+assembler; not read either: local arrays and the address of a local. Only with `-ms`. With `-O` the state
+is O, before the passes on the jumps, which are undone only in part: `jumps.md`.
 
 ## Checking it
 
@@ -115,6 +114,6 @@ python3 stages/undocheck.py FOLDER --index indice.tsv --list -- -ms     # a fold
 python3 stages/undotest.py                                              # part of make check
 ```
 
-`undocheck.py` compares the visible file and the code with its fixups. A failure is `operations` when
-the ops are not TCC's own, whatever variables they name, and `registers` when they are and only
-the choice of variables differs.
+`undocheck.py` compares the visible file and the code with its fixups. A failure is `reading` when
+the ops are not TCC's own, whatever variables they name, `registers` when they are and only
+the choice of variables differs, and with `-O` `jumps` when the blocks do (`jumps.md`).

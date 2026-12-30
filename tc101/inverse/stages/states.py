@@ -2,7 +2,7 @@
 include/stages.h).
 
     python3 states.py show -- -ms -O -- T.C       every state of T.C's functions, op names added
-    python3 states.py start A.txt -- -ms -- T.C   T.OBJ made from the state A in A.txt
+    python3 states.py start A.txt -- -ms -- T.C   T.OBJ made from the state O or A in A.txt
 
     stages = Stages()
     run = stages.compile(source, ["-ms"])         run.obj, run.states["A"] ...

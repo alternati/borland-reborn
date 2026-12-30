@@ -1,5 +1,5 @@
 /* stages.c: the code generator's state at the points STAGE_POINT marks (include/stages.h),
-   written as text and, for state A, read back in place of the function's own.
+   written as text and, for states O and A, read back in place of the function's own.
 
    One line is one record: its kind, its number and NAME=VALUE fields; ';' starts a comment.
    Nothing in the text is an address: blocks are numbered in list order, variables in table
@@ -40,7 +40,7 @@
 int native_staging;
 static void (*state_callback)(void *, const char *);
 static void *state_context;
-static char *start_text;            /* the state A to start from */
+static char *start_text;            /* the state O or A to start from */
 static char start_error[256];
 static int start_taken;
 
@@ -139,10 +139,11 @@ static int operand_shape(u8 op)
     return (flags & OPDF_NO_OPERANDS) || op == OPC_LINE ? RAW : OPS;
 }
 
-/* why a function is outside what the text covers, or 0 */
-static const char *not_covered(void)
+/* why a function is outside what the text covers, or 0.  At O the table list is still the
+   function's before (LOWER_SWITCHES empties it) */
+static const char *not_covered(char point)
 {
-    if (SWITCH_TABLE_LIST)
+    if (point != 'O' && SWITCH_TABLE_LIST)
         return "a switch table";
     for (u16 block = CODE_BLOCK_LIST_HEAD; block; block = CNODE_W(block, CNODE_NEXT))
         if (CNODE_W(block, CNODE_KIND) > CNK_LABEL)
@@ -239,8 +240,8 @@ static void write_state(char point)
     out_size = 0;
     put("state %c version=1\n", point);
     put("function %s\n", explain_symbol(CODEGEN_FUNCTION_SYMBOL));
-    if (not_covered())
-        put("not_covered %s\n", not_covered());
+    if (not_covered(point))
+        put("not_covered %s\n", not_covered(point));
     if (point == 'F') {
         for (u16 v = 2; v < VARIABLE_TABLE_END; v += VAR_RECSIZE)
             if (VAR_W(v, VAR_FRAME_OFFSET))
@@ -486,6 +487,9 @@ static void check_vars(void)
     }
 }
 
+/* where a state starts: O and A do, the others are only written */
+static char start_point(const char *word) { return (*word == 'O' || *word == 'A') && !word[1] ? *word : 0; }
+
 static void parse(char *text)
 {
     size_t lines = 2;
@@ -504,8 +508,8 @@ static void parse(char *text)
         if (ended)
             refuse("line %d: something after end", line.number);
         if (line.number == 1) {
-            if (strcmp(kind, "state") || line.n != 3 || strcmp(line.words[1], "A") || strcmp(line.words[2], "version=1"))
-                refuse("not a state A, version 1");
+            if (strcmp(kind, "state") || line.n != 3 || !start_point(line.words[1]) || strcmp(line.words[2], "version=1"))
+                refuse("not a state O or A, version 1");
         } else if (!strcmp(kind, "function")) {
             /* its name has been looked at (wanted) */
         } else if (!strcmp(kind, "global")) {
@@ -598,10 +602,10 @@ static void write_fields(const Field *f, farptr record, const Read *from, int ki
     }
 }
 
-static void read_state(void)
+static void read_state(char point)
 {
-    if (not_covered())
-        refuse("the function has %s", not_covered());
+    if (not_covered(point))
+        refuse("the function has %s", not_covered(point));
     char *text = malloc(strlen(start_text) + 1);
     strcpy(text, start_text);
     parse(text);
@@ -692,8 +696,9 @@ static void read_state(void)
 
 void native_stage(char point)
 {
-    if (point == 'A' && start_text && wanted(start_text))
-        read_state();
+    /* a text that is no state is refused at A, by parse */
+    if (start_text && point == (strncmp(start_text, "state O ", 8) ? 'A' : 'O') && wanted(start_text))
+        read_state(point);
     if (state_callback)
         write_state(point);
 }

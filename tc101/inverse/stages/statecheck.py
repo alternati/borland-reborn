@@ -1,7 +1,7 @@
 """Part of make check: the stages (README.md) on the functions below, with and without -O.
 
   1 dumping the states changes nothing in the object, and a compile that starts from the text
-    of A gives the same object and the same states, also within another function's compile;
+    of O or of A gives the same object and the same states, also within another function's compile;
   2 a state A with one thing changed that matters gives another object; one that is damaged
     is refused;
   3 the visible file of B stays the same when TCC's numbers are shuffled and when everything
@@ -125,6 +125,11 @@ def hidden_changed(state, rnd):
     return states.write(records)
 
 
+def after(run, point):
+    """the states from point on"""
+    return {at: run.states[at] for at in "OABF"["OABF".index(point):] if at in run.states}
+
+
 def shown(state, frame):
     return visible.visible(state, frame)
 
@@ -144,18 +149,20 @@ class Check:
         plain = self.stages.compile(source, options, dump=False)
         run = self.stages.compile(source, options)
         self.that(run.obj and run.obj == plain.obj, name, options, "the dump changes the object")
-        self.that("\nextra " not in run.all[0] and "\nnot_covered " not in run.all[0],
-                  name, options, "A is not all there")
-        again = self.stages.compile(source, options, start=run.states["A"])
-        self.that(again.obj == plain.obj, name, options, "from A: another object", again.error or "")
-        self.that(again.states == run.states, name, options, "from A: other states")
+        for point in "OA":
+            text = run.states[point]
+            self.that("\nextra " not in text and "\nnot_covered " not in text, name, options, point, "is not all there")
+            again = self.stages.compile(source, options, start=text)
+            self.that(again.obj == plain.obj, name, options, "from", point, "another object", again.error or "")
+            self.that(after(again, point) == after(run, point), name, options, "from", point, "other states")
         # in the compile of another function with the same variables: nothing of the state comes
         # from outside the text
         at = source.rindex(b"return")
-        other = self.stages.compile(source[:at] + b"while (k(3) > 1) { k(k(5) << 1); } " + source[at:], options,
-                                    start=run.states["A"])
-        self.that(other.states == run.states, name, options, "from A in another function: other states",
-                  other.error or "")
+        for point in "OA":
+            other = self.stages.compile(source[:at] + b"while (k(3) > 1) { k(k(5) << 1); } " + source[at:], options,
+                                        start=run.states[point])
+            self.that(after(other, point) == after(run, point), name, options, "from", point,
+                      "in another function: other states", other.error or "")
         return run
 
     def projection(self, name, options, run):

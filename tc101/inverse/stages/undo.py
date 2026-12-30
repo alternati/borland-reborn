@@ -1,5 +1,5 @@
 """Undoes the register stage, first half: from the instructions of a visible B (visible.py) to a
-state A that gives them, inside a minimal C.  registers.md says what is undone and why.
+state A that gives them, inside a minimal C; with -O a state O.  registers.md says what is undone and why.
 
     python3 undo.py -ms < visible.txt         the C, a line "=== A", and the state A
 
@@ -89,7 +89,7 @@ def read_operand(text):
     return int(text)
 
 
-def read(text):
+def read(text, optimized=False):
     """the frame and the blocks, each a list of Line; a jump's operand is a block's index"""
     frame, blocks = {}, []
     lines = [line.split(";")[0].rstrip() for line in text.splitlines()]
@@ -109,6 +109,12 @@ def read(text):
             else:
                 operands = [read_operand(operand) for operand in operands]
             blocks[-1].append(Line(words[0], operands))
+    if optimized:                               # the last return has lost its jump (jumpopt.c:184)
+        if not blocks or blocks[-1]:
+            blocks.append([])
+        if len(blocks) > 1 and not (blocks[-2] and blocks[-2][-1].jump):
+            blocks[-2].append(Line("jmp", [len(blocks) - 1]))
+    frame["point"] = "O" if optimized else "A"
     return frame, [join_repeats(block) for block in blocks]
 
 
@@ -1633,7 +1639,7 @@ class Writer:
 
     def text(self):
         number = {id(block): n for n, block in enumerate(self.blocks, 1)}
-        out = ["state A version=1", "function f",
+        out = [f"state {self.reader.frame['point']} version=1", "function f",
                f"global ops={len(self.ops) - 1} return_label={len(self.blocks)} outer_scope=1 used_regs=0 "
                "claimed_regs=0 params_address=0"]
         inner, entries = {}, 0
@@ -1919,11 +1925,11 @@ class Function:
         return writer.variables(), writer.text()
 
 
-def readings(text, codes):
+def readings(text, codes, optimized=False):
     """the ways to read the instructions, the plainest first.  First as many parameters in registers as the prologue
     may load, then fewer; then with another register taken for a variable where one had to be, and with one that
     needed not be"""
-    frame, blocks = read(text)
+    frame, blocks = read(text, optimized)
     loads = len(Reader(frame, blocks).loads)
     seen, plain, failure = set(), [], None
 
@@ -1976,10 +1982,10 @@ def readings(text, codes):
 READINGS, RUNS = 60, 12                         # how many are looked at, and how often TCC is asked
 
 
-def undo(text, codes, matches=None):
+def undo(text, codes, matches=None, optimized=False):
     """the answer that supposes least: the plain readings, without `register` and then with it; then the others.
     matches(source, state) asks TCC, and without it the first answer is given"""
-    plain, others = [], itertools.islice(readings(text, codes), READINGS)
+    plain, others = [], itertools.islice(readings(text, codes, optimized), READINGS)
     first, runs = None, 0
     loads = failure = None
 
@@ -2049,12 +2055,12 @@ def op_codes():
 if __name__ == "__main__":
     if any(not option.startswith("-") for option in sys.argv[1:]):
         sys.exit(__doc__)
-    others = [option for option in sys.argv[1:] if option not in ("-ms", "-c")]
-    if others:                                  # with -O the blocks are worked on before A
+    others = [option for option in sys.argv[1:] if option not in ("-ms", "-c", "-O")]
+    if others:
         sys.exit(f"undo.py: not known with {' '.join(others)} (registers.md)")
     try:
         text = sys.stdin.read()
-        source, state = undo(text, op_codes(), Asked(text, sys.argv[1:]))
+        source, state = undo(text, op_codes(), Asked(text, sys.argv[1:]), "-O" in sys.argv[1:])
     except Unread as error:
         sys.exit(f"undo.py: {error}")
     sys.stdout.write(source + "=== A\n" + state)

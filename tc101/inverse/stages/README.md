@@ -9,6 +9,7 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 
 | Point | Where | What is there |
 |---|---|---|
+| O | before `RESOLVE_JUMP_TARGETS` | what the front end left. Without `-O` it is A |
 | A | before `TALLY_WEIGHTED_USES` | ops, blocks, scopes, variables; no register yet |
 | B | after the second `ASSIGN_REGISTER_VARIABLES`, before `RESOLVE_STACK_BALANCE` | the same with every register chosen, and the moves the allocator added |
 | F | when the function's code is out | only the frame, which TCC lays out after B |
@@ -20,15 +21,15 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `states.py` | a compile that dumps its states or starts from one; reads and writes the text |
 | `visible.py` | state B as the machine code shows it, and nothing more: the input of a program that undoes the stage |
 | `statecheck.py` | the test, part of `make check` |
-| `undo.py` | undoes the register stage: a visible file in, a small C and a state A out. `registers.md` explains it |
+| `undo.py` | undoes the register stage: a visible file in, a small C and a state A out. `registers.md` explains it; with `-O` the state is O (`jumps.md`) |
 | `choose.py` | the part of it that finds the variables, by TCC's own sums |
-| `possible.py` | says whether some C can lead TCC to a state A |
+| `possible.py` | says whether some C can lead TCC to a state O or A |
 | `undocheck.py` | checks the two over a folder of C files |
 | `undotest.py` | their test, part of `make check` |
 
 ```sh
 python3 stages/states.py show -- -ms -O -- T.C          # the states of T.C's functions, op names added
-python3 stages/states.py start A.txt -- -ms -- T.C      # T.OBJ made from the state A in A.txt
+python3 stages/states.py start A.txt -- -ms -- T.C      # T.OBJ made from the state O or A in A.txt
 python3 stages/visible.py B.txt F.txt                   # the visible file
 ```
 
@@ -47,7 +48,7 @@ and that scopes form a tree. It does not ask whether some C leads to the state.
 
 Not covered, and refused: switch tables, inline assembler, 8087 code.
 
-**What the text does not hold.** A start from A empties the function's pools (they are filled
+**What the text does not hold.** A start from O or A empties the function's pools (they are filled
 with F4h bytes) and builds them from the text. These still come from the compile around it:
 
 - the options: `OPTION_REGISTER_VARS`, `OPTION_TARGET_CPU` and `OPTION_OVERLAY_CODE` in the stage
@@ -208,7 +209,7 @@ instructions that the object no longer has. Without `-O` it shows exactly the ob
 
 ## Checked
 
-`make check` runs `statecheck.py`: four invented functions, with and without `-O`. The dump
-changes no object; from A, also inside the compile of another function, come the same object and
+`make check` runs `statecheck.py`: a few invented functions, with and without `-O`. The dump
+changes no object; from O and from A, also inside the compile of another function, come the same object and
 states; changes to A that matter change the object, and damaged texts are refused; the visible
 file does not change when TCC's numbers are shuffled or the hidden fields are changed.

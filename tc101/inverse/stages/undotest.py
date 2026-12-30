@@ -1,8 +1,8 @@
 """Part of make check: undo.py and possible.py (registers.md) on the functions below.
 
-  1 undo.py gives a C and a state A that take TCC to the same visible file and the same code,
-    and possible.py accepts it, each in a process of its own that has nothing else;
-  2 possible.py accepts TCC's own state A of each;
+  1 undo.py gives a C and a state A (with -O a state O) that take TCC to the same visible file and
+    the same code, and possible.py accepts it, each in a process of its own that has nothing else;
+  2 possible.py accepts TCC's own state of each;
   3 it refuses a state with one thing changed, all of them changes that give the same code."""
 import sys
 
@@ -31,7 +31,7 @@ int f(int a, char b, unsigned char c) { if (c > s[a]) a = k(b, c) + k(a, 3); ret
 int f(int n) { int a = k(n), b = k(a); if (n > a) { register int c = b; int d = k(c); g = t[c] + d + c; }
   else { int e = k(b); int h = e + n; t[h] = e; h = k(e); g += h; } while (n--) { int i = t[n]; b += i ^ a; } return b; }""",
 }
-OPTIONS = ["-ms"]
+OPTIONS = (["-ms"], ["-ms", "-O"])
 
 
 def fields_of(records, kind, codes=()):
@@ -68,28 +68,33 @@ def main():
             failed += 1
             print("undotest: FAIL", *what)
 
-    for name, source in SOURCES.items():
-        true = library.compile(source.encode(), OPTIONS)
+    for name, source, options in [(*item, options) for options in OPTIONS for item in SOURCES.items()]:
+        true = library.compile(source.encode(), options)
         shown = visible.visible(true.states["B"], true.states["F"])
-        that(possible.check(source, true.states["A"]) is None, name, "TCC's own state:",
-             possible.check(source, true.states["A"]))
-        status, both, said = undocheck.run("undo.py", OPTIONS, shown)
-        that(status == 0, name, "undo.py:", *said)
+        point = "O" if "-O" in options else "A"
+        why = possible.check(source, true.states[point], options)
+        that(why is None, name, *options, "TCC's own state:", why)
+        status, both, said = undocheck.run("undo.py", options, shown)
+        that(status == 0, name, *options, "undo.py:", *said)
         if status:
             continue
-        status, _, said = undocheck.run("possible.py", OPTIONS, both)
-        that(status == 0, name, "possible.py:", *said)
+        status, _, said = undocheck.run("possible.py", options, both)
+        that(status == 0, name, *options, "possible.py:", *said)
         made, _, state = both.partition("=== A\n")
-        ours = library.compile(made.encode(), OPTIONS, start=state)
-        that(ours.obj and visible.visible(ours.states["B"], ours.states["F"]) == shown, name, "another visible file")
-        that(ours.obj and undocheck.code_of(ours.obj) == undocheck.code_of(true.obj), name, "other code")
+        that(state.startswith(f"state {point} "), name, *options, "is no state", point)
+        ours = library.compile(made.encode(), options, start=state)
+        that(ours.obj and visible.visible(ours.states["B"], ours.states["F"]) == shown, name, *options, "another visible file")
+        that(ours.obj and undocheck.code_of(ours.obj) == undocheck.code_of(true.obj), name, *options, "other code")
         for what, damaged in spoilings(state, names):
-            that(possible.check(made, damaged) is not None, name, "accepted with another value in", what)
-            if library.compile(made.encode(), OPTIONS, start=damaged).obj == ours.obj:
+            that(possible.check(made, damaged, options) is not None, name, *options, "accepted with another value in", what)
+            if library.compile(made.encode(), options, start=damaged).obj == ours.obj:
                 same_code.add(what)
+    calls = SOURCES["calls"]
+    that(possible.check(calls, library.compile(calls.encode(), OPTIONS[0]).states["A"], OPTIONS[1]),
+         "a state A is accepted with -O")
     that({"what a call destroys", "the operand of CWD", "a use count"} <= same_code,
          "the changes were to give the same code:", *sorted(same_code))
-    status, _, _ = undocheck.run("undo.py", OPTIONS, "visible B version=1\nblock 1\n  hlt\n")
+    status, _, _ = undocheck.run("undo.py", OPTIONS[0], "visible B version=1\nblock 1\n  hlt\n")
     that(status, "undo.py takes what it cannot read")
     print(f"undotest: {done - failed} of {done}")
     sys.exit(1 if failed else 0)

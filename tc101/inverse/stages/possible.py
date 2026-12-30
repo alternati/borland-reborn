@@ -8,7 +8,7 @@ It ends with 0 when the state is possible; else with 1 and one line.  That the s
 right bytes is no part of the question: many impossible states do.  undo.py neither uses this
 nor is used here.  Each rule is what a function of tc101/port/src does, named beside it.
 
-What it knows is what registers.md calls the pilot: one function, words and bytes, near data and
+What it knows (registers.md): one function, words and bytes, near data and
 near calls.  An op out of that is refused as unknown."""
 import re
 import sys
@@ -32,7 +32,7 @@ CONVERTED = {"ADD_W", "SUB_W", "AND_W", "OR_W", "XOR_W", "SHL_W", "NEG_W", "NOT_
              "CBW", "MOV_W_B", "IND_W"}         # not VAR_W: x = y-- reads y before the op that takes 1 off
 
 
-KNOWN = {"-ms", "-c"}                           # with -O the blocks are worked on before A
+KNOWN = {"-ms", "-c", "-O"}                     # with -O the state is O, the front end's; without it A is the same
 
 
 class Impossible(Exception):
@@ -159,7 +159,9 @@ class State:
         self.blocks, self.vars, self.ops, self.all, self.function = [None], [None], [None], None, None
         last = None
         for kind, number, fields in states.parse(text):
-            if kind == "global":
+            if kind == "state":
+                self.point = next(iter(fields), None)
+            elif kind == "global":
                 self.all = fields
             elif kind in ("block", "var", "op"):
                 table = {"block": self.blocks, "var": self.vars, "op": self.ops}[kind]
@@ -765,7 +767,9 @@ def check(source, state, options=()):
     if others:
         return f"not known with {' '.join(others)} (registers.md)"
     try:
-        State(state).check(Declared(source))
+        given = State(state)
+        must(given.point == "O" or given.point == "A" and "-O" not in options, f"not a state {'O' if '-O' in options else 'A'}")
+        given.check(Declared(source))
     except Impossible as error:
         return str(error)
     except (KeyError, IndexError, ValueError, TypeError) as error:

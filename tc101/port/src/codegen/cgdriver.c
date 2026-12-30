@@ -31,6 +31,7 @@ void GENERATE_FUNCTION_CODE(farptr value)
 {
     EXPLAIN("function name=%s", explain_symbol(CODEGEN_FUNCTION_SYMBOL));
     BACKEND_NOOP_HOOK();
+    STAGE_POINT('O');
     if (OPTIMIZE_ENABLED) {
         RESOLVE_JUMP_TARGETS();
         OPTIMIZE_JUMPS();
