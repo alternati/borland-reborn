@@ -43,6 +43,30 @@ class Fewer(Exception):
     """a pascal function takes fewer words than was thought: (name, words)"""
 
 
+class Spent(Exception):
+    """a function has taken all the work that one may (Work)"""
+
+
+class Work:
+    """what has been done for a function, in steps: nodes of trees looked at or written, blocks
+    looked at, instructions executed.  Never time, so that a function has the same C on every
+    machine.  limit: the most, after which spend() raises Spent"""
+    def __init__(self, limit):
+        self.n, self.limit = 0, limit
+
+    def spend(self, n=1):
+        self.n += n
+        if self.n > self.limit:
+            raise Spent
+
+
+WORK = [Work(1 << 62)]                       # of the function being decompiled: Decompiler.run
+# what -O kept once was before in each path that comes to it, all in one function: less than a
+# segment.  A reading that copies more takes for the code's own a register that is a variable
+COPIES = 1 << 16
+TREE = 1 << 13                               # nodes of one expression: more than any code gives
+
+
 class F(int):
     """the size of a number of the 8087: 4 float, 8 double (and what an operation gives), 10 long
     double.  The class tells it from the size of an integer or a pointer"""
@@ -100,6 +124,7 @@ def same(x, y):
     if type(x) is not type(y):
         return False
     if isinstance(x, N):
+        WORK[0].spend()
         if x.op != y.op or x.sz != y.sz or x.f != y.f or isfp(x.sz) != isfp(y.sz) or \
                 x.op in ("call", "=", "o=", "pre", "bf=", "in", "port", "mach"):
             return x.op == "in" and y.op == "in" and x.a == y.a
@@ -279,6 +304,8 @@ def walk(x):
         if kind is N:
             out.append(x)
             todo += x.a[::-1]
+            if len(out) > TREE:              # one node in many places, each made of two
+                raise Fail("an expression that doubles with each step", out[0].at)
         elif kind is LV:
             for _, t in x.terms[::-1]:
                 todo.append(t)
@@ -286,6 +313,7 @@ def walk(x):
                 todo.append(x.base)
         elif kind is tuple:
             todo += x[::-1]
+    WORK[0].spend(len(out))
     return out
 
 
@@ -296,6 +324,7 @@ def walk_on(x):
     while todo:
         x = todo.pop()
         if isinstance(x, N):
+            WORK[0].spend()
             yield x
             todo.extend(reversed(x.a))
         elif isinstance(x, LV):
@@ -309,6 +338,7 @@ def walk_on(x):
 def rebuild(x, fn):
     """the tree with fn(node) (None: go on inside) applied from the outside in"""
     if isinstance(x, N):
+        WORK[0].spend()
         y = fn(x)
         if y is not None:
             return y
@@ -329,6 +359,7 @@ def clone(x, memo):
     """a copy with nodes of its own: a tail written twice"""
     if isinstance(x, N):
         if id(x) not in memo:
+            WORK[0].spend()
             memo[id(x)] = y = N(x.op, (), x.sz, x.f, x.at)
             y.a = clone(x.a, memo)
         return memo[id(x)]
@@ -600,6 +631,7 @@ class Block:
         self.fall, self.ret, self.scanned = None, UNSET, None
         self.joined = None                   # the block where the arms of its ?: met
         self.idle = None                     # the register whose value at its end nothing uses
+        self.made = None                     # the path whose copy of a block it is part of: absorb
 
     def succ(self):
         t = self.term
@@ -2175,6 +2207,7 @@ class Lifter:
     # -- one instruction
 
     def step(self, st, b, x):
+        WORK[0].spend()
         ins, at = x.ins, x.start
         self.at = at
         m = ins.mnemonic
@@ -3572,8 +3605,12 @@ class Lifter:
             self.leaders |= again
         else:
             raise Fail("tails that never settle")
+        into = {}
+        for p in self.blocks:
+            for t in dict.fromkeys(p.succ()):
+                into.setdefault(t, []).append(p)
         for b in self.blocks:                # a call whose value the next block uses
-            pred = [p for p in self.blocks if b.id in p.succ()]
+            pred = into.get(b.id, ())
             if len(pred) == 1 and pred[0].term == ("j", b.id) and pred[0].stmts and b.stmts and \
                     any(y.op == "rv" and y.a[0] is pred[0].stmts[-1] for y in walk(b.stmts[0])):
                 pred[0].stmts.pop()
@@ -3653,6 +3690,7 @@ class Lifter:
         return e
 
     def preds(self, bid):
+        WORK[0].spend(len(self.blocks))
         return [b for b in self.blocks if b.done and bid in b.succ()]
 
     def idle(self, b):
@@ -3675,6 +3713,7 @@ class Lifter:
                 self.cleaned |= self._cleanup(x)[1]
         self.order = {b.id: k for k, b in enumerate(self.blocks)}
         self.gone = {}
+        self.copied = 0                      # bytes of code
         todo = list(self.blocks)
         while todo:
             b = todo.pop(0)
@@ -3758,6 +3797,10 @@ class Lifter:
             again = self.backwards(b)
             if again:
                 return again
+        for b in self.blocks:
+            if b.term[0] == "s" and b.term[1] is None:   # copied apart from it
+                raise Fail("a switch table without its range test", b.code[-1].start if b.code
+                           else self.f.start)
         for b in self.blocks:                # what goes back to a loop's test
             if b.idle and b.out is not None:
                 self.drop(b.out, b, b.idle)
@@ -3846,6 +3889,7 @@ class Lifter:
                 return True
             if q in seen or q == EXIT:
                 continue
+            WORK[0].spend()
             seen.add(q)
             todo += self.rawsucc.get(q, ())
         return False
@@ -3932,8 +3976,32 @@ class Lifter:
                 s = sts[0].copy()
                 self._forget(s, live)
                 return s, None
+            self._rejoin(b, pred, live)
             break
         return self.absorb(b, self.preds(b.id))
+
+    def _rejoin(self, b, pred, live):
+        """a block copied into a path that ends in a test makes two paths of one.  Where they meet
+        again at b and say the same of what is still used, they come together before b's code is
+        copied, as they did before: one copy of b for the path that they were.  With a copy for
+        each, every if on the way would double them"""
+        groups = []
+        for p in pred:
+            g = next((g for g in groups if p.made is not None and p.made is g[0].made and
+                      self._agree([g[0].out, p.out], live)), None)
+            if g is None:
+                groups.append([p])
+            else:
+                g.append(p)
+        for g in groups if len(groups) > 1 else ():
+            if len(g) == 1:
+                continue
+            q = Block((b.id, "of", g[0].id))
+            q.out, q.term, q.done, q.made = g[0].out.copy(), ("j", b.id), True, g[0].made
+            self._forget(q.out, live)
+            for p in g:
+                p.term = _goes(p.term, b.id, q.id)
+            self.blocks.insert(self.blocks.index(b), q)
 
     def _half_store(self, b, pred):
         """does b begin by storing the second half of what each path stored the first half of?"""
@@ -4193,7 +4261,7 @@ class Lifter:
             for side in range(2, 4) if p.term[0] == "c" else ():
                 if p.term[side] == b.id:
                     q = Block((b.id, p.id, side))
-                    q.out, q.term, q.done = p.out.copy(), ("j", b.id), True
+                    q.out, q.term, q.done, q.made = p.out.copy(), ("j", b.id), True, p.made
                     t = list(p.term)
                     t[side] = q.id
                     p.term = tuple(t)
@@ -4205,13 +4273,19 @@ class Lifter:
                     sinks.append(q)
             if p.term[0] == "s":
                 q = Block((b.id, p.id, 0))
-                q.out, q.term, q.done = p.out.copy(), ("j", b.id), True
+                q.out, q.term, q.done, q.made = p.out.copy(), ("j", b.id), True, p.made
                 p.term = ("s", p.term[1], [(v, q.id if t == b.id else t) for v, t in p.term[2]],
                           q.id if p.term[3] == b.id else p.term[3])
                 self.blocks.insert(self.blocks.index(b), q)
                 pos = self.blocks.index(b)
                 sinks.append(q)
+        for s in sinks:
+            s.made = s.made or object()
         code = b.code
+        self.copied += len(sinks) * sum(len(x.raw) for x in code)
+        if self.copied > COPIES:
+            raise Fail("ends that many paths share, with other things in the registers: more code "
+                       "than a function has", b.id if isinstance(b.id, int) else code[0].start)
         last = None
         skips = [set() for _ in sinks]
         for k, x in enumerate(code):
@@ -4262,6 +4336,7 @@ class Lifter:
         change = True
         while change:
             change = False
+            WORK[0].spend(len(self.blocks))
             two = []                         # what can be joined: a block and the test after it
             for k, (b, n) in enumerate(zip(self.blocks, self.blocks[1:])):
                 if b.id == stop or n.id == stop:
@@ -4517,7 +4592,7 @@ class Lifter:
             return False
         if b.term[0] == "c":
             c1 = b.term[1]
-            if not self._switchlike(c1, c2):
+            if c1.op != "c" or not self._switchlike(c1, c2):
                 return False
             b.term = ("s", c1.a[0], [(_signed(c1.a[1].a[0]), b.term[2])], n.id)
         if not _onevalue(b.term[1], c2.a[0]):
@@ -4589,6 +4664,15 @@ class Lifter:
         return c1.op == c2.op == "c" and c1.f[0] == c2.f[0] == "==" and c1.a[1].op == "k" and \
             c2.a[1].op == "k" and _onevalue(c1.a[0], c2.a[0])
 
+
+
+def _goes(term, old, new):
+    """the end of a block with one of the places it goes to changed"""
+    if term[0] == "s":
+        return ("s", term[1], [(v, new if t == old else t) for v, t in term[2]],
+                new if term[3] == old else term[3])
+    k = 1 if term[0] == "j" else 2
+    return term[:k] + tuple(new if t == old else t for t in term[k:])
 
 
 class Pushed:

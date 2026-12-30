@@ -74,6 +74,14 @@
    takes (_refusals): Gen.refusal says so of none that compiles.  And said.c, where a type of
    the library is on what the file itself declares: its whole file must have the header also
    when no function asks for one (bare_whole).
+11. Functions that have to end (ends).  Long expressions (LONG) and invented assembler where paths
+   with other things in a register go on at one chain of ifs (chained): twice the length may take
+   five times the steps of work (lift.Work), no more, and all of them a small part of the most
+   there may be; one whose text doubles with each instruction (doubled) ends as well.  An error
+   put in the tools for one function is its verdict, with its place, and the others of the object
+   and the whole file lose nothing; nor by one that has no ret (ruined).  A type of the others
+   that is wrong is left out alone, and the rest of what reads better stays (misled).
+   And no function of 1 may meet an error of the tools' own (Result.faults), whatever its verdict.
 
     python3 tools/deccheck.py [--files REGEX] [--func REGEX] [--budget N] [--jobs N] [-v]"""
 import argparse
@@ -96,6 +104,7 @@ sys.path.insert(0, str(HERE))
 import cgen  # noqa: E402
 import decompile  # noqa: E402
 import kinds as signed  # noqa: E402
+import lift  # noqa: E402
 import objview  # noqa: E402
 import style  # noqa: E402
 import whole  # noqa: E402
@@ -1972,6 +1981,129 @@ def in_turn(job):
     return bad
 
 
+# expressions of n terms, {} the term's number; what joins them; what goes before
+LONG = [("t[{}]", " - ", "g - "), ("(h ? t[{}] : {})", " - ", "g - "), ("(p - q)", " - ", "g - "),
+        ("(h && t[{}])", " - ", "g - "), ("t[{}]", " += ", ""), ("t[g - {} - h", " - ", ""),
+        ("(g - t[{}] ? h", " : ", "")]
+TERMS = 12
+
+
+def longer(k, n):
+    """an expression of LONG with n terms"""
+    term, by, first = LONG[k]
+    text = first + by.join(term.replace("{}", str(j + 1)) for j in range(n))
+    return text + " : 1" * (by == " : ") + "]" * n * (term[0] == "t" and term[-1] == "h") + \
+        ")" * n * (by == " : ") + " += g" * (by == " += ")
+
+
+def emitted(code):
+    """a function of the bytes given, between TCC's own frame"""
+    return "void __emit__(); void f(int a, int b, int c, int d) {" + "".join(
+        f" __emit__({', '.join(f'(char){x}' for x in code[k:k + 16])});"
+        for k in range(0, len(code), 16)) + " }"
+
+
+def chained(n, ways=2):
+    """invented assembler: ends that leave each another number in DX, one chain of n ifs that all of
+    them go through, and then DX is used"""
+    def when(j, more):                       # cmp [bp+4],0; je past it; inc [bp+4]; more
+        off = 4 + 2 * (j % 4)
+        return [0x83, 0x7E, off, 0, 0x74, 3 + len(more), 0xFF, 0x46, off] + more
+    out, chain = [], sum((when(j, []) for j in range(n)), [])
+    for w in range(ways):
+        left = (ways - w - 1) * 15 + 3       # mov dx,100 + w; jmp to the chain
+        out += when(w, [0xBA, 100 + w, 0, 0xE9, left, 0])
+    return emitted(out + [0xBA, 99, 0] + chain + [0x89, 0x56, 4])          # mov [bp+4],dx
+
+
+def doubled(n):
+    """invented assembler: AX the sum of what it was and what it was, n times (mov dx,ax; imul
+    word [bp+4]; add ax,dx)"""
+    return emitted([0x8B, 0x46, 6] + [0x8B, 0xC8, 0xF7, 0x6E, 4, 0x03, 0xC1] * n + [0x89, 0x46, 4])
+
+
+def _work(src, opts="-ms -O"):
+    data, msg = decompile.compile_c(src, opts.split())
+    if data is None:
+        raise SystemExit(f"deccheck: {msg}\n{src}")
+    r = decompile.decompile(objview.Object(data, opts.split()), "_f", opts.split())
+    return r
+
+
+def ends():
+    """functions that would not end -> (how many, what is wrong)"""
+    bad, some = [], [(f"{LONG[k][0]!r}", lambda n, k=k: "extern int g, h, t[], *p, *q; "
+                      f"int f(void) {{ return {longer(k, n)}; }}") for k in range(len(LONG))]
+    for what, make in some + [("one chain for many paths", chained)]:
+        one, two = (_work(make(n)) for n in (TERMS, 2 * TERMS))
+        if two.work > 5 * one.work or two.cut or two.work > decompile.WORK // 8:
+            bad.append(f"{what}: {one.work} steps for {TERMS}, {two.work} for {2 * TERMS}")
+        if make not in (chained, some[-1][1]) and {one.verdict, two.verdict} != {"EXACT"}:
+            bad.append(f"{what}: {one.verdict}, {two.verdict}\n{two.text}")
+    r = _work(doubled(40))                   # no C of a size that anybody can read
+    if r.verdict == "EXACT" or r.cut or r.work > decompile.WORK // 8:
+        bad.append(f"a text that doubles: {r.verdict}, {r.work} steps, {r.why}")
+    more, n = ruined()
+    return len(some) * 2 + 4 + n, bad + more + misled()
+
+
+def misled():
+    """a type of the others that no C has, of a function that is not as its header says it: it is
+    seen only when the header is left out -> what is wrong: the other readable forms have to stay"""
+    opts = ["-ms", "-O"]
+    ob = objview.Object(decompile.compile_c(
+        "extern unsigned char *s; extern int h(int *), mine(), signal(int, int (*)()); "
+        "void f(int n) { signal(2, mine); s[n & 0x7F] = h(&n); }", opts)[0], opts)
+    decompile.decompile(ob, "_f", opts)      # what they agree on is worked out
+    ob.agreed["o", "_signal"] = cgen.T("arr", to=cgen.INT, n=1)
+    r = decompile.decompile(ob, "_f", opts)
+    return [] if r.verdict == "EXACT" and "0x7F" in r.text and "h(int *)" in r.text else [
+        f"with a wrong type of the others: {r.verdict}\n{r.text}"]
+
+
+RUIN = "int n = 3; static int k(int a) { return a * n; } int f(int a) { return k(a) + 1; } " \
+    "int far g(int a) { return f(a) - k(n); }"
+
+
+def ruined():
+    """objects with one function that the tools fail on, or that has no ret -> (what is wrong, how
+    many)"""
+    bad, n = [], 0
+    for opts in ("-ms -O", "-ml -O", "-mh", "-ms -p"):
+        o = opts.split()
+        data = decompile.compile_c(RUIN, o)[0]
+        for me in objview.Object(data, o).funcs:
+            for how in ("no ret", "an error"):
+                ob, n = objview.Object(data, o), n + 1
+                if how == "no ret":
+                    f = ob.func(me)
+                    code = bytearray(ob.obj.segments[f.seg])
+                    code[f.start:f.end] = b"\x90" * (f.end - f.start)
+                    ob.obj.segments[f.seg] = bytes(code)
+                    ob = objview.Object(ob.obj, o)
+                was = lift.Lifter.run
+
+                def run(self):
+                    if how == "an error" and self.f.name == me:
+                        raise OSError("planted")
+                    return was(self)
+                try:
+                    lift.Lifter.run = run
+                    w = whole.whole(ob, o)
+                except Exception as e:
+                    bad.append(f"{opts}: {how} in {me}: raised {decompile.trouble(e)}")
+                    continue
+                finally:
+                    lift.Lifter.run = was
+                left = {x: v for x, v in w.funcs.items() if x != me and v[0] != "EXACT"}
+                why = w.funcs[me][1]
+                if left or w.funcs[me][0] != "INCOMPLETE" or not (
+                        "no ret" in why if how == "no ret" else re.search(
+                            r"OSError planted \(\w+\.py:\d+\)", why)):
+                    bad.append(f"{opts}: {how} in {me}: {w.funcs}")
+    return bad, n
+
+
 def expected(src):
     out = {}
     for m in re.finditer(r"/\* (incomplete|near): ([\w ]+?) \*/", src):
@@ -2011,6 +2143,7 @@ def one(job):
             if p not in old and p not in r.text]
     if bool(r.emits) != bool(emit) or bool(r.emits) != ("__emit__(0" in r.text):
         bad.append(f"{name}: emits {r.emits}")
+    bad += [f"{name}: {x}" for x in r.faults]
     kinds = []
     if r.verdict == "EXACT":
         for kind in FAULTS:
@@ -2463,7 +2596,7 @@ def main(argv=None):
             turns.append(pool.apply_async(in_turn, ((path.name, data, opts, a.budget, {
                 n: (r["verdict"], r["text"]) for n, r in t.items()}),)))
         fixed = [pool.apply_async(f) for f in (pairs, parts, native, joins, listed, maps_wrong,
-                                               signs, refusals)]
+                                               signs, refusals, ends)]
         news = [pool.apply_async(renamed, (k,)) for k in range(a.random and max(
             1, a.random * RENAMED // RANDOM))]
         real = pool.map_async(real_one, [(k, a.budget) for k in range(
@@ -2475,7 +2608,8 @@ def main(argv=None):
                                       for lst in (entire, turns, fixed, news))
         rand, real, table, joint = (x.get() for x in (rand, real, table, joint))
     (right, wrong, judged), (apart, part_bad), native_bad, (both, join_bad), \
-        (sure, list_bad), (sorts, map_bad), (twos, sign_bad), (forms, form_bad) = fixed
+        (sure, list_bad), (sorts, map_bad), (twos, sign_bad), (forms, form_bad), \
+        (ended, end_bad) = fixed
     count, faults, bad = {}, {k: [0, 0] for k in FAULTS}, []
     files = {}
     for job, g in zip(jobs, got):
@@ -2512,7 +2646,8 @@ def main(argv=None):
     bad += [f"tables at random, {t}" for _, x in table for t in x]
     kinds = {k: sum(x[1].count(k) for x in joint) for k in LOST}
     bad += [f"joined at random, {t}" for _, _, x in joint for t in x]
-    bad += part_bad + native_bad + join_bad + list_bad + map_bad + sign_bad + form_bad
+    bad += part_bad + native_bad + join_bad + list_bad + map_bad + sign_bad + form_bad + \
+        end_bad
     bad += [t for _, _, b in news for t in b]
     bad += [x for _, b in entire for x in b] + [x for b in turns for x in b]
     amiss = sum((c for c, _ in entire), collections.Counter())
@@ -2550,6 +2685,7 @@ def main(argv=None):
           "planted in them: " + ", ".join(f"{amiss[k]} {k}" for k in (*AMISS, "declaration")))
     print(f"deccheck: {twos} pairs of texts with an int for an unsigned, {forms} texts that TCC "
           "takes or not, said without a compile")
+    print(f"deccheck: {ended} functions that have to end, or leave the others alone")
     if not a.files and not a.func and min(
             [n for n, _ in faults.values()] + [amiss[k] for k in AMISS]) == 0:
         bad.append("a kind of fault was never planted")

@@ -206,13 +206,7 @@ class Whole:
         self.run()
 
     def alone(self, n):
-        try:
-            return decompile.decompile(self.ob, n, self.opts, self.budget)
-        except Exception as e:               # one function's trouble is not the others'
-            r = decompile.Result()
-            r.verdict, r.why = "INCOMPLETE", [f"internal: {type(e).__name__} {e}"]
-            r.text, r.score, r.parts = "", None, None
-            return r
+        return decompile.decompile(self.ob, n, self.opts, self.budget)
 
     # -- types
 
@@ -806,7 +800,7 @@ class Whole:
             # static function gets a name in the object under -Y
             known = self.protos[name][2]
             star = "*" * (known is not None and (v[2] is None or len(v[2]) > len(known)))
-            return "fn", f"({star}({show.decl(ret, f'({mod}*)')}({args})){to})"
+            return "fn", f"({star}({show.decl(ret, f'({mod}*)({args})')}){to})"
         t, far = v[1], v[2] or show.far_data
         k, u = 0, None
         if name in self.where:
@@ -853,10 +847,14 @@ class Whole:
         p, show, n = part.p, self.show, part.name
         me = self.cname(n)
         static = "" if n in self.ob.obj.publics else "static "
-        head = f"{static}{show.decl(part.ret, p['mods'] + me)}"
-        a = p["sig"].index(me + "(") + len(me)
+        a = z = p["sig"].index(me + "(") + len(me)
+        deep = 0
+        while z == a or deep:                # the parameters: void (*f(int a))() has more after
+            deep += {"(": 1, ")": -1}.get(p["sig"][z], 0)
+            z += 1
         plist = "" if p["old"] else ", ".join(show.decl(t, "") for t in part.args) or "void"
-        return head + part.rename(p["sig"][a:]), f"{head}({plist});"
+        return tuple(static + show.decl(part.ret, f"{p['mods']}{me}{ps}")
+                     for ps in (part.rename(p["sig"][a:z]), f"({plist});"))
 
     def prototype(self, name):
         sym, ret, args, loose, near = self.protos[name]
@@ -868,7 +866,7 @@ class Whole:
             mod = "near "
         elif not show.far_code and False in near:
             mod = "far "
-        return f"{show.decl(ret, mod + show.convention(sym) + name)}({plist})"
+        return show.decl(ret, f"{mod}{show.convention(sym)}{name}({plist})")
 
     def grouped(self):
         """the C names of -N's own variables that the object has in a group and nothing of the file
@@ -1044,7 +1042,7 @@ class Whole:
             [show.decl(t, f"p{j}") for j, t in enumerate(args)] + ["..."] * loose) or "void"
         mod = "near " if show.far_code and "near" in near else \
             "far " if not show.far_code and False in near else ""
-        return f"{show.decl(ret, mod + show.convention(n) + self.cname(n))}({names}) " + \
+        return show.decl(ret, f"{mod}{show.convention(n)}{self.cname(n)}({names})") + " " + \
             r'{ char *s = "(left out)"; }'
 
     def stubbed(self, text, odd=False):

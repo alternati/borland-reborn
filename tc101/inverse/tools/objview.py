@@ -86,6 +86,13 @@ class Func:
         self.body0, self.whole, self.regparams0 = [], [], {}
         self.held = {}
         self.body, self.body_end = [], self.start
+        # what a function that is not read to its end is taken for: no ret tells how it returns
+        self.far = self.model in "mlh"
+        self.left_first = self.opt.pascal if self.name.startswith("sub_") else \
+            not self.name.startswith("_")
+        self.marked = self.loads_ds = False
+        self.data = None                     # the segment it loads into DS
+        self.temp, self.slots, self.temps, self.fshift = 0, [], {}, []
         if not c:
             self.problem = "no ret"
             return
@@ -136,7 +143,6 @@ class Func:
                     self.saved.append(r)
                 else:
                     self.problem = "the frame is not TCC's"
-        self.loads_ds, self.data = False, None       # data: the segment it loads into DS
         if popped and i + 2 < e and hexes[i] == "1e" and c[i + 1].raw[0] == 0xB8 and \
                 hexes[i + 2] == "8ed8" and any(
                     kind == "fix" and v[1] == "s" for _, _, kind, v in c[i + 1].parts):

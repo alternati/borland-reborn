@@ -168,6 +168,7 @@ class Reader:
         self.scopes = [{}]
         self.spans = []
         self.bad = set()
+        self.once = {}                       # {(what, id of an expression): (it, answer)}
         self.ret = None
         self.opening = True                  # do the declarations read now open their types?
         self.implicit = set()                # the functions a call declared
@@ -980,7 +981,14 @@ class Reader:
         """does the folder leave e as it finds it at a second pass?  It does not look again at
         what a regrouping gives (constfld.c:663-), so: no operator over one of its own family,
         index and member counted as the sums they are, no scaling of a sum or product, nothing
-        of constants alone, none of the cases that return an operand"""
+        of constants alone, none of the cases that return an operand.  Asked once for each
+        expression: it asks for the types of its operands, and they ask this of theirs"""
+        got = self.once.get(("settled", id(e)))
+        if got is None:
+            got = self.once["settled", id(e)] = e, self._settled(e)
+        return got[1]
+
+    def _settled(self, e):
         k = e[0]
         if k in ("id", "num", "str", "sizeof", "flt"):
             return True
@@ -1047,11 +1055,14 @@ class Reader:
 
     def quiet(self, e):
         """the type of e, nothing noted"""
-        bad = set(self.bad)
-        try:
-            return self.value(e)
-        finally:
-            self.bad = bad
+        got = self.once.get(("type", id(e)))
+        if got is None:
+            bad = set(self.bad)
+            try:
+                got = self.once["type", id(e)] = e, self.value(e)
+            finally:
+                self.bad = bad
+        return got[1]
 
     def run(self):
         while self.kind() != "end":

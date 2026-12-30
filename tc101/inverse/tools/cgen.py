@@ -41,6 +41,7 @@ INT, UINT = T("int", 2), T("int", 2, True)
 CHAR, UCHAR = T("int", 1), T("int", 1, True)
 LONG, ULONG = T("int", 4), T("int", 4, True)
 VOID = T("void")
+ANY = T("int", 1)                            # a char: what a pointer is to where nobody shows it
 FLOATS = {n: T("fp", F(n)) for n in (4, 8, 10)}
 FNAMES = {4: "float", 8: "double", 10: "long double"}
 NAMES = {(1, False): "char", (1, True): "unsigned char", (2, False): "int",
@@ -368,7 +369,7 @@ class Settle:
         isptr += len(kinds["ptr"])
         if z == 4 and (isptr > long or self.far and not (isptr or long or u or s)) or \
                 z == 2 and isptr and not nums and not self.far:
-            return T("ptr", z, to=CHAR, far=z == 4)
+            return T("ptr", z, to=ANY, far=z == 4)
         return T("int", z, u > s)
 
 
@@ -501,6 +502,11 @@ def agree(seen, far):
         if best:
             widths[name] = best
     return {a: out[find(a)] for a in every if find(a) in out}, widths
+
+
+def guessed(t):
+    """a pointer of which only that is known (Settle.one)"""
+    return t.k == "ptr" and t.to is ANY
 
 
 def free(t):
@@ -802,6 +808,7 @@ class Gen:
         self.reads = 0                       # where the place is read, if it is
         self.touched = set()                 # the object's structs the text looks into
         self.first = {}                      # what was written before a value's text
+        self.memo, self.within = {}, 0       # the texts of the expression being written: written()
         self.takes = {}                      # names used
         self.used = {}
         self.segs, self.by_index = set(), set()    # reached by the segment; by DS and an index
@@ -826,7 +833,7 @@ class Gen:
 
     def changed(self):
         """the expressions of the statements are not what they were: walk them again"""
-        self.walked, self.rows = {}, None
+        self.walked, self.rows, self.memo = {}, None, {}
 
     def turned(self):
         """a tree of the graph itself was changed.  To be called wherever the arguments of an N, or
@@ -974,6 +981,7 @@ class Gen:
 
     def vote(self, x, u, w=2):
         """x was used as unsigned (u) or signed"""
+        lift.WORK[0].spend()
         if x.op in ("ld", "ref", "old", "=", "rv", "o=", "pre"):
             c = self.pointer(x)
             if c is not None and c.sz == x.sz:
@@ -1012,9 +1020,12 @@ class Gen:
 
     def look(self, x):
         """collect from one expression"""
+        lift.WORK[0].spend()
         if isinstance(x, LV):
             c = self.cell(x)
             c.ats.append(self.now)
+            if not isinstance(x.base, N) and x.terms:
+                self.places.append(x)
             if isinstance(x.base, N) and x.terms and x.off > 0:
                 a = self.area_of(x)          # an index and an offset
                 a.ats.append(self.now)
@@ -1150,6 +1161,8 @@ class Gen:
                 other = x.a[1] if y is x.a[0] else x.a[0]
                 if sign == "u":
                     self.vote(y, True, 4 if other.op == "k" or x.sz == 1 else 2)
+                    if other.op != "k" and x.sz == 2:
+                        self.either.append((y, other))
                 else:
                     self.vote(y, False, 4)
             for p, q in ((x.a[0], x.a[1]), (x.a[1], x.a[0])):
@@ -1902,10 +1915,11 @@ class Gen:
         whose = {}                           # {the Struct made here: its Record}
         for i in order:
             _, r, a = by[i]
-            if a is not None and self.elem(a).k == "struct":
-                whose[id(a.elem.st)] = r
-                r.find().deep |= any(t.k == "arr" and o not in a.elem.st.weak and
-                                     o >= t.to.size() > 0 for o, _, t in a.elem.st.fields)
+            e = self.elem(a) if a is not None else None
+            if e is not None and e.k == "struct":
+                whose[id(e.st)] = r
+                r.find().deep |= any(t.k == "arr" and o not in e.st.weak and
+                                     o >= t.to.size() > 0 for o, _, t in e.st.fields)
         self.whose = whose
         for i in order:
             _, r, a = by[i]
@@ -1970,7 +1984,9 @@ class Gen:
                         got.append((at, self.describe(self.scalar(c), c, whose, loose)))
                     elif v.op == "bw" or not isfp(w):
                         got.append((at, self.guess(v)))
-                    if c is not None and c.sz == 2 * w and c.key[0] != "p":
+                    to = self.lib[key].args[n].to if key in self.lib else None
+                    if c is not None and c.sz == 2 * w and c.key[0] != "p" and (
+                            to is None or to.k != "void"):       # free(p), free(q): of any type
                         both.setdefault(id(c.find()), []).append(at)
         for anchors in both.values():
             if any(a[0] in ("p", "*g") for a in anchors):
@@ -1984,7 +2000,7 @@ class Gen:
                 own[(off - first) // 2] = 2
             own = [2 if z == 4 else F(z // 2) if isfp(z) else 0 if not z else 1 for z in own]
             for k, w in enumerate(own):
-                if w >= 2:
+                if w is not None and w >= 2:
                     own[k + 1:k + int(w)] = [None] * (int(w) - 1)
             own = own[:f.params]
             widths.append((f.name, tuple(w for w in own if w is not None)
@@ -2089,7 +2105,9 @@ class Gen:
             todo += [(c, t) for c in self.bases(x)] if t is not None else []
         for c, t in todo:
             c = c.find()
-            if t is None or c is None or c.type is not None or c.sz != t.size() or c.fp or \
+            if t is None or c is None or c.type is not None and (
+                    not guessed(c.type) or t.k != "ptr" or t.to.k == "void" or guessed(t)) or \
+                    c.sz != t.size() or c.fp or \
                     c.fn is not None or c.key[0] == "x" or not self.fine(("agree", "to")):
                 continue
             if t.k == "ptr" and not c.nums:
@@ -2141,14 +2159,17 @@ class Gen:
             more = False
             for c, d in todo:
                 c, d = c.find(), d.find()
-                if d.type is not None or d.nums or d.fn is not None or d.ptr is not None or \
+                if d.type is not None and (     # a guess gives way to what c shows
+                        not guessed(d.type) or c.type is not None and (
+                            c.type.k != "ptr" or c.type.to.k == "void" or guessed(c.type))) or \
+                        d.nums or d.fn is not None or d.ptr is not None or \
                         c.sz != d.sz or d.fp or c.type is None and c.fn is None and (
                             c.ptr is None or c.sz == 2 and self.far_data) or \
                         c.type is not None and c.type.k != "ptr" or \
                         not self.fine("spread", d.ats[0] if d.ats else 0):
                     continue
                 if c.type is None and c.fn is None:
-                    d.isptr, d.ptr, more = d.isptr + 1, c.ptr, True      # to the same things
+                    d.isptr, d.ptr, d.type, more = d.isptr + 1, c.ptr, None, True    # to the same
                     continue
                 d.type, more = self.scalar(c), True
                 d.isptr += 1
@@ -2175,8 +2196,8 @@ class Gen:
     def view(self, a, whose, loose):
         """what the function sees in an area: {offset: a description, as Settle has them}"""
         t = a.elem
-        if a.stride and a.stride != self.indexed(a):
-            return {}                        # an array somewhere in it
+        if t is None or a.stride and a.stride != self.indexed(a):
+            return {}                        # nothing, or an array somewhere in it
         if t.k == "struct" and not t.st.bits:
             return self.members(t.st, whose, loose)
         return {} if a.stride else {0: self.describe(t, a, whose, loose)}
@@ -2202,7 +2223,8 @@ class Gen:
         to = t.to if t.k == "ptr" else None
         if to is not None and to.k == "fn":
             r = self.cells.get(("ret", c.key))
-            args = [p for p in self.ptypes(("*", c.key))] if self.fnargs(to) else ()
+            known = ("*", c.key) in self.params or ("*", c.key) in self.funcs    # is it called here?
+            args = self.ptypes(("*", c.key)) if known and self.fnargs(to) else ()
             return "fn", t.sz, self.describe(self.scalar(r), r, whose, loose, deep + 1) \
                 if r is not None and r.sz and deep < 4 else None, \
                 tuple(args) if all(p.k == "int" for p in args) else ()
@@ -2520,6 +2542,7 @@ class Gen:
             self.area(("f",)).accs.append(((), off, n, Cell(("init", off), n)))
         self.copies, self.points, self.steps, self.sums = [], [], [], set()
         self.adds = []                       # (u, i) of i += u in memory
+        self.either, self.places = [], []   # (i, u) of i < u without sign; places t[i + k]
         self.likes, self.froms = [], []      # p == q; (q, p) of p - q: a pointer if q is
         self.orders = []                     # p < q in words
         self.quotients = []                   # (p, q) of (p - q) / n
@@ -2594,11 +2617,37 @@ class Gen:
         self.share()
         self.settle_calls()
         self.library()
+        self.one_side()
         if self.ob.records is not None and getattr(self.choose, "plain", None) is not None:
             self.share_records()             # before any type is worked out
         self.agree()
         self.spread()
         self.letters = self.find_letters() if self.fine("letters") else set()
+
+    def one_side(self):
+        """i <= m is without sign if one of the two is (PICK_WIDER_TYPE, exprpool.c:739).
+        Where m is the index of t[m + 1] too, t with a name, it is the other one: that 1 is in the
+        address, and an unsigned m would take it first (constfld.c:340-343; see sub)"""
+        def whose(x):
+            c = self.pointer(x) if x.op in ("ld", "ref", "old") else None
+            return c.find() if c is not None and c.sz == x.sz == 2 else None
+        sides = [(whose(x), whose(y)) for x, y in self.either]
+        plain = {(lv.base, lv.off, lv.terms[0][0]) for lv in self.places if len(lv.terms) == 1}
+        kept = set()                         # what makes a comparison unsigned
+        for lv in self.places:
+            c, m = lv.terms[0]
+            first = lv.base[0] == "g" and not lv.base[1].startswith("@")     # t begins at 0
+            if len(lv.terms) > 1 or c < 2 or c != lv.sz or not (
+                    lv.off if first else (lv.base, lv.off - c, c) in plain):
+                continue
+            m = whose(m)
+            others = [d for x, d in sides if x is m]
+            if m is None or not others or m in kept or m.type is not None or m.s or \
+                    m.u != 2 * len(others) or any(
+                        d is None or d is m or d.type is None and d.u <= d.s for d in others):
+                continue                     # something else says that it is unsigned
+            m.u = 0
+            kept.update(others)
 
     def ordered_far(self):
         """p < q of far pointers compares their offsets (cgexpr.c:647-757), and C compares a
@@ -3877,10 +3926,36 @@ class Gen:
         """(text, precedence, type); in parentheses if it binds less than want.  ctx: the size
         the value is converted to anyway (1, 2, 4), so that no cast is needed for it"""
         self.first[id(x)] = self.inline, self.done
-        text, prec, t = self._ex(x, ctx)
+        text, prec, t = self.written(x, ctx)
         if prec < want:
             return f"({text})", 16, t
         return text, prec, t
+
+    def written(self, x, ctx):
+        """_ex(x, ctx), worked out once within one outermost expression.  A form that is tried and
+        does not do (difference, near_sum, far_minus), and one that is written again (again), ask
+        for the same operands as what is written after it: twice at each level, if each time
+        were a new one, and so twice as long with each term more of a - b - c.  The key has all
+        that the text depends on and that changes meanwhile; the entry holds x, so that no other
+        node gets its id"""
+        key = id(x), ctx, self.inline, self.done, self.via, len(self.subst), len(self.shifted)
+        old = self.memo.get(key)
+        if old is not None:
+            _, got, self.inline, self.done, lost = old
+            self.unknown += lost
+            return got
+        lift.WORK[0].spend()
+        k = len(self.unknown)
+        self.within += 1
+        try:
+            got = self._ex(x, ctx)
+        finally:
+            self.within -= 1
+        if self.within:
+            self.memo[key] = x, got, self.inline, self.done, self.unknown[k:]
+        else:
+            self.memo = {}
+        return got
 
     def number(self, v, sz, t=None, at=0, key=None):
         """a constant's text and type; t: the type of what it meets"""
@@ -4372,11 +4447,22 @@ class Gen:
             t = (getattr(self.ob, "agreed", None) or {}).get(
                 ("p", key, sum(int(p) for p in pat[:n]))) if isinstance(key, str) else None
             if t is not None and out[-1].k != "fp" and t.size() == out[-1].size() and not (
-                    out[-1].k == "ptr" and t.k == "int" and w == 1 and self.far_data) and \
+                    out[-1].k == "ptr" and (t.k == "int" and w == 1 and self.far_data or
+                                            guessed(t) and (out[-1].to.k != "void" or any(
+                                                self.of_code(x, pat, n)
+                                                for x in self.protos[key])))) and \
                     self.fine(("agree", "a", key), n):
                 out[-1] = t
         self.funcs[key] = out
         return out
+
+    def of_code(self, x, pat, n):
+        """is the address of a function given for parameter n?"""
+        v = self.fit(self.ordered(x), pat)[n]
+        while v.op == "fa":
+            v = v.a[1]
+        b = v.a[0].base if v.op == "lea" else None
+        return isinstance(b, tuple) and b[0] == "g" and self.ob.kind(b[1]) == "code"
 
     def passed(self, key, n, pat):
         """the type of the pointers that all the calls give for parameter n, if it is one"""
@@ -6235,14 +6321,14 @@ class Gen:
             if to.k == "fn":
                 near = t.sz == 2
                 mod = "" if near != self.far_code else ("near " if near else "far ")
-                return f"{self.fnret(to)} ({mod}*{name})({self.fnargs(to)})"
+                return self.decl(self.fnret(to), f"({mod}*{name})({self.fnargs(to)})")
             mod = "" if t.far == self.far_data else ("far " if t.far else "near ")
             inner = f"{mod}*{name}"
             if to.k == "arr":
                 inner = f"({inner})"
             return self.decl(to, inner)
         elif t.k == "fn":
-            return f"{self.fnret(t)} {name}()"
+            return self.decl(self.fnret(t), f"{name}()")
         else:
             s = "int"
         return f"{s} {name}".rstrip()
@@ -6261,11 +6347,9 @@ class Gen:
     def fnret(self, t):
         c = t.st
         if c is None:
-            return self.decl(t.to, "") if t.to is not None else "int"
+            return t.to if t.to is not None else INT
         r = self.cells.get(("ret", c.key))
-        if r is None or not r.sz:
-            return "void"
-        return self.decl(self.scalar(r), "")
+        return VOID if r is None or not r.sz else self.scalar(r)
 
     def look_only(self):
         """what the function shows of the structs it uses, and of the types of what it shares with
@@ -6318,7 +6402,8 @@ class Gen:
             c.ats = [x.at for x in self.rets]
             t = (getattr(self.ob, "agreed", None) or {}).get(("o", self.f.name))
             if t is not None and t.size() == r and self.fine(("agree", "o")):
-                c.type = t
+                if not guessed(t) or c.type is None and c.ptr is None:
+                    c.type = t
             self.rtype = self.scalar(c)
         lines = []
         self.begin_registers()
@@ -6827,7 +6912,7 @@ class Gen:
             old = [f"{p};" for p in ps]
             ps = [name for _, name, _ in args]
         self.mods = far + head
-        sig = f"{self.decl(self.rtype, f'{far}{head}{me}')}({', '.join(ps) or 'void'})"
+        sig = self.decl(self.rtype, f"{far}{head}{me}({', '.join(ps) or 'void'})")
         # globals and functions
         ext, own = [], []                    # own: (name, type, parameters or None) declared here
         for (key, name), v in sorted(self.used.items(), key=lambda kv: (kv[0][0], kv[1][0])):
@@ -6876,7 +6961,8 @@ class Gen:
                 names += ["..."] * (sym in self.loose)
                 if not names and plist == "void":
                     names = ["void"]
-                stubs.append(f"{self.decl(ret, conv + name)}({', '.join(names)}) "
+                me = f"{conv}{name}({', '.join(names)})"
+                stubs.append(f"{self.decl(ret, me)} "
                              f"{{ }}      /* stands for the one in this file */")
             else:
                 mod = ""
@@ -6884,7 +6970,8 @@ class Gen:
                     mod = "far "
                 elif any(x.f.near == "near" for x in calls) or not calls and self.is_near(sym):
                     mod = "near "
-                protos.append(f"extern {self.decl(ret, mod + conv + name)}({plist});")
+                me = f"{mod}{conv}{name}({plist})"     # inside, when it gives a pointer to a
+                protos.append(f"extern {self.decl(ret, me)};")     # function: void (*f(int))()
         out, structs = [], self.order_structs()
         if getattr(self.choose, "plain", None) is not None:      # those that the text names
             by, need = {st.name: st for st in structs}, set()

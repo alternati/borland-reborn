@@ -39,8 +39,9 @@ except ImportError:                          # without it no header is read: eve
 
 LONG = 1200                                  # bytes from which a function is tried less often
 BUDGET = 400                                 # compiles a function, the first included
+WORK = 1 << 26                               # steps of work a function (lift.Work)
 CRASH = (KeyError, IndexError, AttributeError, TypeError, ValueError, StopIteration,
-         RecursionError, ZeroDivisionError, AssertionError)
+         RecursionError, ArithmeticError, AssertionError)
 FINE = True                                  # readable forms, where they prove exact
 DEBUG = bool(os.environ.get("DECOMPILE_DEBUG"))      # let the tools' own errors out
 SIGN = re.compile(r"\b(?:unsigned\s+int|unsigned|int)\b")
@@ -78,6 +79,15 @@ def with_headers(ob):
         ob.headers, ob.barred = headers.get(ob.opt.model) if headers else None, None
 
 
+def trouble(e):
+    """an error of the tools' own as the reason of an INCOMPLETE: what it was, and where"""
+    tb = e.__traceback__
+    while tb is not None and tb.tb_next is not None:
+        tb = tb.tb_next
+    at = f" ({Path(tb.tb_frame.f_code.co_filename).name}:{tb.tb_lineno})" if tb else ""
+    return f"internal: {type(e).__name__} {e}{at}"
+
+
 class Choices:
     """the forms picked: {key: index}; seen {key: (how many, addresses)} from the last run"""
 
@@ -109,13 +119,38 @@ class Try:
     def rank(self):
         return (self.score is None, self.score or 0, -(self.far or 0))
 
+    @classmethod
+    def none(cls, cfg, choices, why=None):
+        """one without a text"""
+        t = cls()
+        t.cfg, t.choices = cfg, choices
+        t.text, t.score, t.first, t.where, t.why = "", None, None, [], why
+        t.gotos, t.messages, t.far, t.emits, t.parts, t.names = 0, "", 0, [], None, {}
+        return t
+
 
 class Result:
     """verdict EXACT, NEAR or INCOMPLETE, text, score, first, where, why, compiles, gained
     (did the search find it), gotos, seconds, emits (the instructions the C gives by __emit__,
     since no C does: that much of the function is not decompiled), parts (Gen.pieces),
     frame {the name of a parameter or local: bp+4, bp-2 or si; bp-4_1 for the variable of
-    block 1 at bp-4, which other blocks' variables share}"""
+    block 1 at bp-4, which other blocks' variables share}, work (the steps it took: lift.Work),
+    cut (None, or that they were all that a function may take: the rest is the best until then),
+    faults (errors of the tools' own on the way, though another reading may have done)"""
+
+    @classmethod
+    def none(cls, func, why):
+        """the one of a function that nothing can be said of"""
+        r = cls()
+        r.verdict, r.why, r.text, r.score, r.first, r.where = "INCOMPLETE", [why], "", None, None, []
+        r.names, r.frame, r.emits, r.parts, r.picked, r.cfg = {}, {}, [], None, {}, {}
+        r.compiles, r.gotos, r.start, r.gained, r.seconds, r.work = 0, 0, None, False, 0.0, 0
+        r.cut, r.faults = None, [why]
+        try:
+            r.foreign = func.foreign()
+        except CRASH:
+            r.foreign = []
+        return r
 
 
 OLDNAME = re.compile(r"(?:arg|loc)_[0-9a-f]+(?:_\d+)?|(?:si|di|dx|bx|cx|ax)_")
@@ -137,6 +172,8 @@ class Decompiler:
         self.rough = {}                      # {text without any sign: the one not read yet}
         self.last = None                     # the text, names and state of the last compile made
         self.made = {}                       # {what a C was written from: its Try}, see tried()
+        self.best = self.first = self.cut = None     # the nearest Try, the first one; see run()
+        self.faults = []                     # errors of the tools' own
         with_headers(func.ob)
         if func.opt.pascal and not func.ob.words:
             func.ob.words = callwords.words(func.ob)
@@ -157,16 +194,22 @@ class Decompiler:
             except lift.Fail as e:
                 self.graphs[key] = e, None, None, {}, []
             except CRASH as e:
-                if DEBUG:
-                    raise
-                self.graphs[key] = lift.Fail(
-                    f"internal: {type(e).__name__} {e}"), None, None, {}, []
+                self.graphs[key] = lift.Fail(self.crashed(e)), None, None, {}, []
         g, r, lifter, regparams, slots = self.graphs[key]
         if isinstance(g, lift.Fail):
             raise g
         self.f.returns, self.f.lifter, self.f.regparams = r, lifter, regparams
         self.f.slots = slots
         return g
+
+    def crashed(self, e):
+        """note an error of the tools' own, or let it out under DECOMPILE_DEBUG -> what it says"""
+        if DEBUG:
+            raise e
+        why = trouble(e)
+        if why not in self.faults:
+            self.faults.append(why)
+        return why
 
     def tried(self, cfg, picked):
         """attempt() in the search, which comes back to the same C more than once: a climb goes
@@ -178,6 +221,8 @@ class Decompiler:
             t = self.attempt(cfg, picked)
             if key:
                 self.made[key] = t
+            if self.best is None or t.rank() < self.best.rank():
+                self.best = t
             return t
         t = copy.copy(old)
         t.cfg, t.choices = cfg, Choices(picked)
@@ -205,10 +250,7 @@ class Decompiler:
     def attempt(self, cfg, picked, plain=None, called=None):
         """the C for a configuration and choices, compiled and compared -> Try.  called: {arg_4:
         the name to write}; True, only to find them, in the Try"""
-        t = Try()
-        t.cfg, t.choices = cfg, Choices(picked, plain)
-        t.text, t.score, t.first, t.where, t.why = "", None, None, [], None
-        t.gotos, t.messages, t.far, t.emits, t.parts = 0, "", 0, [], None
+        t = Try.none(cfg, Choices(picked, plain))
         f = self.f
         if f.problem:
             t.why = [f.problem]
@@ -236,9 +278,7 @@ class Decompiler:
             t.why, t.first = [e.why], e.at
             return t
         except CRASH as e:
-            if DEBUG:
-                raise
-            t.why = [f"internal: {type(e).__name__} {e}"]
+            t.why = [self.crashed(e)]
             return t
         if gen.unknown:
             t.why = sorted(set(gen.unknown))
@@ -444,15 +484,13 @@ class Decompiler:
             return []
         try:
             found, webs = plain.scopes(), plain.webs()
-        except CRASH:
-            if DEBUG:
-                raise
+        except CRASH as e:
+            self.crashed(e)
             return []
         try:
             cut = plain.parts(found)
-        except CRASH:
-            if DEBUG:
-                raise
+        except CRASH as e:
+            self.crashed(e)
             cut = found
         found = [(r, lo, hi, f"{r}{k}") for k, (r, lo, hi) in enumerate(found, 1)]
         webs = [(r, lo, hi, f"{r}{k}") for k, (r, lo, hi) in enumerate(webs, 1)]
@@ -469,9 +507,8 @@ class Decompiler:
                 out.append({"block": tuple(s)})
         try:
             lent = plain.lent()
-        except CRASH:
-            if DEBUG:
-                raise
+        except CRASH as e:
+            self.crashed(e)
             lent = []
         if lent:                             # SI or DI the code's own, but in its blocks
             lent = [(r, lo, hi, f"{r}{k}") for k, (r, lo, hi) in enumerate(lent, 1)]
@@ -581,9 +618,8 @@ class Decompiler:
             lives, webs = lifter.lives(), lifter.webs()
         except lift.Fail:
             return best                      # nothing to go by but the reading's own
-        except CRASH:
-            if DEBUG:
-                raise
+        except CRASH as e:
+            self.crashed(e)
             return best
         spent, better, seen = self.compiles, True, []
         while better and best.score:
@@ -705,8 +741,32 @@ class Decompiler:
         return sorted(out, key=lambda t: t.rank())
 
     def run(self):
-        t0 = time.perf_counter()
-        best = first = self.tried({}, {})
+        """the search, the readable forms and the names -> Result.  Each takes no more steps than
+        it may (lift.Work): what the search found until then is the result, and an exact C stays
+        what it was before the forms or the names that took too many"""
+        t0, was = time.perf_counter(), lift.WORK[0]
+        work = lift.WORK[0] = lift.Work(WORK)
+        try:
+            try:
+                best = self.search()
+            except lift.Spent:
+                self.cut = f"it takes more than {WORK} steps of work (lift.Work)"
+                best = self.best or Try.none({}, Choices())
+            work.limit = work.n + WORK // 4
+            if best.score == 0 and FINE:
+                try:
+                    old, best = best, self.polish(best)
+                    best.choices.picked = old.choices.picked
+                except lift.Spent:
+                    best = old
+                work.limit = work.n + WORK // 4
+            return self.result(best, t0, work)
+        finally:
+            lift.WORK[0] = was
+
+    def search(self):
+        """the readings and the choices -> the best Try"""
+        best = first = self.first = self.tried({}, {})
         if best.score != 0 and not self.f.problem and self.f.locals and lift.unjoined(self.f):
             # two ends that -O left apart use one place of the frame: two variables there
             # (lift.unjoined), so the frame by blocks is read before any other reading
@@ -820,12 +880,16 @@ class Decompiler:
                     best = t
             if best.score != 0 and self.some:
                 best = self.fewer(plain, best)
-        if best.score == 0 and FINE:
-            old, best = best, self.polish(best)
-            best.choices.picked = old.choices.picked
+        return best
+
+    def result(self, best, t0, work):
+        """the names, the proof, and the Result"""
         frame = {}
         if best.text and best.score is not None:
-            best, frame = self.named(best)
+            try:
+                best, frame = self.named(best)
+            except lift.Spent:               # the names by place, then
+                pass
         if best.score == 0 and not self.last == (best.text, best.names, self.state()):
             # the text that is given, compiled once more from nothing; but not where the last
             # compile made was of this very text with these names, as it is after the names
@@ -847,10 +911,13 @@ class Decompiler:
             "INCOMPLETE"
         r.text, r.score, r.first, r.where = best.text, best.score, best.first, best.where
         r.foreign = [] if best.score == 0 else self.f.foreign()
-        r.why = best.why or ([] if best.score is not None else
+        r.why = best.why or ([] if best.score is not None or not best.text and self.cut else
                              ["the C does not compile: " + _message(best.messages)])
-        r.compiles, r.gotos, r.start = self.compiles - self.spared, best.gotos, first.score
-        r.gained = first.score != 0 and best.score == 0
+        r.why = r.why + [self.cut] * (self.cut is not None and best.score is None)
+        r.cut, r.faults, r.work = self.cut, self.faults, work.n
+        start = self.first.score if self.first is not None else None
+        r.compiles, r.gotos, r.start = self.compiles - self.spared, best.gotos, start
+        r.gained = start != 0 and best.score == 0
         r.picked, r.cfg = dict(best.choices.picked), best.cfg
         r.seconds = time.perf_counter() - t0
         return r
@@ -879,17 +946,28 @@ class Decompiler:
         ob, far = self.f.ob, self.f.model in "clh"
         had = getattr(self.f, "lifter", None)
         all_ = [Decompiler(f, self.opts) for f in ob.funcs.values() if f.body and not f.problem]
+        was = lift.WORK[0]
         for last in (False, True):           # again, with what the first look says of pointers
             seen = []
             for d in all_:
+                if d.cut:
+                    continue
+                lift.WORK[0] = lift.Work(WORK // 16)      # its own: no neighbour takes this one's
                 try:
                     lift.unshift(d.f)
                     g, pick = d.graph({}), Choices(None, frozenset())
                     gen = cgen.Gen(d.f, shape.Shaper(g, pick).run()[0], pick)
                     seen.append(gen.look_only())
-                except (lift.Fail, *CRASH):
-                    if DEBUG:
-                        raise
+                except lift.Spent:
+                    d.cut = True             # not again
+                except lift.Fail:
+                    pass                     # it says nothing: its own result tells why
+                except TimeoutError:
+                    raise
+                except Exception as e:       # nor does its trouble touch this one
+                    self.crashed(e)
+                finally:
+                    lift.WORK[0] = was
             records = cgen.records([n for n, _ in seen], far)
             ob.agreed, ob.widths = cgen.agree([s for _, s in seen], far)
             if not last:
@@ -936,15 +1014,32 @@ class Decompiler:
                 break
         if t.score == 0:
             return t
-        good, plain, kinds = best, set(t.choices.sites), {}  # plain: what is not proved yet
-        for k in sorted(plain, key=str):
-            kinds.setdefault(k[0], []).append(k)
-        todo = list(kinds.values())
+
+        def by_kind(keys):
+            kinds = {}
+            for k in sorted(keys, key=str):  # first the headers, all at once: one of them with
+                lib = isinstance(k[0], tuple) and k[0][0] == "lib"       # a struct for FILE is
+                kinds.setdefault("lib" if lib else k[0], []).append(k)   # refused
+            first = kinds.pop("lib", None)
+            return list(kinds.values()) + ([first] if first else [])
+        good, plain, sure = best, set(t.choices.sites), False    # plain: what is not proved yet
+        todo = by_kind(plain)
         while todo and self.compiles < limit:
             some = todo.pop()
             u = attempt(plain - set(some))
             if u.score == 0:
                 good, plain = u, plain - set(some)
+            elif good is best and not sure:  # not one so far: is it exact with all of them plain?
+                sure, u = True, attempt(plain)
+                more = set(plain)
+                while u.score != 0 and not set(u.choices.sites) <= more and self.compiles < limit:
+                    more |= set(u.choices.sites)     # where one is plain others can be written
+                    u = attempt(more)
+                if u.score == 0:
+                    good, plain = u, more
+                    todo = by_kind(plain)
+                elif len(some) > 1:
+                    todo += [some[len(some) // 2:], some[:len(some) // 2]]
             elif len(some) > 1:
                 todo += [some[len(some) // 2:], some[:len(some) // 2]]
         return good
@@ -994,7 +1089,18 @@ def _message(text):
 
 
 def decompile(ob, name, opts, budget=BUDGET):
-    return Decompiler(ob.func(name), opts, budget).run()
+    """the Result of a function.  Whatever its code is, nothing is raised and it ends: an error of
+    the tools' own is INCOMPLETE, and says what and where (with DECOMPILE_DEBUG it is raised).
+    Not so a TimeoutError, which is a clock of the caller's"""
+    func = ob.func(name)
+    try:
+        return Decompiler(func, opts, budget).run()
+    except TimeoutError:
+        raise
+    except Exception as e:
+        if DEBUG:
+            raise
+        return Result.none(func, trouble(e))
 
 
 def whole(ob, opts, budget=BUDGET, names=None):
@@ -1018,6 +1124,8 @@ def report(f, r):
         head += ": " + "; ".join(r.why)
         if r.first:
             head += f" (at {r.first - f.start:x}h)"
+    if getattr(r, "cut", None) and r.verdict == "NEAR":
+        head += "; the search was cut: " + r.cut
     if getattr(r, "foreign", None):
         head += "; not C that TCC compiled: " + ", ".join(r.foreign[:3])
     if r.emits:

@@ -30,6 +30,13 @@ popf: __emit__`, and in the result's field `emits` (Interrupts, ports, registers
 EXACT is about bytes, not about the author's text: several C texts give the same bytes, and
 names of variables, members and types are made up (below).
 
+Whatever a function's bytes are, `decompile()` and `whole()` end and raise nothing. An error of the
+tools' own is INCOMPLETE, `internal: KeyError 39 (lift.py:1893)`; it is in the result's field
+`faults` too, also when another reading gave the C after all. `DECOMPILE_DEBUG=1` lets it out as it
+is. A `TimeoutError` is a clock of the caller's and goes through. The other functions of the object
+lose nothing by it, nor does the whole file. And a function may take so much work and no more (The
+search).
+
 ### Not TCC's code
 
 `Func.foreign()` in tools/objview.py, and the field `foreign` of a result that is not EXACT: what
@@ -592,6 +599,13 @@ nearest to the first difference first, keeping what brings it nearer. The budget
 a function (`--budget`); over 1,200 bytes it goes down as the length goes up, to a quarter at least,
 because each try costs more.
 
+What a function takes is also counted in steps of work, of the lifter and of the text (`lift.Work`),
+and not in seconds, so that the result is the same on any machine: `decompile.WORK`, 67 million; the
+most seen in a function of a program is 7.7 million. Past it the result is the best text until then, with the reason in the field `cut`, or
+INCOMPLETE if there was none; `work` says how many it took. One reading is given up before that if
+it copies 64 KB of code into the paths that share it (`lift.COPIES`) or has an expression of 8,192
+operations (`lift.TREE`): no function has either.
+
 A variable of an inner block is a reading of its own (`block`). TCC gives SI and DI first, and
 then to each variable left a register that the code of its own scope leaves free (cgdriver.c:42-50,
 regvars.c:157), so a block that calls nothing can keep one in DX, BX, CX or AX in a function that
@@ -886,7 +900,7 @@ hundredths of a second, the longest some tens of seconds.
 
 ## The check (`make deccheck`)
 
-tests/decompile/*.c (2879 functions), each under the options of its first line, must come back
+tests/decompile/*.c (2894 functions), each under the options of its first line, must come back
 EXACT, or what a line `/* near: f */` or `/* incomplete: f */` says, and twice the same. A line `/*
 text f: x */` says what f's C must have in it, `/* emit: f */` which ones need `__emit__`, and no
 other may; x can have the names by use or those by place. Then faults are planted in each exact C,
@@ -995,6 +1009,13 @@ with `-O` and `kinds.same` must tell them apart, and once not; and no text with 
 so of none that TCC compiles. said.c has a type of the library on a variable of the file, on
 an extern and on a function's parameter: its whole file must be IDENTICAL, and so it must be
 with the header when no function asks for one.
+
+Functions that have to end: seven kinds of long expression, and invented assembler where paths with
+something else in a register go on at one chain of ifs. Twice the length may take five times the
+work, no more. Assembler whose text doubles with each instruction has to end too. And objects where
+the tools are made to fail on one function, or one has no `ret`: that one is INCOMPLETE and says
+where, and the others and the whole file are as without it. An error of the tools' own in any
+function of tests/decompile is a failure of the check, whatever the verdict.
 
 ## Limits
 
