@@ -1,0 +1,310 @@
+"""The code of a function and its fixups as the text visible.py writes for a state B: the input of
+undo.py when only an object file is known.
+
+    python3 fromcode.py of T.OBJ              the code text of T.OBJ's one function
+    python3 fromcode.py < code.txt            its listing, as visible.py writes it
+
+The code text has the bytes and nothing with a name:
+
+    code version=1
+    bytes 558bec...
+    fixup 9 57 86 s1            place in the code, the fixup's own fields as in the object, the symbol
+                                (and the displacement, when the fixup has one)
+
+Symbols are numbered as they appear.  A call to the function itself has no fixup; it shows as self.
+
+Without -O the listing is the visible B.  With -O it is that of the code after CROSS_JUMP_PASS and
+ELIMINATE_REDUNDANT_LOADS, which work after B (after.md), and nothing of them is undone here."""
+import re
+import sys
+from pathlib import Path
+
+import visible
+
+CONDITIONS = {0x2: "jb", 0x3: "jae", 0x4: "je", 0x5: "jne", 0x6: "jbe", 0x7: "ja", 0xC: "jl", 0xD: "jge", 0xE: "jle", 0xF: "jg"}
+INVERSE = {"jl": "jge", "jge": "jl", "jg": "jle", "jle": "jg", "jb": "jae", "jae": "jb", "ja": "jbe", "jbe": "ja", "je": "jne",
+           "jne": "je"}
+SUMS = ("add", "or", "adc", "sbb", "and", "sub", "xor", "cmp")
+SHIFTS = {4: "shl", 5: "shr", 7: "sar"}
+UNARY = {2: "not", 3: "neg", 4: "mul", 5: "imul", 6: "div", 7: "idiv"}
+WORDS = (0, 6, 2, 4, 11, 10, 8, 9)              # ax cx dx bx sp bp si di, as visible.WORDS numbers them
+BYTES = (0, 6, 2, 4, 1, 7, 3, 5)                # al cl dl bl ah ch dh bh
+BASES = (("bx", "si"), ("bx", "di"), ("bp", "si"), ("bp", "di"), ("si",), ("di",), ("bp",), ("bx",))
+
+
+class Unread(Exception):
+    pass
+
+
+# ---- the object: the code and its fixups, names aside
+def index(data, at):
+    if data[at] & 0x80:
+        return (data[at] & 0x7F) << 8 | data[at + 1], at + 2
+    return data[at], at + 1
+
+
+def code_of(obj):
+    """(code bytes, fixups): each target as the order in which it first appears"""
+    at, names, segment, base, code, fixups = 0, [], 0, 0, bytearray(), []
+    while at < len(obj):
+        kind, size = obj[at], obj[at + 1] | obj[at + 2] << 8
+        data = obj[at + 3:at + 2 + size]
+        at += 3 + size
+        if kind == 0xA0:
+            segment, p = index(data, 0)
+            base = data[p] | data[p + 1] << 8
+            if segment == 1:
+                body = data[p + 2:]
+                code[base:base + len(body)] = body
+        elif kind == 0x9C and segment == 1:
+            p = 0
+            while p < len(data):
+                if not data[p] & 0x80:                                 # a thread
+                    method = data[p] >> 2 & 7
+                    p += 1
+                    if not (data[p - 1] & 0x40 and method >= 4):
+                        _, p = index(data, p)
+                    continue
+                where = data[p] << 8 | data[p + 1]
+                how = data[p + 2]
+                p += 3
+                target = [how]
+                if not how & 0x80 and how >> 4 & 7 < 4:
+                    _, p = index(data, p)
+                if not how & 8:
+                    number, p = index(data, p)
+                    if how & 3 == 2:                                   # an external
+                        if number not in names:
+                            names.append(number)
+                        number = names.index(number)
+                    target.append(number)
+                if not how & 4:
+                    target.append(data[p] | data[p + 1] << 8)
+                    p += 2
+                fixups.append((base + (where & 0x3FF), where >> 10, *target))
+    return bytes(code), fixups
+
+
+def write(obj):
+    """the code text of an object file with one function"""
+    code, fixups = code_of(obj)
+    lines, order = ["code version=1", "bytes " + code.hex()], []
+    for at, where, how, *rest in sorted(fixups):
+        if how & 0xB != 2:
+            raise Unread("a fixup that is not to an external")
+        if rest[0] not in order:
+            order.append(rest[0])
+        lines.append(" ".join(map(str, ("fixup", at, where, how, f"s{order.index(rest[0]) + 1}", *rest[1:]))))
+    return "\n".join(lines) + "\n"
+
+
+def parse(text):
+    """(the bytes, {place: (relative, symbol, displacement)})"""
+    code, fixups = b"", {}
+    for line in text.splitlines():
+        words = line.split()
+        if words[:1] == ["bytes"] and len(words) == 2:
+            code = bytes.fromhex(words[1])
+        elif words[:1] == ["fixup"] and len(words) in (5, 6):
+            at, where = int(words[1]), int(words[2])
+            if where & 0xF not in (1, 5):
+                raise Unread("a fixup that is not an offset's")
+            fixups[at] = (not where & 0x10, words[4], int(words[5]) if len(words) == 6 else 0)
+        elif words and words != ["code", "version=1"]:
+            raise Unread("this is no code text: " + line[:40])
+    if not code:
+        raise Unread("no code")
+    return code, fixups
+
+
+# ---- the instructions
+class Code:
+    """reads the 8086's instructions one after another: lines as visible.Listing.lines, and jumps"""
+    def __init__(self, code, fixups):
+        self.code, self.fixups, self.at = code, fixups, 0
+
+    def byte(self):
+        if self.at >= len(self.code):
+            raise Unread("the code ends inside an instruction")
+        self.at += 1
+        return self.code[self.at - 1]
+
+    def word(self):
+        """a word; with a fixup, a symbol"""
+        fixup, value = self.fixups.get(self.at), self.byte() | self.byte() << 8
+        return ("symbol", fixup[1], visible.signed(value + fixup[2])) if fixup else value
+
+    def near(self, short):
+        """where a jump or a call goes"""
+        away = self.byte() if short else self.byte() | self.byte() << 8
+        return self.at + ((away ^ 0x80) - 0x80 if short else visible.signed(away)) & 0xFFFF
+
+    @staticmethod
+    def register(number, wide):
+        return ("register", (WORDS if wide else BYTES)[number])
+
+    def modrm(self, wide):
+        """(the operand, the middle field)"""
+        first = self.byte()
+        mode, low = first >> 6, first & 7
+        if mode == 3:
+            return self.register(low, wide), first >> 3 & 7
+        registers = () if (mode, low) == (0, 6) else tuple(sorted(BASES[low], key=("bp", "bx", "si", "di").index))
+        place = 0
+        if mode == 1:
+            place = (self.byte() ^ 0x80) - 0x80
+        elif mode == 2 or not registers:
+            place = self.word()
+        if isinstance(place, tuple):
+            return ("memory", registers, place, 0), first >> 3 & 7
+        return ("memory", registers, None, visible.signed(place)), first >> 3 & 7
+
+    def number(self, wide):
+        value = self.word() if wide else self.byte()
+        return ("offset", value) if isinstance(value, tuple) else ("number", value)
+
+    def next(self):
+        """(name, operands), or (jump, where it goes)"""
+        op = self.byte()
+        wide, size = op & 1, "_w" if op & 1 else "_b"
+        if op < 0x40 and op & 7 < 6:
+            name = SUMS[op >> 3] + size
+            if op & 7 > 3:
+                return name, (("register", 0), self.number(wide))
+            place, middle = self.modrm(wide)
+            both = place, self.register(middle, wide)
+            return name, both[::-1] if op & 2 else both
+        if 0x40 <= op < 0x50:
+            return ("inc_w", "dec_w")[op >> 3 & 1], (self.register(op & 7, 1),)
+        if 0x50 <= op < 0x60:
+            return ("push", "pop")[op >> 3 & 1], (self.register(op & 7, 1),)
+        if 0x70 <= op < 0x80 and op & 15 in CONDITIONS:
+            return CONDITIONS[op & 15], self.near(True)
+        if op in (0x80, 0x81, 0x83):
+            place, middle = self.modrm(wide)
+            if op == 0x83:
+                return SUMS[middle] + size, (place, ("number", (self.byte() ^ 0x80) - 0x80 & 0xFFFF))
+            return SUMS[middle] + size, (place, self.number(wide))
+        if op in (0x84, 0x85):                  # the first of the two goes in the middle field
+            place, middle = self.modrm(wide)
+            return "test" + size, (self.register(middle, wide), place)
+        if op == 0x87:
+            place, middle = self.modrm(1)
+            return "xchg", tuple(sorted((place, self.register(middle, 1))))
+        if 0x88 <= op < 0x8C:
+            place, middle = self.modrm(wide)
+            both = place, self.register(middle, wide)
+            return "mov" + size, both[::-1] if op & 2 else both
+        if op == 0x8D:
+            place, middle = self.modrm(1)
+            return "lea", (self.register(middle, 1), place)
+        if op == 0x8F:
+            return "pop", (self.modrm(1)[0],)
+        if 0x91 <= op < 0x98:
+            return "xchg", tuple(sorted((("register", 0), self.register(op & 7, 1))))
+        if op in (0x98, 0x99):
+            return ("cbw", "cwd")[wide], ()
+        if 0xA0 <= op < 0xA4:
+            place = self.word()
+            place = ("memory", (), place, 0) if isinstance(place, tuple) else ("memory", (), None, visible.signed(place))
+            return "mov" + size, (place, ("register", 0)) if op & 2 else (("register", 0), place)
+        if op in (0xA8, 0xA9):
+            return "test" + size, (("register", 0), self.number(wide))
+        if 0xB0 <= op < 0xC0:
+            wide = op >> 3 & 1
+            return ("mov_b", "mov_w")[wide], (self.register(op & 7, wide), self.number(wide))
+        if op in (0xC6, 0xC7):
+            place = self.modrm(wide)[0]
+            return "mov" + size, (place, self.number(wide))
+        if 0xD0 <= op < 0xD4:
+            place, middle = self.modrm(wide)
+            if middle in SHIFTS:
+                return SHIFTS[middle] + size, (place, ("register", 6) if op & 2 else ("number", 1))
+        if op == 0xE8:
+            if self.at in self.fixups:
+                return "call", (("memory", (), self.word(), 0),)
+            place = self.near(False)
+            if place:
+                raise Unread("a call to another place of the code")
+            return "call", (("memory", (), ("symbol", "self", 0), 0),)
+        if op in (0xE9, 0xEB):
+            return "jmp", self.near(op == 0xEB)
+        if op in (0xF6, 0xF7):
+            place, middle = self.modrm(wide)
+            if middle == 0:
+                return "test" + size, (place, self.number(wide))
+            if middle in UNARY:
+                return UNARY[middle] + size, (place,)
+        if op in (0xFE, 0xFF):
+            place, middle = self.modrm(wide)
+            if middle < 2:
+                return ("inc", "dec")[middle] + size, (place,)
+            if op == 0xFF and middle in (2, 6):
+                return ("call" if middle == 2 else "push"), (place,)
+        raise Unread(f"an instruction not known, {op:02X}")
+
+
+def frame_of(code):
+    """(the frame, where the body starts, where it ends): EMIT_PROLOGUE and EMIT_EPILOGUE (emitfunc.c)"""
+    at, frame = 0, {"made": 0, "locals": 0, "saved": 0}
+    if code[:3] == b"\x55\x8B\xEC":
+        at, frame["made"] = 3, 1
+        if code[at:at + 2] == b"\x83\xEC":
+            frame["locals"], at = code[at + 2], at + 3
+        elif code[at:at + 2] == b"\x81\xEC":
+            frame["locals"], at = code[at + 2] | code[at + 3] << 8, at + 4
+        else:
+            while code[at:at + 1] == b"\x4C":           # dec sp
+                frame["locals"], at = frame["locals"] + 1, at + 1
+    for push, bit in ((b"\x56", 0x100), (b"\x57", 0x200)):  # si and di: nothing can push them before they are saved
+        if code[at:at + 1] == push:
+            frame["saved"], at = frame["saved"] | bit, at + 1
+    last = (b"\x5F" if frame["saved"] & 0x200 else b"") + (b"\x5E" if frame["saved"] & 0x100 else b"") + \
+        (b"\x8B\xE5" if frame["locals"] else b"") + (b"\x5D" if frame["made"] else b"") + b"\xC3"
+    if not code.endswith(last) or at > len(code) - len(last):
+        raise Unread("the end of the code is not that of its start")
+    return frame, at, len(code) - len(last)
+
+
+def listing(text):
+    """the listing of a code text"""
+    code, fixups = parse(text)
+    frame, start, end = frame_of(code)
+    reader, found = Code(code[:end], fixups), []
+    reader.at = start
+    while reader.at < end:
+        at = reader.at
+        found.append((at, *reader.next(), reader.at))
+    # `je $+5; jmp near X` is what SHRINK_JUMPS_AND_EMIT writes for `jne X` when X is too far
+    aimed = [what for _, name, what, _ in found if name == "jmp" or name in INVERSE]
+    lines, jumps, starts, n = [], {}, {}, 0
+    while n < len(found):
+        at, name, what, after = found[n]
+        starts[at] = len(lines)
+        if name in INVERSE and n + 1 < len(found) and found[n + 1][1] == "jmp" and code[after] == 0xE9 and \
+                what == found[n + 1][3] and after not in aimed:
+            n += 1
+            name, what = INVERSE[name], found[n][2]
+        if isinstance(what, int):
+            jumps[len(lines)] = what
+            what = None
+        lines.append((name, what))
+        n += 1
+    starts[end] = len(lines)
+    if any(place not in starts for place in jumps.values()):
+        raise Unread("a jump into an instruction")
+    shown = visible.Listing.__new__(visible.Listing)
+    shown.symbols, shown.function = {}, "self"
+    return visible.render(frame, lines, {line: starts[place] for line, place in jumps.items()}, shown.show)
+
+
+if __name__ == "__main__":
+    try:
+        if len(sys.argv) == 3 and sys.argv[1] == "of":
+            sys.stdout.write(write(Path(sys.argv[2]).read_bytes()))
+        elif len(sys.argv) == 1:
+            sys.stdout.write(listing(sys.stdin.read()))
+        else:
+            sys.exit(__doc__)
+    except Unread as error:
+        sys.exit(f"fromcode.py: {error}")

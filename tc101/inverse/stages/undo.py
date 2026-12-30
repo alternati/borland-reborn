@@ -2,6 +2,8 @@
 state A that gives them, inside a minimal C; with -O a state O.  registers.md says what is undone and why.
 
     python3 undo.py -ms < visible.txt         the C, a line "=== A", and the state A
+    python3 undo.py --code -ms < code.txt     the same from the code text fromcode.py writes of an object file;
+                                              TCC is then asked for that code, and not for that visible file
 
     source, state = undo(text)
 
@@ -19,6 +21,7 @@ import re
 import sys
 
 import choose
+import fromcode
 import jumps
 from items import Jump, Node
 
@@ -297,7 +300,6 @@ class Webs:
         self.blocks, self.ends = blocks, ends
         self.parent = {}
         points = [(b, i) for b, block in enumerate(blocks) for i in range(len(block))]
-        self.effects = {(b, i): effects(blocks[b][i], self.returns(b, i)) for b, i in points}
         following = {}
         for b, block in enumerate(blocks):
             last = block[-1] if block else None
@@ -305,6 +307,8 @@ class Webs:
             if not (last and last.name == "jmp") and b + 1 < len(blocks):
                 following[b].append(b + 1)
         self.following = following
+        self.made = self.always_made()
+        self.effects = {(b, i): effects(blocks[b][i], self.returns(b, i)) for b, i in points}
         into = {b: {} for b in range(len(blocks))}
         work = list(range(len(blocks)))
         self.use, self.out = {}, {}         # (block, line, register) -> definitions; block -> the same at its end
@@ -369,9 +373,25 @@ class Webs:
                 for d in self.into[b].get(r, ()):
                     yield b, self.find(d)
 
+    def always_made(self):
+        """the blocks at whose end AX has been given a value, whatever way the function took to them"""
+        gives = [any(AX in effects(line, False)[1] for line in block) for block in self.blocks]
+        before = {b: [] for b in self.following}
+        for b, targets in self.following.items():
+            for c in targets:
+                before[c].append(b)
+        made, changed = set(before), True
+        while changed:
+            gone = {b for b in made if not gives[b] and (b == 0 or not all(c in made for c in before[b]))}
+            made, changed = made - gone, bool(gone)
+        return made
+
     def returns(self, b, i):
-        """a return, that may have a value; the end of the function (ends) has it only if that block makes one"""
+        """a return, that may have a value: not if some way to it gives AX none, and it is then the jump over an
+        else.  The end of the function (ends) has a value only if that block makes one"""
         block, last = self.blocks[b], len(self.blocks) - 1
+        if b not in self.made:
+            return False
         if self.ends and b == last - 1 and i and not any(AX in effects(line, False)[1] for line in block[:i]):
             return False
         return block[i].name == "jmp" and block[i].operands[0] == last
@@ -2215,20 +2235,34 @@ class Asked:
             return False
 
 
+class AskedForCode(Asked):
+    """TCC started from an answer gives the same code with the same fixups"""
+    def __call__(self, source, state):
+        run = self.library.compile(source.encode("latin1"), self.options, start=state, dump=False)
+        try:
+            return bool(run.obj) and fromcode.write(run.obj) == self.text
+        except fromcode.Unread:
+            return False
+
+
 def op_codes():
     import states
     return {name: number for number, name in states.op_names().items()}
 
 
 if __name__ == "__main__":
-    if any(not option.startswith("-") for option in sys.argv[1:]):
+    options = [option for option in sys.argv[1:] if option != "--code"]
+    if any(not option.startswith("-") for option in options):
         sys.exit(__doc__)
-    others = [option for option in sys.argv[1:] if option not in ("-ms", "-c", "-O")]
+    others = [option for option in options if option not in ("-ms", "-c", "-O")]
     if others:
         sys.exit(f"undo.py: not known with {' '.join(others)} (registers.md)")
     try:
         text = sys.stdin.read()
-        source, state = undo(text, op_codes(), Asked(text, sys.argv[1:]), "-O" in sys.argv[1:])
-    except Unread as error:
+        asked = (Asked if options == sys.argv[1:] else AskedForCode)(text, options)
+        if isinstance(asked, AskedForCode):
+            text = fromcode.listing(text)
+        source, state = undo(text, op_codes(), asked, "-O" in options)
+    except (Unread, fromcode.Unread) as error:
         sys.exit(f"undo.py: {error}")
     sys.stdout.write(source + "=== A\n" + state)

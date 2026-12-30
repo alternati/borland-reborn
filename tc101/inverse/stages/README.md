@@ -26,12 +26,18 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `choose.py` | the part of it that finds the variables, by TCC's own sums |
 | `possible.py` | says whether some C can lead TCC to a state O or A |
 | `undocheck.py` | checks the two over a folder of C files |
-| `undotest.py` | their test, part of `make check` |
+| `fromcode.py` | the visible file from the bytes and the fixups of an object file, for when no state is known |
+| `undotest.py` | the test of these, part of `make check` |
+
+`registers.md` is about the registers, `jumps.md` about what `-O` does before state A, and `after.md` about what it does
+after B and how far `undo.py` goes from the bytes alone.
 
 ```sh
 python3 stages/states.py show -- -ms -O -- T.C          # the states of T.C's functions, op names added
 python3 stages/states.py start A.txt -- -ms -- T.C      # T.OBJ made from the state O or A in A.txt
 python3 stages/visible.py B.txt F.txt                   # the visible file
+python3 stages/fromcode.py of T.OBJ > code.txt          # the code and the fixups of a file with one function
+python3 stages/undo.py --code -ms < code.txt            # a C and a state A that give that code
 ```
 
 The library side is `tc101/port/include/stages.h` and `native/stages.c`. Without a call to it
@@ -206,7 +212,7 @@ makes, are the first instructions for the same reason: the code does not tell th
 
 After B, `-O` joins equal ends of blocks and drops loads it does not need (`CROSS_JUMP_PASS`,
 `ELIMINATE_REDUNDANT_LOADS`). The visible file is B's, before that, so with `-O` it can show
-instructions that the object no longer has. Without `-O` it shows exactly the object's.
+instructions that the object no longer has (`after.md`). Without `-O` it shows exactly the object's.
 
 ## Checked
 

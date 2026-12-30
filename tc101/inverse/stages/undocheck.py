@@ -1,6 +1,6 @@
 """Checks undo.py over a folder of C files with one function each.
 
-    python3 undocheck.py FOLDER -- -ms          [--jobs N] [--index indice.tsv] [--list]
+    python3 undocheck.py FOLDER [--jobs N] [--index indice.tsv] [--list] [--code] -- -ms
 
 For each file TCC compiles it and visible.py writes what shows of its state B.  undo.py gets
 that text and nothing else, in a process of its own; possible.py gets what undo.py wrote, in
@@ -22,7 +22,11 @@ They are told apart at O and at A with TCC's own states, which undo.py never see
 written as the place TCC gave it, and the lists of ops are compared.  When undo.py gives no state
 (unread), what it says of the same C without -O decides: if it reads that, the cause is the jumps.
 A state that possible.py refuses (impossible) counts by the same causes.  With an index
-(indice.tsv, column rasgos) the counts are also given by feature."""
+(indice.tsv, column rasgos) the counts are also given by feature.
+
+--code is another measure, from the bytes: undo.py gets the code and the fixups of the object file (fromcode.py), and
+nothing of a state.  A function counts when the state gives the same code with the same fixups and possible.py takes it;
+the visible B is not looked at.  A failure is unread (no state), impossible, or other code."""
 import argparse
 import collections
 import csv
@@ -34,64 +38,14 @@ import sys
 import tempfile
 from pathlib import Path
 
+import fromcode
 import states
 import visible
+from fromcode import code_of
 
 HERE = Path(__file__).resolve().parent
 LIMIT = 120
 AUTO, PARAM = 5, 6
-
-
-# ---- the object: the code and its fixups, names aside
-def index(data, at):
-    if data[at] & 0x80:
-        return (data[at] & 0x7F) << 8 | data[at + 1], at + 2
-    return data[at], at + 1
-
-
-def code_of(obj):
-    """(code bytes, fixups): each target as the order in which it first appears"""
-    at, names, segment, base, code, fixups = 0, [], 0, 0, bytearray(), []
-    segments = []
-    while at < len(obj):
-        kind, size = obj[at], obj[at + 1] | obj[at + 2] << 8
-        data = obj[at + 3:at + 2 + size]
-        at += 3 + size
-        if kind == 0x98:
-            segments.append(index(data, 3)[0])
-        elif kind == 0xA0:
-            segment, p = index(data, 0)
-            base = data[p] | data[p + 1] << 8
-            if segment == 1:
-                body = data[p + 2:]
-                code[base:base + len(body)] = body
-        elif kind == 0x9C and segment == 1:
-            p = 0
-            while p < len(data):
-                if not data[p] & 0x80:                                 # a thread
-                    method = data[p] >> 2 & 7
-                    p += 1
-                    if not (data[p - 1] & 0x40 and method >= 4):
-                        _, p = index(data, p)
-                    continue
-                where = data[p] << 8 | data[p + 1]
-                how = data[p + 2]
-                p += 3
-                target = [how]
-                if not how & 0x80 and how >> 4 & 7 < 4:
-                    _, p = index(data, p)
-                if not how & 8:
-                    number, p = index(data, p)
-                    if how & 3 == 2:                                   # an external
-                        if number not in names:
-                            names.append(number)
-                        number = names.index(number)
-                    target.append(number)
-                if not how & 4:
-                    target.append(data[p] | data[p + 1] << 8)
-                    p += 2
-                fixups.append((base + (where & 0x3FF), where >> 10, *target))
-    return bytes(code), fixups
 
 
 # ---- the ops, each variable as its place
@@ -268,10 +222,26 @@ def judge(library, true, shown, options, source, state, refused):
 LIBRARY = None
 
 
+def one_from_code(path, options):
+    """(path, ok or what fails, why), from the object's bytes"""
+    code = fromcode.write(LIBRARY.compile(Path(path).read_bytes(), options, dump=False).obj)
+    status, out, said = run("undo.py", ["--code", *options], code)
+    if status:
+        return path, "unread", " ".join(said)
+    made, _, state = out.partition("=== A\n")
+    ours = LIBRARY.compile(made.encode("latin1"), options, start=state, dump=False)
+    if not ours.obj or fromcode.write(ours.obj) != code:
+        return path, "other code", ""
+    status, _, said = run("possible.py", options, out)
+    return path, "impossible" if status else "ok", " ".join(said)
+
+
 def one(task):
-    path, options = task
+    path, options, from_code = task
     global LIBRARY
     LIBRARY = LIBRARY or states.Stages()
+    if from_code:
+        return one_from_code(path, options)
     source = Path(path).read_bytes()
     true = LIBRARY.compile(source, options)
     shown = visible.visible(true.states["B"], true.states["F"])
@@ -297,11 +267,12 @@ def main():
     parser.add_argument("folder", type=Path)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--index", type=Path)
+    parser.add_argument("--code", action="store_true", help="from the bytes of the object file")
     parser.add_argument("--list", action="store_true", help="every function that does not count, and why")
     given = parser.parse_args(line[:line.index("--")] if "--" in line else line)
     files = sorted(given.folder.glob("*.[cC]"))
     with multiprocessing.Pool(given.jobs) as pool:
-        results = pool.map(one, [(str(path), options) for path in files], 4)
+        results = pool.map(one, [(str(path), options, given.code) for path in files], 4)
     count = collections.Counter(kind for _, kind, _ in results)
     print(f"{given.folder}: {count['ok']} of {len(results)} functions; "
           + ", ".join(f"{kind} {n}" for kind, n in count.most_common() if kind != "ok"))
@@ -313,9 +284,10 @@ def main():
                 if row["fichero"] in kind_of and row["opciones"].split() == options:
                     for feature in {*(row["rasgos"] or "").split(","), "all"} - {""}:
                         features[feature][kind_of[row["fichero"]]] += 1
-        print(f"{'feature':24}{'all':>6}{'ok':>6}{'reading':>9}{'jumps':>7}{'registers':>11}")
+        kinds = ("ok", "unread", "impossible", "other code") if given.code else ("ok", "reading", "jumps", "registers")
+        print(f"{'feature':24}{'all':>6}" + "".join(f"{kind:>12}" for kind in kinds))
         for feature, n in sorted(features.items(), key=lambda item: -sum(item[1].values())):
-            print(f"{feature:24}{sum(n.values()):6}{n['ok']:6}{n['reading']:9}{n['jumps']:7}{n['registers']:11}")
+            print(f"{feature:24}{sum(n.values()):6}" + "".join(f"{n[kind]:12}" for kind in kinds))
     if given.list:
         for path, kind, why in results:
             if kind != "ok":

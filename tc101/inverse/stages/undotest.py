@@ -4,9 +4,12 @@
     the same code, and possible.py accepts it, each in a process of its own that has nothing else;
   2 possible.py accepts TCC's own state of each;
   3 it refuses a state with one thing changed: a value the code does not show, two ops in the other
-    order, a label marked as a loop's."""
+    order, a label marked as a loop's;
+  4 without -O the code and its fixups alone give the same visible file (fromcode.py), and undo.py --code a state with
+    the same code that possible.py accepts; with -O too when the passes after B do nothing (after.md)."""
 import sys
 
+import fromcode
 import possible
 import states
 import undocheck
@@ -36,6 +39,9 @@ int f(int n) { int i, r, c = 0; for (i = 0; i < n; i++) { r = k(i); if (r == 0) 
   while (1) { if (c > g) break; c += k(c); if (c < 0) return c; } g = c; return 0; }""",
     "one after another": """extern int st; extern int go(int);
 void f(void) { if (st == 0) { st = 1; } else if (st == 1) { st = 2; } else { go(st); st = 0; } }""",
+    "a call and the end": """extern int st; extern void go(int);
+void f(int c) { if (st == 0) { if (c == 1) st = 1; } else if (st == 1) { if (c == 2) { st = 2; go(c); } else st = 0; }
+  else { go(st); st = 0; } }""",
     "copies": """void f(char *d, char *s) { while (*d) d++; while (*s) *d++ = *s++; *d = 0; }""",
     "gotos": """extern int k(int); extern int g;
 int f(int a) { again: a = k(a); if (a > 10) goto again; if (a < 0) goto out; k(g); goto again; out: g = a; return a; }""",
@@ -93,6 +99,32 @@ def spoilings(state, names):
         yield "the mark of a loop", states.write(records)
 
 
+def from_code(library, name, options, true, shown, that):
+    """4: from the object's bytes"""
+    code = fromcode.write(true.obj)
+    seen = fromcode.listing(code)
+    that("-O" in options or seen == shown, name, *options, "the code read is not the visible file")
+    if seen != shown:
+        return
+    status, both, said = undocheck.run("undo.py", ["--code", *options], code)
+    that(status == 0, name, *options, "undo.py --code:", *said)
+    if status:
+        return
+    made, _, state = both.partition("=== A\n")
+    ours = library.compile(made.encode(), options, start=state)
+    that(ours.obj and fromcode.write(ours.obj) == code, name, *options, "other code, from the code")
+    status, _, said = undocheck.run("possible.py", options, both)
+    that(status == 0, name, *options, "possible.py, from the code:", *said)
+
+
+def refused(function, text):
+    try:
+        function(text)
+    except fromcode.Unread:
+        return True
+    return False
+
+
 def main():
     library, names = states.Stages(), states.op_names()
     done, failed, same_code = 0, 0, set()
@@ -107,6 +139,7 @@ def main():
     for name, source, options in [(*item, options) for options in OPTIONS for item in SOURCES.items()]:
         true = library.compile(source.encode(), options)
         shown = visible.visible(true.states["B"], true.states["F"])
+        from_code(library, name, options, true, shown, that)
         point = "O" if "-O" in options else "A"
         why = possible.check(source, true.states[point], options)
         that(why is None, name, *options, "TCC's own state:", why)
@@ -132,6 +165,11 @@ def main():
          "the changes were to give the same code:", *sorted(same_code))
     status, _, _ = undocheck.run("undo.py", OPTIONS[0], "visible B version=1\nblock 1\n  hlt\n")
     that(status, "undo.py takes what it cannot read")
+    for what, text in (("an instruction it does not know", "bytes f4c3"), ("another end than its start", "bytes 5633c0c3"),
+                       ("a jump into an instruction", "bytes eb0133c0c3"), ("the end of the code in an instruction", "bytes 33c3")):
+        that(refused(fromcode.listing, text), "fromcode.py takes", what)
+    far = "bytes 7403e90100" + "4031c0c3"       # `je $+5; jmp near`: one jump, to where the second goes
+    that("  jne 3\nblock 2\n  inc_w ax\nblock 3\n" in fromcode.listing(far), "a jump that is too far for its short form")
     print(f"undotest: {done - failed} of {done}")
     sys.exit(1 if failed else 0)
 
