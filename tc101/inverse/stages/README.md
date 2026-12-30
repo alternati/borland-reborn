@@ -1,0 +1,207 @@
+# The code generator's stages, one at a time
+
+TCC makes a function's code in passes. The tools here stop it between two of them, write its
+state as text, and start it from such a text. A program that undoes one pass can then be
+checked against that pass alone: give TCC the state it found and see whether the rest comes out
+the same.
+
+The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriver.c:30`):
+
+| Point | Where | What is there |
+|---|---|---|
+| A | before `TALLY_WEIGHTED_USES` | ops, blocks, scopes, variables; no register yet |
+| B | after the second `ASSIGN_REGISTER_VARIABLES`, before `RESOLVE_STACK_BALANCE` | the same with every register chosen, and the moves the allocator added |
+| F | when the function's code is out | only the frame, which TCC lays out after B |
+
+(`path.c:n` is a line of `tc101/port/src/codegen`.)
+
+| File | |
+|---|---|
+| `states.py` | a compile that dumps its states or starts from one; reads and writes the text |
+| `visible.py` | state B as the machine code shows it, and nothing more: the input of a program that undoes the stage |
+| `statecheck.py` | the test, part of `make check` |
+
+```sh
+python3 stages/states.py show -- -ms -O -- T.C          # the states of T.C's functions, op names added
+python3 stages/states.py start A.txt -- -ms -- T.C      # T.OBJ made from the state A in A.txt
+python3 stages/visible.py B.txt F.txt                   # the visible file
+```
+
+The library side is `tc101/port/include/stages.h` and `native/stages.c`. Without a call to it
+the compiler does what it always did.
+
+## The text of a state
+
+One record a line: its kind, its number, `name=value` fields; `;` starts a comment. No field is
+an address: blocks are numbered in list order, variables in table order, ops as TCC numbers
+them, and 0 is none. The fields are the ones of the table below. A byte of a record that no
+field covers and that is not 0 is written as an `extra` line, so that nothing is lost in
+silence. The reader wants every field of every record, refuses any other, and checks that
+numbers name records of the right kind, that ops use earlier ops, that no op is in two blocks
+and that scopes form a tree. It does not ask whether some C leads to the state.
+
+Not covered, and refused: switch tables, inline assembler, 8087 code.
+
+**What the text does not hold.** A start from A empties the function's pools (they are filled
+with F4h bytes) and builds them from the text. These still come from the compile around it:
+
+- the options: `OPTION_REGISTER_VARS`, `OPTION_TARGET_CPU` and `OPTION_OVERLAY_CODE` in the stage
+  itself; the memory model, `-O`, `-G`, `-N`, `-v` and the standard frame after it;
+- the function's symbol, its return type, calling convention, `CODEGEN_FUNCTION_FLAGS`, parameter
+  list and source lines;
+- for each named variable its symbol, type and segment. They are looked up by name (`x`, or `x~2`
+  for the second `x` of the table), so that function must name every variable the state has;
+- the numbers of the data, BSS and code segments, TCC's constant tables, and the object file as
+  far as it is written.
+
+## Visible and hidden
+
+B holds two kinds of thing: what somebody could know who has only the machine code, and what
+only TCC knew. The first is *visible*, and all that a program which undoes the stage may be
+given. In doubt a thing is hidden.
+
+`visible.py` does not copy the visible fields. It writes the instructions the state stands for,
+by the emitter's own rules, each in the one way its bytes can be read:
+
+```
+visible B version=1
+frame bp=1 locals=2 saved=si,di
+block 1
+  push [bp+4]
+  call s1
+  pop cx
+  mov_w si, ax
+```
+
+The reason is that a visible field can still say too much. The register of an op is visible, but
+that an op of its own put it there, and not a move of the allocator's, is not. Written as
+instructions the two are the same line. No number of TCC's is in the file: a variable is the place it
+lives in, blocks and symbols are numbered as they appear.
+
+What it reads is the table `READ` in `visible.py`; `statecheck.py` changes every other field, and
+the bits outside `MASKS`, and wants the same file. *In part* means that the field decides an
+instruction, but that its value is not in the file.
+
+### Blocks (`CNODE_`)
+
+| Field | In the text | | Why |
+|---|---|---|---|
+| `CNODE_KIND` | `kind` | in part | only code blocks have instructions. Scope entries and exits and labels leave none (`emitfunc.c:49-64`): hidden |
+| `CNODE_FIRST_OP`, `CNODE_OP_COUNT` | `first`, `count` | in part | the order of the instructions is visible; op numbers, and how many ops, are not |
+| `CNODE_JUMP_KIND` | `jump` | visible | the jump. The bits outside `JMP_KIND_MASK` are hidden |
+| `CNODE_TARGET` | `target` | visible | as a place in the code. Which of several blocks that begin at that place is hidden |
+| `CNODE_NEXT`, `CNODE_PREV` | the order of the lines | in part | the order of the code. A block shows only where a jump goes to it or stands before it; other boundaries, and empty blocks, are hidden |
+| `CNODE_HISTORY` | `moves` | in part | where the block's moves begin: they show as instructions |
+| `CNODE_JUMP_REFS` | `refs` | hidden | a counter |
+| `CNODE_LOOP_WEIGHT` | `weight` | hidden | a weight of the choice |
+| `CNODE_FLAGS` | `flags` | hidden | notes between passes (`CNF_`) |
+| `CNODE_SCOPE_PARENT`, `CNODE_SCOPE_CHILD`, `CNODE_SCOPE_SIBLING`, `CNODE_SCOPE_ENTRY` | `parent`, `child`, `sibling`, `entry` | hidden | the braces of the C leave no code |
+| `CNODE_SCOPE_INFO` | `info` | hidden | the front end's scope, for debug information only |
+| `CNODE_SCOPE_REG_MASK`, `CNODE_SCOPE_OWN_REGS` | `tree_regs`, `own_regs` | hidden | the allocator's masks by scope |
+| `CNODE_FRAGMENT`, `CNODE_PENDING_JUMPS`, `CNODE_PRED_LIST`, `CNODE_PRED_NEXT` | not there, not used yet | hidden | later passes |
+| `CNODE_CASE_LIST`, `CNODE_CASE_COUNT`, `CNODE_SWITCH_TABLE`, `CNODE_SWITCH_LOW_OP`, `CNODE_SWITCH_HIGH_OP`, `CNODE_ASM_TEXT`, and all of `SWCASE_` | not covered | | such a function is refused |
+
+### Ops (`COP_`, `OPND_`)
+
+| Field | In the text | | Why |
+|---|---|---|---|
+| `COP_OPCODE` | `code` | in part | the instruction is visible; which of the ops that make the same one is not (below) |
+| `COP_REGISTER` | `register` | in part | visible where an instruction names it. That of an op without code is hidden, and so is that of an op whose value moved before it was used: the code shows where it was then |
+| `COP_REG_CLASS` | `class` | hidden | the allocator's wish |
+| `COP_FLAGS` | `flags` | in part | `IN_OPERAND`, `IN_PLACE`, `USED`, `DEAD`, `DONE` decide the instruction's form or that there is none. `WRITTEN` and the pair bits are hidden |
+| `OPND_LEFT`, `OPND_RIGHT` (ops) | `left`, `right` | in part | the operand is visible, as a register, a place or a number. Which op made a value is hidden |
+| `OPND_VARIABLE` | `var` | in part | as the place the variable lives in |
+| `OPND_RIGHT` of a variable | `offset` | in part | added to the place |
+| `OPND_CONST_VALUE` | `low`, `high` | in part | the bits the instruction holds; the high word is hidden, but for `ADD_SP` |
+| `OPND_REGISTER` | `word1` | visible | the register of `REG_B`, `REG_W` |
+| `OPND_LEFT`, `OPND_SOURCE_LINE` of `LINE` | `word1`, `word2` | hidden | file and line |
+
+**Ops that leave no trace** are hidden altogether:
+
+- dead ops (`COPF_DEAD`) and those that never give code: `LINE`, `ARM_VALUE`, `CALL_REGS`,
+  `LOST_REGS`, `CALLEE_POPPED`, the `TO_` and `FROM_` ops;
+- variables, constants, addresses, reads and copies whose value is not used (an unused variable shows only
+  when it is last before a conditional jump, as a compare with 0);
+- `JOINED_VALUE`, which takes the register the first arm left its value in (`regalloc.c:474-483`), and
+  `REG_B`/`REG_W` when the value is in its register already; `ADD_SP` of 0.
+
+An op folded into another (`COPF_IN_OPERAND`) shows only as that one's operand: `[bx+si+4]`
+does not say in what order the three were added, or that they were ops.
+
+**A value joined after a `?:`**, or a comparison used as a value, is two `ARM_VALUE` ops, one in
+each arm, and a `JOINED_VALUE` after them. None of the three gives code. What shows is that both
+arms leave something in the same register and that an instruction after the join reads it. When the
+second arm had its value in another register the allocator adds a move, which is a `mov` like any other.
+That the arms belong together is hidden: an `if` and `else` that set a register look the same.
+
+**A value used twice** (`p[i] += e`, `x = y = e`, `x++`, the dividend, which both `CWD` and `IDIV`
+use) is one op that two others name. When it is in a register, the code shows two reads of that
+register. When it is folded, it shows twice, as the same operand in two instructions
+(`mov ax, [bx+2]`, `inc [bx+2]`). Neither says that it was one op and not two: hidden. A
+`COPY_` op, made to keep the old value, shows as a `mov`.
+
+**Ops the code cannot tell apart** are written as one: `PUSH_B` and `PUSH_W`; the quotient and the
+remainder of a division; `COPY_`, `MOV_`, a read of a variable and a move of the allocator's, all
+`mov`; `ADD` of 1, `SUB` of -1 and `INC`, all `inc`; `CMP` with 0 of a register, `or`; `MOV` of 0 to
+one, `xor`; `TEST` of a register with memory, in either order, and the order of an `XCHG`; a shift by 3 and three shifts by 1; `ADD_SP` of 4 and two `POP`s of CX.
+
+### Variables (`VAR_`)
+
+| Field | In the text | | Why |
+|---|---|---|---|
+| `VAR_REGISTER`, `VARF_IN_REGISTER` | `register`, `flags` bit 2 | in part | the register is visible in each instruction. That two uses of SI are one variable is not: two variables of different scopes can share it |
+| `VAR_SYMBOL` | `name` | in part | the name is hidden. That two instructions use the same global is visible (their fixups say so) |
+| `VAR_SYMBOL_KIND` | `symbol_kind` | in part | frame or global shows in the operand |
+| `VAR_TYPE_KIND` | `type_kind` | in part | only whether a parameter's load into its register is of a byte. The type is hidden |
+| `VAR_FLAGS`, the other bits | `flags` | hidden | declared `register`, kept in memory, volatile, assigned, read |
+| `VAR_SCOPE_BLOCK` | `scope` | hidden | the scopes |
+| the entry's place in the table | the order of the lines | hidden | it decides ties (`regvars.c:169`). In part it can be worked out of the frame's order, by whoever knows TCC |
+| `VAR_USE_COUNT`, `VAR_ES_CLASS_WEIGHT`, `VAR_INDEX_WEIGHT`, `VAR_SHIFT_COUNT_USES` | `uses`, `es_weight`, `index_weight`, `shift_uses` | hidden | the counters of the choice |
+| `VAR_PREFERRED_REG`, `VAR_EXCLUDED_REGS` | `preferred`, `excluded` | hidden | the same. 1.01 never sets a preferred register: it is FFh in every entry (`regvars.c:115`, the only place that writes it) |
+| `VAR_STORE_STAMP` | `stamp` | hidden | a later pass's |
+| `VAR_FRAME_OFFSET` | `offset`, and `slot` in F | visible, from F | not known yet at B (0): see the frame |
+| `VAR_TYPE`, `VAR_SEGMENT` | go with the name | hidden | the type; the segment decides a register only in models with ES |
+
+A variable without a use left is hidden.
+
+### Moves (`RHIST_`)
+
+| Field | In the text | | Why |
+|---|---|---|---|
+| `RHIST_ACTION`, `RHIST_REGISTER`, `RHIST_IS_WORD` | `action`, `register`, `word` | in part | as a `push`, `pop`, `mov` or `xchg` like any other. That the allocator made it is hidden |
+| `RHIST_INSN_INDEX` | `before` | in part | its place among the instructions |
+| `RHIST_VALUE_OP`, `RHIST_PARTNER` | `value`, `partner` | in part | the register the value was in. Which op's value it is is hidden |
+
+### Globals
+
+| Global | In the text | | Why |
+|---|---|---|---|
+| `CODE_BLOCK_LIST_HEAD`, `_TAIL` | the order | in part | as `CNODE_NEXT` |
+| `CODE_OP_NEXT_INDEX` | `ops` | hidden | a count of ops |
+| `FUNCTION_RETURN_LABEL` | `return_label` | hidden | as a number; a jump to it is a jump to the end |
+| `FUNCTION_OUTER_SCOPE_BLOCK` | `outer_scope` | hidden | the scopes |
+| `CODEGEN_USED_REG_MASK`, `FUNCTION_CLAIMED_REG_MASK` | `used_regs`, `claimed_regs` | hidden | but whether SI and DI are saved shows: the frame |
+| `ASM_OUTPUT_FLAGS` bit 4 | `params_address` | hidden | shows only as a frame that is made |
+| `VARIABLE_TABLE_END`, the pools' sizes, `HISTORY_END_OFFSET` | the number of lines | hidden | counts |
+| `REGISTER_HISTORY_CURSOR`, the allocator's own (`PENDING_`, `BLOCK_`, `LIVE_VALUE_`, `EVAL_STACK_`...), `LVAL_OP`, `LVAL_USE_COUNT` | not there | hidden | work of the stage, gone at B |
+| the options, segments and tables listed above | not there | known | whoever undoes a program has to know its options |
+
+### The frame, from F
+
+`frame` (whether BP is set up, the bytes of locals, SI and DI saved) and each `[bp+n]` are bytes of
+the code, but no part of B: the next pass makes them. They are in the visible file, or a variable
+in memory would have no place to be known by. The loads of register parameters, which the prologue
+makes, are the first instructions for the same reason: the code does not tell them from the body's.
+
+### With `-O`
+
+After B, `-O` joins equal ends of blocks and drops loads it does not need (`CROSS_JUMP_PASS`,
+`ELIMINATE_REDUNDANT_LOADS`). The visible file is B's, before that, so with `-O` it can show
+instructions that the object no longer has. Without `-O` it shows exactly the object's.
+
+## Checked
+
+`make check` runs `statecheck.py`: four invented functions, with and without `-O`. The dump
+changes no object; from A, also inside the compile of another function, come the same object and
+states; changes to A that matter change the object, and damaged texts are refused; the visible
+file does not change when TCC's numbers are shuffled or the hidden fields are changed.

@@ -1,4 +1,4 @@
-# make check: every probe in tests/ against libtcc101 (TCC101_LIB)
+# make check: every probe in tests/ against libtcc101 (TCC101_LIB), and the stages (stages/README.md)
 # make dictionary: the inverse dictionary in build/dict.sqlite (docs/DICTIONARY.md)
 # make dictcheck: a small dictionary, its round trip and the cover of tests/dict/known.c
 # make deccheck: the decompiler on the hand-written functions of tests/decompile, and planted faults
@@ -9,6 +9,7 @@ DICTARGS ?= --limit 220000 --optset bumpyz,uw2
 
 check:
 	$(PYTHON) tools/rulecheck.py
+	$(PYTHON) stages/statecheck.py
 
 dictionary:
 	$(DICTPY) tools/gendict.py $(DICTARGS)

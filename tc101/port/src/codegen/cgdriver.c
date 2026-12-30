@@ -17,6 +17,7 @@
 #include "pool.h"
 #include "protos.h"
 #include "explain.h"
+#include "stages.h"
 
 /* Stage 10c part 8, written from 1.01's source (bc20/port's C beside it).
 
@@ -38,6 +39,7 @@ void GENERATE_FUNCTION_CODE(farptr value)
     LOWER_SWITCHES();
     if (OPTIMIZE_ENABLED)
         SIMPLIFY_ZERO_CONST_INSNS();
+    STAGE_POINT('A');
     TALLY_WEIGHTED_USES();
     if (OPTION_REGISTER_VARS) {
         u16 saved = RESERVE_ALL_REGISTERS();
@@ -48,6 +50,7 @@ void GENERATE_FUNCTION_CODE(farptr value)
     ALLOCATE_REGISTERS(1);
     if (OPTION_REGISTER_VARS)
         ASSIGN_REGISTER_VARIABLES();
+    STAGE_POINT('B');
     RESOLVE_STACK_BALANCE();
     if (OPTIMIZE_ENABLED) {
         CROSS_JUMP_PASS();
@@ -65,6 +68,7 @@ void GENERATE_FUNCTION_CODE(farptr value)
     EMIT_EPILOGUE(FP_SEG(value), FP_OFF(value));
     EMIT_SWITCH_TABLES();
     SHRINK_JUMPS_AND_EMIT();
+    STAGE_POINT('F');
     RELEASE_VARIABLE_TABLE();
     CLEAR_VARIABLE_TABLE();
 }

@@ -16,11 +16,12 @@ and in progress.
 | The rules against the source | [docs/RULES.md](docs/RULES.md): 233 rules, 171 confirmed, 31 refined, 11 corrected, 20 out of scope; 19 new rules. `make check` compiles 143 probes for them |
 | The inverse dictionary | [docs/DICTIONARY.md](docs/DICTIONARY.md): 220,000 fragments of C compiled for two option sets, lookup of bytes, and a cover of whole functions whose C is proved by compiling |
 | The decompiler | [docs/DECOMPILER.md](docs/DECOMPILER.md): a whole function to a C file that compiles by itself, and an object with its data to one C file that compiles to the same object, when every function is exact. How far it gets is under Results there |
+| One stage at a time | [stages/README.md](stages/README.md): the code generator's state before and after the choice of registers, as text; a compile that starts from one; what of it the machine code shows |
 
 ## Use
 
 ```sh
-make check                                   # every probe in tests/ (tools/rulecheck.py)
+make check                                   # every probe in tests/ (tools/rulecheck.py), and the stages
 python3 tools/rulecheck.py P-015 P-100       # some of them; -v prints the compiler's messages
 python3 tools/probe.py -o "-mc -G -O" T.C    # one file: each function's asm, bytes, explain
 
@@ -73,4 +74,5 @@ Makefile, by default this repository's `.venv`).
   `tools/whole.py`: the functions of an object and its data as one C file, and
   the comparison of the two objects. `tools/deccheck.py`: `make deccheck`, with
   `tools/style.py` (one definition of each struct).
+- `stages/`: the states of the code generator ([stages/README.md](stages/README.md)).
 - `build/` (not in git): the generated dictionaries.

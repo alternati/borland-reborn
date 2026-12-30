@@ -118,6 +118,13 @@ difference of 1.01's shows in the lines: FIND_BEST_REGISTER_VARIABLE takes a can
 score equals the best so far (`<=`; 2.0's `<`), so of equal candidates the last one listed
 wins.
 
+## States of the code generator
+
+`tcc101_stages` hands over the code generator's state before and after the choice of registers, as
+text, and `tcc101_start_from` puts such a text in place of a function's own state
+([`stages.h`](../include/stages.h), `native/stages.c`; the format and the Python side are in
+[`tc101/inverse/stages`](../../inverse/stages/README.md)). Without these calls nothing changes.
+
 ## From Python, and the permuter
 
 Exhume's `tools/tcc101.py` binds the shared library with ctypes (the binding is
