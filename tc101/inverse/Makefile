@@ -10,6 +10,7 @@ DICTARGS ?= --limit 220000 --optset bumpyz,uw2
 check:
 	$(PYTHON) tools/rulecheck.py
 	$(PYTHON) stages/statecheck.py
+	$(PYTHON) stages/undotest.py
 
 dictionary:
 	$(DICTPY) tools/gendict.py $(DICTARGS)

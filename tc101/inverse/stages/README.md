@@ -20,6 +20,10 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `states.py` | a compile that dumps its states or starts from one; reads and writes the text |
 | `visible.py` | state B as the machine code shows it, and nothing more: the input of a program that undoes the stage |
 | `statecheck.py` | the test, part of `make check` |
+| `undo.py` | undoes the register stage as far as the ops: a visible file in, a small C and a state A out. `registers.md` explains it |
+| `possible.py` | says whether some C can lead TCC to a state A |
+| `undocheck.py` | checks the two over a folder of C files |
+| `undotest.py` | their test, part of `make check` |
 
 ```sh
 python3 stages/states.py show -- -ms -O -- T.C          # the states of T.C's functions, op names added
