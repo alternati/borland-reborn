@@ -20,7 +20,8 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `states.py` | a compile that dumps its states or starts from one; reads and writes the text |
 | `visible.py` | state B as the machine code shows it, and nothing more: the input of a program that undoes the stage |
 | `statecheck.py` | the test, part of `make check` |
-| `undo.py` | undoes the register stage as far as the ops: a visible file in, a small C and a state A out. `registers.md` explains it |
+| `undo.py` | undoes the register stage: a visible file in, a small C and a state A out. `registers.md` explains it |
+| `choose.py` | the part of it that finds the variables, by TCC's own sums |
 | `possible.py` | says whether some C can lead TCC to a state A |
 | `undocheck.py` | checks the two over a folder of C files |
 | `undotest.py` | their test, part of `make check` |
@@ -76,6 +77,8 @@ block 1
   pop cx
   mov_w si, ax
 ```
+
+(`call self` is a call of the function to itself.)
 
 The reason is that a visible field can still say too much. The register of an op is visible, but
 that an op of its own put it there, and not a move of the allocator's, is not. Written as
@@ -154,7 +157,7 @@ one, `xor`; `TEST` of a register with memory, in either order, and the order of 
 | Field | In the text | | Why |
 |---|---|---|---|
 | `VAR_REGISTER`, `VARF_IN_REGISTER` | `register`, `flags` bit 2 | in part | the register is visible in each instruction. That two uses of SI are one variable is not: two variables of different scopes can share it |
-| `VAR_SYMBOL` | `name` | in part | the name is hidden. That two instructions use the same global is visible (their fixups say so) |
+| `VAR_SYMBOL` | `name` | in part | the name is hidden. That two instructions use the same global is visible (their fixups say so), and that a call is to the function itself (it has no fixup) |
 | `VAR_SYMBOL_KIND` | `symbol_kind` | in part | frame or global shows in the operand |
 | `VAR_TYPE_KIND` | `type_kind` | in part | only whether a parameter's load into its register is of a byte. The type is hidden |
 | `VAR_FLAGS`, the other bits | `flags` | hidden | declared `register`, kept in memory, volatile, assigned, read |

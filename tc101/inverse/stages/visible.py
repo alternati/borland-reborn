@@ -70,6 +70,7 @@ class Listing:
     def __init__(self, state, frame):
         self.names = {number: name for number, name in states.op_names().items()}
         self.blocks, self.vars, self.ops, self.moves, self.slots, self.frame = {}, {}, {}, {}, {}, None
+        self.function = None
         kinds = {"block": self.blocks, "var": self.vars, "op": self.ops, "move": self.moves, "slot": self.slots}
         for kind, number, fields in states.parse(state) + states.parse(frame):
             if kind in ("not_covered", "extra"):
@@ -80,6 +81,8 @@ class Listing:
                 self.frame = kept
             elif kind in kinds:
                 kinds[kind][number] = kept
+            elif kind == "function":
+                self.function = next(iter(fields), None)
         self.lines, self.symbols = [], {}
         self.registers = {number: op["register"] for number, op in self.ops.items()}
 
@@ -339,6 +342,8 @@ class Listing:
         return "[" + (text + (f"{place:+d}" if place else "") if text else str(place & 0xFFFF)) + "]"
 
     def show_symbol(self, symbol):
+        if symbol[1] == self.function:          # a call to itself has no fixup: its bytes say how far back it goes
+            return "self" + (f"{symbol[2]:+d}" if symbol[2] else "")
         number = self.symbols.setdefault(symbol[1], len(self.symbols) + 1)
         return f"s{number}" + (f"{symbol[2]:+d}" if symbol[2] else "")
 

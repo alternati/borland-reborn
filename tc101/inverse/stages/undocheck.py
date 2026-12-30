@@ -183,7 +183,7 @@ def places_of(text):
     places = {}
     for kind, n, fields in states.parse(text):
         if kind == "var":
-            name = fields["name"]
+            name = str(fields["name"]).split("_")[0]      # two of one place: rsi, rsi_3
             places[n] = {"r": name[1:], "p": "bp+" + name[1:], "m": "bp-" + name[1:]}.get(name[0], ("global", n))
     return places
 

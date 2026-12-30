@@ -9,10 +9,10 @@ ops. (`path.c:n` is a line of `tc101/port/src`.)
 
 | Pass | What it does | Undone by |
 |---|---|---|
-| `TALLY_WEIGHTED_USES` (`varuses.c:27`) | counts the uses of each variable | nothing: the counters go back to 0 |
-| `ASSIGN_REGISTER_VARIABLES`, first (`regvars.c:65`) | gives SI and DI to variables | each register that no single expression explains is a variable's |
+| `TALLY_WEIGHTED_USES` (`varuses.c:27`) | counts the uses of each variable | nothing: the counters go back to 0. `choose.py` counts them again |
+| `ASSIGN_REGISTER_VARIABLES`, first (`regvars.c:67`) | gives SI and DI to variables | each register that no single expression explains is a variable's; whose, below |
 | `ALLOCATE_REGISTERS` (`regalloc.c:237`) | walks the ops: folds operands, takes the lowest register free (`PICK_FREE_REGISTER`, `:664`), moves or pushes what is in the way (`SPILL_REGISTER`, `:692`) | reading the block with symbols: a register holds the tree that made it; a move, a `push` and its `pop` carry the tree along |
-| `ASSIGN_REGISTER_VARIABLES`, second | gives the registers left over to variables compiled as memory | as the first |
+| `ASSIGN_REGISTER_VARIABLES`, second | gives the registers left over in each block of the C to variables compiled as memory | as the first |
 
 ## What the front end had put
 
@@ -35,23 +35,73 @@ These give the same code, and one is taken:
 - which of two variables of an address was the left one; a comparison with its constant on the left;
 - `x - 1` and `x + -1`; `x ^= x` and `x = 0`; a `!=` that jumps over an `else` and its `if` turned round;
 - a parameter in a register and a local that starts as a copy of it;
-- `while`, `for` and `do`: the loops are written as jumps and a `do`, and the scopes are one.
+- `while`, `for` and `do`: a loop is a `do`, with a jump to its test when that goes first.
 
-**The choice of variables is not undone yet.** One variable for each register and each place in
-the frame, none declared `register`, in the order of first use, all in one scope. Two variables that share a
-register become one, and the counts, the order and the scopes that made TCC choose are not looked for.
+## Which variables, and where
+
+The code shows places: a register or a `[bp-n]`, from where it gets a value to its last use (a
+*piece*). It hides which pieces are one variable, in which block of the C each is declared, their
+order in the table, and which are declared `register`. TCC's choice is a sum that can be done
+again, so `choose.py` calculates and does not try:
+
+- the choice itself: `FIND_BEST_REGISTER_VARIABLE` (`regvars.c:157`; the block's own variables, then its inner
+  blocks from the last to the first, and among equals the last one seen) with `REGISTER_VARIABLE_SCORE` (`:194`), over
+  the counts of `varuses.c:27`: uses; as an address, also with a constant or a global added (`:52`); as the count of a
+  shift. A variable read as a byte is never in SI or DI (`:42`);
+- the registers that the expressions of each block take (`CLAIM_REGISTERS`, `regalloc.c:81`) are in the
+  instructions; what is left of them is the second round's;
+- the frame says which blocks are inside which: a block's places start where those around it end
+  (`ASSIGN_LOCAL_OFFSETS`, `frame.c:68`). `layers` builds the blocks from the places;
+- a block of the C is around an `if` or a loop, inside it, or apart;
+- parameters in registers are loaded in the order of the table (`frame.c:406`), straight from the frame. A local
+  that is a copy of one, `x = p`, goes through AX unless it is in SI or DI.
+
+An answer counts only if its sums give every register and every place seen. The answers are tried from the
+one that supposes least, and this is the order:
+
+1. The plain reading of the instructions, and the fewest variables and blocks: one variable for each place, all in
+   the function's block. Each more costs, a block (2) more than a variable (1): a block with nothing
+   in the code that asks for it is a guess.
+2. The same with fewer parameters in registers and more locals that are copies.
+3. `register`, and only on the variables that lost theirs to another: it adds 8000h (`regvars.c:229`), so with it anything
+   can be explained, and it explains nothing.
+4. Another reading: `x += y` as a value; another register taken for a variable's; and again 1 and 3.
+
+The order of the table is taken from the choice: parameters, what is in the frame from the top down, and then the
+registers' so that the one chosen first goes last.
+
+**TCC is asked at the end**, to compare the visible file: 12 times for a function at most (`RUNS`, set before anything was
+measured). Two more bounds are only for time: 60 readings (`READINGS`) and 2500 answers for a reading
+(`choose.LIMIT`). When TCC says no to all of them the first is given, and it is wrong.
 
 ## Which states are possible
 
 `possible.py` checks an A with the C around it: the fields that the stage fills are as they were made; the
 variable table is the C's (parameters, locals as declared, globals at their first use, `regvars.c:105`)
-and its flags are what the ops do (`codenode.c:105`); every op belongs to a whole tree, in the order above, with
+and its flags are what the ops do (`codenode.c:105`), and their types allow the ops (a byte made a word with
+its sign or without, `x >>= n`, a comparison of bytes, `cgexpr.c:724`); every op belongs to a whole tree, in the order above, with
 the flags its users give it (`codenode.c:57`), or to one of the groups; what a call destroys, its pushes
-and what is taken off the stack agree; blocks, scopes and labels are nested as statements are. Not
-checked, so that a state can pass that no C gives: that a label's `first` is that of its own statement
-(only that it is the start of one), and types that need a cast.
+and what is taken off the stack agree; an argument is pushed as a byte when the prototype says `char`, and only then
+(`cgcall.c:153`); blocks, scopes and labels are nested as statements are, and a loop has its three labels
+(`stmtc.c:494`, `608`, `661`: `continue`, `break` and the top).
+
+It lets through some states that no C gives. They do not touch the choice of registers:
+
+- **A label's `first`.** It is the op that came next when the label was made (`NEW_BLOCK`, `flowblk.c:53`), so a C leads
+  to one value only: that of the start of its `if` or loop. Checked: it is the start of a statement or of an operand of `?:`,
+  and not after the first test that jumps to it. Another earlier start passes. To know the exact one the
+  statements would have to be put together again. That of an empty block is as loose; a block's end (`kind=2`) is exact.
+- **Neighbours in the table of variables.** Two globals in each other's place are refused: they go in the order of their
+  first use (`regvars.c:105`). Only their names changed is another C, and possible. A local and a global are
+  refused, unless a local of the same block is before them: `int x = g; int y;` does put `g` between `x` and `y`
+  (`extdecl.c:708`), and whether `g` is in that first value is not looked at.
+- Which of two labels at the same place a jump goes to, a label's flags when it may be a `goto`'s, and conversions
+  that need a cast.
 
 ## Out of it
+
+A call to the function itself is seen: it has no fixup, and its bytes say how far back it goes. The visible file
+says `call self`. Other functions of the same file are not told apart from external ones.
 
 `long`, floating point, far data and `_seg`, `volatile`, `-rd`, calls through a pointer, `switch`, inline
 assembler; not read either: local arrays and the address of a local. Only with `-ms`. With `-O` the blocks are worked on

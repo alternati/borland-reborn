@@ -24,6 +24,7 @@ int f(unsigned char c, int i) { int w = 7, r; h(&w); r = b[i] * w + c / 3; b[i +
     "values": """extern int k(int); extern int g; extern unsigned char b[];
 int f(int a, int c, int *p) { int x, y; x = y = a > c ? a : -c; p[a & 3] += y == c; g = p[1]++ / (x ? 3 : c);
   b[a] = b[c] -= 2; if (k(a) & c) y = !x; return (a < y) + (g = x--) * y; }""",
+    "itself": """extern int k(int); int f(int n) { return n < 2 ? k(n) : f(n - 1) + f(n - 2); }""",
 }
 OPTIONS = (["-ms"], ["-ms", "-O"])
 
@@ -106,7 +107,8 @@ def shuffled(state, frame, rnd):
 
 def hidden_changed(state, rnd):
     """B with another value in every field, and in every bit, that is hidden"""
-    records, names = copy(state), {}
+    records = copy(state)
+    names = {name: name for name in of_kind(records, "function")[0]}        # that a function calls itself is seen
     for kind, _, fields in records:
         if kind not in ("block", "var", "op", "move", "global"):
             continue

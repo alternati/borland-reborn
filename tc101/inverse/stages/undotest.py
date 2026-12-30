@@ -23,6 +23,13 @@ int f(int a) { g = a > h ? k(a) : t[a]; if (!a || g < 3 && h != a) h = !g; else 
     "loops": """extern int k(int); extern int g, t[]; extern unsigned char s[];
 int f(int n) { int i; g = 0; for (i = 0; i < n; i++) { if (s[i] == g) continue; t[i] = g++; }
   do n >>= 1; while (k(n)); return n; }""",
+    "itself": """extern void put(int);
+int f(int n) { if (n < 2) return n; put(n % 10 + '0'); return f(n - 1) + f(n - 2); }""",
+    "bytes given": """extern int k(char, int); extern int p(int, ...); extern unsigned char s[];
+int f(int a, char b, unsigned char c) { if (c > s[a]) a = k(b, c) + k(a, 3); return p(a) + p(a, b, c) + f(1, c, b); }""",
+    "a block's own": """extern int k(int); extern int g, t[];
+int f(int n) { int a = k(n), b = k(a); if (n > a) { register int c = b; int d = k(c); g = t[c] + d + c; }
+  else { int e = k(b); int h = e + n; t[h] = e; h = k(e); g += h; } while (n--) { int i = t[n]; b += i ^ a; } return b; }""",
 }
 OPTIONS = ["-ms"]
 
@@ -39,7 +46,8 @@ def spoilings(state, names):
             ("the operand of CWD", "op", "CWD", "left", 1), ("the dividend", "op", "IDIV_W", "left", 1),
             ("the dividend", "op", "IDIV_REM_W", "left", 1), ("a flag of an op", "op", "VAR_W", "flags", 0x40),
             ("a scope's info", "block", None, "info", 8), ("a block's references", "block", None, "refs", 1),
-            ("a type", "var", None, "type_kind", 1), ("a kind of symbol", "var", None, "symbol_kind", 1),
+            ("a type", "var", None, "type_kind", 1), ("a constant's high word", "op", "CONST_W", "high", 1),
+            ("a label's flags", "block", None, "flags", 0x10), ("a kind of symbol", "var", None, "symbol_kind", 1),
             ("a variable's scope", "var", None, "scope", 1), ("a use count", "var", None, "stamp", 1)):
         records = states.parse(state)
         for k, _, fields in records:

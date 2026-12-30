@@ -19,7 +19,7 @@ ENTRY, EXIT, LABEL, CODE = 1, 2, 3, 0
 USED, WRITTEN, IN_OPERAND, IN_PLACE, FIRST, SECOND = 8, 4, 1, 2, 0x10, 0x20         # codeop.h, COPF_
 LOST = 0x1055                                   # AX, DX, BX, CX and ES (cgcall.c:389, cgexpr.c:316)
 CHAR, UCHAR, INT, UINT, POINTER, ARRAY, FUNCTION = 1, 2, 5, 6, 13, 17, 18
-GLOBAL, LOCAL, PARAM = 2, 5, 6
+OWN, GLOBAL, OWN_STATIC, LOCAL, PARAM = 1, 2, 3, 5, 6
 
 LEAVES = {"VAR_B", "VAR_W", "ADDR_OFF", "CONST_B", "CONST_W"}
 BINARY = {"ADD", "SUB", "AND", "OR", "XOR", "SHL", "SHR", "SAR"}
@@ -56,7 +56,8 @@ class Declared:
         text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
         self.tokens = re.findall(r"'(?:\\.|[^'])*'|\"(?:\\.|[^\"])*\"|[A-Za-z_]\w*|\d\w*|\S", text)
         self.globals, self.parameters, self.locals, self.name = {}, [], [], None
-        self.initialised = False
+        self.prototypes = {}                    # function -> the kinds of its arguments, and whether there may be more
+        self.initialised = self.static = self.old = False       # old: f(a), with no prototype
         depth, at = 0, 0
         while at < len(self.tokens):
             token = self.tokens[at]
@@ -99,6 +100,7 @@ class Declared:
             at += 1
 
     def declaration(self, at, depth):
+        start = at
         base, register, at = self.base(at)
         while True:
             name, kind, at, inside = self.declarator(base, at)
@@ -107,10 +109,13 @@ class Declared:
             elif inside and self.tokens[at] == "{":
                 must(self.name is None, "the C has more than one function")
                 self.name, self.returns = name, base
+                self.static = "static" in self.tokens[start:at]
                 self.read_parameters(inside)
                 return at
             else:
                 self.globals[name] = kind
+                if inside:
+                    self.prototypes[name] = self.prototype(inside)
             if self.tokens[at] == "=":
                 self.initialised = True
                 while self.tokens[at] not in (",", ";"):
@@ -119,8 +124,26 @@ class Declared:
                 return at + 1
             at += 1
 
+    def prototype(self, at):
+        """what the arguments are made into; None when the C does not say, f()"""
+        end = self.close(at - 1)
+        if at == end:
+            return None
+        kinds, one, depth = [], [], 0
+        for token in [*self.tokens[at:end], ","]:
+            if token == "," and not depth:
+                more = one[:1] == ["."]
+                if not more and one != ["void"]:
+                    kinds.append(FUNCTION if set(one) & set("*[(") else CHAR if "char" in one else INT)
+                one = []
+            else:
+                depth += (token in "([") - (token in ")]")
+                one.append(token)
+        return kinds, more
+
     def read_parameters(self, at):
         while self.tokens[at] != ")":
+            self.old |= self.tokens[at] not in WORDS
             base, register, at = self.base(at)
             if self.tokens[at] == ")":
                 return
@@ -158,6 +181,7 @@ class State:
         self.trees()
         self.labels()
         self.flags()
+        self.signs()
         self.variables()
 
     # ---- what the front end has not filled yet
@@ -334,15 +358,15 @@ class State:
             return self.leaf(n, op, name)
         if name == "LOST_REGS":
             must(op["low"] == LOST and op["high"] == 0, f"op {n}: a call and a ?: destroy {LOST} (cgcall.c:389)")
-            self.stack.append(("lost", n, 0))
+            self.stack.append(("lost", n, ""))
             return n + 1
-        if name == "PUSH_W":                    # a char argument is made an int
+        if name in ("PUSH_W", "PUSH_B"):
             must(right == 0, f"op {n}: two operands")
             self.single(n, left)
             self.sized(left, n, name[-1])
             must(self.stack and isinstance(self.stack[-1], tuple) and self.stack[-1][0] == "lost",
                  f"op {n}: a push outside a call (cgcall.c:343)")
-            self.stack[-1] = ("lost", self.stack[-1][1], self.stack[-1][2] + 1)
+            self.stack[-1] = ("lost", self.stack[-1][1], name[-1] + self.stack[-1][2])      # the last one goes first
             self.take(left)
             return n + 1
         if name == "CALL_NEAR":
@@ -405,7 +429,7 @@ class State:
         if "var" in op:
             must(0 < op["var"] < len(self.vars), f"op {n}: no such variable")
             kind = self.vars[op["var"]]["type_kind"]
-            must(kind != FUNCTION, f"op {n}: a function read as data")
+            must(kind != FUNCTION or name == "ADDR_OFF" and op["offset"] == 0, f"op {n}: a function read as data")
             if name != "ADDR_OFF":
                 must(name == "VAR_B" or kind not in (CHAR, UCHAR), f"op {n}: a word read from a char")
                 must(op["offset"] == 0 or kind == ARRAY, f"op {n}: an offset in a variable without parts")
@@ -497,20 +521,33 @@ class State:
     def call(self, n, op):
         must(op["offset"] == LOST, f"op {n}: a near call destroys {LOST} (cgcall.c:389)")
         must(0 < op["var"] < len(self.vars) and self.vars[op["var"]]["type_kind"] == FUNCTION
-             and self.vars[op["var"]]["symbol_kind"] == GLOBAL, f"op {n}: a call to what is no function")
+             and self.vars[op["var"]]["symbol_kind"] in (OWN, GLOBAL, OWN_STATIC),
+             f"op {n}: a call to what is no function")
         must(self.stack and isinstance(self.stack[-1], tuple) and self.stack[-1][0] == "lost",
              f"op {n}: a call without its LOST_REGS")
         pushes = self.stack.pop()[2]
+        self.arguments(n, str(self.vars[op["var"]]["name"]), pushes)
         self.need[n], self.table[n] = (5, 99), (1, 5)
         if pushes:
             must(self.name(n + 1) == "ADD_SP", f"op {n}: the pushed arguments stay on the stack (cgcall.c:405)")
             after = self.ops[n + 1]
-            must(after["low"] == 2 * pushes and after["high"] == 0 and self.block_of[n + 1] == self.block_of[n],
-                 f"op {n + 1}: it does not take off the {pushes} words pushed")
+            must(after["low"] == 2 * len(pushes) and after["high"] == 0 and self.block_of[n + 1] == self.block_of[n],
+                 f"op {n + 1}: it does not take off the {len(pushes)} words pushed")
         else:
             must(self.name(n + 1) != "ADD_SP", f"op {n + 1}: nothing was pushed")
         self.push(n)
         return n + 1 + bool(pushes)
+
+    def arguments(self, n, name, pushes):
+        """a char is pushed as one only when the prototype says char; without one it is an int (cgcall.c:153)"""
+        known = self.declared.prototypes.get(name)
+        if name == self.declared.name:
+            known = None if self.declared.old else ([kind for _, kind, _ in self.declared.parameters], False)
+        kinds, more = known or ([], True)
+        must(len(pushes) == len(kinds) or more and len(pushes) > len(kinds),
+             f"op {n}: {len(pushes)} arguments, and the C says {len(kinds)}")
+        want = "".join("B" if kind in (CHAR, UCHAR) else "W" for kind in kinds)
+        must(pushes == want.ljust(len(pushes), "W"), f"op {n}: an argument pushed as what the C does not say (cgcall.c:153)")
 
     # ---- cgexpr.c:307-357
     def arm(self, n, left, right):
@@ -522,7 +559,7 @@ class State:
         block = self.block_of[n]
         must(self.last_of[block] == n, f"op {n}: ops after the value of an arm")
         if mark[0] == "lost" and not right:
-            must(mark[2] == 0, f"op {n}: a push in a ?:")
+            must(not mark[2], f"op {n}: a push in a ?:")
             must(self.blocks[block]["jump"] == 1, f"op {n}: the first arm does not jump over the second")
             other, join = block + 1, self.blocks[block]["target"]
             self.starts.add(mark[1])
@@ -578,6 +615,41 @@ class State:
     def flags(self):
         for n, op in enumerate(self.ops[1:], 1):
             must(op["flags"] == self.want[n], f"op {n}: flags {op['flags']}, and its uses make {self.want[n]}")
+            if "low" in op and op["name"][:5] == "CONST":       # a long: the high word is the sign
+                low, high = op["low"], op["high"]
+                must(high == 0 and (low < 256 or op["name"] == "CONST_W")
+                     or high == 0xFFFF and low >= (0x8000 if op["name"] == "CONST_W" else 0xFF80),
+                     f"op {n}: the constant {high:04X}:{low:04X}")
+            left = self.ops[op["left"]] if op.get("left") else None
+            if left and "var" in left:          # what the type of a variable makes of it (cgoper.c, cgexpr.c)
+                kind, shift = self.vars[left["var"]]["type_kind"], op["name"] if op["flags"] & IN_PLACE else ""
+                wrong = {"CBW": UCHAR, "MOV_W_B": CHAR}.get(op["name"]) if left["name"] == "VAR_B" else None
+                must(kind != wrong and not (shift[:3] == "SHR" and kind in (CHAR, INT))
+                     and not (shift[:3] == "SAR" and kind in (UCHAR, UINT)), f"op {n}: {op['name']} of a variable of kind {kind}")
+            if op["name"] == "MOV_B" and self.name(op["right"]) == "CONST_B" and "var" in self.ops[op["left"]]:
+                must(self.vars[self.ops[op["left"]]["var"]]["type_kind"] != CHAR or self.ops[op["right"]]["low"] < 128
+                     or self.ops[op["right"]]["high"], f"op {n}: a constant that a signed char cannot be")
+
+    def signs(self):
+        """bytes compared: without a sign when one of the two has none (cgexpr.c:724)"""
+        for block in self.blocks[1:]:
+            last = self.ops[block["first"] + block["count"] - 1] if block["kind"] == CODE and block["count"] else None
+            if last and last["name"] == "CMP_B" and block["jump"] not in (10, 11):
+                both = [self.ops[last[side]] for side in ("left", "right")]
+                kinds = [self.vars[op["var"]]["type_kind"] if "var" in op and op["name"] == "VAR_B" else
+                         CHAR if op["name"] == "CONST_B" else None for op in both]
+                must(UCHAR not in kinds if block["jump"] in (2, 3, 6, 7) else None in kinds or set(kinds) - {CHAR},
+                     f"a comparison of bytes of kinds {kinds}, and the jump {block['jump']}")
+
+    def made_in(self, entry, end):
+        """the first and the last op made between two blocks: the test of a while is made first and put last"""
+        inside = [b for b in self.blocks[entry:end] if b["kind"] == CODE and b["count"]]
+        return inside and (min(b["first"] for b in inside), max(b["first"] + b["count"] - 1 for b in inside))
+
+    def asked(self, block):
+        """the op where the test that makes a block jump starts"""
+        end = block["first"] + block["count"]
+        return max((start for start in self.starts if start < end), default=1)
 
     # ---- the labels and the jumps to them (stmtblk.c)
     def labels(self):
@@ -587,6 +659,14 @@ class State:
             if block["kind"] in (LABEL, EXIT):
                 must(block["first"] in starts, f"block {n}: it was made at op {block['first']}, in the middle of a tree")
         must(blocks[-2]["first"] == len(self.ops), "the function's scope ends before its last op")
+        for n, block in enumerate(blocks[1:-1], 1):     # NEW_BLOCK (flowblk.c:53): the next op, whatever comes then
+            if block["kind"] == EXIT:
+                made = self.made_in(block["entry"], n)
+                must(not made or block["first"] == made[-1] + 1, f"block {n}: it was not made at op {block['first']}")
+            elif block["kind"] == LABEL:            # made before the tests that jump to it (stmtblk.c), and put later
+                jumps = [self.asked(b) for b in blocks[1:] if b["kind"] == CODE and b["jump"] > 1 and b["target"] == n]
+                must(not jumps or block["first"] <= min(jumps),
+                     f"block {n}: it was made at op {block['first']}, and it is used before")
         forward = []
         for n, block in enumerate(blocks[1:], 1):
             if block["kind"] == CODE:
@@ -602,9 +682,15 @@ class State:
             if target > n:
                 must(blocks[target]["flags"] == 0, f"block {n}: it jumps on to the top of a loop")
                 forward.append((n, target))
-            else:                               # each loop marks where it goes on (SET_BLOCK_1C_FLAG_1, flowblk.c:481)
-                must(any(b["kind"] == LABEL and b["flags"] == 1 for b in blocks[target:n]),
-                     f"block {n}: it jumps back and there is no loop")
+            else:                               # a loop has three labels (stmtc.c:494, 608 and 661)
+                inside = [b for b in blocks[target + 1:n] if b["kind"] == LABEL]
+                must(any(b["first"] == blocks[target]["first"] for b in inside),
+                     f"block {n}: it jumps back, and the loop has no label for continue")
+                must(any(b["flags"] == 1 for b in [blocks[target], *inside])        # SET_BLOCK_1C_FLAG_1 (flowblk.c:481)
+                     or any(b["kind"] == CODE and b["jump"] == 1 and target < b["target"] < n for b in blocks[1:]),
+                     f"block {n}: it jumps back, and no label is marked as the loop's")
+                must(any(b["kind"] == LABEL and b["first"] == blocks[target]["first"] for b in blocks[n + 1:]),
+                     f"block {n}: it jumps back, and the loop has no label for break")
         for a, to in forward:                   # an if ends inside the if it is in; || jumps over what it need not test
             last = to - 1
             while blocks[last]["kind"] == LABEL:
@@ -626,6 +712,8 @@ class State:
                 first.setdefault(op["var"], n)
         count = len(declared.parameters)
         locals_seen, globals_seen, last_use = [], set(), 0
+        self.exits = {block["entry"]: n for n, block in enumerate(self.blocks) if block and block["kind"] == EXIT}
+        opened = set()                          # the blocks of the C with a local in the table
         for n, var in enumerate(self.vars[1:], 1):
             name, kind, where = str(var["name"]), var["type_kind"], var["symbol_kind"]
             if where == PARAM or n <= count:    # funcdef.c:366
@@ -636,12 +724,20 @@ class State:
                 want, base, scope = declared.locals[len(locals_seen)], 0, None
                 locals_seen.append(name)
             else:                               # at its first use (regvars.c:105)
-                must(where == GLOBAL and name in declared.globals and name not in globals_seen,
+                own = name == declared.name     # the function itself
+                must(where == ((OWN_STATIC if declared.static else OWN) if own else GLOBAL)
+                     and (own or name in declared.globals) and name not in globals_seen,
                      f"var {n}: the C has no such variable outside")
                 globals_seen.add(name)
-                want, base = (name, declared.globals[name], False), 0x24
+                want, base = (name, FUNCTION if own else declared.globals[name], False), 0x24
                 must(first.get(n, 0) > last_use, f"var {n}: it is not in the order of first uses (regvars.c:105)")
                 last_use, scope = first[n], self.scope_of[self.block_of[first[n]]]
+            if where == LOCAL and self.inside(n, var["scope"]):         # it is declared where its block starts,
+                made = self.made_in(var["scope"], self.exits[var["scope"]])     # or after the value of another one
+                must(not made or last_use < made[0] or var["scope"] in opened and last_use < first.get(n, last_use + 1),
+                     f"var {n}: what is before it in the table is used after its declaration (extdecl.c:708)")
+                opened.add(var["scope"])
+                last_use = max(last_use, made[0] - 1 if made else 0)
             must((name, kind) == want[:2], f"var {n}: the C says {want[0]}, of kind {want[1]}")
             must(var["scope"] == scope if scope else self.inside(n, var["scope"]),
                  f"var {n}: scope {var['scope']} is not where it belongs")
