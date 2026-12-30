@@ -23,11 +23,14 @@ def leaves(item):
 
 class Graph:
     """the visible blocks: the jump that ends each, and how many jumps go to it"""
-    def __init__(self, blocks, kinds, hidden, back=()):
+    def __init__(self, blocks, kinds, hidden, back=(), marked=()):
         self.back = back                        # the blocks that are to be moved
+        self.marked = marked                    # those of `goto L; L:`, which leaves only its mark
         self.last = len(blocks) - 1
         self.kind = [kinds[block[-1].name] if block and block[-1].jump else 0 for block in blocks]
         self.target = [block[-1].operands[0] if block and block[-1].jump else None for block in blocks]
+        for n in marked:                        # that jump is taken out at once
+            self.kind[n - 1], self.target[n - 1] = 0, None
         self.alone = [len(block) == 1 and block[0].jump for block in blocks]
         self.refs = [0] * len(blocks)
         for n, target in enumerate(self.target):
@@ -82,15 +85,22 @@ class Graph:
         for n, item in enumerate(items):
             if is_block(item):
                 block = item[1]
-            elif leaves(item):
+            elif leaves(item) and not (isinstance(item, Jump) and item.at + 1 in self.marked):
                 alone = self.kind[block - 1] == 1 and self.refs[block] == 1 if block else False
                 if best is None or not alone:
                     best = n
         return best
 
 
-def crossed(items):
-    """the conditional jumps that are no `if` and no loop's end: one that goes out of another half way"""
+def crossed(items, graph):
+    """(the conditional jumps that are no `if` and no loop's end: one that goes out of another half way; and of these, those
+    that are one with a jump to a jump: {jump: the block})"""
+    leaving, block = [], None                   # the blocks with a jmp at their end; not one of a ?:
+    for item in items:
+        if is_block(item):
+            block = item[1]
+        elif leaves(item):
+            leaving.append(block)
     at = {item[1]: n for n, item in enumerate(items) if is_block(item)}
     spans = {}
 
@@ -124,7 +134,22 @@ def crossed(items):
         if item in spans and item.target > item.at and item.target - 1 in ends and item not in whole:
             if tests_only(n + 1, items.index(ends[item.target - 1])):
                 whole.add(item)
-    out = []
+    out, chained = [], {}
+
+    def chain(item):
+        """the block with a jmp after which `goto X;` can be the end of the if, or the start of the loop: one whose jmp goes
+        to X already, or else the nearest"""
+        ahead = item.target > item.at
+        alone = not ahead and graph.refs[item.target] == 1 and graph.kind[item.target - 1] == 1
+        places = [n for n in leaving if (item.at < n if ahead else n < item.at)]
+        for n in sorted(places, key=lambda n: (graph.target[n] != item.target, abs(n - item.at))):
+            if alone and n != item.target - 1:      # the goto would come first, and X be moved to it (jumpopt.c:64)
+                continue
+            a, b = sorted((2 * item.at + 1, 2 * n + 1.5))
+            if not any(a < c < b < d or c < a < d < b for c, d in spans.values()):
+                return n, (a, b)
+        return None
+
     while True:
         cross = {item: 0 for item in spans}
         for one, (a, b) in spans.items():
@@ -134,19 +159,23 @@ def crossed(items):
                     cross[two] += 1
         worst = max(cross, key=lambda item: (cross[item], item.target > item.at, item.at), default=None)
         if worst is None or not cross[worst]:
-            return out
-        out.append(worst)
+            return out, chained
         del spans[worst]
+        found = chain(worst)
+        if found:
+            chained[worst], spans[worst] = found
+        else:
+            out.append(worst)
 
 
 def straight(items, blocks, kinds, inverse, frame):
     """the items as the front end would have made them"""
     last, hidden = len(blocks) - 1, frame["hidden"]
-    graph = Graph(blocks, kinds, hidden, frame["back"])
+    graph = Graph(blocks, kinds, hidden, frame["back"], frame["marked"])
     silent = graph.silent()
     kept, round_ = graph.references(frame["ends"])
-    gotos = crossed(items)
-    out, waits = [], []
+    gotos, chained = crossed(items, graph)
+    out, waits, block = [], [], None
 
     def go(target, at, time):
         if target == last:
@@ -162,10 +191,14 @@ def straight(items, blocks, kinds, inverse, frame):
 
     for n, item in enumerate(items):
         if is_block(item):
+            block = item[1]
             before = item[1] - 1
             if before >= 0 and graph.target[before] == item[1] and graph.kind[before] == 1 and not (
                     item[1] == last and frame["ends"]):
                 item = (*item, True)            # a jmp to the next block: something is between them
+        if item in chained:
+            out.append(test(item.kind, item, chained[item] + HALF))
+            continue
         if item in gotos:
             time = item.time_made
             after = item.at + 1
@@ -189,6 +222,11 @@ def straight(items, blocks, kinds, inverse, frame):
             for wait in [wait for wait in waits if isinstance(items[n - 1], tuple) and items[n - 1][1] == wait[0]]:
                 out += wait[1]
                 waits.remove(wait)
+            ends = [jump for jump, n in chained.items() if n == block]
+            for jump in sorted(ends, key=lambda jump: (jump.target < jump.at, -jump.at)):
+                kind = "if" if jump.target > jump.at else "do"      # a jump to a jump (jumpopt.c:148)
+                time = item[2] if isinstance(item, tuple) else item.time_made
+                out += [("label", (kind, block + HALF, jump.at), time), go(jump.target, last, time)]
     if kept or round_:
         host = graph.host(out)
         if host is not None:

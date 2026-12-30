@@ -29,7 +29,8 @@ there with ops and a jump, `return x; g = 1; goto L;`, goes out and leaves its r
 there leaves it only for the first round of the loop (`:141`), which is enough to keep a block from being moved.
 
 **The mark** is the only thing here that B does not show and the final code does. It cannot be found from a visible B: two
-C files that differ in it have the same one.
+C files that differ in it have the same one. From the bytes it shows when a load stayed that the register made needless
+(`loads.py`, `after.md`), and that there is none, when a load went.
 
 **How far the straight O goes.** With TCC's own ops and variables, and only the jumps written again from its state A,
 one jump for each jump seen, TCC gave the same visible B in this many of the 2000:
@@ -55,7 +56,13 @@ compares the ops with TCC's at O and at A, and then the jumps and the marks at A
 Everything is worked out from the visible blocks, once, and nothing is tried. `jumps.py` has the jumps.
 
 - **An `if` where it fits.** A conditional jump that goes out of another's body half way is `if (c) goto L;`; the one that
-  crosses most others goes first, until none does. When the next block is only `jmp Y`, that would be a jump
+  crosses most others goes first, until none does.
+- **A jump to a jump.** One that crosses others is an `if` or a loop all the same when there is a place, after some
+  `jmp`, where it can end or start without crossing: `goto X;` is written there, nobody comes to it but by that jump, and
+  `jumpopt.c:148` sends the jump on to `X`. The `while` that ends the body of an `if`, or starts that of a loop, is like that.
+  It leaves no mark behind the jump, and `if (c) goto L;` does. The place is one whose `jmp` goes to `X` already, or else the
+  nearest; before a loop, not where the `goto` would be the only jump to `X`, which would be moved to it (`:64`).
+- **`if (c) goto L;`** is for when there is no such place. When the next block is only `jmp Y`, that would be a jump
   over a `jmp` turned round again: it is written `if (!c) goto Y; goto X;`.
 - **Something without code.** `5;` as a statement is an op that gives no instruction, and its block is not empty for
   `IS_BLOCK_EMPTY` (`jumpopt.c:371`). It explains what the passes would have taken out otherwise: a jump to the next

@@ -26,6 +26,7 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `choose.py` | the part of it that finds the variables, by TCC's own sums |
 | `possible.py` | says whether some C can lead TCC to a state O or A |
 | `undocheck.py` | checks the two over a folder of C files |
+| `loads.py` | undoes the last pass of `-O`, the loads it drops: a listing in, listings with them out, the likeliest first (`after.md`) |
 | `fromcode.py` | the visible file from the bytes and the fixups of an object file, for when no state is known |
 | `undotest.py` | the test of these, part of `make check` |
 
@@ -42,6 +43,20 @@ python3 stages/undo.py --code -ms < code.txt            # a C and a state A that
 
 The library side is `tc101/port/include/stages.h` and `native/stages.c`. Without a call to it
 the compiler does what it always did.
+
+## How far they go
+
+Functions made at random, one to a file. The first columns are those these programs were written with. The last were made
+apart and only counted, so they say more.
+
+| `undo.py` starts from | options | first 1500 | other 500 | 1500 not seen |
+|---|---|---|---|---|
+| the visible B, the choice of registers | `-ms` | 1490 | 488 | 1483 |
+| | `-ms -O` | 1468 | 471 | 1458 |
+| the bytes, `--code` | `-ms` | 1490 | 488 | |
+| | `-ms -O` | 1416 | 454 | |
+
+The column of those not seen was counted before `loads.py`. The causes of the rest are in `after.md` and `jumps.md`.
 
 ## The text of a state
 

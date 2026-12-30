@@ -15,22 +15,26 @@ is read as one. `if (a) goto L;` over 130 bytes of code does it. It is another B
 `undocheck.py --code`: the state that `undo.py --code` gives makes TCC write the same code with the same fixups, and
 `possible.py` accepts it. **It stops at a state that some C leads to; it is not a C program.**
 
-| | first 1500 | other 500 |
-|---|---|---|
-| without `-O` | 1490, 99.3 % | 488, 97.6 % |
-| with `-O` | 1078, 71.9 % | 331, 66.2 % |
+| | first 1500 | other 500 | 1000 more |
+|---|---|---|---|
+| without `-O` | 1490, 99.3 % | 488, 97.6 % | 986, 98.6 % |
+| with `-O` | 1416, 94.4 % | 454, 90.8 % | 801, 80.1 % |
+| with `-O`, before `loads.py` | 1078, 71.9 % | 331, 66.2 % | |
 
-Nothing of the two passes is undone. With `-O`, by what they did to the code:
+The 1000 are made of what costs most here: 250 for loads, 250 for joined tails, 250 that call themselves and 250 of
+everything. Tails were joined in 192 of its 199 that do not come out.
+
+With `-O`, by what the two passes did to the code:
 
 | | functions | come out | functions | come out |
 |---|---|---|---|---|
-| neither did anything | 723 | 711 | 248 | 238 |
-| loads only | 682 | 349 | 226 | 89 |
+| neither did anything | 723 | 718 | 248 | 238 |
+| loads only | 682 | 672 | 226 | 209 |
 | tails only | 38 | 13 | 8 | 1 |
-| both | 57 | 5 | 18 | 3 |
+| both | 57 | 13 | 18 | 6 |
 
 The same measure with a TCC in which a pass is turned off, for the code given and for the answers, says what
-undoing that pass without a fault would bring at most:
+undoing that pass without a fault would bring at most. This was before `loads.py`:
 
 | | first 1500 | other 500 |
 |---|---|---|
@@ -39,7 +43,7 @@ undoing that pass without a fault would bring at most:
 | no `ELIMINATE_REDUNDANT_LOADS` | 94.4 % | 91.6 % |
 | neither | 98.9 % | 95.8 % |
 
-So the loads come first, and they were also the last pass to work.
+So the loads came first, and they were also the last pass to work. Next are the tails.
 
 ## `ELIMINATE_REDUNDANT_LOADS` (`peephole.c:135`)
 
@@ -64,14 +68,51 @@ conditional jump that was not taken. What it held is known, by doing the same su
 although the register holds the variable says something too: a jump comes to that place, or came and was taken out
 (the mark of `jumps.md`, that B does not show).
 
-**What stays ambiguous.**
+### How it is undone: `loads.py`
 
-- `x = e; y = x;` and `y = x = e;` give one code. Either will do when the value is used once, in the same expression.
-  That is what `undo.py` reads now, and why it gets 438 of the 908 where only loads went.
-- A variable that lives in AX, BX, CX or DX, and a value that was left there. The first is read across a statement
-  too. `undo.py` tries it, finds that no choice of registers gives it, and stops: the commonest failure.
-- Where between the two instructions the load stood. The front end's order leaves few places.
-- Loads whose place in the code has another reason for being empty: `mov ax, si` after `mov si, ax`.
+A listing goes in and listings come out, the likeliest first. It is a piece of its own: it knows nothing of what is done
+with them.
+
+**What makes it a calculation.** A load put back where the register holds that value is always dropped again. So a wrong one
+does no harm to the code; it can only make the C stranger. The program does the sums above on the listing, and at each
+register that an instruction reads it asks what became of the value there:
+
+| The value | |
+|---|---|
+| nobody has read it | it is read now |
+| it was stored, `x = e`, and nothing else | see 1, below |
+| it was used, and the register holds a variable or a constant | the load goes back, here |
+| it was used, and the register holds nothing known | the register is a variable's |
+
+**What is not known, and in what order it is tried.** What needs less to be true goes first:
+
+1. **`x = e; y = x;` before `y = x = e;`**. Two plain statements before a value used twice. The second listing has them the
+   other way round.
+2. **A load before a variable in a register.** AX is never a variable's. BX, CX and DX are when they are read again and
+   hold nothing known; when nobody reads what was put there; when they are alive where a jump arrives, as what they
+   held is forgotten there; when a plain variable or a number goes to them through AX, as a temporary would have been loaded
+   directly; and when they are a copy of another register, unless it is BX for an address.
+3. **Where the load stood.** Just before the instruction, but for the front end's order:
+   the first operand before the CL of a shift, before the divisor, and before the BX of an address that is compared with it;
+   the address before the other operand in `x + *p` and `*p = x`, and before the push that makes room for `*p`.
+   For `x++` as a value, before the `inc`.
+4. **`x *= e` with an element as `x`** makes its address once, `x = x * e` twice, with the second one dropped. The second
+   goes first: it is the same code, and it needs nothing new.
+5. **A parameter in a register that only the prologue loads** is a variable's, and at last it is tried as any other load.
+6. **Nothing went**: the listing as it is, for a value of `y = x = e;` that the others took for a load.
+
+Variables in BX, CX and DX are given out last (`regvars.c:220`): the code was made as if they were in memory, so what
+would have been an operand in SI goes through a register from CX.
+
+**The load that stayed.** If the register holds the value and the load is there, the pass forgot it: a jump came to a
+place before the load and was taken out, and left its mark (`jumpopt.c:273`). The block is divided at the last place before
+the load where a statement can start, with no value waiting. In the listings a block that nobody jumps to, after one
+without a jump, means that; `visible.py` never writes one. `undo.py` makes it `goto L; L:`.
+
+**How near it is.** Of the 983 functions with loads gone, the first listing is TCC's own state B in 918. Most of the
+others differ in a load at the very end, `return x;` or nothing, which no code shows.
+
+**What it does not do.** Where a tail was joined, a value or a push comes from two blocks at once. That is for the pass below.
 
 ## `CROSS_JUMP_PASS` (`crossjmp.c:208`)
 
@@ -96,4 +137,4 @@ a block was emptied it all begins again (`:175`). With `-G` only a block that fa
 - How long the copies were. It should not matter: if too much is copied TCC joins it again. This has not been tried.
 - Which of the two was the one that stays: it is the one above the tail, without a jump.
 
-The loads were dropped after the tails were joined, so they have to be put back first.
+The loads were dropped after the tails were joined, so they are put back first.

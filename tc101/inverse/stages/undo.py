@@ -23,6 +23,7 @@ import sys
 import choose
 import fromcode
 import jumps
+import loads
 from items import Jump, Node
 
 WORD = {"ax": 0, "dx": 2, "bx": 4, "cx": 6, "si": 8, "di": 9}
@@ -125,6 +126,7 @@ def read(text, optimized=False):
         frame["back"] = set()
         while put_back(blocks, frame):
             pass
+        frame["marked"] = mark(blocks)
     frame["point"] = "O" if optimized else "A"
     return frame, [join_repeats(block) for block in blocks]
 
@@ -147,6 +149,15 @@ def split_tests(blocks):
         if block and block[-1].jump:
             block[-1].operands = [n + 1 if n in hidden else moved[block[-1].operands[0]]]
     return out, hidden
+
+
+def mark(blocks):
+    """a block nobody jumps to, after one without a jump: a jump came to it and was taken out (loads.py).  `goto L; L:`"""
+    targets = {block[-1].operands[0] for block in blocks if block and block[-1].jump}
+    out = {n for n in range(1, len(blocks)) if n not in targets and not (blocks[n - 1] and blocks[n - 1][-1].jump)}
+    for n in out:
+        blocks[n - 1].append(Line("jmp", [n]))
+    return out
 
 
 def put_back(blocks, frame):
@@ -1900,6 +1911,9 @@ class Function:
     def __init__(self, reader, items, codes):
         self.reader, self.codes = reader, codes
         if reader.frame["point"] == "O":
+            blocks = {item[1] for item in items if jumps.is_block(item)}
+            if any(isinstance(item, Jump) and item.target not in blocks for item in items):
+                raise Unread("a jump into the middle of a statement")
             items = jumps.straight(items, reader.blocks, JUMPS, INVERSE, reader.frame)
         self.jumps = sorted(set(all_jumps(items)))
         last = len(reader.blocks) - 1
@@ -2169,17 +2183,29 @@ WORK = 1500000                                  # pieces placed in all, some 20 
 
 def undo(text, codes, matches=None, optimized=False):
     """the answer that supposes least: the plain readings, without `register` and then with it; then the others.
-    matches(source, state) asks TCC, and without it the first answer is given"""
-    plain, others = [], itertools.islice(readings(text, codes, optimized), READINGS)
+    text: the visible file, or several that could be it, the likeliest first.  matches(source, state) asks TCC, and
+    without it the first answer is given"""
+    texts = [text] if isinstance(text, str) else text
     first, runs, left = None, 0, [WORK]
-    loads = failure = None
+    failure = None
 
     def answers():
-        nonlocal loads
+        nonlocal failure
+        for text in texts:
+            try:
+                yield from answers_of(text)
+            except Unread as error:
+                failure = failure or error
+        if failure and not first:
+            raise failure
+
+    def answers_of(text):
+        plain, others = [], itertools.islice(readings(text, codes, optimized), READINGS)
+        fewest = None
         for function in others:
-            if loads is not None and function.reader.limit >= loads:
+            if fewest is not None and function.reader.limit >= fewest:
                 break
-            loads = function.reader.limit
+            fewest = function.reader.limit
             plain.append(function)
         else:
             function = None
@@ -2262,6 +2288,8 @@ if __name__ == "__main__":
         asked = (Asked if options == sys.argv[1:] else AskedForCode)(text, options)
         if isinstance(asked, AskedForCode):
             text = fromcode.listing(text)
+            if "-O" in options:
+                text = loads.restored(text)
         source, state = undo(text, op_codes(), asked, "-O" in options)
     except (Unread, fromcode.Unread) as error:
         sys.exit(f"undo.py: {error}")

@@ -6,10 +6,12 @@
   3 it refuses a state with one thing changed: a value the code does not show, two ops in the other
     order, a label marked as a loop's;
   4 without -O the code and its fixups alone give the same visible file (fromcode.py), and undo.py --code a state with
-    the same code that possible.py accepts; with -O too when the passes after B do nothing (after.md)."""
+    the same code that possible.py accepts; with -O too when CROSS_JUMP_PASS does nothing (after.md);
+  5 loads.py puts back the loads that TCC dropped from the functions of LOADS: the first listing is B's."""
 import sys
 
 import fromcode
+import loads
 import possible
 import states
 import undocheck
@@ -53,6 +55,21 @@ int f(int a) { g = 1; goto over; dead: h = 2; over: return a; 5; goto dead; }"""
 int f(int a) { register int x = 0 ^ a; g = (0 & a) == h; h |= 0 & b; if ((0 | g) >= x) g = x & a; return x; }""",
     "between two arms": """extern int k(int); extern int g;
 int f(int a, int b) { if (a) { k(b); g = 2; } else return k(a); g = b > 3 ? a : b; return g; }""",
+}
+# with -O loads go from all of these but the last, where one stays: a jump came to it (jumpopt.c:273)
+LOADS = {
+    "stored and read": """extern int k(int); extern int g, h;
+int f(int a) { int x; g = a + 1; h = g; x = k(g); g = x * 2; if (g > a) h = g; return x + h; }""",
+    "in the sum": """extern int g, h, t[];
+int f(int a, int *p) { h = a - 1; g = 5 + h; t[g] = a; a = g ^ 3; p[1] = a; g = p[1] + p[2]; return h; }""",
+    "a pointer in BX": """extern int g, h; extern char *cp;
+int f(int a) { int x; x = cp[2] + a; g = cp[3]; cp[4] = x; h = cp[1] - cp[2]; return x; }""",
+    "numbers": """extern int k(int, int); extern int g, h;
+int f(int a) { g = a / 10; h = g / 10; k(3, 3); g = a << 4; return a % 7; }""",
+    "a variable in CX": """extern int g, h, t[];
+int f(int a, int b, int c) { register int x, y; x = a; y = b; c = x + y; g = c; t[c] = c - x; h = c; c = c + y; return c ^ h; }""",
+    "a place forgotten": """extern int g, h;
+int f(int a) { g = a + 2; goto on; on: h = g; return a - h; }""",
 }
 OPTIONS = (["-ms"], ["-ms", "-O"])
 
@@ -104,8 +121,13 @@ def from_code(library, name, options, true, shown, that):
     code = fromcode.write(true.obj)
     seen = fromcode.listing(code)
     that("-O" in options or seen == shown, name, *options, "the code read is not the visible file")
-    if seen != shown:
-        return
+    if "-O" in options:
+        tries = list(loads.restored(seen))
+        if name in LOADS:
+            that(tries[0] == shown or name == "a place forgotten", name, *options, "the loads are not where they were")
+            that(seen != shown or name == "a place forgotten", name, *options, "no load went")
+        elif shown not in tries:                # tails were joined
+            return
     status, both, said = undocheck.run("undo.py", ["--code", *options], code)
     that(status == 0, name, *options, "undo.py --code:", *said)
     if status:
@@ -136,7 +158,7 @@ def main():
             failed += 1
             print("undotest: FAIL", *what)
 
-    for name, source, options in [(*item, options) for options in OPTIONS for item in SOURCES.items()]:
+    for name, source, options in [(*item, options) for options in OPTIONS for item in [*SOURCES.items(), *LOADS.items()]]:
         true = library.compile(source.encode(), options)
         shown = visible.visible(true.states["B"], true.states["F"])
         from_code(library, name, options, true, shown, that)
@@ -153,7 +175,8 @@ def main():
         that(state.startswith(f"state {point} "), name, *options, "is no state", point)
         ours = library.compile(made.encode(), options, start=state)
         that(ours.obj and visible.visible(ours.states["B"], ours.states["F"]) == shown, name, *options, "another visible file")
-        that(ours.obj and undocheck.code_of(ours.obj) == undocheck.code_of(true.obj), name, *options, "other code")
+        alike = ours.obj and undocheck.code_of(ours.obj) == undocheck.code_of(true.obj)
+        that(alike or name == "a place forgotten" and "-O" in options, name, *options, "other code")    # B does not show it
         for what, damaged in spoilings(state, names):
             that(possible.check(made, damaged, options) is not None, name, *options, "accepted with another value in", what)
             if library.compile(made.encode(), options, start=damaged).obj == ours.obj:

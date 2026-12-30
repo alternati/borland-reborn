@@ -1,0 +1,534 @@
+"""Undoes ELIMINATE_REDUNDANT_LOADS (peephole.c:135), the last thing -O does: from the listing of the code
+(fromcode.py) to listings as they were before it, the likeliest first.  after.md says why in this order.
+
+    python3 loads.py < listing.txt            the first of them
+
+    for text in restored(listing): ...
+
+The pass drops a load of what the register holds already.  So a load put back at a place where the register holds that
+value changes nothing in the end: TCC drops it again.  This program does the pass's own sums on the listing to know what
+each register holds, and puts a load back where a value is read that was used up.
+
+A load that is there although the register holds that value says that the pass forgot it: a jump came to a place before the
+load, and was taken out (jumpopt.c:273 marks the block, and the mark stays).  The block is divided there: in the listings
+given, a block nobody jumps to, after one without a jump, is a marked one."""
+import re
+import sys
+
+HOMES = {"al": "ax", "ah": "ax", "bl": "bx", "bh": "bx", "cl": "cx", "ch": "cx", "dl": "dx", "dh": "dx"}
+WORDS = ("ax", "bx", "cx", "dx")
+VARIABLES = ("si", "di")
+JUMPS = {"jmp", "jl", "jg", "jb", "ja", "jle", "jge", "jbe", "jae", "je", "jne"}
+# what became of a value: nobody has read it; only stored, x = e; stored, and then came another statement; used
+FRESH, STORED, OLD, SPENT = range(4)
+
+
+class Line:
+    def __init__(self, text):
+        self.text = text
+        self.name, _, rest = text.strip().partition(" ")
+        self.operands = rest.split(", ") if rest else []
+        self.kind, _, self.size = self.name.partition("_")
+        self.given = True           # it was in the code
+
+    @property
+    def jump(self):
+        return self.name in JUMPS
+
+
+def home(operand):
+    """the word register an operand is or is part of, or None"""
+    word = HOMES.get(operand, operand)
+    return word if word in WORDS + VARIABLES else None
+
+
+def inside(operand):
+    """the registers of an address"""
+    return re.findall(r"\b(bx|si|di)\b", operand) if operand.startswith("[") else []
+
+
+def variable(place):
+    """the variable a place is part of: a store to it is one to all of it (VAR_STORE_STAMP)"""
+    found = re.match(r"\[(s\d+)", place)
+    return found.group(1) if found else home(place) or place
+
+
+def compares(line):
+    """changes nothing: `or ax, ax` is a comparison with 0"""
+    return line.kind in ("cmp", "test", "push") or line.kind == "or" and line.operands[0] == line.operands[1]
+
+
+def reads(line):
+    """the registers whose value an instruction needs"""
+    kind, operands = line.kind, line.operands
+    out = [r for operand in operands for r in inside(operand)]
+    if line.jump or kind in ("pop", "call") or kind == "xor" and operands[0] == operands[1]:
+        return out
+    if kind == "mov" and operands[0][1] == "h":
+        return [home(operands[0])]                          # the byte below becomes a word
+    if kind in ("cbw", "cwd"):
+        return ["ax"]
+    if kind in ("imul", "idiv", "div"):
+        out.append("ax")
+        if line.size == "w" and kind != "imul":
+            out.append("dx")
+    return out + [home(operand) for operand in operands[1 if kind in ("mov", "lea") else 0:] if home(operand)]
+
+
+def writes(line):
+    """the registers that get a value, a new one or the old one changed"""
+    kind, operands = line.kind, line.operands
+    if kind in ("call", "cbw"):
+        return ["ax"]
+    if kind == "cwd":
+        return ["dx"]
+    if kind in ("imul", "idiv", "div"):
+        return ["ax", "dx"] if line.size == "w" else ["ax"]
+    if line.jump or compares(line):
+        return []
+    return [home(operand) for operand in operands[:2 if kind == "xchg" else 1] if home(operand)]
+
+
+class Webs:
+    """for each instruction and each register it reads or writes, the web: definitions that share a read"""
+    def __init__(self, blocks):
+        self.parent = {}
+        count, follow = len(blocks), []
+        for n, block in enumerate(blocks):
+            last = block[-1] if block and block[-1].jump else None
+            follow.append([int(last.operands[0]) - 1] if last else [])
+            if n + 1 < count and not (last and last.name == "jmp"):
+                follow[-1].append(n + 1)
+        into, work = [{} for _ in blocks], list(range(count))
+        while work:
+            b = work.pop(0)
+            now = {r: set(d) for r, d in into[b].items()}
+            for i, line in enumerate(blocks[b]):
+                needs = reads(line)
+                for r in needs:
+                    for d in now.get(r, ()):
+                        self.join((b, i, r), d)
+                if line.kind == "call":
+                    now = {r: d for r, d in now.items() if r in VARIABLES}
+                for r in writes(line):
+                    now[r] = {(b, i, r, "new")}
+                    if r in needs and line.kind not in ("mov", "lea", "imul", "idiv", "div", "xchg", "cbw", "cwd"):
+                        self.join((b, i, r), (b, i, r, "new"))          # the old value changed
+            for c in follow[b]:
+                for r, d in now.items():
+                    if not d <= into[c].setdefault(r, set()):
+                        into[c][r] |= d
+                        if c not in work:
+                            work.append(c)
+
+        self.into, self.blocks = into, blocks
+        for b in range(count):                              # who reads what came with the block
+            for r in self.awaited(b):
+                for d in into[b].get(r, ()):
+                    self.join((b, r), d)
+
+    def awaited(self, b):
+        """the registers that block b reads before it gives them a value"""
+        gone, out = set(VARIABLES), []
+        for line in self.blocks[b]:
+            out += [r for r in reads(line) if r not in gone and r not in out]
+            gone |= set(WORDS) if line.kind == "call" else set(writes(line))
+        return out
+
+    def lasting(self, targets):
+        """the webs of variables in BX, CX and DX: they are alive where a jump arrives, or nobody reads them"""
+        read = {self.find((b, i, r)) for b, block in enumerate(self.blocks) for i, line in enumerate(block)
+                for r in reads(line)}
+        for b, block in enumerate(self.blocks):
+            if b + 1 in targets:
+                yield from (self.find((b, r)) for r in self.awaited(b) if r != "ax")
+            for i, line in enumerate(block):
+                if line.kind in ("mov", "lea") and home(line.operands[0]) not in ("ax", *VARIABLES):
+                    web = self.find((b, i, home(line.operands[0]), "new"))
+                    if web not in read:
+                        yield web
+
+    def find(self, x):
+        while x in self.parent:
+            x = self.parent[x]
+        return x
+
+    def join(self, a, b):
+        a, b = self.find(a), self.find(b)
+        if a != b:
+            self.parent[a] = b
+
+
+class Registers:
+    """what each register holds, as the pass knows it: (size, place); and what became of the value"""
+    def __init__(self):
+        self.holds, self.use, self.time = {}, {}, 0
+        self.made = {}              # when it got it
+        self.known = {}             # where it was that the pass knew it: (block, line)
+        self.plain = {}             # the value is a variable or a number as it was loaded: its place
+        self.maybe = {}             # it is a copy of another register, or has one: that register's web
+        self.stepped = {}           # x++ after the register held x: (what it held, where the instruction is)
+
+    def stored(self, place, at=None):
+        """a variable gets another value; through a pointer (place None) those that live in memory may"""
+        for r, (size, held) in list(self.holds.items()):
+            if place is None and held.startswith("[s") or place is not None and variable(held) == variable(place):
+                if at is not None and held == place:
+                    self.stepped[r] = (size, held), at
+                del self.holds[r]
+
+    def statement(self, but=None):
+        for r, use in self.use.items():
+            if use == STORED and r != but:
+                self.use[r] = OLD
+
+    def right_first(self, line, register):
+        """the second operand got its value before the first one was loaded: it is more than a variable"""
+        if len(line.operands) < 2 or line.kind in ("mov", "shl", "shr", "sar") or home(line.operands[1]) != register:
+            return False
+        first = home(line.operands[0])
+        return first in WORDS and first != register and self.made.get(first, 0) > self.made.get(register, 0)
+
+    def makes(self, register, held=None):
+        self.use[register] = FRESH
+        self.made[register] = self.time
+        for known in (self.holds, self.plain, self.stepped, self.maybe):
+            known.pop(register, None)
+        for copy, (other, _) in list(self.maybe.items()):
+            if other == register:
+                del self.maybe[copy]
+        if held:
+            self.holds[register], self.plain[register] = held, held[1]
+
+    def step(self, line, before, after, at):
+        """before, after: the registers that are a variable's, of those the instruction reads and of those it writes;
+        at: where it is"""
+        self.time += 1
+        kind, operands = line.kind, line.operands
+        target = operands[0] if operands else None
+        register = home(target) if target else None
+        store = target and not compares(line) and kind not in ("pop", "xchg", "imul", "idiv", "div", "call") and (
+            register is None or register in after or register in VARIABLES)
+        value = home(operands[1]) if kind == "mov" else None
+        for r in reads(line):
+            if r not in before:
+                self.use[r] = STORED if store and value == r and r not in inside(target) else SPENT
+        if kind == "call":
+            self.__init__()
+            self.use = dict.fromkeys(WORDS, SPENT)
+            self.use["ax"] = FRESH
+        elif kind in ("cbw", "cwd", "imul", "idiv", "div"):
+            self.makes("ax")
+            if kind == "cwd" or kind != "cbw" and line.size == "w":
+                self.makes("dx")
+                if kind == "imul":
+                    self.use["dx"] = SPENT
+        elif store:                                         # a variable, or what a pointer points to
+            self.known[value] = at
+            self.stored(None if inside(target) else target, at if kind in ("inc", "dec", "add", "sub") else None)
+            self.statement(value)
+            if value in WORDS and value not in before and not inside(target):
+                plain = self.plain.pop(value, None)
+                if plain and (is_number(plain) or register in VARIABLES):
+                    self.use[value] = FRESH                 # x = 5; needs no register: it is (x = 5) as a value
+                self.holds[value] = line.size, target
+        elif kind == "xchg":
+            for operand in operands:
+                if home(operand) in WORDS:
+                    self.makes(home(operand))
+        elif kind == "pop":
+            self.makes(register)
+        elif register in WORDS and not compares(line):
+            self.known[register] = at
+            source = operands[1] if len(operands) > 1 else None
+            if kind == "xor" and source == target:
+                self.makes(register, (line.size, "0"))
+            elif kind == "lea" or kind == "mov" and target[1] != "h" and not inside(source) and (
+                    home(source) is None or home(source) in before or home(source) in VARIABLES):
+                self.makes(register, (line.size or kind, source))
+            else:
+                self.makes(register)
+
+
+def is_number(held):
+    """a constant or an address"""
+    return held[0] != "[" and home(held) is None
+
+
+def loaded(line, register, size, held, late):
+    """would the front end load it for this instruction, and not let the instruction have the variable or the number?
+    A variable in BX, CX or DX was still in memory when that was decided: they are given out last (regvars.c:220);
+    late: the first operand is one"""
+    kind, operands = line.kind, line.operands
+    if line.jump or any(register in inside(operand) for operand in operands):
+        return True
+    number = is_number(held)
+    if size == "w" and line.size == "b" and home(held) in VARIABLES and kind not in ("imul", "idiv", "div"):
+        return True                                         # an int made a char
+    if home(held) in VARIABLES and (compares(line) or kind == "mov" and operands[0][1:] != "h"
+                       or len(operands) == 2 and home(operands[0]) != register and kind not in ("shl", "shr", "sar")):
+        return False
+    if kind == "push":
+        return number or size == "b"
+    if kind == "mov":
+        return operands[0][1] == "h" or home(operands[0]) not in VARIABLES and not number
+    if kind in ("imul", "idiv", "div"):
+        return number or home(operands[0]) != register
+    second = len(operands) == 2 and home(operands[1]) == register and home(operands[0]) != register
+    if kind in ("shl", "shr", "sar") and second:
+        return True
+    if second:
+        return (home(operands[0]) is None or late and home(operands[0]) in WORDS) and not number
+    if compares(line) and home(operands[0]) == register:
+        return not number and home(operands[1]) != register and (operands[1][0] == "[" or home(operands[1]) is not None)
+    return not number
+
+
+def parse(text):
+    """(the first lines, the blocks as lists of Line)"""
+    head, blocks = [], []
+    for line in text.splitlines():
+        if line.startswith("block"):
+            blocks.append([])
+        elif line.startswith("  "):
+            blocks[-1].append(Line(line))
+        elif line.strip():
+            head.append(line)
+    return head, blocks
+
+
+def jumped(blocks):
+    """the blocks a jump goes to"""
+    return {int(line.operands[0]) for block in blocks for line in block if line.jump}
+
+
+def put_back(blocks, webs, variables, often, once, marks):
+    """(the blocks with the loads put back, None, None), or (None, the web of a register that has to be a variable's,
+    because no load explains what it is read for, None), or (None, None, (block, line)): there is a mark before that line.
+    marks: those known; often: also where a value that was only stored is read once more; once: x *= e has the address
+    of x only once"""
+    targets = jumped(blocks)
+    now, out, temporary = Registers(), [], {}
+    for number, block in enumerate(blocks):
+        if number + 1 in targets:                           # CNF_REGS_UNKNOWN
+            now = Registers()
+        out.append([])
+        new = out[-1]
+        for i, line in enumerate(block if block and block[-1].jump else [*block, None]):
+            if (number, i) in marks:
+                now = Registers()
+                new.append(None)
+            wanted = reads(line) if line else []
+            before = {r for r in wanted if webs.find((number, i, r)) in variables}
+            after = {r for r in writes(line) if webs.find((number, i, r, "new")) in variables} if line else set()
+            first = line.operands[0] if line and line.operands else ""
+            goes = number + 2 if line is None else int(line.operands[0]) if line.name == "jmp" else 0
+            if goes == len(blocks) and not blocks[-1] and line:
+                wanted = ["ax"]                             # a return
+            elif goes in targets:                           # an arm of ?: leaves a value for who goes on there
+                wanted = [r for r in webs.awaited(goes - 1) if r == "ax"]
+            for r in dict.fromkeys(wanted):
+                use = now.use.get(r, FRESH)
+                if r in VARIABLES or r in before or use == FRESH:
+                    continue
+                (size, held), at = (now.holds.get(r) or (None, None)), None
+                if held is None and r in now.stepped and now.stepped[r][1][0] == number:
+                    (size, held), (_, at) = now.stepped[r]
+                can = held is not None and (line is None or at is not None or not now.right_first(line, r)
+                                            and loaded(line, r, size, held, home(first) in after))
+                if once and can and r in inside(first) and twice(block, i):
+                    continue
+                if use == STORED and not (often and can):
+                    continue
+                if r != "ax" and held and home(now.plain.get(r, "")) and not any(r in inside(q) for q in line.operands):
+                    return None, webs.find((number, i, r)), None    # x = y in registers: it is x that is read
+                if can:
+                    load = Line(f"  {'lea' if size == 'lea' else 'mov_' + size} {r[0] + 'l' if size == 'b' else r}, {held}"
+                                if (size, held) != ("w", "0") else f"  xor_w {r}, {r}")
+                    load.given = False
+                    place = len(new) if at is None else at
+                    while line and at is None and place and new[place - 1]:
+                        if not goes_after(new[place - 1], line, r, block[i:]):
+                            break
+                        place -= 1
+                    new.insert(place, load)
+                    now.use[r] = FRESH
+                    temporary[id(load)] = {r} if home(held) in WORDS else set(), {r}
+                    if at is not None:                      # x++ as a value: x is read before
+                        now.stepped = {}
+                elif r in now.maybe and now.maybe[r][1] not in variables:
+                    return None, now.maybe[r][1], None
+                elif r != "ax" and goes != len(blocks):
+                    return None, webs.find((goes - 1, r) if goes else (number, i, r)), None
+            if line is None:
+                break
+            if line.kind == "mov" and line.operands[1] in ("ax", "al") and "ax" in now.plain:
+                r = home(line.operands[0])                  # a temporary would have been loaded without AX
+                if r in WORDS and r not in after:
+                    return None, webs.find((number, i, r, "new")), None
+            mark = marked(line, block[i + 1:], number, new, now, temporary,
+                          lambda later, r: webs.find((number, i + 1 + later, r)) in variables) if line else None
+            if mark is not None:
+                return None, None, (number, i - mark)
+            temporary[id(line)] = set(wanted) - before, set(writes(line)) - after
+            new.append(line)
+            if line.jump:
+                now.statement()
+            else:
+                now.step(line, before, after, (number, len(new) - 1))
+                copied(line, before, after, now, lambda *place: webs.find((number, i, *place)))
+    return out, None, None
+
+
+def marked(line, rest, number, new, now, temporary, is_variable):
+    """how many lines before this one the pass forgot what the registers held, or None if it did not.  The mark is where a
+    statement starts: no value waits there in a register or in the stack"""
+    if line.kind not in ("mov", "xor") or home(line.operands[0]) not in WORDS or line.operands[0][1] == "h":
+        return None
+    register, source = home(line.operands[0]), line.operands[1]
+    if line.kind == "xor":
+        source = "0" if source == line.operands[0] else None
+    if now.holds.get(register) != (line.size, source):
+        return None
+    waits, gone = set(), {register}
+    for n, later in enumerate(rest):                        # what is ready now and is read without another load
+        waits |= {r for r in reads(later) if r in WORDS and r not in gone and now.use.get(r) == FRESH
+                  and not is_variable(n, r)}
+        gone |= set(WORDS) if later.kind == "call" else set(writes(later))
+    depth = sum((earlier.kind == "push") - (earlier.kind == "pop") for earlier in new if earlier)
+    first = now.known[register]
+    back = 0
+    for k in range(len(new), -1, -1):
+        if not waits and depth <= 0:
+            return back
+        if k == 0 or new[k - 1] is None or first == (number, k - 1):
+            return None
+        earlier = new[k - 1]
+        needs, makes = temporary[id(earlier)]
+        waits = waits - makes | needs
+        depth -= (earlier.kind == "push") - (earlier.kind == "pop")
+        back += earlier.given
+
+
+def copied(line, before, after, now, web):
+    """mov r, q: if the value is wanted once more in the same register, the other one was a variable"""
+    if line.kind == "mov" and line.operands[0][1] != "h":
+        target, source = (home(operand) if operand in HOMES or operand in WORDS else None for operand in line.operands)
+        if target and source and target != source:
+            if target not in after and source == "ax":
+                now.maybe[source] = target, web(target, "new")
+            if source not in before and source != "ax":
+                now.maybe[target] = source, web(source)
+
+
+def twice(block, i):
+    """x *= e with x an element: its address serves for reading and for writing (cgoper.c:258)"""
+    line, n = block[i], i - 1
+    if line.kind != "mov" or home(line.operands[1]) not in ("ax", "dx"):
+        return False
+    while n >= 0 and block[n].kind not in ("imul", "idiv", "div"):
+        n -= 1
+    before = block[max(0, n - 6):max(0, n)]
+    return any(earlier.kind == "mov" and earlier.operands[1] == line.operands[0] for earlier in before)
+
+
+def saved(rest):
+    """what was pushed is taken back; or else it is an argument"""
+    depth = 0
+    for line in rest:
+        if line.kind == "push":
+            depth += 1
+        elif line.kind == "add" and line.operands[0] == "sp":
+            return False
+        elif line.kind == "pop":
+            if not depth:
+                return line.operands[0] != "cx"
+            depth -= 1
+    return False
+
+
+def goes_after(earlier, line, register, rest):
+    """earlier loads the other operand of the instruction: the first one was loaded before"""
+    if register != "bx" and "bx" in inside(line.operands[-1] if line.operands else "") and line.kind != "mov":
+        if earlier.text == "  mov_w bx, ax" or line.kind == "cmp" and "bx" in writes(earlier) and earlier.kind != "pop":
+            return register not in reads(earlier)           # x < a[i]: x, and then BX
+    if register == "bx" and len(line.operands) == 2 and any("bx" in inside(operand) for operand in line.operands):
+        if earlier.text == "  push ax" and line.kind == "mov" and "bx" in inside(line.operands[1]):
+            return saved(rest)                              # AX is pushed when it is needed for what BX points to
+        other = line.operands[0 if "bx" in inside(line.operands[1]) else 1]
+        if earlier.kind == "mov" and earlier.operands[0] == other and not inside(earlier.operands[1]):
+            return True                                     # *p = x and x + *p: p, and then x
+    if line.kind in ("idiv", "div") and register not in ("ax", "dx") and earlier.text in ("  cwd", "  xor_w dx, dx"):
+        return True                                         # the divisor is ready before DX
+    if earlier.kind not in ("mov", "xor") or home(earlier.operands[0]) in (None, register, *VARIABLES):
+        return False
+    source = earlier.operands[1]
+    other = home(earlier.operands[0])
+    if register in inside(source) or home(source) == register or line.kind in ("shl", "shr", "sar") and inside(source):
+        return False
+    if line.kind in ("shl", "shr", "sar"):
+        return other == "cx" and home(line.operands[1]) == "cx"
+    return line.kind in ("cwd", "imul", "idiv", "div") and (is_number(source) or earlier.kind == "xor")
+
+
+def parameters(blocks, webs):
+    """the registers the prologue loads with parameters that nothing else reads (EMIT_REGISTER_PARAM_MOVES)"""
+    places = [operand for block in blocks for line in block for operand in line.operands]
+    for i, line in enumerate(blocks[0]):
+        if not (line.kind == "mov" and home(line.operands[0]) in ("bx", "cx", "dx", *VARIABLES)
+                and line.operands[1].startswith("[bp+")):
+            return
+        if places.count(line.operands[1]) == 1:
+            yield webs.find((0, i, home(line.operands[0]), "new"))
+
+
+def written(head, blocks):
+    lines = list(head)
+    first, count = [], 0                                    # the number of each block, once the marked ones are divided
+    for block in blocks:
+        count += 1
+        first.append(count)
+        count += block.count(None)
+    count = 0
+    for block in blocks:
+        count += 1
+        lines.append(f"block {count}")
+        for line in block:
+            if line is None:
+                count += 1
+                lines.append(f"block {count}")
+            else:
+                lines.append(f"  {line.name} {first[int(line.operands[0]) - 1]}" if line.jump else line.text)
+    return "\n".join(lines) + "\n"
+
+
+def restored(text):
+    """the listings, the likeliest first"""
+    head, blocks = parse(text)
+    webs, seen = Webs(blocks), set()
+    given, others = set(parameters(blocks, webs)), set(webs.lasting(jumped(blocks)))
+    for often, first, once in ((True, given, False), (False, given, False), (True, given, True), (True, set(), False),
+                               (False, set(), False)):
+        variables, marks, out = others | first, set(), None
+        while out is None:
+            out, web, mark = put_back(blocks, webs, variables, often, once, marks)
+            if out is None and (web in variables or mark in marks):
+                break
+            if web:
+                variables.add(web)
+            if mark:
+                marks.add(mark)
+        if out is None:
+            continue
+        out = written(head, out)
+        if out not in seen:
+            seen.add(out)
+            yield out
+    if text not in seen:                                    # and none went
+        yield text
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 1:
+        sys.exit(__doc__)
+    sys.stdout.write(next(restored(sys.stdin.read())))
