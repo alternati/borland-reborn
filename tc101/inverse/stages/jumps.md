@@ -62,6 +62,8 @@ Everything is worked out from the visible blocks, once, and nothing is tried. `j
   `jumpopt.c:148` sends the jump on to `X`. The `while` that ends the body of an `if`, or starts that of a loop, is like that.
   It leaves no mark behind the jump, and `if (c) goto L;` does. The place is one whose `jmp` goes to `X` already, or else the
   nearest; before a loop, not where the `goto` would be the only jump to `X`, which would be moved to it (`:64`).
+  A conditional jump into a loop goes there too, when a `jmp` before the loop enters at the same place: no condition of a
+  C enters a loop half way.
 - **`if (c) goto L;`** is for when there is no such place. When the next block is only `jmp Y`, that would be a jump
   over a `jmp` turned round again: it is written `if (!c) goto Y; goto X;`.
 - **Something without code.** `5;` as a statement is an op that gives no instruction, and its block is not empty for

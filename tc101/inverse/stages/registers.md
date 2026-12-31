@@ -109,7 +109,8 @@ agree; an argument is pushed as a byte when the prototype says `char`, and only 
 pointer has its `CALL_REGS` after the pushes and before what makes the pointer (`cgcall.c:221`); the address of something in the
 frame needs a register (`flowblk.c:566`) and is marked as taken (`codenode.c:105`); blocks, scopes
 and labels are nested as statements are, and a loop has its three labels (`stmtc.c:494`, `608`, `661`: `continue`,
-`break` and the top).
+`break` and the top). A conditional jump goes to a label of its own `if` or loop, so it does not leave a block of the
+C, or enter one, half way (`stmtc.c:448`), and no jump enters a `?:`, `&&` or `||` from outside (`expressions.md`).
 
 It lets through some states that no C gives. They do not touch the choice of registers:
 

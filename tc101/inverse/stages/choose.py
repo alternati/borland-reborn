@@ -242,6 +242,8 @@ class Choice:
             if not registers or not self.first or self.first.declared or self.wrong:
                 break
             self.first.declared = True              # who should have had the first register that went astray
+        # a value was in SI or DI there: no variable had it
+        astray += sum(v.want >= SI and self.problem.taken(*v.scope.span) >> v.want & 1 for v in self.given if v.want is not None)
         self.wrong += astray
         self.excess = sum(min(v.uses, 20) for v in self.variables if v.want is None and v in self.given) / 4
 
@@ -314,6 +316,7 @@ class Problem:
     def __init__(self, pieces, regions, claims, size):
         self.pieces, self.regions, self.claims, self.size = pieces, regions, claims, size
         self.root = 0, max(regions.count - 1, 0)
+        self.masks = {}             # what taken() has given
         above = 0
         for piece in sorted((p for p in pieces if p.place[0] == "frame" and not p.parameter), key=lambda p: -p.place[1]):
             piece.big = piece.memory and max(above - piece.place[1], piece.least) > 10
@@ -328,9 +331,12 @@ class Problem:
                 self.places.setdefault(piece.place, []).append(number)
 
     def taken(self, lo, hi):
-        out = 0
-        for item in range(lo, hi + 1):
-            out |= self.claims[item]
+        out = self.masks.get((lo, hi))
+        if out is None:
+            out = 0
+            for item in range(lo, hi + 1):
+                out |= self.claims[item]
+            self.masks[lo, hi] = out
         return out
 
     def wide(self, blocks, inner):
@@ -379,9 +385,12 @@ class Problem:
                   for item in range(other.lo, other.hi + 1)}
         alone = [least, found[-1], self.regions.widest(*least, others)]
         found.append(alone[-1])
-        if piece.place[0] == "register" and piece.place[1] < SI:
-            bit = 1 << piece.place[1]
-            taken = {n for n, mask in enumerate(self.claims) if mask & bit}
+        bit = 1 << piece.place[1] if piece.place[0] == "register" else 0
+        taken = {n for n, mask in enumerate(self.claims) if mask & bit}
+        if bit and taken and piece.place[1] >= SI:
+            alone.append(self.regions.widest(*least, others | taken))
+            found.append(alone[-1])
+        elif bit and piece.place[1] < SI:
             found.append(self.regions.widest(*least, others | taken))
             found += self.enough(piece, least, taken)
             lo, hi = piece.lo, piece.hi             # with others of the register, while nothing else takes it

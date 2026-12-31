@@ -637,6 +637,11 @@ class State:
             self.starts.add(mark[1])
             must(self.blocks[other]["kind"] == LABEL and self.blocks[other]["first"] == mark[1]
                  and self.blocks[join]["first"] == mark[1], f"op {n}: the labels of the ?: were not made at op {mark[1]}")
+            for b, one in enumerate(self.blocks[1:], 1):        # nobody else has its labels (NEW_LABEL, cgexpr.c:312)
+                if one["kind"] == CODE and one["jump"]:
+                    begin, to = self.block_of[mark[1]], one["target"]
+                    must((begin <= b < join) == (begin < to <= join) and (to != join or b == block),
+                         f"block {b}: it jumps into the middle of an expression, or out of one")
             self.stack.append(("arm", mark[1], n, join))
             self.take(n)                        # by the second arm and by the join
             return n + 1
@@ -753,7 +758,7 @@ class State:
                          for n in marked)
             must(not marked or marked[-1] != numbers[-1] and enough <= len(numbers),        # while (1) and while (0) have two
                  f"block {marked[-1:]}: marked as a loop's label, and it is not one")
-        forward = []
+        forward, back = [], []
         for n, block in enumerate(blocks[1:], 1):
             if block["kind"] == CODE:
                 must(block["first"] in starts or block["count"], f"block {n}: it is empty in the middle of a tree")
@@ -770,6 +775,8 @@ class State:
                 forward.append((n, target))
             else:                               # a loop has three labels (stmtc.c:494, 608 and 661)
                 inside = [b for b in blocks[target + 1:n] if b["kind"] == LABEL]
+                back.append((target, max((b for b in range(target + 1, n) if blocks[b]["kind"] == LABEL
+                                          and blocks[b]["first"] == blocks[target]["first"]), default=n), n))
                 must(any(b["first"] == blocks[target]["first"] for b in inside),
                      f"block {n}: it jumps back, and the loop has no label for continue")
                 must(any(b["flags"] == 1 for b in [blocks[target], *inside])        # SET_BLOCK_1C_FLAG_1 (flowblk.c:481)
@@ -777,6 +784,11 @@ class State:
                      f"block {n}: it jumps back, and no label is marked as the loop's")
                 must(any(b["kind"] == LABEL and b["first"] == blocks[target]["first"] for b in blocks[n + 1:]),
                      f"block {n}: it jumps back, and the loop has no label for break")
+        for a, to in [*forward, *((n, top) for top, _, n in back)]:     # a condition jumps to its own statement's labels:
+            must(self.scope_of[a] == self.scope_of[to], f"block {a}: a conditional jump out of a block of the C, or into one")
+            for top, test, n in back:           # what leaves any other half way is a goto, with a jump of its own (stmtc.c:835)
+                must(not a < top < to <= n, f"block {a}: a conditional jump into a loop")
+                must(not top < a < test or to <= n, f"block {a}: a conditional jump out of a loop")
         for a, to in forward:                   # an if ends inside the if it is in; || jumps over what it need not test
             last = to - 1
             while blocks[last]["kind"] == LABEL:

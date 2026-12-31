@@ -1,13 +1,13 @@
 """From the bytes of a function to a C that TCC compiles into the same bytes.
 
-    python3 decomp.py -ms < code.txt          the text of fromcode.py, as undo.py --code reads it
+    python3 decomp.py -ms [-O] < code.txt     the text of fromcode.py, as undo.py --code reads it
 
 It writes a whole C file with one function.  The C is compiled and compared before it is
 written: the same bytes and the same fixups, the names aside.  When there is none, it ends with
 1 and says why in one line.  The last line of stderr is always "compilations N".
 
 How: undo.py gives a state A, the ops, blocks and variables that TCC's front end hands to the
-register stage.  Here they go back up: ops into expressions (the inverse of cgexpr.c, cgoper.c
+register stage; with -O it is O, the one before the jumps are changed, and is written alike.  Here they go back up: ops into expressions (the inverse of cgexpr.c, cgoper.c
 and cgcall.c), jumps into if, do and goto (the inverse of flowblk.c and stmtc.c).  Every rule
 has the place in tc101/port/src that is its reason.  expressions.md says what is not reached."""
 import re
@@ -31,7 +31,7 @@ FIELDS = {                                      # what else is known of an expre
     "scaled": "(x, 4) of x << 2, which can be an index", "loose": "the same, its constant not joined to those around",
     "near": "it has the address of a variable in it", "divided": "(x, '/=', y) of x / y made in the order of x /= y",
     "gathers": "the op whose constant TCC would move out of it", "inner": "the operands, when the second is a constant",
-    "pair": "the operands, when they are two chars", "alike": "the text of the same op with the other type",
+    "alike": "the text of the same op with the other type",
     "flip": "the condition denied, of a comparison used as a value", "wants": "the type of byte that keeps its constant",
     "copied": "x++ is copied in it, as only in a declaration, a return or a comma", "led": "a statement goes before the whole",
     "after": "x just set by a statement: (it as an expression, what it needs)", "direct": "the text with that in place of x"}
@@ -244,7 +244,7 @@ class Reader:
     # ---- the expressions
     def read(self):
         self.items, self.values, self.waiting = [], {}, []      # waiting: op numbers, and marks (a list) of LOST_REGS
-        self.pending, self.hard, self.set = [], [], (0, None, "", None)
+        self.pending, self.set = [], (0, None, "", None)
         self.marks()
         self.byte = False
         self.targets = {block["target"] for block in self.blocks[1:] if not block["kind"] and block["jump"]}
@@ -279,7 +279,7 @@ class Reader:
                     self.items.append(("if", self.test, block["target"]))
                 elif block["jump"] == 1 and not self.gone:
                     self.items.append(("goto", block["target"]))
-        if self.waiting or self.hard:
+        if self.waiting:
             raise Unread("a value that nobody uses")
         return self.items
 
@@ -330,20 +330,6 @@ class Reader:
         e.before, self.pending = self.pending + e.before, []
         e.start = n
         e.low = e.low or n
-        if len(self.hard) == 1 and e.after and self.hard[0][:-1].split(" ")[1:2] in (["+="], ["-="]):
-            # x = (y += z++): y += is taken out as it is, and z++ stays in it (HOIST_SIDE_EFFECTS)
-            text, asks = e.after
-            e.text = e.bare = text
-            e.need, e.own, e.op, e.after, self.hard = asks.need, asks.own, "=", None, []
-        elif self.hard and not self.ops[n]["flags"] & WRITTEN:
-            for said in reversed(self.hard):
-                e.text = e.bare = f"({said}, {e.text})"
-                e.need = needs(0, said.asks, e)
-            if e.after:                         # it can be the value of the assignment itself
-                e.direct = "(" + ", ".join([*self.hard[:-1], e.after[0]]) + ")"
-            e.own, e.op = 0, "word" if e.after else "comma"
-            e.value = e.place = e.base = e.scaled = e.loose = e.inner = e.gathers = None
-            self.hard = []
         self.values[n] = e
         self.waiting.append(n)
 
@@ -390,10 +376,11 @@ class Reader:
             if op == "=":
                 said.sets, self.target = self.target, None
             # x = y++ alone is x = y and y up (HOIST_SIDE_EFFECTS, constfld.c:91).  This one gave a value to a variable
-            # where it is declared, or it was the left side of a comma
-            if e.copied and not self.declared(said) and n < self.last:
-                self.hard.append(said)
-                return
+            # where it is declared.  In a ?: that is known, y++ stays: it is looked for before the ?: is folded (:43)
+            if e.copied and not self.declared(said):
+                sure = Said(f"1 ? (void){text} : (void)0")
+                sure.asks, sure.sets = said.asks, said.sets
+                said = sure
             self.say(said)
 
     def flush(self, e):
@@ -409,7 +396,7 @@ class Reader:
             text, kind = self.variable(op, size)
             after = None
             if size == "W" and self.block["first"] <= self.set[0] < n and self.key(n) == self.set[1] \
-                    and all(op["name"][:4] in ("VAR_", "IND_") for op in self.ops[self.set[0] + 1:n]):
+                    and not any(op["flags"] & IN_PLACE for op in self.ops[self.set[0] + 1:n]):
                 after = self.set[2:]
             self.make(n, text, kind, "word" if size == "W" else "", carried=[], after=after)
         elif name == "ADDR_OFF":
@@ -465,17 +452,19 @@ class Reader:
             test, (one, first), (two, second) = mark["test"], mark["arms"][0], mark["arms"][1]
             kind = "u" if "u" in (first.kind, second.kind) else \
                 first.kind if first.kind == second.kind and first.kind in "cb" else "i"
+            if first.op == second.op == "wide":         # of two chars the whole would be a char, made an int after it
+                one = "(int)" + one
             text = f"({test} ? {one} : {two})"
             truth = [self.ops[self.ops[op[side]]["left"]] for side in ("left", "right")]
             # a comparison as a value is ?1:0 of ints, whoever uses it (cgexpr.c:500)
             whole = [(arm["name"], arm.get("low")) for arm in truth] == [("CONST_W", 1), ("CONST_W", 0)]
-            choice = E("", "", 0, need=needs(1, first, second), own=1)
+            choice, bare = E("", "", 0, need=needs(1, first, second), own=1), f"({test} ? {' : '.join(mark['bare'])})"
             asks = mark["asks"]
             if whole:                           # c ? 1 : 0 needs what a ?: does, and c what a comparison
                 more = {"other": [(text, needs(0, asks, choice), "i", 0)], "flip": mark["flip"]}
                 text = test
             else:
-                more = {}
+                more = {"bare": bare}
             self.make(n, text, kind, "?", mark["before"], mark["low"], **more,
                       need=asks.need if whole else needs(0, asks, choice), own=1 if whole else 0)
         elif base == "IND":
@@ -593,12 +582,11 @@ class Reader:
             one, two = (a.text, b.text) if size == "W" else (a.bare, b.bare)
             if size == "B" and inner:           # of bytes the conversion is dropped first: the C had a op (1 op b)
                 one, two = f"((unsigned){inner[0]})", f"({inner[1]} {SIGN[base]} {plain.bare})"
-        if size == "W" and a.pair and a.op == base and b.value is not None:
-            # (x op y) op 1 would be done in bytes; as (x op 1) op y it is put in this order later (constfld.c:663)
-            one, two = f"({a.pair[0]} {SIGN[base]} {two})", a.pair[1]
+        if size == "W" and a.op == b.op == "wide" and base in ("AND", "OR", "XOR"):
+            one = f"({one} + 0)"                # it would be done in bytes (NARROWEST_EXPR_KIND, exprmake.c:320)
         gathers = group if b.value is not None or base == "SUB" and a.value is not None else None
         if size == "B" and b.value is not None and base in ("ADD", "SUB") and b.value < 256:
-            two = f"{b.value}U" if base == "SUB" else str(b.value)      # x + -1 is a DEC, x + 255 is not
+            two = f"{b.value or 256}U" if base == "SUB" else str(b.value)      # x + -1 is a DEC, x + 255 is not
         if b.value == 0 and (size == "B" or base[:2] in ("SH", "SA")) and base[:3] != "SUB":
             two = b.bare = "256"                # x + 0 and x << 0 are dropped: it is the low byte of another number
         if base in ("ADD", "SUB") and size == "W":
@@ -654,11 +642,10 @@ class Reader:
         if self.settle(n, own, a, b):
             return self.binary(n, base, size, a, b)
         wants = a.wants or b.wants
-        if size == "B" and b.value is not None and (base == "SUB" or base == "ADD" and b.value > 127):
+        if size == "B" and b.value and (base == "SUB" or base == "ADD" and b.value > 127):
             wants = "b" if b.value < 256 else "c"       # of a signed char x - 7 is x + -7, and x + 255 is x + -1
-        pair = (one, two) if size == "W" and a.op == b.op == "wide" and base in ("AND", "OR", "XOR") else None
         # x + 256 of a char is x + 0, that is dropped, but not in the value of a declaration
-        more = {"pair": pair, "need": needs(own, a, b), "own": own, "wants": wants, "gathers": gathers}
+        more = {"need": needs(own, a, b), "own": own, "wants": wants, "gathers": gathers}
         more["copied"] = size == "B" and b.value == 0 and base in ("ADD", "SUB", "OR", "XOR")
         if gathers and b.value is not None and base != "SUB":
             more["inner"] = (one, two)
@@ -788,6 +775,8 @@ class Reader:
             if {op["left"], op["right"]} <= {w for w in self.waiting if isinstance(w, int)} else False
         a, b = self.take(op["left"], op["right"])
         sign = "%" if "REM" in name else "/"
+        if a.value is not None and b.value is not None:
+            self.firm(a)
         if name[0] == "I":
             one, two, kind = *(cast(e, "i") if e.kind == "u" else e.text for e in (a, b)), "i"
         else:
@@ -839,7 +828,8 @@ class Reader:
         if how and a.place:
             kind = ("c" if how == "I" else "b") if size == "B" else "i" if how == "I" else "u"
             a = E(cast(a, kind), a.kind, a.first, need=a.need, own=a.own)
-        self.make(m, f"({a.text} {sign} {b.text})", a.kind, "=", need=needs(2 if size == "W" else 1, a, b), own=2 if size == "W" else 1)
+        by = cast(b, a.kind) if size == "B" and b.kind in "iu" and a.kind in "cb" and b.value is None else b.text
+        self.make(m, f"({a.text} {sign} {by})", a.kind, "=", need=needs(2 if size == "W" else 1, a, b), own=2 if size == "W" else 1)
         return m + 1
 
     def assign(self, n, left, right, sign, base="", both=None):
@@ -859,9 +849,9 @@ class Reader:
                 raise Unread("a variable that is a pointer and is not")
         if not step and size == "W" and sign != "=" and kind == "i" and b.kind == "u" and base not in ("SHL", "SHR", "SAR"):
             value = cast(b, "i")                # of two types it is x = x op y (EXPAND_COMPOUND_ASSIGN, exprmake.c:195)
-        if base in ("SHR", "SAR") and a.place:
-            kind = {"SHR": "u", "SAR": "i"}[base] if self.ops[n]["name"][-1] == "W" else {"SHR": "b", "SAR": "c"}[base]
-            place = f"*({TYPES[kind]} *){a.place}"
+        if base in ("SHR", "SAR") and (a.place or kind != ("ui" if size == "W" else "bc")[base == "SAR"]):
+            kind = ("ui" if size == "W" else "bc")[base == "SAR"]
+            place = f"*({TYPES[kind]} *){a.place or '&' + place}"
         if sign == "=" and b.divided and b.divided[0] == a.text:        # made in the order of x /= y (EXPAND_COMPOUND_ASSIGN, exprmake.c:195)
             sign, value = b.divided[1:]
         if (size == "B" or base[:2] in ("SH", "SA")) and b.op == "word":
@@ -879,10 +869,8 @@ class Reader:
         text = f"({place} {sign} {value})"
         if base in ("ADD", "SUB") and value == "1":     # of bytes, only x++ and x-- are done in place (cgexpr.c:977)
             text = f"{SIGN[base] * 2}{place}" if self.ops[n]["flags"] & USED else f"({place}){SIGN[base] * 2}"
-        # ++x and x += y of a variable are taken out of a statement as x++ is, but before it (constfld.c:91); in
-        # y = (x += 3) the bytes are the same
-        given = any(later["name"][:4] == "MOV_" and later["right"] == n for later in self.ops[n + 1:n + 3])
-        inner = self.ops[n]["flags"] & USED and base in ("ADD", "SUB") and "var" in op and not given
+        # ++x and x += y of a variable are taken out of a statement as x++ is, but before it (constfld.c:91)
+        inner = self.ops[n]["flags"] & USED and base in ("ADD", "SUB") and "var" in op
         copied = a.copied or b.copied or bool(inner)
         self.target = (op["var"], value) if "var" in op and sign == "=" and not op["offset"] else None
         self.make(n, text if not step else f"((int){text})" if self.ops[n]["flags"] & USED else text, kind, "=",
@@ -900,7 +888,7 @@ class Reader:
         inside = self.items[mark["from"]:]
         del self.items[mark["from"]:]
         if "test" not in mark:
-            last = max((i for i, item in enumerate(inside) if item[0] == "if"), default=-1)
+            last = max((i for i, item in enumerate(inside) if item[0] in ("if", "goto")), default=-1)
             before = [item[1] for item in inside[last + 1:] if item[0] == "do"]
             alternate = self.number + 1
             test = one_test(inside[:following(inside, last + 1)], alternate)
@@ -912,7 +900,12 @@ class Reader:
             if any(item[0] not in ("do", "label") for item in inside):
                 raise Unread(f"op {n}: jumps in the arm of a ?:")
         before += self.carried
-        mark["arms"].append(("(" + ", ".join([*before, e.text]) + ")" if before else e.text, e))
+        text = "(" + ", ".join([*before, e.text]) + ")" if before else e.text
+        mark["arms"].append((text, e))
+        # where a byte is wanted a variable is read again, and the value of an assignment is not (exprmake.c:268)
+        given = before and e.after and before[-1] == e.after[0][1:-1]
+        mark.setdefault("bare", []).append("(" + ", ".join([*before[:-1], e.after[0]]) + ")" if given else
+                                           e.bare if e.op == "?" and not before else text)
 
 
 def pointer(step, more=""):
@@ -931,7 +924,7 @@ def join(items, everything=False):
         tests = [i for i, item in enumerate(items) if item[0] == "if"]
         for i, j in zip(tests, tests[1:]):
             between = items[i + 1:j]
-            if any(item[0] != "do" for item in between):
+            if any(item[0] != "do" or item[1][:7] == "return " for item in between):
                 continue
             (_, x, to), (_, y, there) = items[i], items[j]
             after = {items[k][1] for k in range(j + 1, following(items, j + 1))}
@@ -979,7 +972,7 @@ def led(test, before):
 
 
 def following(items, i):
-    while i < len(items) and items[i][0] == "label":
+    while i < len(items) and items[i][0] in ("label", "mark"):
         i += 1
     return i
 
@@ -1028,9 +1021,9 @@ def layout(items, end):
             continue
         at = where[item[2]]
         low = high = at                         # places with no code between them are the same place
-        while low and items[low - 1][0] in ("label", "open", "close"):
+        while low and items[low - 1][0] in ("label", "mark", "open", "close"):
             low -= 1
-        while high < len(items) and items[high][0] in ("label", "open", "close"):
+        while high < len(items) and items[high][0] in ("label", "mark", "open", "close"):
             high += 1
         same = [k for k in range(low, high + 1) if inside[k] == inside[i]]
         if same:
@@ -1064,14 +1057,20 @@ def crossed(items, end, loose):
             items[at] = ("jump", *items[at][1:])
 
 
-def nest(items, end, loose=0):
+def nest(items, end, loose=0, marks=False):
     """jumps into if and do: a test that jumps on is the if of what it jumps over; one that jumps back is
-    the while of a do (stmtc.c:494-661).  The rest is goto"""
-    items = join(one_label(items))
+    the while of a do (stmtc.c:494-661).  The rest is goto.  marks: the labels nobody jumps to are written too"""
+    items = one_label(items)
+    if marks:
+        used = {item[-1] for item in items if item[0] in ("if", "goto")}
+        items = [("mark", item[1]) if item[0] == "label" and item[1] not in used else item for item in items]
+    items = join(items)
     if loose:
         items = crossed(items, end, loose)
     opens, closes = layout(items, end)
     labels = {item[-1] for item in items if item[0] in ("goto", "jump")}
+    if labels - {item[1] for item in items if item[0] == "label"} - {end}:
+        raise Unread("a jump into the middle of an expression")
     out, depth = [], 1
 
     def line(text):
@@ -1086,6 +1085,8 @@ def nest(items, end, loose=0):
             depth += 1
         if item[0] == "label" and item[1] in labels:
             line(f"L{item[1]}:;")
+        elif item[0] == "mark":
+            line(f"L{item[1]}:;")
         elif item[0] == "do" and getattr(item[1], "initial", False):
             continue
         elif item[0] == "do":
@@ -1093,7 +1094,16 @@ def nest(items, end, loose=0):
         elif item[0] == "goto":
             line("return;" if item[1] == end else f"goto L{item[1]};")
         elif item[0] == "jump":
-            line(f"if {item[1].text()} " + ("return;" if item[2] == end else f"goto L{item[2]};"))
+            after = next((one for one in items[i + 1:] if one[0] not in ("label", "open", "close")), ("end",))
+            before = next((one for one in reversed(items[:i]) if one[0] not in ("open", "close")), ("end",))
+            to = ["return;" if one == end else f"goto L{one};" for one in (item[2], after[-1])]
+            if before[0] == "goto" or before[0] == "do" and before[1][:7] == "return ":     # nobody comes here: only that a jump refers to its target counts
+                line(f"5; {to[0]}")
+            elif after[0] == "goto":            # if (x) goto y; before a jump would have both turned round (jumpopt.c:197)
+                line(f"if {item[1].text(False)} {to[1]}")
+                line(to[0])
+            else:
+                line(f"if {item[1].text()} {to[0]}")
         elif item[0] == "open":
             line("{")
             depth += 1
@@ -1112,11 +1122,11 @@ def nest(items, end, loose=0):
 
 
 # ---------------------------------------------------------------- the whole C
-def write(state, about, loose=0):
+def write(state, about, loose=0, marks=False):
     """the C of a state.  about (undo.About): the sizes of the arrays in the frame, the prototypes and the type of the
     function, which the state does not hold"""
     reader = Reader(state)
-    body = nest(reader.read(), reader.end, loose)
+    body = nest(reader.read(), reader.end, loose, marks)
     outside, parameters, inside = [], [], {}
     for v, var in enumerate(reader.vars[1:], 1):
         name, kind, where = reader.name(v), var["type_kind"], var["symbol_kind"]
@@ -1176,29 +1186,42 @@ class Asked(undo.AskedForCode):
 
 
 def decompile(text, options, asked):
-    _, state, about = undo.answer(fromcode.listing(text), undo.op_codes(), asked)
-    for source in options_of(state, about):
+    listing = fromcode.listing(text)
+    if "-O" in options:
+        listing = undo.before_the_passes(listing)
+    _, state, about = undo.answer(listing, undo.op_codes(), asked, "-O" in options)
+    for source in options_of(state, about, "-O" in options):
         if asked.compiles(source):
             return source
     raise Unread("the C gives other bytes" if asked.good else "undo.py has no state that gives the bytes")
 
 
-def options_of(state, about):
-    """the C to try, in order.  There is more than one only when two jumps cross"""
+def options_of(state, about, optimized=False):
+    """the C to try, in order.  There is more than one only when two jumps cross, and with -O when a label that nobody
+    jumps to parts two blocks: they are moved and taken out one by one (jumpopt.c:64 and 152)"""
     try:
-        yield write(state, about)
+        plain = write(state, about)
+        yield plain
+        loose = 0
     except Crossed:
         for loose in 1, 2, 3:
-            yield write(state, about, loose)
+            plain = write(state, about, loose)
+            yield plain
+        loose = 1
+    if optimized:
+        marked = write(state, about, loose, True)
+        if marked != plain:
+            yield marked
 
 
 def main():
-    if sys.argv[1:] not in (["-ms"], ["-ms", "-c"], ["-c", "-ms"]):
+    options = [option for option in sys.argv[1:] if option != "-c"]
+    if sorted(options) not in (["-ms"], ["-O", "-ms"]):
         sys.exit(__doc__)
     text = sys.stdin.read()
-    asked = Asked(text, ["-ms"])
+    asked = Asked(text, options)
     try:
-        source, why = decompile(text, ["-ms"], asked), None
+        source, why = decompile(text, options, asked), None
     except (Unread, undo.Unread, fromcode.Unread) as error:
         source, why = "", str(error)
     except Exception as error:                  # a form nobody wrote a rule for

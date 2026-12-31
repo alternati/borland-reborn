@@ -5,12 +5,12 @@ state as text, and start it from such a text. A program that undoes one pass can
 checked against that pass alone: give TCC the state it found and see whether the rest comes out
 the same.
 
-**How far `decomp.py`, from the bytes to a C, goes today.** Only the small model (`-ms`) without `-O`; `int`,
+**How far `decomp.py`, from the bytes to a C, goes today.** Only the small model (`-ms`), with and without `-O`; `int`,
 `unsigned`, `char`, near pointers and what is reached through them, arrays also in the frame, near calls, also through
-pointers. Not tried at all: `long`, floating point, `far`, `switch`, strings, bit-fields, structs by value, and `-O`:
-with it `undo.py` gets to a state, and no program to a C. On functions made at random and not seen before it gives the
-exact bytes for 988 of 1000 of the thirteen kinds it was made with and 584 of 600 of six other kinds, 1572 of 1600
-together. They are generated functions, not programs. `expressions.md` has the rest.
+pointers. Not tried at all: `long`, floating point, `far`, `switch`, strings, bit-fields, structs by value. On functions
+made at random and not seen before it gives the exact bytes for 988 of 1000 of the thirteen kinds it was made with and
+584 of 600 of six other kinds; with `-O`, for 970 of 1000, 579 of 600, and 387 of 400 of four kinds made for `-O`.
+They are generated functions, not programs. `expressions.md` has the rest.
 
 The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriver.c:30`):
 
@@ -37,11 +37,11 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `loads.py` | undoes the last pass of `-O`, the loads it drops: a listing in, listings with them out, the likeliest first (`after.md`) |
 | `fromcode.py` | the visible file from the bytes and the fixups of an object file, for when no state is known |
 | `undotest.py` | the test of these, part of `make check` |
-| `decomp.py` | from the bytes and the fixups to a C with the same ones, through `undo.py`: a trial, only `-ms` (`expressions.md`) |
+| `decomp.py` | from the bytes and the fixups to a C with the same ones, through `undo.py`: a trial, only `-ms` and `-ms -O` (`expressions.md`) |
 | `decomptest.py` | its test, part of `make check` |
 
 `registers.md` is about the registers, `jumps.md` about what `-O` does before state A, and `after.md` about what it does
-after B and how far `undo.py` goes from the bytes alone. `expressions.md` is about the way from state A to a C.
+after B and how far `undo.py` goes from the bytes alone. `expressions.md` is about the way from state A or O to a C.
 
 ```sh
 python3 stages/states.py show -- -ms -O -- T.C          # the states of T.C's functions, op names added
@@ -62,17 +62,18 @@ apart and only counted, so they say more.
 
 | `undo.py` starts from | options | first 1500 | other 500 | 1500 not seen |
 |---|---|---|---|---|
-| the visible B, the choice of registers | `-ms` | 1492 | 489 | 1483 |
-| | `-ms -O` | 1469 | 472 | 1458 |
-| the bytes, `--code` | `-ms` | 1492 | 489 | 1478 |
+| the visible B, the choice of registers | `-ms` | 1494 | 489 | 1483 |
+| | `-ms -O` | 1471 | 472 | 1458 |
+| the bytes, `--code` | `-ms` | 1494 | 489 | 1478 |
 | | `-ms -O` | 1479 | 476 | 1469 |
 
 The last column was counted before `undo.py` knew the address of a local, arrays in the frame and calls through a
 pointer, and its upper two before `loads.py` and `tails.py`. The causes of the rest are in `after.md` and `jumps.md`.
 
-| `decomp.py`, from the bytes to a C | options | 1000 of the thirteen kinds, not seen | 600 of six other kinds, not seen |
-|---|---|---|---|
-| | `-ms` | 988 | 584 |
+| `decomp.py`, from the bytes to a C | options | 1000 of the thirteen kinds, not seen | 600 of six other kinds, not seen | 400 of four kinds made for `-O`, not seen |
+|---|---|---|---|---|
+| | `-ms` | 988 | 584 | |
+| | `-ms -O` | 970 | 579 | 387 |
 
 ## The text of a state
 

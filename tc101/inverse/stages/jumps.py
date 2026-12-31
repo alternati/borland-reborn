@@ -175,6 +175,12 @@ def straight(items, blocks, kinds, inverse, frame):
     silent = graph.silent()
     kept, round_ = graph.references(frame["ends"])
     gotos, chained = crossed(items, graph)
+    tops = {item.target for item in items if isinstance(item, Jump) and item.kind > 1 and item.target <= item.at}
+    for item in items:                          # a loop entered by a jmp to its second statement: no condition goes there
+        if (isinstance(item, Jump) and item.kind > 1 and item.at < item.target != last and item.target in tops
+                and graph.kind[item.target - 1] == 1 and graph.target[item.target - 1] == item.target
+                and item not in gotos and item not in chained):
+            chained[item] = item.target - 1     # but to a goto before it, a jump to a jump (jumpopt.c:148)
     out, waits, block = [], [], None
 
     def go(target, at, time):

@@ -2,13 +2,13 @@
 
 `undo.py` ends at a state A: ops, blocks and variables, and beside it the sizes of the arrays in the frame, the
 prototypes that say `char` and the type of the function. `decomp.py` goes on to a C file, and gives it only after TCC
-has compiled it into the same bytes and the same fixups. It is a trial of the way, only with `-ms` and without `-O`.
+has compiled it into the same bytes and the same fixups. It is a trial of the way, only with `-ms` and `-ms -O`.
 The C is ugly: every pointer is an `int`, memory is `*(int *)(x + 4)`, an array in the frame is `char m8[8]`, and
 there are `goto`s.
 
 ```sh
 python3 stages/fromcode.py of T.OBJ > code.txt
-python3 stages/decomp.py -ms < code.txt         # the C, or a reason and exit code 1; "compilations N" on stderr
+python3 stages/decomp.py -ms [-O] < code.txt    # the C, or a reason and exit code 1; "compilations N" on stderr
 ```
 
 ## How
@@ -24,7 +24,9 @@ tree *before* it makes the ops, and to write the tree that ends as the one in th
 - **Constants say where a conversion was.** `x - 7` of `int`s is made `x + -7` (simplify.c:512), and constants of one type
   are gathered (`REASSOCIATE_OPERANDS`, constfld.c:663). One that was not is of another type.
 - **`x++` has two forms.** In a statement it goes after it, and `++x` and `x += y` before it (`HOIST_SIDE_EFFECTS`,
-  constfld.c:91). In a `return`, a condition or the value of a declaration they stay where they are.
+  constfld.c:91). In a `return`, a condition or the value of a declaration they stay where they are, and so they do
+  inside a `?:`. That is looked at before the `?:` is folded (constfld.c:43), so `1 ? (void)(x = y++) : (void)0;` is a
+  statement that keeps its `y++`.
 - **A char goes down** into the tree that makes it (`RETYPE_EXPR_TREE`, exprmake.c:268).
 
 This is worked out, not tried. There are several texts to choose from only when two jumps cross: then one of them is an
@@ -32,7 +34,7 @@ This is worked out, not tried. There are several texts to choose from only when 
 
 ## How far it goes
 
-1600 functions made at random, not seen before and counted once, when the programs were done. The first 1000 are of
+Without `-O`. 1600 functions made at random, not seen before and counted once, when the programs were done. The first 1000 are of
 the thirteen kinds that `undo.py` was made with. The other 600 have commas, conversions, nested `?:`, `break`, fields,
 calls through pointers, the address of locals and arrays in the frame. All compilations count, those of `undo.py` too,
 12 at most.
@@ -68,7 +70,8 @@ Why the rest do not:
 **The C.** In 5 of the 8 `x = y++`, or a `+ 0` in a `char`, stood in the declaration of a variable of an inner block,
 where TCC does not take the `++` out nor drop the 0; `undo.py` had put the variable in the block around it, and there
 it cannot be written as a declaration. The others are one each: a `%=` of a `char` made in a word, a copy of a
-variable through AX, and a jump that left code out.
+variable through AX, and a jump that left code out. The 5 are written with a `?:` now. The same 1600 again, after the
+work on `-O` and so no longer new: 992 and 590.
 
 **The state.** In 15 of the 20 TCC refused every answer, 12 or fewer. One has no choice of variables, one ran out of
 the pieces that may be placed, and three were not read: two load a parameter where no variable is, and one seems to
@@ -78,6 +81,45 @@ call into a variable. Of all 28, 26 come out from TCC's own state.
 so, and only the order of the operands of a sum says it; `~(x - 7)` in a `char` is another. To do it for all the
 function at once every expression would have to say which types it allows, and today it gives one text. It is not
 done.
+
+## With `-O`
+
+State O, the one before the jumps are changed (`jumps.md`), has the ops and the blocks of A, and `decomp.py` writes its C
+with the same code; only the jumps that cross asked for more, as told below. What `undo.py` puts there for the passes, `if (c) goto L;`, `5;` and
+dead `goto`s, is C already. Three sets of functions, not seen before and counted once, 12 compilations at most:
+
+| | 1000 of the thirteen kinds | 600 of the six | 400 of four made for `-O` |
+|---|---|---|---|
+| comes out | 970 | 579 | 387 |
+| at the first C | 959 | 560 | 371 |
+| after choosing | 11 | 19 | 16 |
+| does not come out | 30 | 21 | 13 |
+| of these, the state found gives other bytes, or none was found | 26 | 16 | 11 |
+| the state gives the bytes, the C does not | 4 | 5 | 2 |
+| from TCC's own state O, of all | 999 | 598 | 400 |
+
+The four kinds are for loads, joined tails, functions that call themselves and all of it. The longest took 57.6 s. Of the 53
+without a good state, 31 ended at the 12 compilations, 9 ran out of the pieces that may be placed, in 7 TCC refused every
+answer there was, and 6 were not read: `undo.py` has two passes more to go back over. In the 11 others nothing shows that the
+state has no C. Two have in a `?:` what is not written yet; in the rest the C makes an expression in other registers or in
+another width, keeps another variable in a register, leaves out a `+ 0`, or is refused by TCC (one).
+
+**Has every O a C?** Not every one that can be written down. The jumps of true states O were changed at random, up to 13
+in one, and TCC was started from them. Two kinds have no C, and `possible.py` refuses them now:
+
+| No C leaves | Why | Seen with |
+|---|---|---|
+| a jump from outside into the middle of an expression, an arm of `?:` or the end of `&&` and `\|\|` | the labels there are made by the expression (`NEW_LABEL`, cgexpr.c:312, flowblk.c:221) and only its condition gets them. A `goto` gets the label of a statement (stmtc.c:848) | `if (x) g = 1; return x > 3 ? h : 5;` with the jump of the `if` sent to the 5 |
+| a conditional jump that goes out of a block, or into one, other than from the test of an `if` or a loop | a condition only jumps to the ends of its own `if` or loop (stmtc.c:448). `if (c) goto L;`, `break` and `continue` are a jump over a `jmp` (`EMIT_JUMP`, stmtc.c:769, 783 and 835) | `while (x) { if (g) break; x--; }`: two jumps, never one |
+
+The second kind has a C with the same bytes all the same: `OPTIMIZE_JUMPS` makes one jump of the two (jumpopt.c:197). In
+two places it does not, and there the C is another. Before a `goto Y;` it is `if (!c) goto Y; goto X;`, since the jump over
+the `jmp` would go on to `Y` first (`:148`). Where nobody comes it is `5; goto X;`: the jump goes out and only its
+reference on `X` stays (`:128`).
+
+Of the states that `possible.py` accepts and that give other code than before the change, 5051 of 5055 have a C with
+that same code. The other 4 are two functions with an expression that does not come out with their own jumps either.
+`crossjmp.c` comes after B, so it has no part in this.
 
 ## What the state does not say
 
@@ -99,4 +141,4 @@ These functions never touch, so nothing is known about it:
 - `cgoper.c`: 32-bit values and their helpers, far and huge pointers, copies of structs, pseudo-registers;
 - `cgexpr.c`: `long`, `float` and `double` (8087 code), bit-fields, a `?:` without a value (refused);
 - `cgcall.c`: arguments wider than a word, structs by value, `pascal`, far calls;
-- `switch`, strings, `static`, the other memory models and `-O`.
+- `switch`, strings, `static` and the other memory models.

@@ -914,7 +914,8 @@ class Reader:
             self.made_part(held.node)
             self.pending.append((held.web, held.time, self.time, held.node))
         node = held.node
-        if register.size == "b" and node.size == "w" and node.kind in PUSHED:
+        if register.size == "b" and node.size == "w" and node.kind in PUSHED and not (
+                node.kind == "SUB" and node.kids[1].kind != "CONST"):       # of two pointers it stays a word's
             raise IsVariable(held.blame(home))
         return node
 
@@ -1055,8 +1056,14 @@ class Reader:
         self.put(target, node, key=source.key() if isinstance(source, Mem) else ("r", source.home)
                  if isinstance(source, Reg) else None)
         self.held[target.home].loaded = not isinstance(source, (int, tuple)) and (target.home == AX or self.busy(AX))
-        if self.valued:
+        if self.valued or target.home == BX and isinstance(source, Reg) and source.home in (SI, DI) and self.only_address():
             self.assigned(self.held[target.home], self.items)
+
+    def only_address(self):
+        """BX is only the address of something: of *p that is SI or DI itself, and of *++p it is BX"""
+        uses = self.webs.uses_of.get((self.b, self.i, BX), [])
+        return bool(uses) and all(any(isinstance(operand, Mem) and operand.registers == ("bx",)
+                                      for operand in self.blocks[b][i].operands) for b, i, *_ in uses)
 
     def through(self, value, source, only=None):
         """value, which came in register source to an instruction that could have had it without: with -O it is
@@ -1419,9 +1426,9 @@ class Reader:
         in_place = not isinstance(first, Reg) or self.is_var_register(first)
         kind = {"inc": "ADD", "dec": "SUB"}.get(name, name.upper())
         if name in ("inc", "dec"):
-            value = line.repeat if in_place or name == "inc" else -line.repeat & 0xFFFF
-            if not in_place:
-                kind = "ADD"                    # x - c is x + -c (simplify.c:512)
+            value = line.repeat if in_place or name == "inc" or line.repeat == 2 else -line.repeat & 0xFFFF
+            if not in_place and line.repeat < 2:
+                kind = "ADD"                    # x - c is x + -c (simplify.c:512); x + -2 is an ADD (emitinsn.c:228)
             source = Node("CONST", size, value=value)
         elif name in ("shl", "shr", "sar"):
             source = Node("CONST", "b", value=line.repeat) if isinstance(second, int) else None
@@ -1439,6 +1446,10 @@ class Reader:
                 source = Node("CONST", size, value=second)
             target = self.operand(first, size, define=True) if not isinstance(first, Reg) else \
                 self.variable(Reg(first.home, size if first.number < 8 else "w"), define=True)
+            if name in ("inc", "dec") and target.kind == "VAR" and self.items and isinstance(self.items[-1], Node):
+                for node in nodes_of(self.items[-1]):   # it may be the x-- of what was said before: x counts a register
+                    if node.kind == "VAR" and node.place == target.place and not getattr(node, "set", False):      # (HOIST_SIDE_EFFECTS)
+                        node.stepped = True
             return self.root(Node("OPSET", size, target, source, op=kind,
                                   key=first.key() if isinstance(first, Mem) else ("r", first.home)))
         if source is None:
@@ -1541,7 +1552,7 @@ def need(node, leaf=0):
 
 def need_of_value(node, kids, own, leaf):
     if node.kind in ("VAR", "CONST"):
-        return 0
+        return int(leaf and getattr(node, "stepped", False))
     if node.kind == "ADDR":
         return leaf or own
     if node.kind == "SHL" and not leaf:
@@ -2317,7 +2328,7 @@ class Function:
                 if block[i].name in ("div", "idiv"):
                     lost = lost | {DX}          # that of bytes too
                 for r in defs | lost:
-                    if r < SI and not (r in defs and reader.is_variable(reader.webs.of_def(b, i, r))):
+                    if (r < SI or r in defs) and not (r in defs and reader.is_variable(reader.webs.of_def(b, i, r))):
                         out[item] |= 1 << r
         return out
 
@@ -2414,6 +2425,7 @@ def before_the_passes(text):
 
 
 READINGS, RUNS = 60, 12                         # how many are looked at, and how often TCC is asked
+ASKING = 4                                      # what it counts to ask it, when several texts take turns
 WORK = 1500000                                  # pieces placed in all, some 20 s; twice what an answer has needed
 OBJECTS = 50000                                 # the same for a way to divide the frame that is not the only one
 
@@ -2428,21 +2440,24 @@ def answer(text, codes, matches=None, optimized=False):
     text: the visible file, or several that could be it, the likeliest first.  matches(source, state) asks TCC, and
     without it the first answer is given"""
     texts = [text] if isinstance(text, str) else text
+    work = [WORK]                               # for all the texts together
     first, runs = None, 0
     failure = None
 
     def answers():
         nonlocal failure
-        waiting = [answers_of(text) for text in texts]
-        while waiting:                          # one of each in turn, for a wrong text can have many answers
-            for turn in list(waiting):
-                try:
-                    yield next(turn)
-                except StopIteration:
-                    waiting.remove(turn)
-                except Unread as error:
-                    failure = failure or error
-                    waiting.remove(turn)
+        waiting = [[number, answers_of(text)] for number, text in enumerate(texts)]
+        while waiting:                          # by turns, for a wrong text can have many answers.  Each goes on until it
+            turn = min(waiting, key=lambda one: one[0])         # has asked TCC, or looked at as many as that is worth
+            before = runs
+            try:
+                yield next(turn[1])
+                turn[0] += ASKING if runs > before else 1
+            except StopIteration:
+                waiting.remove(turn)
+            except Unread as error:
+                failure = failure or error
+                waiting.remove(turn)
         if failure and not first:
             raise failure
 
@@ -2454,7 +2469,7 @@ def answer(text, codes, matches=None, optimized=False):
         ways = whole + [way for way in ways if way]
         why = None
         for number, way in enumerate(ways):
-            left = [WORK if way == [] or number + 1 == len(ways) and not whole else OBJECTS]
+            left = work if way == [] or number + 1 == len(ways) and not whole else [OBJECTS]
             try:
                 for function, registers in answers_in(frame, divided(blocks, way)):
                     yield function, registers, left

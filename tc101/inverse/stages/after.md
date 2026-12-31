@@ -13,12 +13,12 @@ is read as one. `if (a) goto L;` over 130 bytes of code does it. It is another B
 ## How many come out
 
 `undocheck.py --code`: the state that `undo.py --code` gives makes TCC write the same code with the same fixups, and
-`possible.py` accepts it. **It stops at a state that some C leads to; it is not a C program.**
+`possible.py` accepts it. **It stops at a state that some C leads to; it is not a C program.** `decomp.py` goes on from there (`expressions.md`).
 
 | | first 1500 | other 500 | 1000 more | 1500 not seen | 1000 not seen |
 |---|---|---|---|---|---|
-| without `-O` | 1492, 99.5 % | 489, 97.8 % | 990, 99.0 % | 1478, 98.5 % | 985, 98.5 % |
-| with `-O` | 1479, 98.6 % | 476, 95.2 % | 980, 98.0 % | 1469, 97.9 % | 967, 96.7 % |
+| without `-O` | 1494, 99.6 % | 489, 97.8 % | 993, 99.3 % | 1478, 98.5 % | 985, 98.5 % |
+| with `-O` | 1479, 98.6 % | 476, 95.2 % | 983, 98.3 % | 1469, 97.9 % | 967, 96.7 % |
 | with `-O`, before `tails.py` | 1416, 94.4 % | 454, 90.8 % | 801, 80.1 % | | |
 | with `-O`, before `loads.py` too | 1078, 71.9 % | 331, 66.2 % | | | |
 
