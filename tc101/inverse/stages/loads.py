@@ -15,6 +15,7 @@ given, a block nobody jumps to, after one without a jump, is a marked one."""
 import itertools
 import re
 import sys
+from collections import Counter
 
 HOMES = {"al": "ax", "ah": "ax", "bl": "bx", "bh": "bx", "cl": "cx", "ch": "cx", "dl": "dx", "dh": "dx"}
 WORDS = ("ax", "bx", "cx", "dx")
@@ -57,9 +58,23 @@ def variable(place):
 
 def compares(line):
     """changes nothing: `or ax, ax` is a comparison with 0"""
-    return line.kind in ("cmp", "test", "push") or line.kind == "or" and line.operands[0] == line.operands[1]
+    return line.kind in ("cmp", "test", "push", "unused") or line.kind == "or" and line.operands[0] == line.operands[1]
 
 
+def once(what):
+    """what a line reads and writes is asked a great many times, and never changes"""
+    name = "_" + what.__name__
+
+    def answer(line):
+        known = line.__dict__
+        if name not in known:
+            known[name] = what(line)
+        return known[name]
+    answer.__doc__ = what.__doc__
+    return answer
+
+
+@once
 def reads(line):
     """the registers whose value an instruction needs"""
     kind, operands = line.kind, line.operands
@@ -81,6 +96,7 @@ def reads(line):
     return out + [home(operand) for operand in operands[1 if kind in ("mov", "lea", "les") else 0:] if home(operand)]
 
 
+@once
 def writes(line):
     """the registers that get a value, a new one or the old one changed"""
     kind, operands = line.kind, line.operands
@@ -129,7 +145,7 @@ class Webs:
                         if c not in work:
                             work.append(c)
 
-        self.into, self.blocks = into, blocks
+        self.into, self.blocks, self.unread = into, blocks, None
         for b in range(count):                              # who reads what came with the block
             for r in self.awaited(b):
                 for d in into[b].get(r, ()):
@@ -145,16 +161,15 @@ class Webs:
 
     def lasting(self, targets):
         """the webs of variables in BX, CX and DX: they are alive where a jump arrives, or nobody reads them"""
-        read = {self.find((b, i, r)) for b, block in enumerate(self.blocks) for i, line in enumerate(block)
-                for r in reads(line)}
-        for b, block in enumerate(self.blocks):
-            if b + 1 in targets:
-                yield from (self.find((b, r)) for r in self.awaited(b) if r != "ax")
-            for i, line in enumerate(block):
-                if line.kind in ("mov", "lea") and home(line.operands[0]) not in ("ax", *VARIABLES):
-                    web = self.find((b, i, home(line.operands[0]), "new"))
-                    if web not in read:
-                        yield web
+        if self.unread is None:                             # the same for all the targets
+            read = {self.find((b, i, r)) for b, block in enumerate(self.blocks) for i, line in enumerate(block)
+                    for r in reads(line)}
+            made = {self.find((b, i, home(line.operands[0]), "new"))
+                    for b, block in enumerate(self.blocks) for i, line in enumerate(block)
+                    if line.kind in ("mov", "lea") and home(line.operands[0]) not in ("ax", *VARIABLES)}
+            self.unread = made - read
+            self.arriving = [[self.find((b, r)) for r in self.awaited(b) if r != "ax"] for b in range(len(self.blocks))]
+        return self.unread.union(*(webs for b, webs in enumerate(self.arriving) if b + 1 in targets))
 
     def find(self, x):
         while x in self.parent:
@@ -316,7 +331,7 @@ def loaded(line, register, size, held, late):
         return True
     if second:
         return (home(operands[0]) is None or late and home(operands[0]) in WORDS) and not number
-    if compares(line) and home(operands[0]) == register:
+    if compares(line) and home(operands[0]) == register and len(operands) == 2:
         return not number and home(operands[1]) != register and (operands[1][0] == "[" or home(operands[1]) is not None)
     return not number or kind in ("sub", "and", "or", "xor") and home(operands[0]) == register  # 7 - x (simplify.c:431)
 
@@ -420,6 +435,11 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False):
     of x only once; pair: two words that are together have one address"""
     targets = jumped(blocks)
     now, out, temporary = Registers(), [], {}
+    uses = Counter(webs.find((b, i, r)) for b, block in enumerate(blocks) for i, line in enumerate(block) for r in reads(line))
+
+    def read_once(b, i):
+        return any(uses[webs.find((b, i, r, "new"))] == 1 for r in writes(blocks[b][i]))
+
     for number, block in enumerate(blocks):
         if number + 1 in targets:                           # CNF_REGS_UNKNOWN
             now = Registers()
@@ -461,11 +481,15 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False):
                 wanted = [r for r in webs.awaited(goes - 1) if r == "ax"]
             for r in dict.fromkeys(wanted):
                 use = now.use.get(r, FRESH)
-                if line and r in now.address and (pair and halves(now.address[r], line) or stepped(now.address[r], line, now)):
+                if line and r in now.address and (pair and halves(now.address[r], line) or stepped(now.address[r], line, now)
+                                                   or i and as_address(block[i - 1], line, read_once(number, i - 1))):
                     del now.address[r]
                     continue
                 if r in VARIABLES or r in before or use == FRESH:
                     continue
+                if i and [one.kind for one in block[i - 1:i + 3]] == ["push", "mov", "mov", "pop"] and all(
+                        home(one) == r for one in (block[i - 1].operands[0], line.operands[0], block[i + 1].operands[1], block[i + 2].operands[0])):
+                    continue                                # the allocator put it aside (regalloc.c:140), and that is no use of it
                 (size, held), at = (now.holds.get(r) or (None, None)), None
                 if held is None and r in now.stepped and now.stepped[r][1][0] == number:
                     (size, held), (_, at) = now.stepped[r]
@@ -475,8 +499,8 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False):
                     can = True
                 if once and can and r in inside(first) and twice(block, i):
                     continue
-                if use == STORED and not (often and can):
-                    continue
+                if use == STORED and (not (often and can) or held.isdigit()):     # x = 7; has no use for a register: it was
+                    continue                                                    # y = (x = 7), and here is what reads it
                 if r != "ax" and held and home(now.plain.get(r, "")) and r not in now.points and line and not any(
                         r in inside(q) for q in line.operands):
                     return None, webs.find((number, i, r)), None    # x = y in registers: it is x that is read
@@ -566,6 +590,12 @@ def stepped(earlier, line, now):
     """*p++ as a value: what was read there has not been used when it is changed, and p was loaded once"""
     return earlier.kind == "mov" and line.kind in ("inc", "dec", "add", "sub") and earlier.operands[1] == line.operands[0] \
         and now.use.get(home(earlier.operands[0])) == FRESH
+
+
+def as_address(earlier, line, once):
+    """the same with *p->next++, whose old value goes to SI or DI and is only an address, once"""
+    step = line.kind in ("inc", "dec", "add", "sub") and earlier.kind == "mov" and earlier.operands[1] == line.operands[0]
+    return once and step and earlier.operands[0] in VARIABLES
 
 
 def twice(block, i):

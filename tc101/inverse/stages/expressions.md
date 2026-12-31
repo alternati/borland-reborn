@@ -287,6 +287,49 @@ Nearly all come out at the first answer tried. What does not:
   the 12 compilations. With the true listing from before the passes most of these come out;
 - **the choice of registers**, as without all this: many variables that live in turn in the same places.
 
+## C as people write it
+
+The sets above are made of forms chosen one by one. Three more are nearer to a program: `current`, functions of some 5 to 40 lines over the same
+few structs, tables and buffers; `short`, the same in one to four lines; and `files`, that read and write through a `FILE` with macros like
+`getc` and `putc`:
+
+```c
+#define putc(c, f) (++(f)->level < 0 ? (unsigned char)(*(f)->curp++ = (c)) : fputc(c, f))
+```
+
+What they needed, and where the reason is in TCC:
+
+- **A step compared with 0.** `if (++g < 0)`, `while (--n)`: the code tests nothing after the `inc`, for the op says that it sets the flags
+  (`RESULT_SETS_FLAGS`, `cgexpr.c:117`). It is written as a step with its value in the test. Of an `unsigned` it is `if (--u)` when the flags are read and
+  `(unsigned)--u > 0` when the word is compared.
+- **A `?:`, `&&` or `||` whose value nobody uses.** TCC makes the value all the same (`generate_conditional`, `cgexpr.c:307`): each arm leaves something in AX and
+  no instruction reads it. No `if` does that. `unused.py` finds the arms and puts a line there that reads the value, so that the rest of `undo.py`
+  sees a common `?:`. With `-O` two more things tell it. `ARM_VALUE` and `JOINED_VALUE` are ops without code, but they are ops: a block with
+  one in it is not empty, and `OPTIMIZE_JUMPS` does not lead a jump past it (`jumpopt.c:148`); and two arms with equal ends are not joined, for
+  each ends in an `ARM_VALUE` of its own (`crossjmp.c:245`).
+- **`*p->curp++` when SI and DI are variables.** The address needs BX twice, for `p` and for what `p->curp` was, and there is no other. The allocator saves it with a push
+  and moves the value out of the way (`regalloc.c:140`, `:706`). It is read as the one load it was.
+- **The last statement of a `void` function, with `-O`.** `if (a) f(); else g();` and `if (a) return f(); return g();` have the same code. The first
+  is tried first.
+- **An assignment in a chain with a `long`**, `total = n = 0;`; **a `switch` without statements**, that leaves only the compares; **a `register` variable that nobody
+  uses**, that leaves only the push of SI; **`t[10 - x]`**, and an index worked out in SI while BX is taken; **`(c & 2) == 0`** of a `char`, that is tested as a byte or as a word.
+
+Seeds not used before, two sets of each, with at most 12 compilations:
+
+| Functions | options | first set | second set | the slowest, seconds |
+|---|---|---|---|---|
+| `current` | `-ms` | 122 of 125 | 128 of 131 | 15 |
+| `short` | `-ms` | 174 of 175 | 169 of 169 | |
+| `current` | `-ms -O` | 118 of 125 | 132 of 135 | 14 |
+| `short` | `-ms -O` | 173 of 175 | 165 of 165 | |
+| `files` | `-ms -O` | 187 of 200 | 174 of 200 | 41 |
+
+Between the two one rule was corrected, for far pointers. In the second set of `files` 175 came out, and one took 69 seconds; with a lower bound for the search
+(`WORK`) it is the 174 of the table. Of all that come out 98 of 100 with `-ms`, and nine of ten with `-ms -O`, do so with the first C.
+
+What does not come out is of two sorts. Some forms are not known: `return n = 7;` of a `long`, `(unsigned long)c << 16 | u` with `-O`. The others are of
+`-O`: `getc` and `putc` in several arms of a `switch` or of a `?:`, with their tails joined, have more listings from before the passes than there are compilations. Most of those looked at in `files` are of this sort.
+
 ## Long functions
 
 Made at random too, of some 200, 400 and 800 instructions, with loops in loops, `switch`, calls and up to a dozen variables. Seeds not used before, each set measured once, four at a time:
@@ -328,6 +371,6 @@ program that starts from the state alone cannot know them:
 These functions never touch, so nothing is known about it:
 
 - `cgoper.c`: huge pointers, `far` and `near` written in the C, copies of structs, pseudo-registers;
-- `cgexpr.c`: `float` and `double` (8087 code), bit-fields, a `?:` without a value (refused);
+- `cgexpr.c`: `float` and `double` (8087 code), bit-fields, a `?:` without a value (`c ? v0() : v1()`, of two `void` functions: refused);
 - `cgcall.c`: structs by value, `pascal`;
 - strings, `static`, and the huge and tiny models.

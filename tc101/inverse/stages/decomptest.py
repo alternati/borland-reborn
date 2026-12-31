@@ -1,5 +1,6 @@
 """Part of make check: decomp.py on the functions below and on those of undotest.py, with -ms, -ms -O and -ml; on those of
-LONGS, SWITCHES and PAIRS with several of the four models, with and without -O; and on those of CHECKED with -N.
+LONGS, SWITCHES and PAIRS with several of the four models, with and without -O; on those of CHECKED with -N; and on those of
+STREAMS, C as people write it, with -ms and -ms -O.
 
   1 from the bytes and the fixups alone it gives a C file that TCC compiles into the same ones, with 12 compilations at
     most, with one function and with none of the ways out that would make it easy;
@@ -75,6 +76,7 @@ return x >= 65536L || l != -1L; }""",
     "words of a long": "int f(long x, int i) { g = x; h = (int)l + i; u = v >> 16; c = m; l = i; v = u; return x + 1; }",
     "longs in calls": "long f(long x, int i) { take(x, i); l = kl(i) + kl(3); take(l + x, k(i)); return i ? kl(i) : x; }",
     "a long that waits": "long f(long x, int i) { return (l + i) * (m - x) + (a[i] ^ (long)k(i) << 16); }",
+    "a high word in DI": "void f(int x) { l = (a[2] + b) ^ ((long)x - x); a[3] = (long)x ^ x; }",
     "constants of a long": "long f(long x) { l = 0; m = -1; x = x - 65536L; x *= 1; l = x & 0xFFFFL; return 100000L; }",
 }
 FAR = {
@@ -85,6 +87,7 @@ while (*s1) s1++; return p ? z[i] : w == 0; }""",
 while (n < i) { n += z[n] + y[i]; a[1] += m; z++; } return a[1] + y[n] + z[m]; }""",
     "an int where a pointer was": """int f(int i, int j) { if (i > j) { int n = k(i), m = k(j), o = k(3); h = n + k(m) + o; g = n + m + j; } else
 { char *z = p; char *y = p + i; g = z[i] + y[j]; k(j); z[j] = y[i]; } return i + j; }""",
+    "a far pointer that is only stepped": "void f(int x) { *p--; t[1] >>= t[x] * 3; *p++; c = x; }",
     "far calls": "int f(int i, int (*r)(int)) { g = (*r)(i) + ft[i](3); fill(&i); fill(t + i); return two(k(i), i); }",
 }
 NOT_YET = {**{f"a long that waits {options} -O": "x ^ y << 16, whose low word -O leaves out" for options in ("-ms", "-ml", "-mc")},
@@ -116,11 +119,41 @@ CHECKED = {
     "a jump at the start": "int f(int x) { while (x) x -= g; return g; }",
     "locals": "int f(int x, char *q) { int a[3]; a[x] = *q; fill(a); return a[1] + x; }",
 }
+STREAM_NAMES = LONG_NAMES + """struct S { int left; unsigned flags; char fd; char *at; long size; struct S *next; int (*fn)(int); };
+extern struct S *in, *out, list[]; extern int more(struct S *), full(int, struct S *), none(void); extern void v0(void), done(void);
+#define GET(f) (--(f)->left >= 0 ? (unsigned char)*(f)->at++ : more(f))
+#define PUT(c, f) (++(f)->left < 0 ? (unsigned char)(*(f)->at++ = (c)) : full((c), (f)))
+"""
+STREAMS = {
+    "the flags of a step": """void f(int n) { if (++g < 0) v0(); if (--out->left >= 0) done(); while (--n); do v0(); while (--h > 0);
+if (!--g) return; if ((h -= 3) != 0) done(); }""",
+    "a step of an unsigned one": "void f(unsigned n) { while (--n > 0) v0(); if (--u) done(); if (u-- == 0) v0(); }",
+    "a step and its value": "int f(int x) { if (++g < 0) x = g; h = --in->left; return --out->left < 0 ? x : none(); }",
+    "a value nobody uses": "void f(int x) { x ? (g = 1) : none(); g == 3 || k(x); x && k(g); (x > 3) ? k(1) : k(2); *p; }",
+    "a character written": "void f(int x) { PUT(x, out); if (x == 10) PUT(13, out); }",
+    "a character read": "int f(int x) { g = GET(in); while ((x = GET(in)) != -1) h += x; return GET(in); }",
+    "one written in both arms": "void f(int x) { if (x) PUT('a', out); else PUT(x, out); done(); }",
+    "read with SI and DI taken": "int f(int x) { register int i, j; i = j = x; while (i < j + g) { i++; j--; x = GET(in); h = x + i; } return i * j; }",
+    "a char nobody reads": """int f(unsigned x, char *q) { while (g) { int i = 0; unsigned char d = x + i; d = -i; }
+{ int i = x - x; if ((x ^ q[5]) > x) i <<= q[i] + *q; else q[1] = i; } return x + *q; }""",
+    "the last of an if": "void f(int x) { if (x) { if (g) v0(); else done(); } else h++; }",
+    "a bit of a char": "int f(char *q) { char d = *q; if ((d & 2) == 0) g++; while (*q & 4) q++; h = d & 1; return !d; }",
+    "an index that is taken away": "int f(int x) { g = t[10 - x]; t[7 - g] = x; return list[x].left - t[3 - x]; }",
+    "the address of a function": "void f(int x) { out->fn = k; fp = x ? k : 0; list[x].fn = k; ft[x] = fp; }",
+    "a chain of assignments": "void f(void) { l = m = 0; b = s[b] = 0; g = h = u = 5; out->left = g = 1; v = l = 0; }",
+    "a register nobody uses": "int f(int x) { register int i; register int j; j = x; while (j--) v0(); return x; }",
+    "a table and a shift": "void f(int x) { v = a[((int)v ^ b) & 255] ^ (v >> 8); l = a[x & 15] ^ l; }",
+    "a product with what a register points to": "void f(struct S *q) { q++; g *= q->left; h = h * q->left; q->left *= g; }",
+    "a switch that does nothing": "void f(int x) { if (x) { switch (g) { case 3: case 5: ; } } h = x; switch (h) { case 2: ; } }",
+    "a loop that a switch ends in": """int f(void) { switch (g) { case 2: case 0: for (;;) { if (out->size <= 40) return 1; v0(); } }
+return 1; }""",
+}
 PAIRS = {
     "a value among equal returns": "int f(int x, int i) { if (x == t[i]) return 1; g++; if (i) return 1; return x > 5; }",
     "a case that leaves": """void f(int x, int i) { if (x > g) { switch (i) { case 0: return; case 1: x += h; break; case 2: h = x; } x = k(x); }
 h = x; }""",
     "calls to itself": "long f(long x, int i) { if (i < 2) return x; return f(x + 1L, i - 1) + f(l, i - 2); }",
+    "a store where a value is read again": "int f(char *q, int x) { register int i; for (i = x; i > 3; i--) { q++; q[3] = *q | i; } return i; }",
     "a pointer it does not use": "int f(int i, int *q) { if (i) return f(i - 1, q); return g; }",
     "one of two addresses": "int *f(int i) { int *w; w = i ? t : t + 2; fill(w); return i > 3 ? w : t; }",
 }
@@ -136,6 +169,7 @@ def main():
     every += [(name, LONG_NAMES + text, options.split()) for options in ("-ms", "-ml", "-ms -O") for name, text in SWITCHES.items()]
     every += [(name, NAMES + text, options.split()) for options in ("-ml -O", "-mc") for name, text in FAR.items()]
     every += [(name, NAMES + text, options.split()) for options in ("-ms -N", "-ml -O -N") for name, text in CHECKED.items()]
+    every += [(name, STREAM_NAMES + text, options.split()) for options in ("-ms", "-ms -O") for name, text in STREAMS.items()]
     every += [(name, text, ["-ms", "-O"]) for name, text in {**undotest.LOADS, **undotest.TAILS}.items()]
     given = {}
     for name, text, options in every:

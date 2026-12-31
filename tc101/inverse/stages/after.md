@@ -114,8 +114,11 @@ register that an instruction reads it asks what became of the value there:
    For `x++` as a value, before the `inc`.
 4. **`x *= e` with an element as `x`** makes its address once, `x = x * e` twice, with the second one dropped. The second
    goes first: it is the same code, and it needs nothing new.
+   A place that is only read once and then stepped, `*p->next++`, has its address in SI or DI if these are free, and in BX
+   with a push around it if not; no second load of the address goes there.
 5. **A parameter in a register that only the prologue loads** is a variable's, and at last it is tried as any other load.
-6. **Nothing went**: the listing as it is, for a value of `y = x = e;` that the others took for a load.
+6. **A constant** that was only stored is never loaded again: `y = 0;` stores the number at once, without a register, so this is `y = x = 0;`.
+7. **Nothing went**: the listing as it is, for a value of `y = x = e;` that the others took for a load.
 
 Variables in BX, CX and DX are given out last (`regvars.c:220`): the code was made as if they were in memory, so what
 would have been an operand in SI goes through a register from CX.
@@ -170,7 +173,7 @@ done nothing is copied: `k(a); return 0;` twice comes out as one and a `goto`, w
 is a tail too: one goes to the jump of the other. Each gets its own back (`returned`).
 
 **A block that only jumps** lost all it had to another. But the compares of a `switch` end in one, the jump to the default, and that
-is as it was; unless all of the default was joined, and then it looks the same. Both are tried.
+is as it was; unless all of the default was joined, and then it looks the same. Both are tried. After the test at the head of a loop it is not known either.
 
 **How far.** Else only to the first place where nothing is half done; from there everybody goes on together. So a `return` that
 two tails share is not written twice.
@@ -191,6 +194,10 @@ instruction, for in two statements it would be in the tail; when an arm is a loa
 it is made in a byte (`exprmake.c:268`). It was two statements for sure when an arm stores something and goes on with
 something else. Otherwise it is not known, and both are tried, first the statements. What is stored last, or by `x++` and
 `x += e`, can be part of the value, but is more likely a statement: one of the listings takes only these for statements.
+
+**The value of a `?:` that nobody uses.** The join of its arms has a `JOINED_VALUE`, an op without code. So a block that is only a jump, and that others
+jump to, is no empty block: from an empty one the jumps would have been led on (`jumpopt.c:148`). And two arms that end in the same instruction were not
+joined because an `ARM_VALUE` follows it. In both cases a line `unused ax` goes there (`lost_values`), and the listings with it are tried in turn with those without.
 
 **The pass that begins again** (`:175`) has not to be undone in turns. Each copy is made in the listing as the one before left
 it, and that goes through the tails of tails until none is left. But two of its marks are read:

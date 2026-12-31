@@ -492,11 +492,21 @@ class Longs:
                     made = self.use.get((b, j, other.operands[1].home), ())     # x = 0 is said before y is worked out
                     sure = sure and not (made and all(at[0] == b and at[1] < i for at in made)
                                          and other.operands[1].home in (AX, DX, BX, CX))
+                if self.number(b, i, line.operands[1]) and self.number(b, j, other.operands[1]) \
+                        and line.operands[1].home != other.operands[1].home:        # x = y = 0: ints would have the number in one register
+                    sure = False
                 if self.link(b, i, 1, j, 1, False, sure):
                     self.know(line.operands[0])
                     self.link(b, i, 1, j, 1)
                     line.size = "d" if line.name == "mov" else "l"
                     self.drop(b, j)
+
+    def number(self, b, i, operand):
+        """what this register has there is a number"""
+        made = self.use.get((b, i, operand.home), ()) if is_reg(operand) and operand.home <= CX else ()
+        lines = [self.blocks[n][m] for n, m in made if n == b]
+        return len(lines) == len(made) == 1 and (lines[0].name == "mov" and isinstance(lines[0].operands[1], int)
+                                                 or lines[0].name == "xor" and is_reg(lines[0].operands[1], lines[0].operands[0].number))
 
     def argument(self, b, i, j):
         """two PUSH are of a long: both words were made before the first of them (cgcall.c:127)"""

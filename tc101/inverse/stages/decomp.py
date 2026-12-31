@@ -43,6 +43,7 @@ FIELDS = {                                      # what else is known of an expre
     "halved": "the long this is the low word of", "e": "the long this is the high word of",
     "flip": "the condition denied, of a comparison used as a value", "wants": "the type of byte that keeps its constant",
     "copied": "x++ is copied in it, as only in a declaration, a return or a comma", "led": "a statement goes before the whole",
+    "lvalue": "the text that can be assigned to, when a statement goes before the place of x",
     "after": "x just set by a statement: (it as an expression, what it needs)", "direct": "the text with that in place of x"}
 IN_PLACE, WRITTEN, USED = 2, 4, 8               # codeop.h, COPF_
 
@@ -177,6 +178,12 @@ def compared(left, right, jump):
             return f"{left.text} {RELATIONS[jump]} 0"
         if left.op in FLAGS and left.kind == "u":
             left = E(cast(left, "i"), "i", 0)
+        if left.op == "test" and jump == 11:    # c & 2 is of two chars, if no ! makes it an int; while (e) is of !e (stmtc.c)
+            return f"!!{left.text}"
+        if left.text.startswith("(char)(") and jump == 10:      # ! would make an int of it first (exprpars.c:1204)
+            return f"{left.text} {RELATIONS[jump]} 0"
+        if left.op == "ADD" and left.base and jump in (10, 11):         # the flags of the sum itself, that is a pointer
+            return f"{'!' * (jump == 10)}({left.base.replace('@', left.far or '')})"
         return left.text if jump == 11 else f"!{left.text}" if jump == 10 else \
             f"{cast(left, 'u') if jump in (4, 5, 8, 9) else left.text} {RELATIONS[jump]} 0"
     a, b = left, right
@@ -466,6 +473,7 @@ class Reader:
                     if e.after:
                         e.direct = "(" + ", ".join([*e.before[:-1], e.after[0]]) + ")"
                     e.text, e.bare = ("(" + ", ".join([*e.before, text]) + ")" for text in (e.text, e.bare))
+                    e.lvalue = self.place_after(e, ", ".join(e.before))
                     e.value = e.place = e.base = e.scaled = None
                 e.before = []
         return [e for _, e in out]
@@ -492,7 +500,10 @@ class Reader:
         else:
             for before in e.before:
                 self.say(before)
-            if self.optimized and op in ("", "wide", "word") and e.value is None:      # `x;` makes no code.  Of a switch where all goes to one
+            simple = op in ("", "wide", "word") and e.value is None             # `x;` makes no code
+            if simple and n == self.last and self.block["jump"] == 1 and self.after_this(self.block["target"]):
+                text, self.gone = f"switch ({text}) {{}}", True                 # one without cases goes to its end (switch.c)
+            elif self.optimized and simple:     # of a switch where all goes to one
                 text = f"switch ({text}) {{ case 1: default:; }}"  # place the selector is left (jumpopt.c:273)
             said = Said(text[1:-1] if text[0] + text[-1] == "()" and op == "=" else text)
             said.asks = e
@@ -505,6 +516,13 @@ class Reader:
                 sure.asks, sure.sets = said.asks, said.sets
                 said = sure
             self.say(said)
+
+    def after_this(self, target):
+        """this block comes right after the one in hand"""
+        n = self.number + 1
+        while n < target and self.blocks[n]["kind"] in (2, 3):
+            n += 1
+        return n == target
 
     def flush(self, e):
         before, e.before = self.pending + e.before, []
@@ -637,8 +655,8 @@ class Reader:
             choice, bare = E("", "", 0, need=needs(1, first, second), own=1), f"({test} ? {' : '.join(mark['bare'])})"
             asks = mark["asks"]
             if whole:                           # c ? 1 : 0 needs what a ?: does, and c what a comparison
-                more = {"other": [(text, needs(0, asks, choice), "i", 0)], "flip": mark["flip"]}
-                text = test
+                more = {"other": [(text, needs(0, asks, choice), "i", 0)], "flip": mark["truth"][1]}
+                text = mark["truth"][0]
             else:
                 more = {"bare": bare}
             high = self.segment(n) if first.base and second.base and not first.high and not second.high else None
@@ -752,6 +770,8 @@ class Reader:
                 elif size == "W" and jump in (2, 3, 6, 7):
                     one, other = (cast(e, "i") if e.kind == "u" else e.text for e in (a, b))
                 both = [E(f"({one} & {other})", "u" if size == "W" and jump in (4, 5, 8, 9) else "i", n), None]
+                if size == "W" and "wide" in (a.op, b.op):
+                    both[0].op = "test"
                 if size == "B":
                     both[0].text = "(char)" + both[0].text
             else:
@@ -762,6 +782,8 @@ class Reader:
                         self.bind(a, said, needs(0, said[1], a))
                     elif a.value is not None:
                         self.firm(a)
+                if size == "W" and b.value == 0 and self.block["jump"] in (10, 11) and a.kind + a.op == "i=" and self.stepped(left):
+                    a.text = cast(a, "u")       # of an int its flags would be used (RESULT_SETS_FLAGS, cgexpr.c:117)
                 both = [a, b] if size == "W" else [E("", "", 0, "byte", e=a), E("", "", 0, "byte", e=b)]
             self.test = led(Test(both, jump=self.block["jump"]), self.carried)
         elif name == "CWD":
@@ -1074,6 +1096,10 @@ class Reader:
                 e.need = old
         return False
 
+    def stepped(self, n):
+        """op n is ++x or x op= y whose flags are of its result"""
+        return self.ops[n]["name"] in ("ADD_W", "SUB_W", "AND_W", "OR_W", "XOR_W")
+
     def comma(self, first, low=0):
         """the statement just before the first op of a value: (its text, what it needs), or None"""
         if self.carried:
@@ -1106,6 +1132,10 @@ class Reader:
             e.text = e.bare = f"(0, {e.text})"
             e.value = None
 
+    def place_after(self, e, said):
+        """what is in memory as a text that can be assigned to, after a statement: a comma gives no such thing"""
+        return e.place and e.kind in TYPES and f"*({TYPES[e.kind]} {e.far or self.near}*)({said}, {e.place})"
+
     def bind(self, e, said, need):
         """e becomes (statement, e)"""
         if self.carried:
@@ -1119,6 +1149,7 @@ class Reader:
         e.text = f"({said[0]}, {e.text})"
         e.bare = e.text if plain else f"({said[0]}, {e.bare})"
         e.need, e.own, e.op = need, 0, "comma"
+        e.lvalue = self.place_after(e, said[0])
         e.value = e.place = e.base = e.scaled = e.step = e.loose = e.gathers = e.inner = e.divided = None
         e.other = []
 
@@ -1223,7 +1254,7 @@ class Reader:
             kind = ("c" if how == "I" else "b") if size == "B" else "i" if how == "I" else "u"
             a = E(cast(a, kind), a.kind, a.first, need=a.need, own=a.own)
         by = cast(b, a.kind) if size == "B" and b.kind in "iu" and a.kind in "cb" and b.value is None else b.text
-        self.make(m, f"({a.text} {sign} {by})", a.kind, "=", need=needs(2 if size == "W" else 1, a, b), own=2 if size == "W" else 1)
+        self.make(m, f"({a.lvalue or a.text} {sign} {by})", a.kind, "=", need=needs(2 if size == "W" else 1, a, b), own=2 if size == "W" else 1)
         return m + 1
 
     def assign(self, n, left, right, sign, base="", both=None):
@@ -1233,7 +1264,7 @@ class Reader:
             b.text = b.bare = cast(b, a.kind)
             b.kind = a.kind
         step = self.step.get(self.key(left)) if "var" in op else None
-        kind, place, value = a.kind, a.text, b.bare if size == "B" or base[:2] in ("SH", "SA") else b.text
+        kind, place, value = a.kind, a.lvalue or a.text, b.bare if size == "B" or base[:2] in ("SH", "SA") else b.text
         if step and not self.whole(op["var"]):
             place = self.name(op["var"])
             if sign == "=":
@@ -1266,9 +1297,13 @@ class Reader:
         own = 2 if base[:2] in ("SH", "SA") and size == "W" or kind in "plm" else 1
         if self.settle(n, own, a, b, True):
             return self.assign(n, left, right, sign, base, (a, b))
+        tested = n == self.last and self.block["jump"] > 1 and sign != "="
+        if tested and kind in "ub":             # only of ints and chars are the flags used (RESULT_SETS_FLAGS, cgexpr.c:117)
+            kind = "i" if kind == "u" else "c"
+            place, step = f"*({TYPES[kind]} {a.far or self.near}*){a.place or '&' + place}", None
         text = f"({place} {sign} {value})"
         if base in ("ADD", "SUB") and value == "1":     # of bytes, only x++ and x-- are done in place (cgexpr.c:977)
-            text = f"{SIGN[base] * 2}{place}" if self.ops[n]["flags"] & USED else f"({place}){SIGN[base] * 2}"
+            text = f"{SIGN[base] * 2}{place}" if tested or self.ops[n]["flags"] & USED else f"({place}){SIGN[base] * 2}"
         # ++x and x += y of a variable are taken out of a statement as x++ is, but before it (constfld.c:91)
         inner = self.ops[n]["flags"] & USED and base in ("ADD", "SUB") and "var" in op
         copied = a.copied or b.copied or bool(inner)
@@ -1293,6 +1328,9 @@ class Reader:
             alternate = self.number + 1
             test = one_test(inside[:following(inside, last + 1)], alternate)
             mark["test"], mark["asks"], mark["flip"] = test.text(False), test.asks(), test.text()
+            mark["truth"] = [mark["test"], mark["flip"]]
+            if not test.word and test.parts[1] is None and test.jump in (10, 11) and test.parts[0].kind not in "plm":
+                mark["truth"] = [f"({test.parts[0].text} {sign} 0)" for sign in ("!=", "==")[::1 if test.jump == 10 else -1]]     # x & 1 is no 0 or 1
             mark["arms"] = []
             self.gone = True
         else:
@@ -1428,6 +1466,7 @@ def layout(items, end):
             at = body(items, i, where, inside, min((b for a, b, kind in spans if kind == "switch" and a < i < b), default=len(items)))
             spans.append((i, at, "switch"))
             closes.setdefault(at, []).append(i)
+    for i, item in enumerate(items):
         if item[0] == "open":
             spans.append((i, next(k for k in range(i, len(items)) if items[k] == ("close", item[1])), "scope"))
         if item[0] != "if":
@@ -1439,6 +1478,8 @@ def layout(items, end):
         while high < len(items) and items[high][0] in ("label", "mark", "open", "close"):
             high += 1
         same = [k for k in range(low, high + 1) if inside[k] == inside[i]]
+        ends = max((b for a, b, kind in spans if kind == "switch" and i < a < b <= high), default=0)
+        same = [k for k in same if k >= ends] or same       # after a switch that ends there too
         if same:
             at = min(same, key=lambda k: abs(k - at))
         if at > i:
@@ -1467,7 +1508,9 @@ def body(items, i, where, inside, limit):
     spans += [(k, max(where[label] for _, label in item[2])) for k, item in enumerate(items) if item[0] == "switch" and k > i]
     crossing = []
     for at in [*ways, *range(least, limit + 1)]:
-        if at > limit or any(i < label < at for label in outer) or any(a < i < b < at for a, b in spans) or inside[at] != inside[i]:
+        if at > limit or any(i < label < at for label in outer) or inside[at] != inside[i]:
+            continue
+        if any(a < i < b < at and any(item[0] not in ("label", "mark") for item in items[b:at]) for a, b in spans):
             continue
         out = [(a, b) for a, b in spans if i < a < at < b]
         if not out:

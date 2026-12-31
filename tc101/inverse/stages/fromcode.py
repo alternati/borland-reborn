@@ -139,7 +139,7 @@ def write(obj):
 
 
 def parse(text):
-    """(the bytes, {place: (relative, symbol, displacement)})"""
+    """(the bytes, {place: (relative, symbol, displacement, "seg" or "far" or None, it is the address of a function)})"""
     code, fixups = b"", {}
     for line in text.splitlines():
         words = line.split()
@@ -149,7 +149,8 @@ def parse(text):
             at, where = int(words[1]), int(words[2])
             if where & 0xF not in (1, 2, 3, 5):
                 raise Unread("a fixup that is not an offset's or a segment's")
-            fixups[at] = (not where & 0x10, words[4], int(words[5]) if len(words) == 6 else 0, {2: "seg", 3: "far"}.get(where & 0xF))
+            fixups[at] = (not where & 0x10, words[4], int(words[5]) if len(words) == 6 else 0, {2: "seg", 3: "far"}.get(where & 0xF),
+                          where & 0x1F == 0x11 and int(words[3]) & 0x70 == 0x50)      # from its own segment; data, from the group of them all
         elif words and words != ["code", "version=1"]:
             raise Unread("this is no code text: " + line[:40])
     if not code:
@@ -400,8 +401,12 @@ def listing(text):
         raise Unread("a jump into an instruction")
     shown = visible.Listing.__new__(visible.Listing)
     shown.symbols, shown.function = {}, "self"
-    return visible.render(frame, lines, {line: starts[place] for line, place in jumps.items()}, shown.show,
-                          {line: [(value, starts[place]) for value, place in table] for line, table in many.items()})
+    out = visible.render(frame, lines, {line: starts[place] for line, place in jumps.items()}, shown.show,
+                         {line: [(value, starts[place]) for value, place in table] for line, table in many.items()}).split("\n")
+    functions = sorted({shown.symbols[fixup[1]] for fixup in fixups.values() if fixup[4] and fixup[1] in shown.symbols})
+    if functions:
+        out[1] += " functions=" + ",".join(f"s{number}" for number in functions)
+    return "\n".join(out)
 
 
 if __name__ == "__main__":

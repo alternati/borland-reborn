@@ -100,8 +100,9 @@ NEAR = 25                                       # lines: no jump over so few is 
 
 
 class Switches:
-    def __init__(self, blocks, line, names, optimized=False):
-        """line: the class of a line; names: the numbers of AX, CX and BX"""
+    def __init__(self, blocks, line, names, optimized=False, least=1):
+        """line: the class of a line; names: the numbers of AX, CX and BX; least: the cases that one with compares has"""
+        self.least = least
         self.blocks, self.line, self.optimized = blocks, line, optimized
         self.ax, self.bx, self.cx = names
         self.coming = {}                        # block -> the blocks that jump there
@@ -156,6 +157,8 @@ class Switches:
         if default is None and self.only(n):
             default = self.alone(n, "jmp")
             n += 1
+        if len(cases) < self.least:
+            return None
         if default is None or not self.optimized and min(default, *(target for _, target in cases)) != n:  # its body comes next
             return None
         lines = self.blocks[b][:-2]

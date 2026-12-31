@@ -10,15 +10,17 @@ that jump to it, and TCC joins the copies again.  It is not copied whole: only a
 half done (no value waits in a register, no argument in the stack), and from there everybody goes on together, as after an
 if with its else.  A line `; tail` stays where a copy starts: loads.py, which goes after this, has to know that what the
 registers held was forgotten there (crossjmp.c:174)."""
+import itertools
 import sys
 
 from loads import VARIABLES, WORDS, Line, Webs, home, is_number, jumped, parse, reads, saved, writes, written
 
 TAIL = "  ; tail"
+JOINED = "  ; joined"                               # here the arms of a ?: came together
 COPIES = 200
 # the answers of Tail.chosen that are taken for two statements: all that may be, fewer, only the sure ones
 STATEMENTS = (False, None, 0), (False, 0), (False,)
-ALL = 2                                             # see emptied
+ALL, BACK = 2, 3                                    # see emptied
 # with (char) before it these are done in a byte (RETYPE_EXPR_TREE, exprmake.c:268)
 NARROWED = ("mov", "add", "sub", "and", "or", "xor", "neg", "not", "inc", "dec", "shl")
 
@@ -175,7 +177,10 @@ class Tail:
                         line.kind == "or" and line.operands[0] == line.operands[1]):    # that is a compare with 0
                     if line.operands[0][0] == "[" or line.operands[0] in VARIABLES:
                         left = [other for other in blocks[b][blocks[b].index(line) + 1:] if not other.jump]
-                        if line.kind in ("mov", "xor") and (
+                        after = left[0] if left else None       # p->next++ as an address: SI has what it was
+                        steps = line.operands[0] in VARIABLES and after is not None and after.operands[:1] == line.operands[1:]
+                        steps = steps and after.kind in ("inc", "dec", "add", "sub")
+                        if line.kind in ("mov", "xor") and not steps and (
                                 home(line.operands[1]) not in (reads(left[0]) if left else ("ax",))):
                             return False            # it stores, and goes on with something else
                         sure = None
@@ -192,12 +197,16 @@ class Tail:
         if any(self.stacks) or self.asked:
             return True                             # something from before the arms waits as well
         block = self.blocks[self.t]
+        if block and (block[0].kind == "unused" or block[0].text == JOINED):
+            return True
         at = next((n for n, line in enumerate(block) if "ax" in reads(line)), len(block))
         first, rest = (block[at], block[at + 1:]) if at < len(block) else (None, [])
         ways = [self.t - 1] * self.falls + self.users
         ends = [[line.text for line in self.blocks[b] if not line.jump][-1:] for b in ways]
         if ends[0] and ends[0] == ends[1 if self.falls else -1]:    # (these two were compared first, crossjmp.c:245)
             return True                             # equal ends of two statements would be in the tail
+        if any(line.text == JOINED for b in ways for line in self.blocks[b]):
+            return False                            # it is of another statement than what comes with the others
         stores = [self.expression(user) for user in self.users]
         if False in stores:
             return False
@@ -222,8 +231,7 @@ class Tail:
         return 0 if None in stores else None
 
 
-def facts(blocks, t):
-    webs = Webs(blocks)
+def facts(blocks, t, webs):
     return webs, stacks(blocks)[0], set(webs.lasting(jumped(blocks) - {t + 1}))
 
 
@@ -249,18 +257,26 @@ def switched(blocks):
 def emptied(blocks, b, empty):
     """a block that only jumps had something in it.  But the compares of a switch end so, in the jump to the default: there
     the test before goes somewhere else than over it, or it is one of several.  Then either can be (empty == ALL: it had),
-    for a default of which all was joined leaves the same"""
+    for a default of which all was joined leaves the same; empty == BACK: a test that goes back, to the head of a loop, is
+    one over it as well, for a jump that goes to a jump is led on"""
     if len(blocks[b]) > 1:
         return False
     if empty == ALL or not b or not conditional(blocks[b - 1]):
         return True
-    test, before = blocks[b - 1], blocks[b - 2] if b > 1 else []
-    return int(test[-1].operands[0]) - 1 == b + 1 and not (
-        [line.name[:3] for line in test] == ["cmp", "je"] and len(before) > 1 and before[-1].name == "je"
-        and before[-2].operands[0] == test[0].operands[0])
+    goes = int(blocks[b - 1][-1].operands[0]) - 1
+    return (goes == b + 1 or goes < b and empty == BACK) and not no_case(blocks, b)
 
 
-def wanted(blocks, arms, empty):
+def no_case(blocks, b):
+    """the jump after the compares of a switch, to the default or over it: there is no statement there"""
+    if len(blocks[b]) > 1 or b < 2:
+        return False
+    test, before = blocks[b - 1], blocks[b - 2]
+    return ([line.name[:3] for line in test] == ["cmp", "je"] and len(before) > 1 and before[-1].name == "je"
+            and before[-2].operands[0] == test[0].operands[0])
+
+
+def wanted(blocks, arms, empty, webs):
     """(the block, how far it is copied, the groups of blocks that get one copy each, does it stay), or None if there is no
     tail left.  arms: when a value in AX is of two statements, see STATEMENTS; empty: a block that only jumps had
     something in it"""
@@ -268,7 +284,7 @@ def wanted(blocks, arms, empty):
     for b, block in enumerate(blocks):
         if leaves(block) is not None:
             jumpers.setdefault(leaves(block), []).append(b)
-    webs, (into, out) = Webs(blocks), stacks(blocks)
+    into, out = stacks(blocks)
     for t in sorted(jumpers):
         if not blocks[t] or leaves(blocks[t]) is not None and len(blocks[t]) == 1:
             continue
@@ -287,8 +303,11 @@ def wanted(blocks, arms, empty):
         elif tail.values and any(tail.chosen() is answer for answer in STATEMENTS[arms]):
             stays = not tail.falls
             users = users[stays and not tail.asked:]    # somebody has to come to it
+            if empty != ALL and any(no_case(blocks, b) for b in tail.users):
+                users, stays = [[b] for b in tail.users if not no_case(blocks, b)], True
         elif empty and not tail.values:
-            users, stays = [[b] for b in tail.users if emptied(blocks, b, empty) or tail.is_arm() or tail.had_it(b)], True
+            users = [[b] for b in tail.users if emptied(blocks, b, empty) or tail.had_it(b) or tail.is_arm() and not no_case(blocks, b)]
+            stays = True
             if any(tail.had_it(b) for b in tail.users) and not conditional(blocks[t]):
                 end = len(blocks[t]) - (leaves(blocks[t]) is not None)
         else:
@@ -321,9 +340,10 @@ def copied(blocks, arms, empty, whole):
         place = {name: n for n, name in enumerate(names)}
         now = [[Line(f"  {line.name} {place[line.to] + 1}") if line.jump else line for line in table[name]]
                for name in names]
-        if empty and refilled(now, names, table, jump):
+        webs = Webs(now)
+        if empty and refilled(now, names, table, jump, webs):
             continue
-        found = wanted(now, arms, empty)
+        found = wanted(now, arms, empty, webs)
         if not found:
             joined(names, table)
             merged(names, table)
@@ -412,7 +432,7 @@ def merged(names, table):
             del names[n]
 
 
-def refilled(now, names, table, jump):
+def refilled(now, names, table, jump, webs):
     """A block that only jumps, and nobody comes to it: there several ways met, and the pass took all of it for an equal
     one.  The ways are the blocks before it that end up in the equal one: they meet in the copy again"""
     targets = jumped(now)
@@ -441,9 +461,28 @@ def refilled(now, names, table, jump):
                 break
             ways[b] = lines
         if ways and t not in dead:
-            end = Tail(now, *facts(now, t), t, [b for b in range(len(now)) if leaves(now[b]) == t]).end()
+            end = Tail(now, *facts(now, t, webs), t, [b for b in range(len(now)) if leaves(now[b]) == t]).end()
             if end is not None:
                 found.append((d, t, end, ways))
+    read = {webs.find((b, i, "ax")) for b, block in enumerate(now) for i, line in enumerate(block) if "ax" in reads(line)}
+
+    def lost(t, ways):
+        """each way has a value in AX that nobody reads: the ways are the arms of a ?:, and it is its JOINED_VALUE that was
+        taken for that of another"""
+        unread = False
+        for b, lines in ways.items():
+            made = [line for line in [*now[b], *lines] if "ax" in writes(line)][-1:]
+            own = {(b, i, "ax", "new") for i, line in enumerate(now[b]) if made and line is made[0]}
+            before = own or set() if made else webs.into[b].get("ax", set())
+            if not made and not before:
+                return False
+            if not own and made:
+                after = [*now[b], *lines]
+                after = after[max(i for i, line in enumerate(after) if line is made[0]) + 1:]
+                unread |= made[0].kind != "call" and not any("ax" in reads(line) for line in after)
+            unread |= any(webs.find(d) not in read and now[d[0]][d[1]].kind != "call" for d in before)
+        return unread and "ax" not in webs.awaited(t)
+
     places = list(names)
     for d, t, end, ways in found:                   # who jumps into one of the ways goes to the equal one, as before
         for u, block in enumerate(now):
@@ -453,7 +492,8 @@ def refilled(now, names, table, jump):
                 table[places[u]][-1:] = [Line(TAIL), *lines, jump(places[t])]
     for d, t, end, ways in found:
         name = places[t]
-        if t not in split:
+        nothing = lost(t, ways)
+        if t not in split and not nothing:
             body, rest = [line for line in table[name][:end] if line.kind != ";"], table[name][end:]
             if rest and rest[0].name == "jmp" and rest[0].to != name:
                 goes = rest[0].to
@@ -464,7 +504,7 @@ def refilled(now, names, table, jump):
                 table[goes], table[name] = rest, table[name][:end]
                 names.insert(names.index(name) + 1, goes)
             split[t] = body, goes
-        body, goes = split[t]
+        body, goes = ([Line("  unused_w ax")], name) if nothing else split[t]
         for b, lines in ways.items():
             more = [Line(TAIL), *lines] if lines else []
             table[places[b]][-1:] = more + ([jump(places[d])] if b != d - 1 else [])
@@ -557,11 +597,38 @@ def returned(blocks):
 
 def split(text):
     """the listings, the likeliest first"""
-    for out in divided(text):
+    lost = lost_values(text)
+    for out in filter(None, itertools.chain(*itertools.zip_longest(divided(lost) if lost else (), divided(text)))):
         apart = arms_apart(out)
         if apart:
             yield apart
         yield out
+
+
+def lost_values(text):
+    """Two arms go to a block that is only a jump, and OPTIMIZE_JUMPS did not take them past it (jumpopt.c:148): there is an
+    op without code in it.  With a value in AX that nobody reads it is the JOINED_VALUE of a ?: (cgexpr.c:350).  The listing
+    with a line that reads it, as unused.py does it for others, or None.  And two ways to a block that end alike, which the
+    pass did not join, end with the ARM_VALUE of a ?: (crossjmp.c:245)"""
+    head, blocks = parse(text)
+    webs, found = Webs(blocks), False
+    read = {webs.find((b, i, "ax")) for b, block in enumerate(blocks) for i, line in enumerate(block) if "ax" in reads(line)}
+    for t, block in enumerate(blocks):
+        ways = [b for b in range(len(blocks)) if leaves(blocks[b]) == t or b == t - 1 and leaves(blocks[b]) is None]
+        ends = [[line.text for line in blocks[b] if not line.jump][-1:] for b in ways if not conditional(blocks[b])]
+        if t and len(ends) > 1 and ends[0] and ends[0] == ends[1] and "ax" not in webs.awaited(t):
+            block.insert(0, Line("  unused_w ax"))
+            found = True
+            continue
+        made = webs.into[t].get("ax", ())
+        if t and len(block) == 1 and leaves(block) is not None and len(made) > 1 and any(leaves(other) == t for other in blocks[:t]):
+            if "ax" in webs.awaited(leaves(block)):     # x = c ? a : b; of which the pass took the end
+                block.insert(0, Line(JOINED))
+                found = True
+            elif any(webs.find(d) not in read and blocks[d[0]][d[1]].kind != "call" for d in made):
+                block.insert(0, Line("  unused_w ax"))
+                found = True
+    return written(head, blocks) if found else None
 
 
 def divided(text):
@@ -575,7 +642,7 @@ def divided(text):
                 line.to = int(line.operands[0]) - 1
     returned(blocks)
     seen = set()
-    for arms, empty, whole in ((0, True, False), (0, ALL, False), (1, True, False), (2, True, False), (1, ALL, False), (2, ALL, False),
+    for arms, empty, whole in ((0, True, False), (0, ALL, False), (0, BACK, False), (1, True, False), (2, True, False), (1, ALL, False), (2, ALL, False),
                                (0, False, False), (2, False, False), (0, ALL, True)):
         out = copied(blocks, arms, empty, whole)
         out = written(head, out) if out else text
