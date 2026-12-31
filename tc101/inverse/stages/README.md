@@ -30,9 +30,11 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `loads.py` | undoes the last pass of `-O`, the loads it drops: a listing in, listings with them out, the likeliest first (`after.md`) |
 | `fromcode.py` | the visible file from the bytes and the fixups of an object file, for when no state is known |
 | `undotest.py` | the test of these, part of `make check` |
+| `decomp.py` | from the bytes and the fixups to a C with the same ones, through `undo.py`: a trial, only `-ms` (`expressions.md`) |
+| `decomptest.py` | its test, part of `make check` |
 
 `registers.md` is about the registers, `jumps.md` about what `-O` does before state A, and `after.md` about what it does
-after B and how far `undo.py` goes from the bytes alone.
+after B and how far `undo.py` goes from the bytes alone. `expressions.md` is about the way from state A to a C.
 
 ```sh
 python3 stages/states.py show -- -ms -O -- T.C          # the states of T.C's functions, op names added
@@ -40,6 +42,7 @@ python3 stages/states.py start A.txt -- -ms -- T.C      # T.OBJ made from the st
 python3 stages/visible.py B.txt F.txt                   # the visible file
 python3 stages/fromcode.py of T.OBJ > code.txt          # the code and the fixups of a file with one function
 python3 stages/undo.py --code -ms < code.txt            # a C and a state A that give that code
+python3 stages/decomp.py -ms < code.txt                 # a C that gives that code by itself
 ```
 
 The library side is `tc101/port/include/stages.h` and `native/stages.c`. Without a call to it

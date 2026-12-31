@@ -11,6 +11,7 @@ check:
 	$(PYTHON) tools/rulecheck.py
 	$(PYTHON) stages/statecheck.py
 	$(PYTHON) stages/undotest.py
+	$(PYTHON) stages/decomptest.py
 
 dictionary:
 	$(DICTPY) tools/gendict.py $(DICTARGS)
