@@ -362,9 +362,10 @@ def signed(value):
     return (value + 0x8000 & 0xFFFF) - 0x8000
 
 
-def render(frame, lines, jumps, show):
-    """a block starts where the code shows one: at the start, at a jump's target, after a jump"""
-    starts = sorted({0, *jumps.values(), *(at + 1 for at in jumps)})
+def render(frame, lines, jumps, show, tables={}):
+    """a block starts where the code shows one: at the start, at a jump's target, after a jump.  tables: of the jump of a
+    switch, what is in its table, each value with its target"""
+    starts = sorted({0, *jumps.values(), *(at + 1 for at in (*jumps, *tables)), *(to for table in tables.values() for _, to in table)})
     number = {at: n for n, at in enumerate(starts, 1)}
     saved = [name for bit, name in ((0x100, "si"), (0x200, "di")) if frame["saved"] & bit]
     out = ["visible B version=1",
@@ -374,7 +375,8 @@ def render(frame, lines, jumps, show):
             out.append(f"block {number[at]}")
         if at < len(lines):
             name, operands = lines[at]
-            shown = [str(number[jumps[at]])] if at in jumps else [show(x, name, i) for i, x in enumerate(operands)]
+            shown = [str(number[jumps[at]])] if at in jumps else \
+                [f"{value}:{number[to]}" for value, to in tables[at]] if at in tables else [show(x, name, i) for i, x in enumerate(operands)]
             out.append(("  " + name + " " + ", ".join(shown)).rstrip())
     return "\n".join(out) + "\n"
 

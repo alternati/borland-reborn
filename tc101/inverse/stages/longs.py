@@ -46,6 +46,8 @@ class Longs:
         self.known, self.done, self.dropped = set(), {}, set()
         self.pairs = {}                         # (line, operand) -> its other word is known
         self.last = len(blocks) - 1
+        self.gives = False              # it is known that the function gives a long or a far pointer
+        self.going = set()              # the lines whose pair is being looked for
 
     # ---- the flow of the words
     def effects(self, b, i):
@@ -236,8 +238,11 @@ class Longs:
             found = "pair"
         elif name in SAME:
             j = self.beside(b, i)
-            if j is not None and self.word(b, j, i, do):
-                found = "pair"
+            if j is not None and (b, i) not in self.going:      # in a loop its own value can come round
+                self.going.add((b, i))
+                if self.word(b, j, i, do):
+                    found = "pair"
+                self.going.discard((b, i))
         if do and found != "plain":
             self.done[at, r] = found
             self.asked.add((at, r))
@@ -321,6 +326,7 @@ class Longs:
         if not is_reg(high):
             return False
         if high.number > 11:
+            line.near = line.near or do and high.number != 12       # DS or SS: the offset alone was in a register
             return True
         if is_reg(low):                         # each loaded from memory: from two words that are together
             one, two = self.loaded(b, i, low.home), self.loaded(b, j, high.home)
@@ -448,6 +454,9 @@ class Longs:
                     continue
                 i = self.beside(b, j)
                 if i is None or not is_reg(block[i].operands[0]):
+                    continue
+                if line.operands[1] == 0 and isinstance(line.operands[1], int):
+                    self.word(b, i, j)              # x ^ 0 of an int is not made (simplify.c)
                     continue
                 for operand in line.operands:
                     made = self.use.get((b, j, operand.home), ()) if is_reg(operand) else ()
@@ -595,7 +604,7 @@ class Longs:
 
     def returned(self):
         """DX:AX at the end: DX was given something that nobody reads"""
-        ends, sure = [], False
+        ends, sure = [], self.gives
         for b, block in enumerate(self.blocks):
             if not block or block[-1].name != "jmp" or block[-1].operands[0] != self.last:
                 continue
@@ -615,11 +624,14 @@ class Longs:
             own = [self.blocks[at[0]][at[1]] for at in high]
             free = not any(self.used.get((*at, DX)) for at in high)
             if [line.kind for line in own] in (["LMUL"], ["LSHL"]) and high == low:
+                if not free:
+                    ends.pop()                      # z *= e; is a statement, and says nothing of a return
+                    continue
                 sure = True                     # an int's would be done with ints
             elif free and self.joined(b, new, 1, new.operands[1], i, ends[-1][3], i, False):
                 claimed = self.claims(b, i, DX, False)
                 if any(line.name in ("call", "callf", "idiv", "div", "imul", "helper") for line in own) or any(at[0] != b for at in high):
-                    sure = sure or claimed == "pair" and any(line.name == "mov" for line in own)    # the arms of a ?:
+                    sure = sure or claimed == "pair" and any(line.name in ("mov", "xor") for line in own)    # the arms of a ?:
                     continue
                 sure = sure or claimed == "pair" or max(low)[0] == b and all(
                     line.name in ("mov", "xor", "pop") for line in self.blocks[b][min(min(high)[1], min(low)[1]) + 1:i])
@@ -650,6 +662,8 @@ class Longs:
                 continue
             (at, ), line = found, self.blocks[b][i]
             made = self.blocks[at[0]][at[1]]
+            if line.jump and at[0] == b and any(other.name == "mov" and is_mem(other.operands[0]) for other in self.blocks[b][at[1] + 1:i]):
+                continue                        # what a statement left there, and no value of a return
             if at in self.dropped and (at, r) not in self.asked and not made.before:
                 reg = next(o for o in made.operands if is_reg(o))
                 j = next((j for j in range(at[1] - 1, -1, -1) if self.blocks[at[0]][j].size == "l"), None)
@@ -688,6 +702,7 @@ class Longs:
         self.stored()
         self.compared()
         self.returned()
+        self.stored()
         self.uppers()
         for (b, i), value in self.arms:         # each arm of a ?: makes a long of its own
             low = next((j for j in range(len(self.blocks[b]) - 1, -1, -1) if not self.blocks[b][j].out and not self.blocks[b][j].jump), None)

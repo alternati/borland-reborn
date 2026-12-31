@@ -8,8 +8,10 @@ It ends with 0 when the state is possible; else with 1 and one line.  That the s
 right bytes is no part of the question: many impossible states do.  undo.py neither uses this
 nor is used here.  Each rule is what a function of tc101/port/src does, named beside it.
 
-What it knows (registers.md): one function, words and bytes, near data, near calls, also through a
-pointer, local arrays and the address of a local.  An op out of that is refused as unknown."""
+What it knows (registers.md): with -ms, and -O or not, one function, words and bytes, near data, near
+calls, also through a pointer, local arrays and the address of a local.  Nothing of a long, a switch, a
+far pointer, the other models or the check of -N: what is out of that is refused as unknown.  decomp.py
+does not need it, for there the C itself is compiled."""
 import re
 import sys
 

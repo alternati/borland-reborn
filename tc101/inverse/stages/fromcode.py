@@ -10,6 +10,16 @@ The code text has the bytes and nothing with a name:
     bytes 558bec...
     fixup 9 57 86 s1            place in the code, the fixup's own fields as in the object, the symbol
                                 (and the displacement, when the fixup has one)
+    fixup 17 49 84 self         the same, when the target is no symbol but the segment of the code itself
+
+A `switch` with a table has the second kind: for the address of the table in the instruction, `jmp cs:[bx+T]` or
+`mov bx,offset T`, and for each label in it.  In the object they are of the target method 0, a segment, with its number 1
+(how & 0Bh is 0).  The word at that place in the bytes is the offset from the start of the function: the file has only one.  The
+table is after the last instruction, and its bytes are among the others.  A table of values has first all the values, that
+have no fixup (of a long the low words, then the high ones), and then the labels.
+
+In the listing a table is one line at its jump: `jumptable 0:3, 1:4`, what is in BX and the block it goes to, or
+`scantable 65532:9, 1:6`, the value and the block.
 
 Symbols are numbered as they appear.  A call to the function itself has no fixup; it shows as self.  Only the routines of
 the compiler's own library keep their names, N_LXMUL@ and the like (cgexpr.c:EMIT_HELPER_CALL): in a program their code
@@ -95,14 +105,31 @@ def code_of(obj):
     return bytes(code), fixups
 
 
+def tables_of(code, fixups):
+    """where the tables of the switches start, after the last instruction (EMIT_SWITCH_TABLES, cgdriver.c:70).  The code
+    names them in `jmp cs:[bx+T]` and in `mov bx, offset T` (emitblk.c:168, 250)"""
+    starts = []
+    for at in sorted(fixups):
+        if starts and at >= min(starts):
+            break
+        if fixups[at][1] == "self" and (code[at - 3:at] == b"\x2E\xFF\xA7" or code[at - 1:at] == b"\xBB"):
+            start = code[at] | code[at + 1] << 8
+            if at < start < len(code):
+                starts.append(start)
+    return sorted(set(starts))
+
+
 def write(obj):
     """the code text of an object file with one function"""
     code, fixups = code_of(obj)
     lines, order = ["code version=1", "bytes " + code.hex()], []
     for at, where, how, *rest in sorted(fixups):
+        name = rest[0]
+        if how & 0xB == 0 and name == 1:        # of the code itself
+            lines.append(" ".join(map(str, ("fixup", at, where, how, "self", *rest[1:]))))
+            continue
         if how & 0xB != 2:
             raise Unread("a fixup that is not to an external")
-        name = rest[0]
         if isinstance(name, int):
             if name not in order:
                 order.append(name)
@@ -265,6 +292,8 @@ class Code:
             if place:
                 raise Unread("a call to another place of the code")
             return "call", SELF
+        if op == 0xE2:
+            return "loop", self.near(True)
         if op in (0xE9, 0xEB):
             return "jmp", self.near(op == 0xEB)
         if op in (0xF6, 0xF7):
@@ -311,15 +340,44 @@ CS, SELF = 14, (("code", ("symbol", "self", 0)),)
 def listing(text):
     """the listing of a code text"""
     code, fixups = parse(text)
-    frame, start, end = frame_of(code)
-    reader, found = Code(code[:end], fixups), []
+    tables = tables_of(code, fixups)
+    after = [*tables, len(code)]
+    frame, start, end = frame_of(code[:after[0]])
+    reader, found, scanned = Code(code[:end], fixups), [], None
+
+    def words(at, count):
+        if at + 2 * count > len(code):
+            raise Unread("a table that is cut short")
+        return [code[n] | code[n + 1] << 8 for n in range(at, at + 2 * count, 2)]
+
     reader.at = start
     while reader.at < end:
         at = reader.at
+        if tables and code[at:at + 1] == b"\xBB" and at + 1 in fixups and fixups[at + 1][1] == "self":
+            scanned = words(at + 1, 1)[0]
+        if tables and code[at:at + 3] == b"\x2E\xFF\xA7" and at + 3 in fixups:       # labels, indexed by the selector
+            place, = words(at + 3, 1)
+            reader.at += 5
+            count = (after[after.index(place) + 1] - place) // 2 if place in tables else 0
+            found.append((at, "jumptable", list(enumerate(words(place, count))), reader.at))
+            continue
+        if scanned and (code[at:at + 3] == b"\x2E\xFF\x67" or code[at:at + 3] == b"\x2E\xFF\xA7"):
+            near = code[at + 2] == 0x67         # values, and then their labels
+            size = code[at + 3] if near else words(at + 3, 1)[0]
+            reader.at += 4 if near else 5
+            whole = after[after.index(scanned) + 1] - scanned if scanned in tables else 0
+            count, wide = whole - size >> 1, 2 * size == whole
+            if not wide and 3 * size != 2 * whole:
+                raise Unread("a table of values that is not known")
+            values = words(scanned, count)
+            if not wide:
+                values = [low | high << 16 for low, high in zip(values, words(scanned + 2 * count, count))]
+            found.append((at, "scantable", list(zip(values, words(scanned + size, count))), reader.at))
+            continue
         found.append((at, *reader.next(), reader.at))
     # `je $+5; jmp near X` is what SHRINK_JUMPS_AND_EMIT writes for `jne X` when X is too far
     aimed = [what for _, name, what, _ in found if name == "jmp" or name in INVERSE]
-    lines, jumps, starts, n = [], {}, {}, 0
+    lines, jumps, many, starts, n = [], {}, {}, {}, 0
     while n < len(found):
         at, name, what, after = found[n]
         starts[at] = len(lines)
@@ -333,14 +391,17 @@ def listing(text):
         if isinstance(what, int):
             jumps[len(lines)] = what
             what = None
+        if name in ("jumptable", "scantable"):
+            many[len(lines)] = what
         lines.append((name, what))
         n += 1
     starts[end] = len(lines)
-    if any(place not in starts for place in jumps.values()):
+    if any(place not in starts for place in [*jumps.values(), *(place for table in many.values() for _, place in table)]):
         raise Unread("a jump into an instruction")
     shown = visible.Listing.__new__(visible.Listing)
     shown.symbols, shown.function = {}, "self"
-    return visible.render(frame, lines, {line: starts[place] for line, place in jumps.items()}, shown.show)
+    return visible.render(frame, lines, {line: starts[place] for line, place in jumps.items()}, shown.show,
+                          {line: [(value, starts[place]) for value, place in table] for line, table in many.items()})
 
 
 if __name__ == "__main__":

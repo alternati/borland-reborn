@@ -2,14 +2,14 @@
 
 `undo.py` ends at a state A: ops, blocks and variables, and beside it the sizes of the arrays in the frame, the
 prototypes that say `char` and the type of the function. `decomp.py` goes on to a C file, and gives it only after TCC
-has compiled it into the same bytes and the same fixups. It is a trial of the way, only with `-ms`, `-ms -O` and `-ml`.
+has compiled it into the same bytes and the same fixups. It is a trial of the way, with `-ms`, `-mm`, `-mc` and `-ml`, each with or without `-O` and `-N`.
 The C is ugly: every pointer is an `int`, memory is `*(int *)(x + 4)`, an array in the frame is `char m8[8]`, and
 there are `goto`s.
 
 ```sh
 python3 stages/fromcode.py of T.OBJ > code.txt
-python3 stages/decomp.py -ms [-O] < code.txt    # the C, or a reason and exit code 1; "compilations N" on stderr
-python3 stages/decomp.py -ml < code.txt
+python3 stages/decomp.py -ms [-O] [-N] < code.txt    # the C, or a reason and exit code 1; "compilations N" on stderr
+python3 stages/decomp.py -ml < code.txt              # or -mm, or -mc
 ```
 
 ## How
@@ -182,26 +182,109 @@ about a fifth more. New are `longs.py` and `pairs.py`, which run before and find
 from the instructions that carry from one word to the other, from `CWD` and from the helpers, `pairs.py` from what uses ES,
 DS and SS. After them a pair is one operand, and the rest reads it as it reads a word.
 `fromcode.py` got the new instructions and the fixups of segments. `possible.py` knows nothing of pairs, and refuses `-ml`.
+What came after, below, did not change that.
 
 **Why the rest do not come out.** 30 of the 1200, a few for each cause. In 21 the true state does give a C, so the fault is in `undo.py`: a register given to
 a variable that has none, no choice of variables, or one word read where a pair goes. In the other 9 it is in the C that `decomp.py` writes, which TCC folds before it
 makes the ops: `x + 0L`, a product by 0 whose other side was already worked out, `!1000`; the others are a remainder of an `unsigned char`,
-a test of a `char` just stored and a difference of pointers of which both words are used. A `?:` between two addresses of the same segment, `w = i ? t : t + 2` with `-ml`,
-and a function that calls itself with a `long` that it does not use are not read either.
+a test of a `char` just stored and a difference of pointers of which both words are used.
 
 **Is there something that no C can give back from the state?** Nothing of that kind was seen with pairs. The nine above are ways of writing that are not known, and each state came from some C. What a state lacks is
 the same as with `-ms`: the size of an array in the frame, prototypes with `char`, and now whether the function gives back one word or two,
 which is in the last op, `TO_AX_DX`, and so is in the state after all.
 
-**Medium and compact** were looked at and not tried. The states of one function in the four models show that they are the two halves of large:
+**Two things that were not read then, and are now.** In `w = i ? t : t + 2` with `-ml` the arms are near and the segment is put after the `?:` (it is one
+for both); it is written `(char far *)(i ? t : t + 2)`. Two arrays of the stack (SS) do not come out yet. And a function that calls itself says there what it takes: words pushed as a pair are one parameter,
+a `long` or a far pointer, also when it uses it for nothing else; and what it does with DX after the call says that it gives two words.
+
+## Medium and compact
+
+They are the two halves of large:
 
 | | code | data | what differs from `-ms` |
 |---|---|---|---|
 | `-mm` | far | near | `CALL_FAR` for `CALL_NEAR`, helpers `F_`, parameters from `[bp+6]`, `retf`. No pair but the `long`s, and pointers to functions |
 | `-mc` | near | far | everything of the data as in `-ml`: `VAR_HIGH_W` of pointers, `ADDR_SEG`, `REG_W`, `les`. Calls, helpers and parameters as in `-ms` |
 
-The programs have one switch, `large`, for both things. They would need two, one for calls and the frame and another for data, and `fromcode.py`
-sees only the first in the bytes (`retf`): the second has to come from the option.
+The programs have one mark for each. That of the code is in the bytes, the `retf`. That of the data is not, in a function that uses no pointer,
+and it comes from the option.
+
+**Huge** was not tried. What it lacks: the start of each function, `push ds`, `mov ax,SEG`, `mov ds,ax`, and `pop ds` at its end; a fixup to the
+segment of the data of the file itself; globals of other files, that are reached through ES with a segment of their own, `mov ax,SEG x`, `mov es,ax`;
+and that DS is no longer known to be the segment of every global. The sums with pointers are the same as in large, for they are huge only when
+the C says so.
+
+## `long` and far pointers with `-O`
+
+The passes work on words, so what they do to a pair is done to each half.
+
+- **`les bx,X` is two loads.** The pass that drops loads has a slot for BX and another for ES (`ELIMINATE_REDUNDANT_LOADS`, peephole.c:135). When only ES has what it
+  needs `mov bx,X` is left; when only BX has, `mov es,X+2`. `loads.py` makes one `les` of them, and puts back those that are gone. SI and DI hold a far pointer for a moment
+  when BX has another; that load can be dropped too.
+- **The second word of a `long` that is stored** counts as a store to all the variable, so what the first word was in is forgotten.
+- **Only a constant 0 is folded** after the front end (`SIMPLIFY_BLOCK_ZERO_CONSTS`, codepass.c:600): `x | 0` and `x ^ 0` are x, `x & 0` is 0. Of a `long` that is
+  mostly the high word: `l | u` has one `or` and not two. `undo.py` puts the other one back where the register beside has the high word of the same value.
+- **The order**: with a far pointer the address in `p[2] = x + 3` is made before the value, and in `*p = x + 3` after it, for a sum in an address
+  needs one register more (`LABEL_REGISTER_NEED`, flowblk.c:537).
+
+**Equal ends that were not joined** say something too, in every model. In `if (x) return 1; ... return y > 5;` both ends are `mov ax,1` and a jump to the end, and the pass leaves them, for the arm of
+a value ends with an `ARM_VALUE` and a `return` with a `TO_AX_DX` (crossjmp.c:82). So one of them is no `return` of its own, and `tails.py` gives the jump of the value back.
+
+## `switch`
+
+`LOWER_SWITCH` (switch.c:70) makes one of three things of it, and the bytes say which:
+
+| Shape | When | Code |
+|---|---|---|
+| compares | up to three cases | the value in a register, `cmp R,v` and `je` for each, `jmp` to the default (switch.c:212) |
+| a table of jumps | four or more, close together | `sub bx,first`, `cmp bx,n`, `ja` to the default, `shl bx,1`, `jmp cs:[bx+T]` (switch.c:300) |
+| a table of values | four or more far apart, or a `long` with four | the value goes to a variable without a name, a loop looks for it, `jmp cs:[bx+n]` (switch.c:123) |
+
+The tables are in the code after the last instruction. `fromcode.py` finds them by the fixups to the code itself, and its header says how they are written. `switches.py` puts the parts
+together: one value, the cases with their numbers, and where each goes. In the C the cases are labels, written where they go to, so a case that falls into the next one needs nothing.
+A `break` is a jump to the end of the braces.
+
+Three things look like something else:
+
+- With one case, `switch (e) { case 5: ... }` and `if (e == 5)` differ in the jumps, `je` and `jmp` against `jne`, and where the way is long they are the same bytes. Then what is compared says it: a `switch` works its value out
+  in a register, and an `if` compares a variable where it is and leaves out the compare with 0 after an op that sets the flags, if it is signed (cgexpr.c:117).
+- A value inside a table that goes to the default may be a case or none. It is taken for none, unless there would be too few cases for a table.
+- With `-O` a `return` or a `break` right after a case leaves nothing, and the case goes far out of the braces. It is written again: `case 0: return;`.
+
+## The check of the stack, `-N`
+
+`EMIT_STACK_CHECK` (cgexpr.c:802) makes four ops and three blocks, always the same, in front of the function. `stackcheck.py` takes them out of the listing, the function is read as one without them,
+and they go back into the state. The C has nothing of it, for the option makes it.
+
+## What it gives now
+
+Functions made at random by the generator, with seeds not used before, each set measured once:
+
+| Functions | options | come out |
+|---|---|---|
+| with a `switch` | `-ms` | 296 of 300 |
+| | `-ms -O` | 160 of 200 |
+| with `long` | `-ms -O` | 274 of 300 |
+| of the thirteen kinds, and of six others | `-ml -O` | 285 of 300, and 273 of 300 |
+| | `-mm` | 149 of 150, and 147 of 150 |
+| | `-mc` | 147 of 150, and 146 of 150 |
+| of the thirteen kinds | `-ms -N` | 298 of 300 |
+| | `-ml -N` | 195 of 200 |
+| with chains of far pointers, and calls to itself with them | `-ml` | 192 of 200 |
+
+Nearly all come out at the first answer tried. What does not:
+
+- **the passes of `-O` in the way.** No listing from before them is found that gives the bytes. It is the most common one with `-O`;
+- **one half of a pair without the other.** With `-O` a word of a `long` or of a far pointer is taken from a place where it was left, and what is left no longer looks like a pair;
+- **ops with a constant that the front end leaves**, `x + 0L`, `!1` of a value: the C is right in what it does, but gives a shorter code;
+- **which of the two values was first** in `a | b` and `a ^ b` of two `long`;
+- **a far pointer read as a `long`**: a parameter that is only handed on, to the function itself, and stored. Only the order of `push ds` and `mov ax,offset` tells one from the other. It is most of the 8 with chains;
+- **a `switch` with `-O`**, when its cases end in equal code that was joined, or jump out: its braces are not found. It is what comes out worst;
+- **the choice of registers**, as without all this: many variables that live in turn in the same places.
+
+**Time.** What takes long is not the reading but the search of `choose.py`: which block of the C each variable is declared in. It tries the ways one after another, and in a function with many variables that live in turn in the same registers there are
+thousands; most of the time went into searches that end with nothing. Now each reading of the bytes gets a short search first, and a long one only when no other came out,
+and what one function may use in all is less. Four at a time, the slowest took 50 s, where some took more than a minute before; some 30 took more than 10 s, nearly all of them functions that do not come out.
 
 ## What the state does not say
 
@@ -223,5 +306,4 @@ These functions never touch, so nothing is known about it:
 - `cgoper.c`: huge pointers, `far` and `near` written in the C, copies of structs, pseudo-registers;
 - `cgexpr.c`: `float` and `double` (8087 code), bit-fields, a `?:` without a value (refused);
 - `cgcall.c`: structs by value, `pascal`;
-- `long` and `-ml` with `-O`;
-- `switch`, strings, `static` and the other memory models.
+- strings, `static`, and the huge and tiny models.

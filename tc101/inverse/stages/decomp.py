@@ -1,6 +1,6 @@
 """From the bytes of a function to a C that TCC compiles into the same bytes.
 
-    python3 decomp.py -ms [-O] < code.txt     (or -ml) the text of fromcode.py, as undo.py --code reads it
+    python3 decomp.py -ms [-O] [-N] < code.txt     (or -mm, -mc, -ml) the text of fromcode.py, as undo.py --code reads it
 
 It writes a whole C file with one function.  The C is compiled and compared before it is
 written: the same bytes and the same fixups, the names aside.  When there is none, it ends with
@@ -14,6 +14,7 @@ import re
 import sys
 
 import fromcode
+import stackcheck
 import states
 import undo
 
@@ -222,6 +223,12 @@ class Reader:
         for kind, number, fields in states.parse(text):
             if kind in ("block", "var", "op"):
                 {"block": self.blocks, "var": self.vars, "op": self.ops}[kind].append(fields)
+            elif kind == "case":                # they come after the blocks
+                self.blocks[fields["block"]].setdefault("cases", []).append(
+                    ((fields["high"] ^ 0x8000) - 0x8000 << 16 | fields["value"], fields["target"]))
+        for block in self.blocks[1:]:
+            for n in filter(None, (block["selector"], block["selector_high"]) if block["kind"] == 4 else ()):
+                self.ops[n]["flags"] |= USED    # a switch takes it, and no op
         for op in self.ops[1:]:
             op["name"] = names.get(op["code"], "?")
         self.end = len(self.blocks) - 1
@@ -272,7 +279,8 @@ class Reader:
         self.given = {}                         # what TO_AX_DX, TO_BX_CX and TO_CL give to a helper
         self.marks()
         self.byte = False
-        self.targets = {block["target"] for block in self.blocks[1:] if not block["kind"] and block["jump"]}
+        self.targets = {block["target"] for block in self.blocks[1:] if block["kind"] in (0, 4) and block["jump"]}
+        self.targets |= {target for block in self.blocks[1:] for _, target in block.get("cases", ())}
         self.moved, self.reached, self.initial, self.target, after = set(), {}, {}, None, 1
         for number, block in enumerate(self.blocks[1:], 1):
             if block["kind"] == 1:
@@ -298,7 +306,9 @@ class Reader:
                     n = self.one(n, self.ops[n]["name"])
                     if self.items and self.items[-1] is not (last or [None])[0] and isinstance(self.items[-1][1], Said):
                         self.items[-1][1].end = self.items[-1][1].end or n
-                if self.half and (self.half == self.last or not block["count"]):    # the low words are compared in the next block
+                if block["kind"] == 4:
+                    self.items.append(self.switch(block))
+                elif self.half and (self.half == self.last or not block["count"]):    # the low words are compared in the next block
                     self.halves.append(block["jump"])           # (cgexpr.c:671-710)
                 elif block["jump"] > 1:
                     if not self.test:
@@ -310,11 +320,18 @@ class Reader:
             raise Unread("a value that nobody uses")
         return self.items
 
+    def switch(self, block):
+        if block["selector_high"]:
+            self.join(self.values[block["selector"]], block["selector_high"])
+        e, = self.take(block["selector"])
+        self.items += [("do", before) for before in self.carried]
+        return "switch", self.long(e).bare if e.high else cast(e, "i") if e.kind in PAIRED else e.bare, block["cases"], block["target"]
+
     def marks(self):
         """a LOST_REGS starts a call (cgcall.c:389) or a ?: (cgexpr.c:316)"""
         self.starts, opened = {}, []
         for block in self.blocks[1:]:
-            if block["kind"]:
+            if block["kind"] not in (0, 4):
                 continue
             for n in range(block["first"], block["first"] + block["count"]):
                 name = self.ops[n]["name"]
@@ -618,6 +635,11 @@ class Reader:
                 text = test
             else:
                 more = {"bare": bare}
+            high = self.segment(n) if first.base and second.base and not first.high and not second.high else None
+            if high:                            # two arrays: the whole is near, and is made far
+                self.make(n, f"((char far *)({test} ? {self.put(first.base)} : {self.put(second.base)}))", "p", "?", mark["before"],
+                          mark["low"], high=high, need=needs(0, asks, choice), own=0)
+                return n + 2
             high = n + 1 if first.high else None
             if high:
                 kind, more = "p" if "p" in (first.kind, second.kind) else "m" if "m" in (first.kind, second.kind) else "l", {}
@@ -1281,13 +1303,19 @@ def pointer(step, more=""):
 
 
 # ---------------------------------------------------------------- the conditions
+def targets_of(items):
+    """the labels that these items use"""
+    used = {item[-1] for item in items if item[0] in ("if", "goto", "switch")}
+    return used | {label for item in items if item[0] == "switch" for _, label in item[2]}
+
+
 def join(items, everything=False):
     """two tests one after the other are one, with && or || (EMIT_COND_JUMP_TRUE and _FALSE, flowblk.c:208 and 253):
     x to T and y to T is  x || y  to T;  x to after y and y to T is  !x && y  to T"""
     items, again = list(items), True
     while again:
         again = False
-        used = {item[-1] for item in items if item[0] in ("if", "goto")}
+        used = targets_of(items)
         items = [item for item in items if item[0] != "label" or item[1] in used]
         tests = [i for i, item in enumerate(items) if item[0] == "if"]
         for i, j in zip(tests, tests[1:]):
@@ -1313,7 +1341,9 @@ def one_label(items):
     for item, after in zip(reversed(items), [("end",), *reversed(items)]):
         if item[0] == "label":
             last[item[1]] = last[after[1]] if after[0] == "label" else item[1]
-    return [(*item[:-1], last.get(item[-1], item[-1])) if item[0] in ("if", "goto") else item for item in items]
+    items = [("switch", item[1], [(value, last.get(label, label)) for value, label in item[2]], item[3]) if item[0] == "switch"
+             else item for item in items]
+    return [(*item[:-1], last.get(item[-1], item[-1])) if item[0] in ("if", "goto", "switch") else item for item in items]
 
 
 def negated(test):
@@ -1383,6 +1413,10 @@ def layout(items, end):
     opens, closes = {}, {}
     spans = []
     for i, item in enumerate(items):
+        if item[0] == "switch":
+            at = body(items, i, where, inside)
+            spans.append((i, at, "switch"))
+            closes.setdefault(at, []).append(i)
         if item[0] == "open":
             spans.append((i, next(k for k in range(i, len(items)) if items[k] == ("close", item[1])), "scope"))
         if item[0] != "if":
@@ -1405,8 +1439,27 @@ def layout(items, end):
     for a, b, one in spans:
         for c, d, other in spans:
             if a < c < b < d:
-                raise Crossed("two jumps cross", [(x, y, kind) for x, y, kind in ((a, b, one), (c, d, other)) if kind != "scope"])
+                raise Crossed("two jumps cross", [(x, y, kind) for x, y, kind in ((a, b, one), (c, d, other)) if kind in ("if", "do")])
     return opens, closes
+
+
+def body(items, i, where, inside):
+    """where the braces of the switch at item i close: after its last label, or where its breaks go, when that is a place
+    where they can"""
+    _, _, cases, default = items[i]
+    last = max(where[label] for _, label in cases)
+    after = [where[item[1]] for item in items[i:max(last, where[default])] if item[0] == "goto" and where.get(item[1], 0) > last]
+    least = max(last + 1, where[default])
+    ways = [at for at in sorted(set(after), key=lambda at: (-after.count(at), at)) if at >= least]
+    outer = [where[label] for item in items[:i] if item[0] == "switch" for label in (*(label for _, label in item[2]), item[3])]
+    spans = [(k, where[item[2]]) if k < where[item[2]] else (where[item[2]], k + 1) for k, item in enumerate(items) if item[0] == "if"]
+    spans += [(k, max(where[label] for _, label in item[2])) for k, item in enumerate(items) if item[0] == "switch" and k > i]
+    for at in [*ways, *range(least, len(items) + 1)]:
+        if any(i < label < at for label in outer) or any(a < i < b < at or i < a < at < b for a, b in spans):
+            continue
+        if inside[at] == inside[i]:
+            return at
+    raise Unread("a switch without an end")
 
 
 def crossed(items, end, loose):
@@ -1419,37 +1472,96 @@ def crossed(items, end, loose):
             layout(items, end)
             return items
         except Crossed as error:
+            if not error.args[1]:
+                raise Unread("a switch and a block of the C cross") from None
             spans = sorted(error.args[1], key=lambda span: ((span[2] == "do") == (loose < 3), span[0] * (-1 if loose == 1 else 1)))
             a, b, kind = spans[0]
             at = b if kind == "do" else a
             items[at] = ("jump", *items[at][1:])
 
 
-def nest(items, end, loose=0, marks=False):
+def jumps_out(items, end):
+    """With -O a `break` or a `return` right after a case leaves nothing: the case goes to where they went (jumpopt.c:148), and
+    that can be out of the statement that the switch is in.  The jump is written again, where the braces open"""
+    items = list(items)
+    for i in reversed([i for i, item in enumerate(items) if item[0] == "switch"]):
+        where, place = {end: len(items)}, len(items)
+        for n in range(len(items) - 1, -1, -1):         # labels that are together are one place
+            place = place if items[n][0] in ("label", "mark") else n
+            if items[n][0] == "label":
+                where[items[n][1]] = place
+        _, value, cases, default = items[i]
+        limits, open_ = [], 0
+        for k, item in enumerate(items):
+            if item[0] == "if" and k < i < where[item[2]]:
+                limits.append(where[item[2]] - 1)
+            elif item[0] == "if" and where[item[2]] <= i < k:
+                limits.append(k)
+            elif item[0] == "switch" and k < i:
+                limits += [where[label] for _, label in (*item[2], (0, item[3])) if where[label] > i]
+            elif k > i and item[0] in ("open", "close"):
+                open_ += 1 if item[0] == "open" else -1
+                if open_ < 0:
+                    limits.append(k)
+                    open_ = 0
+        limit, new = min(limits, default=len(items)), {}
+        for _, label in (*cases, (0, default)):
+            if not i < where[label] <= limit:
+                new.setdefault(label, -1000 * (i + 1) - len(new))
+        if new:
+            items[i] = "switch", value, [(number, new.get(label, label)) for number, label in cases], new.get(default, default)
+            items[i + 1:i + 1] = [one for label, name in new.items() for one in (("label", name), ("goto", label))]
+    return items
+
+
+def nest(items, end, loose=0, marks=False, optimized=False):
     """jumps into if and do: a test that jumps on is the if of what it jumps over; one that jumps back is
     the while of a do (stmtc.c:494-661).  The rest is goto.  marks: the labels nobody jumps to are written too"""
     items = one_label(items)
     if marks:
-        used = {item[-1] for item in items if item[0] in ("if", "goto")}
+        used = targets_of(items)
         items = [("mark", item[1]) if item[0] == "label" and item[1] not in used else item for item in items]
     items = join(items)
+    if optimized:
+        items = jumps_out(items, end)
     if loose:
         items = crossed(items, end, loose)
     opens, closes = layout(items, end)
     labels = {item[-1] for item in items if item[0] in ("goto", "jump")}
-    if labels - {item[1] for item in items if item[0] == "label"} - {end}:
+    if (targets_of(items) | labels) - {item[1] for item in items if item[0] == "label"} - {end}:
         raise Unread("a jump into the middle of an expression")
     out, depth = [], 1
+    named, shut, around = {}, {}, []            # label -> what its switch calls it; the ends of loops and switches; those open
+    for i, item in enumerate(items):
+        if item[0] == "switch":
+            shut[i] = next(at for at, group in closes.items() if i in group)
+            for value, label in item[2]:
+                named.setdefault(label, []).append(f"case {value}:" if -0x8000 <= value <= 0xFFFF else f"case {value}L:")
+            if any(one == ("label", item[3]) for one in items[i:shut[i] - 1]):      # at the very end it needs no name
+                named.setdefault(item[3], []).append("default:")
 
     def line(text):
         out.append("    " * depth + text)
 
+    def leaves(label):
+        """a goto that is a break"""
+        place = shut.get(around[-1]) if around else None
+        return place is not None and label in {one[1] for one in items[place:following(items, place)]}
+
     for i, item in enumerate([*items, ("end",)]):
-        for _ in closes.get(i, ()):
+        for k in closes.get(i, ()):
             depth -= 1
             line("}")
+            if k in shut:
+                around.remove(k)
+        if item[0] == "label" and item[1] in named:
+            depth -= 1
+            for name in named[item[1]]:
+                line(name)
+            depth += 1
         for _ in opens.get(i, ()):
             line("do {")
+            around.append(None)
             depth += 1
         if item[0] == "label" and item[1] in labels:
             line(f"L{item[1]}:;")
@@ -1460,7 +1572,7 @@ def nest(items, end, loose=0, marks=False):
         elif item[0] == "do":
             line(item[1] + ";")
         elif item[0] == "goto":
-            line("return;" if item[1] == end else f"goto L{item[1]};")
+            line("break;" if leaves(item[1]) else "return;" if item[1] == end else f"goto L{item[1]};")
         elif item[0] == "jump":
             after = next((one for one in items[i + 1:] if one[0] not in ("label", "open", "close")), ("end",))
             before = next((one for one in reversed(items[:i]) if one[0] not in ("open", "close")), ("end",))
@@ -1476,6 +1588,10 @@ def nest(items, end, loose=0, marks=False):
             line("{")
             depth += 1
             line(f"@{item[1]}")
+        elif item[0] == "switch":
+            line(f"switch ({item[1]}) {{")
+            depth += 1
+            around.append(i)
         elif item[0] == "close":
             depth -= 1
             line("}")
@@ -1485,16 +1601,19 @@ def nest(items, end, loose=0, marks=False):
                 depth += 1
             else:
                 depth -= 1
+                around.pop()
                 line(f"}} while {item[1].text()};")
-    return out
+    gone = {f"L{label}:;" for label in labels if not any(f"goto L{label};" in text for text in out)}     # a break went there
+    out = [text for text in out if text.strip() not in gone]
+    return [text + ";" * (text[-1] == ":" and after.strip()[:1] == "}") for text, after in zip(out, [*out[1:], "}"])]
 
 
 # ---------------------------------------------------------------- the whole C
-def write(state, about, loose=0, marks=False, large=False):
+def write(state, about, loose=0, marks=False, large=False, optimized=False):
     """the C of a state.  about (undo.About): the sizes of the arrays in the frame, the prototypes and the type of the
     function, which the state does not hold"""
     reader = Reader(state, large)
-    body = nest(reader.read(), reader.end, loose, marks)
+    body = nest(reader.read(), reader.end, loose, marks, optimized)
     outside, parameters, inside = [], [], {}
     for v, var in enumerate(reader.vars[1:], 1):
         name, kind, where = reader.name(v), var["type_kind"], var["symbol_kind"]
@@ -1554,11 +1673,13 @@ class Asked(undo.AskedForCode):
 
 
 def decompile(text, options, asked):
-    listing = fromcode.listing(text)
+    listing, check = fromcode.listing(text), None
+    if "-N" in options:
+        listing, check = stackcheck.taken_out(listing)
     if "-O" in options:
         listing = undo.before_the_passes(listing)
-    _, state, about = undo.answer(listing, undo.op_codes(), asked, "-O" in options)
-    for source in options_of(state, about, "-O" in options, "-ml" in options):
+    _, state, about = undo.answer(listing, undo.op_codes(), asked, "-O" in options, undo.far_data(options), check)
+    for source in options_of(state, about, "-O" in options, undo.far_data(options)):
         if asked.compiles(source):
             return source
     raise Unread("the C gives other bytes" if asked.good else "undo.py has no state that gives the bytes")
@@ -1568,23 +1689,23 @@ def options_of(state, about, optimized=False, large=False):
     """the C to try, in order.  There is more than one only when two jumps cross, and with -O when a label that nobody
     jumps to parts two blocks: they are moved and taken out one by one (jumpopt.c:64 and 152)"""
     try:
-        plain = write(state, about, large=large)
+        plain = write(state, about, large=large, optimized=optimized)
         yield plain
         loose = 0
     except Crossed:
         for loose in 1, 2, 3:
-            plain = write(state, about, loose, large=large)
+            plain = write(state, about, loose, large=large, optimized=optimized)
             yield plain
         loose = 1
     if optimized:
-        marked = write(state, about, loose, True, large)
+        marked = write(state, about, loose, True, large, True)
         if marked != plain:
             yield marked
 
 
 def main():
     options = [option for option in sys.argv[1:] if option != "-c"]
-    if sorted(options) not in (["-ms"], ["-O", "-ms"], ["-ml"]):
+    if len(options) != len(set(options)) or [o for o in options if o not in ("-O", "-N")] not in (["-ms"], ["-mm"], ["-mc"], ["-ml"]):
         sys.exit(__doc__)
     text = sys.stdin.read()
     asked = Asked(text, options)

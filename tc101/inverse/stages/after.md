@@ -69,6 +69,9 @@ whose value the register holds, and when it got it. An op that loads a register 
 - a variable that is stored to (its stamp, `:73`), and at a store through a pointer those that live in memory
   (`:75`); a `volatile` one always (`:77`).
 
+Of a far pointer that is loaded, `les bx,X`, it may drop either half, and of a `long` it takes each word by itself; what `loads.py` does with
+them is in `expressions.md`. For both passes a table of a `switch` is a jump to several places.
+
 It was also to take a register for a variable that is an operand, `cmp ax, 3` for `cmp [x], 3` (`:111`). It never does: it
 gives the operand the operand's own register (`:117`), and that has none. The pass
 marked 1438 operands in the 2000 functions, all of them without a register, and their code is as it was.

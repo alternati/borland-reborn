@@ -6,6 +6,7 @@ A conditional jump is an `if` or the end of a loop where it nests with the other
 from items import Jump, Node
 
 HALF = 0.5                      # the place after the goto, between block n and n + 1
+TESTS = range(2, 12)            # the kinds of jump that test something; those of a switch come after them
 
 
 def nothing():
@@ -109,20 +110,20 @@ def crossed(items, graph):
         while n < end:
             item = items[n]
             if isinstance(item, Node):
-                if not (isinstance(items[n + 1], Jump) and items[n + 1].kind > 1):
+                if not (isinstance(items[n + 1], Jump) and items[n + 1].kind in TESTS):
                     return False
-            elif not is_block(item) and not (isinstance(item, Jump) and item.kind > 1):
+            elif not is_block(item) and not (isinstance(item, Jump) and item.kind in TESTS):
                 return False
             n += 1
         return True
 
     ends = {}                                   # block -> the loop that its jump ends
     for item in items:
-        if isinstance(item, Jump) and item.kind > 1 and item.target <= item.at:
+        if isinstance(item, Jump) and item.kind in TESTS and item.target <= item.at:
             ends[item.at] = item
     whole = set()
     for n, item in enumerate(items):
-        if not isinstance(item, Jump) or item.kind < 2:
+        if not isinstance(item, Jump) or item.kind not in TESTS:
             continue
         if item.target > item.at:
             spans[item] = 2 * item.at + 1, 2 * item.target
@@ -175,9 +176,9 @@ def straight(items, blocks, kinds, inverse, frame):
     silent = graph.silent()
     kept, round_ = graph.references(frame["ends"])
     gotos, chained = crossed(items, graph)
-    tops = {item.target for item in items if isinstance(item, Jump) and item.kind > 1 and item.target <= item.at}
+    tops = {item.target for item in items if isinstance(item, Jump) and item.kind in TESTS and item.target <= item.at}
     for item in items:                          # a loop entered by a jmp to its second statement: no condition goes there
-        if (isinstance(item, Jump) and item.kind > 1 and item.at < item.target != last and item.target in tops
+        if (isinstance(item, Jump) and item.kind in TESTS and item.at < item.target != last and item.target in tops
                 and graph.kind[item.target - 1] == 1 and graph.target[item.target - 1] == item.target
                 and item not in gotos and item not in chained):
             chained[item] = item.target - 1     # but to a goto before it, a jump to a jump (jumpopt.c:148)

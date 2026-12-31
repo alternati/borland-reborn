@@ -1,5 +1,5 @@
-"""Part of make check: decomp.py on the functions below and on those of undotest.py, with -ms, -ms -O and -ml, and on
-those of LONGS with -ms and -ml.
+"""Part of make check: decomp.py on the functions below and on those of undotest.py, with -ms, -ms -O and -ml; on those of
+LONGS, SWITCHES and PAIRS with several of the four models, with and without -O; and on those of CHECKED with -N.
 
   1 from the bytes and the fixups alone it gives a C file that TCC compiles into the same ones, with 12 compilations at
     most, with one function and with none of the ways out that would make it easy;
@@ -20,6 +20,8 @@ extern unsigned u; extern char c, *p, s[]; extern unsigned char b;
 """
 SOURCES = {
     "commas": "int f(int x, int y) { if ((g = x, y) > h) y = (x++, 3); return (x = y--, 0); }",
+    "a number beside another": "int f(int x) { int i = 1000; unsigned v = 5 | i; g += i; g += x; g += v; two(i, x); return v + i; }",
+    "a difference with 0": "void f(int x, unsigned y) { if (t[x] - y == 0) { x = s[x]; y ^= x; } g = y; }",
     "steps": "int f(int x, char *q) { int i = x++; *q++ = i--; c = (x -= 3); u >>= x++; return *++q + i; }",
     "the order of the operands": """int f(int x, unsigned v) { x = (x / 3 | u * v) - (t[x] ^ t[v]);
 return (x - k(1)) - (k(x) - (t[x] - k(v))); }""",
@@ -67,11 +69,38 @@ while (*s1) s1++; return p ? z[i] : w == 0; }""",
     "an int as an address": "int f(int i) { *(int *)i = 3; g = *(char *)1000; return *(int *)(unsigned)i; }",
     "far calls": "int f(int i, int (*r)(int)) { g = (*r)(i) + ft[i](3); fill(&i); fill(t + i); return two(k(i), i); }",
 }
-NOT_YET = {"conditions -ms -O": "return x > u is read as two returns, which -O would have joined",
+NOT_YET = {**{f"a long that waits {options} -O": "x ^ y << 16, whose low word -O leaves out" for options in ("-ms", "-ml", "-mc")},
            "conditions known in part -ms": "a jump over a jump is not read as x || 0",
            "conditions known in part -ml": "the same",
            "an array over all the frame -ml": "two addresses of one array, and one of them is not at its start",
            "words made chars -ml": "a pointer difference that is made a char"}
+
+
+SWITCHES = {
+    "compares": "int f(int x) { switch (x) { case 3: g = 1; break; case 7: return h; default: x++; } return x; }",
+    "a table of jumps": """int f(int x) { switch (x + g) { case 1: x = 4; case 2: h++; break; case 3: case 5: return 7; case 6: x--; break;
+default: g = x; } return x; }""",
+    "a table of values": """int f(int x) { switch (k(x)) { case 1: return 4; case 100: h = x; break; case -7: x += 2; case 3000: g++; break;
+case 512: x = g; } return x + h; }""",
+    "a long selector": """int f(int x) { switch (kl(x)) { case 1L: return 4; case 70000L: h = x; break; case -7L: g = 3; break; case 9L: x = 2; }
+return x; }""",
+    "one in another and in a loop": """int f(int x) { while (x > g) { switch (x) { case 0: x++; continue; case 1: h = 2; break; case 2: case 3:
+switch (h) { case 4: g++; break; default: return h; } x -= 2; } x--; } return g; }""",
+    "a char": "int f(char *q, int x) { switch (*q++) { case 'a': x++; case 'b': x += *q; break; case 'c': return 1; case 'e': g = x; } return x; }",
+}
+CHECKED = {
+    "a loop at the start": "int f(int x) { do x -= g; while (t[x]); return x; }",
+    "a jump at the start": "int f(int x) { while (x) x -= g; return g; }",
+    "locals": "int f(int x, char *q) { int a[3]; a[x] = *q; fill(a); return a[1] + x; }",
+}
+PAIRS = {
+    "a value among equal returns": "int f(int x, int i) { if (x == t[i]) return 1; g++; if (i) return 1; return x > 5; }",
+    "a case that leaves": """void f(int x, int i) { if (x > g) { switch (i) { case 0: return; case 1: x += h; break; case 2: h = x; } x = k(x); }
+h = x; }""",
+    "calls to itself": "long f(long x, int i) { if (i < 2) return x; return f(x + 1L, i - 1) + f(l, i - 2); }",
+    "a pointer it does not use": "int f(int i, int *q) { if (i) return f(i - 1, q); return g; }",
+    "one of two addresses": "int *f(int i) { int *w; w = i ? t : t + 2; fill(w); return i > 3 ? w : t; }",
+}
 
 
 def main():
@@ -79,7 +108,11 @@ def main():
     texts = {**{name: NAMES + text for name, text in SOURCES.items()}, **undotest.SOURCES}
     every = [(name, text, options) for options in (["-ms"], ["-ms", "-O"]) for name, text in texts.items()]
     every += [(name, NAMES + text, ["-ml"]) for name, text in {**SOURCES, **FAR}.items()]
-    every += [(name, LONG_NAMES + text, [option]) for option in ("-ms", "-ml") for name, text in LONGS.items()]
+    every += [(name, LONG_NAMES + text, options.split()) for options in ("-ms", "-ml", "-ms -O", "-ml -O", "-mm", "-mc -O")
+              for name, text in {**LONGS, **PAIRS}.items()]
+    every += [(name, LONG_NAMES + text, options.split()) for options in ("-ms", "-ml", "-ms -O") for name, text in SWITCHES.items()]
+    every += [(name, NAMES + text, options.split()) for options in ("-ml -O", "-mc") for name, text in FAR.items()]
+    every += [(name, NAMES + text, options.split()) for options in ("-ms -N", "-ml -O -N") for name, text in CHECKED.items()]
     every += [(name, text, ["-ms", "-O"]) for name, text in {**undotest.LOADS, **undotest.TAILS}.items()]
     given = {}
     for name, text, options in every:

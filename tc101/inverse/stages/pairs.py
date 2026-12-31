@@ -128,6 +128,7 @@ class Pairs:
                 before = self.step(b, i, -1)
                 if before is not None and block[before].name == "mov" and above(first, block[before].operands[0]):
                     line.out, block[before].size = True, "d"
+                    block[before].near = second.number != ES        # the offset alone was in a register
                     self.seen(block[before].operands[0])
 
     def into_es(self, b, i, source):

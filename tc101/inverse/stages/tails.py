@@ -167,7 +167,8 @@ class Tail:
     def chosen(self):
         """does the value that comes in AX come from the arms of a ?:?  True, for no two statements would have this code;
         False, for there are statements in the arms; None, it could be both; 0, it could, but the arms store something"""
-        if self.values != ["ax"]:                   # ready in DX, as a remainder is, and moved there in the other arm
+        pair = sorted(self.values) == ["ax", "dx"]  # a long
+        if self.values != ["ax"] and not pair:      # ready in DX, as a remainder is, and moved there in the other arm
             return self.values == ["dx"] and any(
                 [line.text for line in block if not line.jump][-1:] == ["  mov_w dx, ax"]
                 for block in [self.blocks[b] for b in self.users + [self.t - 1] * self.falls])
@@ -434,8 +435,76 @@ def joined(names, table):
                 block.pop()
 
 
+def arms_apart(text):
+    """Two blocks end the same way, both jump to the end of the function, and the pass did not make one of them.  Then one
+    is the arm of a value, `return x > 5;`: its last op is an ARM_VALUE (cgexpr.c:324) and that of a `return 1;` a TO_AX_DX
+    (:866), and ops of two kinds are not equal (crossjmp.c:82), though neither has code.  The arms went to one jump to the
+    end, that OPTIMIZE_JUMPS took them past (jumpopt.c:148).  The listing with that jump, or None"""
+    head, blocks = parse(text)
+    last = len(blocks) - 1
+    if last < 2 or blocks[last]:
+        return None
+
+    def value(b):
+        """the last instruction before the function ends there"""
+        lines = [line for line in blocks[b] if line.kind != ";"]
+        if leaves(lines) == last:
+            lines = lines[:-1]
+        elif b != last - 1 or lines and lines[-1].jump:
+            return None
+        return lines[-1].text if lines and not lines[-1].jump else None
+
+    def whole(first):
+        """the last block of the value whose first arm ends with this block: the other arm, that may be a ?: too"""
+        end = b = first + 1
+        while b <= end < last:
+            if conditional(blocks[b]):
+                end = max(end, int(blocks[b][-1].operands[0]) - 1)
+            b += 1
+        return end if end < last and values[end] else None
+
+    values, areas = {b: value(b) for b in range(last)}, {}
+    while True:
+        out = [b for b in values if values[b] and not any(first <= b <= end for first, end in areas.items())]
+        texts = [values[b] for b in out]
+        for b in reversed(out):
+            end = whole(b) if leaves(blocks[b]) == last else None
+            if end and any(texts.count(values[n]) > 1 for n in out if b <= n <= end):
+                areas = {first: at for first, at in areas.items() if not b <= first <= end}
+                areas[b] = end
+                break
+        else:
+            break
+    if not areas:
+        return None
+    place, count = {}, 0                        # where each block is, with the new ones
+    for b in range(last + 1):
+        place[b], count = count, count + 1 + (b in areas.values())
+    out = []
+    for b, block in enumerate(blocks):
+        lines = [Line(f"  {line.name} {place[int(line.operands[0]) - 1] + 1}") if line.jump else line for line in block]
+        for first, end in areas.items():
+            if first <= b < end and leaves(block) == last:
+                lines[-1] = Line(f"  jmp {place[end] + 2}")
+        out.append(lines)
+        if b in areas.values():
+            if leaves(block) == last:
+                lines.pop()
+            out.append([Line(f"  jmp {place[last] + 1}")])
+    return written(head, out)
+
+
 def split(text):
     """the listings, the likeliest first"""
+    for out in divided(text):
+        apart = arms_apart(out)
+        if apart:
+            yield apart
+        yield out
+
+
+def divided(text):
+    """the listings with the tails copied"""
     head, blocks = parse(text)
     if blocks[-1]:                              # the end of the function is a place too
         blocks.append([])

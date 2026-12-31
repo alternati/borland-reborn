@@ -5,13 +5,14 @@ state as text, and start it from such a text. A program that undoes one pass can
 checked against that pass alone: give TCC the state it found and see whether the rest comes out
 the same.
 
-**How far `decomp.py`, from the bytes to a C, goes today.** The small model (`-ms`), with and without `-O`, and the large one
-(`-ml`) without it; `int`, `unsigned`, `char`, `long` (not with `-O`), pointers and what is reached through them, arrays also in the frame,
-calls, also through pointers. Not tried at all: the other models, floating point, `far` written in the C, `switch`, strings, bit-fields,
+**How far `decomp.py`, from the bytes to a C, goes today.** The small, medium, compact and large models (`-ms`, `-mm`, `-mc`, `-ml`),
+with and without `-O`, and with and without `-N`; `int`, `unsigned`, `char`, `long`, pointers and what is reached through them, arrays also in the frame,
+calls, also through pointers and to the function itself, `switch`. Not tried at all: the huge and tiny models, floating point, `far` written in the C, strings, bit-fields,
 structs by value. On functions
 made at random and not seen before it gives the exact bytes for 988 of 1000 of the thirteen kinds it was made with and
 584 of 600 of six other kinds; with `-O`, for 970 of 1000, 579 of 600, and 387 of 400 of four kinds made for `-O`;
 and without it for 293 of 300 functions with `long`, 290 of 300 with `long` and `-ml`, 587 of 600 with `-ml` alone.
+With what came last, also on functions not seen before: 296 of 300 functions with a `switch`; with `-O`, 274 of 300 with `long`, and 558 of 600 with `-ml`; 589 of 600 with `-mm` and `-mc`; 298 of 300 with `-N`.
 They are generated functions, not programs. `expressions.md` has the rest.
 
 The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriver.c:30`):
@@ -32,15 +33,17 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `statecheck.py` | the test, part of `make check` |
 | `undo.py` | undoes the register stage: a visible file in, a small C and a state A out, and beside it what a state does not have (sizes, prototypes). `registers.md` explains it; with `-O` the state is O (`jumps.md`) |
 | `jumps.py`, `items.py` | the parts of it that write the jumps `-O` has changed, and what it reads |
+| `switches.py` | the part of it that puts a `switch` together again from its compares or its table (`expressions.md`) |
+| `stackcheck.py` | takes the check of the stack of `-N` out of a listing, and puts it in a state |
 | `longs.py`, `pairs.py` | the parts of it that find which registers have the two words of a `long` or of a far pointer (`expressions.md`) |
 | `choose.py` | the part of it that finds the variables, by TCC's own sums |
-| `possible.py` | says whether some C can lead TCC to a state O or A |
+| `possible.py` | says whether some C can lead TCC to a state O or A. It knows `-ms`, with and without `-O`, and no `long`, `switch` or `-N`: such a state is refused as unknown |
 | `undocheck.py` | checks the two over a folder of C files |
 | `tails.py` | undoes the pass of `-O` that joins equal ends of blocks: a listing in, listings with the copies out (`after.md`) |
 | `loads.py` | undoes the last pass of `-O`, the loads it drops: a listing in, listings with them out, the likeliest first (`after.md`) |
 | `fromcode.py` | the visible file from the bytes and the fixups of an object file, for when no state is known |
 | `undotest.py` | the test of these, part of `make check` |
-| `decomp.py` | from the bytes and the fixups to a C with the same ones, through `undo.py`: a trial, only `-ms`, `-ms -O` and `-ml` (`expressions.md`) |
+| `decomp.py` | from the bytes and the fixups to a C with the same ones, through `undo.py`: a trial, with `-ms`, `-mm`, `-mc` or `-ml`, and `-O` and `-N` if wanted (`expressions.md`) |
 | `decomptest.py` | its test, part of `make check` |
 
 `registers.md` is about the registers, `jumps.md` about what `-O` does before state A, and `after.md` about what it does
@@ -78,6 +81,9 @@ pointer, and its upper two before `loads.py` and `tails.py`. The causes of the r
 | | `-ms` | 988 | 584 | |
 | | `-ms -O` | 970 | 579 | 387 |
 | | `-ml` | 295 of 300 | 292 of 300 | |
+| | `-ml -O` | 285 of 300 | 273 of 300 | |
+| | `-mm` | 149 of 150 | 147 of 150 | |
+| | `-mc` | 147 of 150 | 146 of 150 | |
 
 ## The text of a state
 
@@ -89,7 +95,15 @@ silence. The reader wants every field of every record, refuses any other, and ch
 numbers name records of the right kind, that ops use earlier ops, that no op is in two blocks
 and that scopes form a tree. It does not ask whether some C leads to the state.
 
-Not covered, and refused: switch tables, inline assembler, 8087 code.
+A `switch` is a block of kind 4: its fields are `target`, the default, and `selector` and `selector_high`, the ops with the value (the second
+one of a `long`, or 0). Its cases are records of their own after the blocks, in the order of their values:
+
+    case 1 block=3 value=65532 high=0 target=9
+
+`high` is the high word, of a `long` only. The front end leaves such a block and `LOWER_SWITCH` (switch.c:70), which runs after `RESOLVE_JUMP_TARGETS`,
+makes blocks with compares or a table of it. So a function with a `switch` starts from O also without `-O`.
+
+Not covered, and refused: inline assembler, 8087 code.
 
 **What the text does not hold.** A start from O or A empties the function's pools (they are filled
 with F4h bytes) and builds them from the text. These still come from the compile around it:
@@ -150,7 +164,8 @@ instruction, but that its value is not in the file.
 | `CNODE_SCOPE_INFO` | `info` | hidden | the front end's scope, for debug information only |
 | `CNODE_SCOPE_REG_MASK`, `CNODE_SCOPE_OWN_REGS` | `tree_regs`, `own_regs` | hidden | the allocator's masks by scope |
 | `CNODE_FRAGMENT`, `CNODE_PENDING_JUMPS`, `CNODE_PRED_LIST`, `CNODE_PRED_NEXT` | not there, not used yet | hidden | later passes |
-| `CNODE_CASE_LIST`, `CNODE_CASE_COUNT`, `CNODE_SWITCH_TABLE`, `CNODE_SWITCH_LOW_OP`, `CNODE_SWITCH_HIGH_OP`, `CNODE_ASM_TEXT`, and all of `SWCASE_` | not covered | | such a function is refused |
+| `CNODE_CASE_LIST`, `CNODE_CASE_COUNT`, `CNODE_SWITCH_LOW_OP`, `CNODE_SWITCH_HIGH_OP`, and `SWCASE_` | `case`, `selector`, `selector_high` | in part | only at O: at B they are compares, or a table in the code, whose values and labels are visible (`jumptable`, `scantable`; `fromcode.py`) |
+| `CNODE_ASM_TEXT` | not covered | | such a function is refused |
 
 ### Ops (`COP_`, `OPND_`)
 

@@ -13,6 +13,9 @@
    symbol, type and parameter list, and for each named variable its symbol, type and segment,
    which are looked up by name in the table the front end had made.
 
+   A switch is covered at O, where it is one block and its cases; at A it is only when
+   LOWER_SWITCH has made no table of it.
+
    Not covered, and refused when read: switch tables, inline assembler, 8087 code. */
 #include <stdarg.h>
 #include <stdio.h>
@@ -95,6 +98,8 @@ static const Field BLOCK_FIELDS[] = {
     {"own_regs", CNODE_SCOPE_OWN_REGS, 2, NUMBER, K(CNK_SCOPE_ENTRY)},
     {"child", CNODE_SCOPE_CHILD, 2, BLOCK, K(CNK_SCOPE_ENTRY)},
     {"sibling", CNODE_SCOPE_SIBLING, 2, BLOCK, K(CNK_SCOPE_ENTRY)},
+    {"selector", CNODE_SWITCH_LOW_OP, 2, NUMBER, K(CNK_SWITCH)},
+    {"selector_high", CNODE_SWITCH_HIGH_OP, 2, NUMBER, K(CNK_SWITCH)},
     {"flags", CNODE_FLAGS, 2, NUMBER, ALL},
     {"weight", CNODE_LOOP_WEIGHT, 2, NUMBER, ALL},
     {0, 0, 0, 0, 0}};
@@ -146,7 +151,7 @@ static const char *not_covered(char point)
     if (point != 'O' && SWITCH_TABLE_LIST)
         return "a switch table";
     for (u16 block = CODE_BLOCK_LIST_HEAD; block; block = CNODE_W(block, CNODE_NEXT))
-        if (CNODE_W(block, CNODE_KIND) > CNK_LABEL)
+        if (CNODE_W(block, CNODE_KIND) > (point == 'O' ? CNK_SWITCH : CNK_LABEL))
             return "a switch or inline assembler block";
     for (u16 op = 1; op < CODE_OP_NEXT_INDEX; op++)
         if (OP_FLAGS(COP_B(op * 4, COP_OPCODE)) & OPDF_FPU)
@@ -276,6 +281,8 @@ static void write_state(char point)
         if (CNODE_W(blocks[n], CNODE_PREV) == (n > 1 ? blocks[n - 1] : 0))
             memset(covered + CNODE_PREV, 1, 2);
         memset(covered + CNODE_NEXT, 1, 2);
+        if (kind == CNK_SWITCH && point == 'O')         /* the "case" lines */
+            memset(covered + CNODE_CASE_LIST, 1, 2);
         if (CNODE_W(blocks[n], CNODE_FRAGMENT) == 0xFFFF)
             memset(covered + CNODE_FRAGMENT, 1, 2);
         /* NEW_SCOPE_ENTER_BLOCK links the outer scope as a child of "block 0" (flowblk.c:68):
@@ -286,6 +293,11 @@ static void write_state(char point)
     }
     if (n_blocks == 0 || blocks[n_blocks] != CODE_BLOCK_LIST_TAIL)
         put("extra tail\n");
+    for (u16 n = 1, k = 1; n <= n_blocks && point == 'O'; n++)
+        if (CNODE_W(blocks[n], CNODE_KIND) == CNK_SWITCH)
+            for (u16 item = CNODE_W(blocks[n], CNODE_CASE_LIST); item; item = SWCASE_W(item, SWCASE_NEXT), k++)
+                put("case %u block=%u value=%u high=%u target=%u\n", k, n, SWCASE_W(item, SWCASE_VALUE),
+                    SWCASE_W(item, SWCASE_VALUE_HIGH), block_number(SWCASE_W(item, SWCASE_TARGET)));
     for (u16 v = 2; v < VARIABLE_TABLE_END; v += VAR_RECSIZE) {
         farptr record = MK_FP(VARIABLE_TABLE_SEG, v);
         u8 covered[VAR_RECSIZE] = {0};
@@ -396,10 +408,13 @@ static void expect_number(u16 number)
         refuse("line %d: %s number %u expected", line.number, line.words[0], number);
 }
 
-typedef struct { u16 field[16]; } Read;     /* a record's fields, in its table's order */
+typedef struct { u16 field[18]; } Read;     /* a record's fields, in its table's order */
 static Read *read_blocks, *read_vars;
 typedef struct { u8 code, flags, reg, class; u16 left, right; } ReadOp;
 static ReadOp *read_ops;
+typedef struct { u16 block, value, high, target; } ReadCase;
+static ReadCase *read_cases;
+static u16 n_cases;
 static char (*read_names)[128];
 static u16 n_vars, n_ops, read_globals[8];
 
@@ -434,7 +449,7 @@ static void check_blocks(void)
             if (BLOCK_FIELDS[i].type == BLOCK && read_blocks[b].field[i] > n_blocks)
                 refuse("block %u: %s is no block", b, BLOCK_FIELDS[i].name);
         u16 first = block_field(b, "first"), count = block_field(b, "count");
-        if (count && (kind != CNK_CODE || !first || (u32)first + count > (u32)n_ops + 1))
+        if (count && ((kind != CNK_CODE && kind != CNK_SWITCH) || !first || (u32)first + count > (u32)n_ops + 1))
             refuse("block %u: ops %u to %u are not there for it", b, first, first + count - 1);
         for (u16 i = 0; i < count; i++)
             if (owned[first + i]++)
@@ -443,6 +458,9 @@ static void check_blocks(void)
             refuse("block %u jumps nowhere", b);
         if ((block_field(b, "jump") & JMP_KIND_MASK) > JMP_LOOP)
             refuse("block %u: no such jump", b);
+        if (kind == CNK_SWITCH && (!count || !block_field(b, "selector") || block_field(b, "selector") >= first + count ||
+                                   block_field(b, "selector_high") >= first + count || block_field(b, "jump") != JMP_ALWAYS))
+            refuse("block %u: a switch without its selector or its default", b);
         if (kind == CNK_SCOPE_EXIT &&
             (!block_field(b, "entry") || kind_of(&read_blocks[block_field(b, "entry")]) != CNK_SCOPE_ENTRY))
             refuse("block %u closes no scope", b);
@@ -458,6 +476,20 @@ static void check_blocks(void)
         }
     }
     free(owned);
+}
+
+/* the cases of a switch are in the order of their values, as the parser keeps them */
+static void check_cases(void)
+{
+    for (u16 c = 1; c <= n_cases; c++) {
+        const ReadCase *now = &read_cases[c], *before = &read_cases[c - 1];
+        if (!now->block || now->block > n_blocks || kind_of(&read_blocks[now->block]) != CNK_SWITCH || !now->target ||
+            now->target > n_blocks || kind_of(&read_blocks[now->target]) != CNK_LABEL)
+            refuse("case %u: its block is no switch, or its target no label", c);
+        if (c > 1 && (now->block < before->block || (now->block == before->block &&
+            (i32)((u32)now->high << 16 | now->value) <= (i32)((u32)before->high << 16 | before->value))))
+            refuse("case %u is not after the one before", c);
+    }
 }
 
 static void check_ops(void)
@@ -499,7 +531,8 @@ static void parse(char *text)
     read_vars = calloc(lines, sizeof *read_vars);
     read_ops = calloc(lines, sizeof *read_ops);
     read_names = calloc(lines, sizeof *read_names);
-    n_blocks = n_vars = n_ops = 0;
+    read_cases = calloc(lines, sizeof *read_cases);
+    n_blocks = n_vars = n_ops = n_cases = 0;
     int globals = 0, ended = 0;
     u16 ops = 0;
     line.number = 0;
@@ -525,11 +558,19 @@ static void parse(char *text)
                 refuse("too many blocks");
             expect_number(++n_blocks);
             char *value = take("kind");
-            u16 block_kind = (u16)to_number(value, CNK_LABEL);
+            u16 block_kind = (u16)to_number(value, start_text[6] == 'O' ? CNK_SWITCH : CNK_LABEL);
             char again[24];
             snprintf(again, sizeof again, "kind=%u", block_kind);
             line.words[line.n++] = again;
             read_fields(BLOCK_FIELDS, &read_blocks[n_blocks], block_kind);
+            finish_line();
+        } else if (!strcmp(kind, "case")) {
+            expect_number(++n_cases);
+            ReadCase *c = &read_cases[n_cases];
+            c->block = take_number("block", 0xFFFF);
+            c->value = take_number("value", 0xFFFF);
+            c->high = take_number("high", 0xFFFF);
+            c->target = take_number("target", 0xFFFF);
             finish_line();
         } else if (!strcmp(kind, "var")) {
             if (n_vars == 2184)
@@ -560,6 +601,7 @@ static void parse(char *text)
     if (!ended || !globals || ops != n_ops)
         refuse("the state is cut short");
     check_blocks();
+    check_cases();
     check_ops();
     check_vars();
 }
@@ -646,6 +688,17 @@ static void read_state(char point)
         CNODE_W(blocks[b], CNODE_PREV) = blocks[b - 1];
         CNODE_W(blocks[b], CNODE_FRAGMENT) = 0xFFFF;
     }
+    for (u16 c = 1, last = 0; c <= n_cases; c++) {
+        u16 item = new_record(CASE_ENTRY_POOL_SEG_P, SWCASE_RECSIZE);
+        SWCASE_W(item, SWCASE_VALUE) = read_cases[c].value;
+        SWCASE_W(item, SWCASE_VALUE_HIGH) = read_cases[c].high;
+        SWCASE_W(item, SWCASE_TARGET) = blocks[read_cases[c].target];
+        if (c > 1 && read_cases[c - 1].block == read_cases[c].block)
+            SWCASE_W(last, SWCASE_NEXT) = item;
+        else
+            CNODE_W(blocks[read_cases[c].block], CNODE_CASE_LIST) = item;
+        last = item;
+    }
     CNODE_W(0, CNODE_SCOPE_CHILD) = blocks[read_globals[1]];    /* as NEW_SCOPE_ENTER_BLOCK leaves it */
     CODE_BLOCK_LIST_HEAD = blocks[1];
     CODE_BLOCK_LIST_TAIL = blocks[n_blocks];
@@ -690,6 +743,7 @@ static void read_state(char point)
     free(read_blocks);
     free(read_vars);
     free(read_ops);
+    free(read_cases);
     free(read_names);
     start_taken = 1;
 }

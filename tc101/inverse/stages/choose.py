@@ -28,11 +28,12 @@ class Piece:
         self.least, self.alone = 1, None        # its bytes, that are seen; the size, "b", "w" or "", if it has no parts
         self.big = False            # of more than 10 bytes
         self.exact = 0              # the bytes it has, when they are known: a far pointer
+        self.temp = 0               # it is what a switch looks for in a table: the last of the function's block (switch.c:136)
 
 
 class Variable:
     __slots__ = ("place", "pieces", "scope", "byte", "uses", "index", "shifts", "parameter", "declared", "want", "narrow",
-                 "key", "memory", "size")
+                 "key", "memory", "size", "temp")
 
     def __init__(self, place, pieces, scope, byte, parameter, declared):
         self.place, self.pieces, self.scope, self.byte = place, pieces, scope, byte
@@ -43,6 +44,7 @@ class Variable:
         self.narrow = any(piece.narrow for piece in pieces)
         self.want = place[1] if place[0] == "register" else None
         self.memory = any(piece.memory for piece in pieces)
+        self.temp = pieces[0].temp
         self.size = 2 - byte                    # of what is in memory, what the frame leaves for it: layout says it
 
     def plain(self):
@@ -57,9 +59,16 @@ class Regions:
     back: (label, compare, jump)"""
     def __init__(self, count, forward, back, elses, labels):
         self.count, self.forward, self.back, self.elses, self.labels = count, forward, back, elses, labels
+        self.grown = {}             # what grow() has given
 
     def grow(self, lo, hi):
         """the least block that has all of lo..hi"""
+        out = self.grown.get((lo, hi))
+        if out is None:
+            out = self.grown[lo, hi] = self.around(lo, hi)
+        return out
+
+    def around(self, lo, hi):
         while True:
             a, b = lo, hi
             for compare, jump, label in self.forward:
@@ -240,7 +249,7 @@ class Choice:
             astray = sum(self.given.get(variable) != variable.want for variable in self.variables)
             if registers and not self.first:
                 self.first = next((v for v in self.variables if v.want is not None and v not in self.given), None)
-            if not registers or not self.first or self.first.declared or self.wrong:
+            if not registers or not self.first or self.first.declared or self.first.temp or self.wrong:
                 break
             self.first.declared = True              # who should have had the first register that went astray
         # a value was in SI or DI there: no variable had it
@@ -252,9 +261,9 @@ class Choice:
         """the variables, and how many cannot be so"""
         problem, groups = self.problem, {}
         for piece, span in zip(problem.pieces, self.spans):
-            groups.setdefault((piece.place, span), []).append(piece)
+            groups.setdefault((piece.place, span, piece.temp), []).append(piece)
         self.variables, wrong, taken = [], 0, {}
-        for (place, span), pieces in groups.items():
+        for (place, span, _), pieces in groups.items():
             bytes_ = {piece.byte for piece in pieces} - {None}
             if len(bytes_) > 1:
                 wrong += 1                          # two types: they are two variables
@@ -307,6 +316,8 @@ def in_table(variable):
     """the order that needs nothing: parameters, what is in the frame from the top down, and then the register
     ones, the first to be chosen last (among equals the last wins, regvars.c:169)"""
     kind, number = variable.place
+    if variable.temp:
+        return 3, variable.temp
     if variable.parameter:
         return 0, max(piece.bp for piece in variable.pieces)
     return (1, -number) if kind == "frame" else (2, LAST_FIRST[number])
@@ -328,7 +339,7 @@ class Problem:
         self.kinds = max(map(len, self.alone), default=0)
         self.places = {}
         for number, piece in enumerate(pieces):
-            if not piece.parameter:
+            if not piece.parameter and not piece.temp:
                 self.places.setdefault(piece.place, []).append(number)
 
     def taken(self, lo, hi):
@@ -375,7 +386,7 @@ class Problem:
 
     def blocks_of(self, piece):
         """the blocks a piece may be declared in"""
-        if piece.parameter:
+        if piece.parameter or piece.temp:
             self.alone.append([self.root])
             return [self.root]
         least = self.regions.grow(piece.lo, piece.hi)
@@ -404,7 +415,7 @@ class Problem:
             alone[2] = self.regions.widest(*least, others | taken)
         self.alone.append(alone)
         for other in self.pieces:                   # with another one
-            if other is not piece and not other.parameter:
+            if other is not piece and not other.parameter and not other.temp:
                 both = self.regions.grow(min(piece.lo, other.lo), max(piece.hi, other.hi))
                 found.append(both)
         found.append(least)
@@ -426,6 +437,14 @@ def layers(problem):
             return answers
         rest = sorted(answers[KEPT // 2:], key=lambda a: -len(set(a[1].values())))
         return answers[:KEPT // 2] + rest[:KEPT // 2]
+
+    def temps(amount):
+        """where the variables of switches end, that come after the function's own"""
+        for piece in sorted((p for p in pieces if p.temp and p.place[0] == "frame"), key=lambda p: p.temp):
+            amount = (amount & ~1) - max(piece.exact, 2)
+            if amount != piece.place[1]:
+                return None
+        return amount
 
     def scope(numbers, block, amount, least):
         """the first places of these are the block's own, and the rest go into blocks inside it"""
@@ -451,7 +470,10 @@ def layers(problem):
                     break
                 own.update(dict.fromkeys(group, block))
             if count >= least:
-                for cost, spans in inside(tuple(n for n in numbers if n not in own), amount):
+                below = temps(amount) if block == problem.root else amount
+                if below is None:
+                    continue
+                for cost, spans in inside(tuple(n for n in numbers if n not in own), below):
                     found.append((cost + VARIABLE_COST * count, {**own, **spans}))
         known[key] = some(found)
         return known[key]
@@ -480,8 +502,9 @@ def layers(problem):
             found.append(some(here))
         return found[-1]
 
-    numbers = tuple(n for n, piece in enumerate(pieces) if piece.place[0] == "frame" and not piece.parameter and not piece.big)
-    return [{**spans, **{n: problem.root for n, piece in enumerate(pieces) if piece.big}}
+    numbers = tuple(n for n, piece in enumerate(pieces) if piece.place[0] == "frame" and not piece.parameter and not piece.big
+                    and not piece.temp)
+    return [{**spans, **{n: problem.root for n, piece in enumerate(pieces) if piece.big or piece.temp}}
             for _, spans in scope(numbers, problem.root, 0, 0)]
 
 
@@ -489,7 +512,7 @@ def starts(problem):
     """first what needs no thought, and then what the frame allows with the registers' pieces in every way"""
     yield from plain_starts(problem)
     root, pieces, regions = problem.root, problem.pieces, problem.regions
-    rest = [n for n, piece in enumerate(pieces) if piece.place[0] == "register" and not piece.parameter]
+    rest = [n for n, piece in enumerate(pieces) if piece.place[0] == "register" and not piece.parameter and not piece.temp]
     for spans in layers(problem):
         blocks = sorted({root, *spans.values()}, key=lambda span: span[1] - span[0])
         for own in ((SI, DI), (SI,), (DI,), ()):
@@ -587,14 +610,14 @@ def neighbours(problem, now):
     """one piece in another block, alone or with all that fits there and was with it"""
     spans = now.spans
     for number, piece in enumerate(problem.pieces):
-        if piece.parameter:
+        if piece.parameter or piece.temp:
             continue
         options = problem.options[number] + [s for s in now.scopes if s[0] <= piece.lo and piece.hi <= s[1]]
         for span in dict.fromkeys(options):
             if span != spans[number]:
                 yield spans[:number] + (span,) + spans[number + 1:]
                 same = {n for n, other in enumerate(problem.pieces) if spans[n] == spans[number]
-                        and not other.parameter and span[0] <= other.lo and other.hi <= span[1]}
+                        and not other.parameter and not other.temp and span[0] <= other.lo and other.hi <= span[1]}
                 if len(same) > 1:
                     yield tuple(span if n in same else s for n, s in enumerate(spans))
     for numbers in problem.places.values():         # all of a place at once, each in a block of its own
