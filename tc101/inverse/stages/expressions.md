@@ -28,6 +28,9 @@ tree *before* it makes the ops, and to write the tree that ends as the one in th
   constfld.c:91). In a `return`, a condition or the value of a declaration they stay where they are, and so they do
   inside a `?:`. That is looked at before the `?:` is folded (constfld.c:43), so `1 ? (void)(x = y++) : (void)0;` is a
   statement that keeps its `y++`.
+- **`!c` of a char is not `c == 0`.** `!` makes an `int` of its operand first (exprpars.c:1204), and that is compared as a word,
+  `or ax,ax`; `c == 0` compares the byte.
+- **A value that nobody reads** was a statement, `x + 1;`: TCC works it out and leaves it.
 - **A char goes down** into the tree that makes it (`RETYPE_EXPR_TREE`, exprmake.c:268).
 
 This is worked out, not tried. There are several texts to choose from only when two jumps cross: then one of them is an
@@ -249,6 +252,7 @@ Three things look like something else:
 - With one case, `switch (e) { case 5: ... }` and `if (e == 5)` differ in the jumps, `je` and `jmp` against `jne`, and where the way is long they are the same bytes. Then what is compared says it: a `switch` works its value out
   in a register, and an `if` compares a variable where it is and leaves out the compare with 0 after an op that sets the flags, if it is signed (cgexpr.c:117).
 - A value inside a table that goes to the default may be a case or none. It is taken for none, unless there would be too few cases for a table.
+- A jump out of a `switch` in another one, past the end of the outer one as well, can be the `break` of an `if` in the outer. The inner braces never end after the outer ones.
 - With `-O` a `return` or a `break` right after a case leaves nothing, and the case goes far out of the braces. It is written again: `case 0: return;`.
 
 ## The check of the stack, `-N`
@@ -263,7 +267,7 @@ Functions made at random by the generator, with seeds not used before, each set 
 | Functions | options | come out |
 |---|---|---|
 | with a `switch` | `-ms` | 296 of 300 |
-| | `-ms -O` | 160 of 200 |
+| | `-ms -O` | 275 of 300 |
 | with `long` | `-ms -O` | 274 of 300 |
 | of the thirteen kinds, and of six others | `-ml -O` | 285 of 300, and 273 of 300 |
 | | `-mm` | 149 of 150, and 147 of 150 |
@@ -279,12 +283,32 @@ Nearly all come out at the first answer tried. What does not:
 - **ops with a constant that the front end leaves**, `x + 0L`, `!1` of a value: the C is right in what it does, but gives a shorter code;
 - **which of the two values was first** in `a | b` and `a ^ b` of two `long`;
 - **a far pointer read as a `long`**: a parameter that is only handed on, to the function itself, and stored. Only the order of `push ds` and `mov ax,offset` tells one from the other. It is most of the 8 with chains;
-- **a `switch` with `-O`**, when its cases end in equal code that was joined, or jump out: its braces are not found. It is what comes out worst;
+- **a `switch` with `-O`**, when its cases end in equal code that was joined: it is not known which cases had it (`after.md`), and there are more ways than
+  the 12 compilations. With the true listing from before the passes most of these come out;
 - **the choice of registers**, as without all this: many variables that live in turn in the same places.
 
+## Long functions
+
+Made at random too, of some 200, 400 and 800 instructions, with loops in loops, `switch`, calls and up to a dozen variables. Seeds not used before, each set measured once, four at a time:
+
+| Instructions, about | options | come out | with the first C | seconds, the middle one | the slowest |
+|---|---|---|---|---|---|
+| 200 | `-ms` | 98 of 100 | 91 | 0.3 | 14 |
+| 400 | `-ms` | 94 of 100 | 88 | 0.5 | 14 |
+| 800 | `-ms` | 87 of 100 | 78 | 0.9 | 14 |
+| 400 | `-ms -O` | 40 of 50 | 36 | 1.8 | over 60 |
+| 400 | `-ml` | 41 of 50 | 40 | 0.7 | 18 |
+
+A long function is not harder in kind, it only has more places where something can be read wrong, and one is enough. So the place is found and only that is read
+again (`repair.py`; `registers.md` tells how). Read as a whole each time, about half of the longest came out; this way seven of eight do, most of them with the first C.
+
+With `-O` a place can be wrong in one thing more, the text from before the passes, of which each joined tail and each load that is missing has several. With `-ml` it can also be a pair:
+which two words make a pointer is found for all the function before it is read, and `repair.py` does not go back over that.
+
 **Time.** What takes long is not the reading but the search of `choose.py`: which block of the C each variable is declared in. It tries the ways one after another, and in a function with many variables that live in turn in the same registers there are
-thousands; most of the time went into searches that end with nothing. Now each reading of the bytes gets a short search first, and a long one only when no other came out,
-and what one function may use in all is less. Four at a time, the slowest took 50 s, where some took more than a minute before; some 30 took more than 10 s, nearly all of them functions that do not come out.
+thousands; most of the time goes into searches that end with nothing. Each reading of the bytes gets a short search first, and a long one only when no other came out,
+and what one function may use in all has a bound (`WORK`).
+Two of the 50 with `-O` took over a minute when this was measured. One was a loop that never ended, the other a list of crossing jumps made anew for each jump; both are corrected, and they now take 2 and 50 seconds.
 
 ## What the state does not say
 

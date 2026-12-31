@@ -28,6 +28,7 @@ class Piece:
         self.least, self.alone = 1, None        # its bytes, that are seen; the size, "b", "w" or "", if it has no parts
         self.big = False            # of more than 10 bytes
         self.exact = 0              # the bytes it has, when they are known: a far pointer
+        self.word = False           # a word of it is written: it is no long and no far pointer
         self.temp = 0               # it is what a switch looks for in a table: the last of the function's block (switch.c:136)
 
 
@@ -60,6 +61,7 @@ class Regions:
     def __init__(self, count, forward, back, elses, labels):
         self.count, self.forward, self.back, self.elses, self.labels = count, forward, back, elses, labels
         self.grown = {}             # what grow() has given
+        self.cut = {}               # from where a block starts -> the ends it cannot have, as bits
 
     def grow(self, lo, hi):
         """the least block that has all of lo..hi"""
@@ -69,23 +71,47 @@ class Regions:
         return out
 
     def around(self, lo, hi):
-        while True:
-            a, b = lo, hi
+        while not self.whole(lo, hi):
+            before = lo, hi
             for compare, jump, label in self.forward:
                 if not (hi < compare or lo > label or lo > jump and hi < label):
                     lo, hi = min(lo, compare), max(hi, label)
             for label, compare, jump in self.back:
                 if not (hi < label or lo > jump or lo > label and hi < compare):
                     lo, hi = min(lo, label), max(hi, jump)
-            if (a, b) == (lo, hi):
-                return lo, hi
+            if (lo, hi) == before:              # jumps that no C has: all of it
+                return 0, max(self.count - 1, 0)
+        return lo, hi
+
+    def whole(self, lo, hi):
+        """lo..hi cuts nothing: it can be a block"""
+        return not self.no_end(lo) >> hi & 1
+
+    def no_end(self, lo):
+        cut = self.cut.get(lo)
+        if cut is None:
+            cut, after = 0, 1 << self.count + 1
+            for compare, jump, label in self.forward:
+                if lo <= compare:
+                    cut |= (1 << label) - (1 << compare)
+                elif lo <= jump:
+                    cut = after - 1
+                elif lo <= label:
+                    cut |= after - (1 << label)
+            for label, compare, jump in self.back:
+                if lo <= label:
+                    cut |= (1 << jump) - (1 << label)
+                elif lo <= jump:
+                    cut |= after - (1 << compare)
+            self.cut[lo] = cut
+        return cut
 
     def insides(self, lo, hi):
         """the bodies of the ifs, elses and loops that lo..hi is in"""
         bodies = [(jump + 1, label - 1) for _, jump, label in self.forward]
         bodies += [(label + 1, compare - 1) for label, compare, _ in self.back] + self.elses
         for start, end in bodies:
-            while start <= end and self.grow(start, end) != (start, end):
+            while start <= end and not self.whole(start, end):
                 if start in self.labels:
                     start += 1                  # an if that ends where this starts, or a loop that starts after it
                 elif end in self.labels:
@@ -98,19 +124,14 @@ class Regions:
 
     def widest(self, lo, hi, taken):
         """the largest block around lo..hi without the items of taken, to the right first"""
-        best = lo, hi
-        for end in range(hi + 1, self.count):
-            if end in taken:
-                break
-            if self.grow(lo, end) == (lo, end):
-                best = lo, end
-        lo, hi = best
-        for start in range(lo - 1, -1, -1):
-            if start in taken:
-                break
-            if self.grow(start, hi) == (start, hi):
-                best = start, hi
-        return best
+        end = min((n for n in taken if n > hi), default=self.count) - 1
+        while end > hi and not self.whole(lo, end):
+            end -= 1
+        hi = max(hi, end)
+        start = max((n for n in taken if n < lo), default=-1) + 1
+        while start < lo and not self.whole(start, hi):
+            start += 1
+        return min(start, lo), hi
 
 
 # ---------------------------------------------------------------- what TCC does with an answer
@@ -164,31 +185,29 @@ def score(variable, mask):
     return max(0, total - (2 if variable.parameter else 1)), register
 
 
-def best(scope, mask, given):
-    """FIND_BEST_REGISTER_VARIABLE (regvars.c:157): the scope's own, then its inner ones from the last to the
-    first; among equals the last one seen"""
-    found = (1, None, None)
-    free = mask & ~scope.used
-    if free:
-        for variable in scope.variables:
-            if variable not in given:
-                worth, register = score(variable, free)
-                if worth >= found[0]:
-                    found = worth, variable, register
+def in_turn(scope):
+    """the variables as FIND_BEST_REGISTER_VARIABLE (regvars.c:157) sees them: the scope's own, then those of its inner
+    ones from the last to the first"""
+    yield from scope.variables
     for child in reversed(scope.children):
-        other = best(child, mask, given)
-        if other[1] is not None and other[0] >= found[0]:
-            found = other
-    return found
+        yield from in_turn(child)
 
 
 def give(choice, mask):
     """ASSIGN_REGISTER_VARIABLES (regvars.c:67)"""
-    root, given = choice.scopes[choice.problem.root], choice.given
+    given = choice.given
+    waiting = [variable for variable in in_turn(choice.scopes[choice.problem.root]) if variable not in given and not variable.memory]
     while True:
-        _, variable, register = best(root, mask, given)
+        most, variable, still = 1, None, []         # among equals the last one seen
+        for one in waiting:
+            worth, its = score(one, mask & ~one.scope.used)
+            if its is not None:                     # else there is none for it any more
+                still.append(one)
+                if worth >= most:
+                    most, variable, register = worth, one, its
         if variable is None:
             return
+        waiting = [one for one in still if one is not variable]
         if register != variable.want and choice.first is None:
             choice.first = choice.robbed(variable, register)
         given[variable] = register
@@ -233,7 +252,7 @@ def down(amount, base, pieces):
 class Choice:
     """one answer: the block of each piece, and the variables declared register: none, or those it needs"""
     def __init__(self, problem, spans, registers=False):
-        self.problem, self.spans = problem, spans
+        self.problem, self.spans, self.rounds = problem, spans, 1
         self.scopes = tree_of(set(spans), problem.root)
         if self.scopes is None:
             self.wrong = None
@@ -251,6 +270,7 @@ class Choice:
                 self.first = next((v for v in self.variables if v.want is not None and v not in self.given), None)
             if not registers or not self.first or self.first.declared or self.first.temp or self.wrong:
                 break
+            self.rounds += 1
             self.first.declared = True              # who should have had the first register that went astray
         # a value was in SI or DI there: no variable had it
         astray += sum(v.want >= SI and self.problem.taken(*v.scope.span) >> v.want & 1 for v in self.given if v.want is not None)
@@ -267,6 +287,8 @@ class Choice:
             bytes_ = {piece.byte for piece in pieces} - {None}
             if len(bytes_) > 1:
                 wrong += 1                          # two types: they are two variables
+            if any(piece.word for piece in pieces) and any(piece.exact == 4 for piece in pieces):
+                wrong += 1
             for other in taken.get(place, ()):      # two of one register are never in a block and one inside it
                 if not (other[1] < span[0] or span[1] < other[0]):
                     wrong += 1
@@ -285,8 +307,8 @@ class Choice:
         if self.problem.big:                    # what has more than 10 bytes goes after all the rest (cgdriver.c:60)
             start = -(-lowest + 1 & ~1)
             lowest = min(start, places(self.scopes[self.problem.root], start, at, True))
-        wrong = sum(at[variable] != variable.place[1] for variable in at)
-        return wrong or int(-lowest + 1 & ~1 != self.problem.size)
+        self.misplaced = [variable for variable in at if at[variable] != variable.place[1]]
+        return len(self.misplaced) or int(-lowest + 1 & ~1 != self.problem.size)
 
     def claim(self):
         """what the expressions of each scope take (CLAIM_REGISTERS, regalloc.c:81)"""
@@ -372,16 +394,23 @@ class Problem:
         before = (1 << piece.place[1]) - 1 & BYTES
         if piece.index and not piece.byte:
             before &= INDEX
-        out = []
-        for lo in range(least[0], -1, -1):
+        out, end = [], min((n for n in taken if n >= least[1]), default=self.regions.count)
+        bits, sure = [1 << n for n in range(before.bit_length()) if before >> n & 1], {}
+        for lo in range(self.regions.count - 1, -1, -1):
+            for bit in bits:
+                if self.claims[lo] & bit:
+                    sure[bit] = lo                  # where it is taken for the first time from here
+            if lo > least[0]:
+                continue
             if lo in taken:
                 break
-            for hi in range(least[1], self.regions.count):
-                if hi in taken or out and hi >= out[-1][1]:
-                    break
-                if self.regions.grow(lo, hi) == (lo, hi) and before & ~self.taken(lo, hi) == 0:
+            if len(sure) == len(bits):
+                hi = max(least[1], *sure.values()) if sure else least[1]
+                free = ~self.regions.no_end(lo) >> hi
+                hi += (free & -free).bit_length() - 1
+                if hi < end:
                     out.append((lo, hi))
-                    break
+                    end = hi
         return out
 
     def blocks_of(self, piece):
@@ -562,6 +591,7 @@ def search(problem, registers=False, left=None):
     """an answer that comes out right, made as simple as it goes; None when there is none.
     left: a list with the pieces that may be placed yet, in this search and those after it"""
     left = left or [LIMIT * len(problem.pieces)]
+    problem.near = None                             # the answer with least wrong
     seen, turn, heap = set(), 0, []
 
     def look(options):
@@ -572,11 +602,13 @@ def search(problem, registers=False, left=None):
                 continue
             seen.add(spans)
             choice = Choice(problem, spans, registers)
-            left[0] -= len(spans)
+            left[0] -= len(spans) * choice.rounds
             if left[0] < 0:
                 break
             if choice.wrong is None:
                 continue
+            if problem.near is None or choice.wrong < problem.near.wrong:
+                problem.near = choice
             if choice.wrong == 0 and (found is None or choice.cost < found.cost):
                 found = choice
                 if choice.cost == len(choice.variables):

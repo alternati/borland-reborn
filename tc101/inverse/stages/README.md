@@ -13,6 +13,7 @@ made at random and not seen before it gives the exact bytes for 988 of 1000 of t
 584 of 600 of six other kinds; with `-O`, for 970 of 1000, 579 of 600, and 387 of 400 of four kinds made for `-O`;
 and without it for 293 of 300 functions with `long`, 290 of 300 with `long` and `-ml`, 587 of 600 with `-ml` alone.
 With what came last, also on functions not seen before: 296 of 300 functions with a `switch`; with `-O`, 274 of 300 with `long`, and 558 of 600 with `-ml`; 589 of 600 with `-mm` and `-mc`; 298 of 300 with `-N`.
+With a `switch` and `-O`, 275 of 300. Of functions of some 200, 400 and 800 instructions, 98, 94 and 87 of 100 with `-ms`; of 400 instructions, 40 of 50 with `-ms -O` and 41 of 50 with `-ml`.
 They are generated functions, not programs. `expressions.md` has the rest.
 
 The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriver.c:30`):
@@ -37,6 +38,7 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `stackcheck.py` | takes the check of the stack of `-N` out of a listing, and puts it in a state |
 | `longs.py`, `pairs.py` | the parts of it that find which registers have the two words of a `long` or of a far pointer (`expressions.md`) |
 | `choose.py` | the part of it that finds the variables, by TCC's own sums |
+| `repair.py` | the part of it that reads one place of a function another way when the whole did not come out (`registers.md`) |
 | `possible.py` | says whether some C can lead TCC to a state O or A. It knows `-ms`, with and without `-O`, and no `long`, `switch` or `-N`: such a state is refused as unknown |
 | `undocheck.py` | checks the two over a folder of C files |
 | `tails.py` | undoes the pass of `-O` that joins equal ends of blocks: a listing in, listings with the copies out (`after.md`) |

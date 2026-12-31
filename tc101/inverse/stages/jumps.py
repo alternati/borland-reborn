@@ -151,20 +151,31 @@ def crossed(items, graph):
                 return n, (a, b)
         return None
 
+    cross = {}
+
+    def count(item, one):
+        """those that cross this jump have one more, or one less"""
+        a, b = spans[item]
+        for other, (c, d) in spans.items():
+            if other in cross and (a < c < b < d and item not in whole and not (other in whole and a % 2 == 0)
+                                   or c < a < d < b and other not in whole and not (item in whole and c % 2 == 0)):
+                cross[item] += one
+                cross[other] += one
+
+    for item in spans:
+        cross[item] = 0
+        count(item, 1)
     while True:
-        cross = {item: 0 for item in spans}
-        for one, (a, b) in spans.items():
-            for two, (c, d) in spans.items():
-                if a < c < b < d and one not in whole and not (one in whole or two in whole and a % 2 == 0):
-                    cross[one] += 1
-                    cross[two] += 1
         worst = max(cross, key=lambda item: (cross[item], item.target > item.at, item.at), default=None)
         if worst is None or not cross[worst]:
             return out, chained
-        del spans[worst]
+        count(worst, -1)
+        del spans[worst], cross[worst]
         found = chain(worst)
         if found:
             chained[worst], spans[worst] = found
+            cross[worst] = 0
+            count(worst, 1)
         else:
             out.append(worst)
 

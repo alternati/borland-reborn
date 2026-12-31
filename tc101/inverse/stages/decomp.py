@@ -10,6 +10,7 @@ How: undo.py gives a state A, the ops, blocks and variables that TCC's front end
 register stage; with -O it is O, the one before the jumps are changed, and is written alike.  Here they go back up: ops into expressions (the inverse of cgexpr.c, cgoper.c
 and cgcall.c), jumps into if, do and goto (the inverse of flowblk.c and stmtc.c).  Every rule
 has the place in tc101/port/src that is its reason.  expressions.md says what is not reached."""
+import itertools
 import re
 import sys
 
@@ -204,6 +205,8 @@ def compared(left, right, jump):
     if a.kind != b.kind and "p" in (a.kind, b.kind):
         a, b = (E(cast(e, "l"), "l", 0) if e.kind == "p" else e for e in (a, b))
     one, other = a.text, b.text
+    if a.op == "wide" and b.value == 0 and jump in (10, 11):    # c == 0 is of a char; ! makes an int of it first (exprpars.c:1204)
+        return f"!{one}" if jump == 10 else f"!!{one}"
     if a.op == "wide" and b.value is not None and not 255 < b.value < 0xFF80:
         one = f"({one} | 0)"                    # it would be compared as a char; x | 0 is dropped later
     if a.op == b.op == "wide":                  # two bytes compared as words: chars would be compared as bytes
@@ -215,9 +218,10 @@ def compared(left, right, jump):
 class Reader:
     """the ops of a state, block after block, into the items of the C: ("do", text), ("label", block),
     ("if", Test, block), ("goto", block), ("open", block), ("close", block)"""
-    def __init__(self, text, large=False):
+    def __init__(self, text, large=False, optimized=False):
         names = states.op_names()
         self.large, self.near = large, "near " if large else ""
+        self.optimized = optimized
         self.returns = {}                       # the functions that give a far pointer; 0 is this one
         self.blocks, self.vars, self.ops = [None], [None], [None]
         for kind, number, fields in states.parse(text):
@@ -488,6 +492,8 @@ class Reader:
         else:
             for before in e.before:
                 self.say(before)
+            if self.optimized and op in ("", "wide", "word") and e.value is None:      # `x;` makes no code.  Of a switch where all goes to one
+                text = f"switch ({text}) {{ case 1: default:; }}"  # place the selector is left (jumpopt.c:273)
             said = Said(text[1:-1] if text[0] + text[-1] == "()" and op == "=" else text)
             said.asks = e
             if op == "=":
@@ -740,7 +746,12 @@ class Reader:
                 self.test = led(Test([a, b], jump=jump), self.carried)
                 return n + 1
             if base == "TEST":
-                both = [E(f"({a.text} & {b.text})", "i", n), None]
+                one, other, jump = a.text, b.text, self.block["jump"]
+                if size == "W" and jump in (4, 5, 8, 9) and "u" not in (a.kind, b.kind):    # of (unsigned)(x & y) the flags
+                    one, other = (cast(a, "u"), other) if b.value is None else (one, cast(b, "u"))      # are not used
+                elif size == "W" and jump in (2, 3, 6, 7):
+                    one, other = (cast(e, "i") if e.kind == "u" else e.text for e in (a, b))
+                both = [E(f"({one} & {other})", "u" if size == "W" and jump in (4, 5, 8, 9) else "i", n), None]
                 if size == "B":
                     both[0].text = "(char)" + both[0].text
             else:
@@ -1414,7 +1425,7 @@ def layout(items, end):
     spans = []
     for i, item in enumerate(items):
         if item[0] == "switch":
-            at = body(items, i, where, inside)
+            at = body(items, i, where, inside, min((b for a, b, kind in spans if kind == "switch" and a < i < b), default=len(items)))
             spans.append((i, at, "switch"))
             closes.setdefault(at, []).append(i)
         if item[0] == "open":
@@ -1443,9 +1454,9 @@ def layout(items, end):
     return opens, closes
 
 
-def body(items, i, where, inside):
+def body(items, i, where, inside, limit):
     """where the braces of the switch at item i close: after its last label, or where its breaks go, when that is a place
-    where they can"""
+    where they can.  limit: where those of the switch around it do; with -O the breaks go on to where that one's go"""
     _, _, cases, default = items[i]
     last = max(where[label] for _, label in cases)
     after = [where[item[1]] for item in items[i:max(last, where[default])] if item[0] == "goto" and where.get(item[1], 0) > last]
@@ -1454,11 +1465,17 @@ def body(items, i, where, inside):
     outer = [where[label] for item in items[:i] if item[0] == "switch" for label in (*(label for _, label in item[2]), item[3])]
     spans = [(k, where[item[2]]) if k < where[item[2]] else (where[item[2]], k + 1) for k, item in enumerate(items) if item[0] == "if"]
     spans += [(k, max(where[label] for _, label in item[2])) for k, item in enumerate(items) if item[0] == "switch" and k > i]
-    for at in [*ways, *range(least, len(items) + 1)]:
-        if any(i < label < at for label in outer) or any(a < i < b < at or i < a < at < b for a, b in spans):
+    crossing = []
+    for at in [*ways, *range(least, limit + 1)]:
+        if at > limit or any(i < label < at for label in outer) or any(a < i < b < at for a, b in spans) or inside[at] != inside[i]:
             continue
-        if inside[at] == inside[i]:
+        out = [(a, b) for a, b in spans if i < a < at < b]
+        if not out:
             return at
+        if all(items[a][0] == "if" and where[items[a][2]] == b for a, b in out):
+            crossing.append(out)
+    if crossing:                                # `if (x) break;`, which with -O goes on to where the code after the switch goes
+        raise Crossed("two jumps cross", [(a, b, "if") for a, b in min(crossing, key=len)])
     raise Unread("a switch without an end")
 
 
@@ -1612,7 +1629,7 @@ def nest(items, end, loose=0, marks=False, optimized=False):
 def write(state, about, loose=0, marks=False, large=False, optimized=False):
     """the C of a state.  about (undo.About): the sizes of the arrays in the frame, the prototypes and the type of the
     function, which the state does not hold"""
-    reader = Reader(state, large)
+    reader = Reader(state, large, optimized)
     body = nest(reader.read(), reader.end, loose, marks, optimized)
     outside, parameters, inside = [], [], {}
     for v, var in enumerate(reader.vars[1:], 1):
@@ -1657,8 +1674,9 @@ class Asked(undo.AskedForCode):
 
     def __call__(self, source, state):
         self.count()
-        self.good = super().__call__(source, state)
-        return self.good
+        good = super().__call__(source, state)
+        self.good = self.good or good
+        return good
 
     def compiles(self, source):
         """TCC gives the same code from this C, with no state"""
@@ -1678,11 +1696,25 @@ def decompile(text, options, asked):
         listing, check = stackcheck.taken_out(listing)
     if "-O" in options:
         listing = undo.before_the_passes(listing)
-    _, state, about = undo.answer(listing, undo.op_codes(), asked, "-O" in options, undo.far_data(options), check)
-    for source in options_of(state, about, "-O" in options, undo.far_data(options)):
-        if asked.compiles(source):
-            return source
-    raise Unread("the C gives other bytes" if asked.good else "undo.py has no state that gives the bytes")
+    found, why = [], []
+
+    def serves(answer):
+        """a state can be right and have no C, or none that we know: another reading may have it"""
+        try:
+            found.extend(itertools.islice((source for source in options_of(*answer[1:], "-O" in options, undo.far_data(options))
+                                           if asked.compiles(source)), 1))
+        except Unread as error:
+            if asked.runs >= MOST:
+                raise
+            why.append(error)
+        return bool(found)
+
+    answer = undo.answer(listing, undo.op_codes(), asked, "-O" in options, undo.far_data(options), check, serves)
+    if not found and not asked.good:
+        serves(answer)
+    if found:
+        return found[0]
+    raise why[0] if why else Unread("the C gives other bytes" if asked.good else "undo.py has no state that gives the bytes")
 
 
 def options_of(state, about, optimized=False, large=False):

@@ -160,7 +160,19 @@ done nothing is copied: `k(a); return 0;` twice comes out as one and a `goto`, w
 - **a value in AX**: the same, unless it is of the arms of a `?:`. Those are never joined by this pass, each ends in an
   `ARM_VALUE` of its own. See below.
 
-**How far.** Only to the first place where nothing is half done; from there everybody goes on together. So a `return` that
+**When it is certain.** A tail with nothing half done is a copy all the same, and the whole of it, when no C could have made that jump:
+
+- it goes to the next block, for `OPTIMIZE_JUMPS` takes such jumps out;
+- it goes back to a `return`, for without a test only a loop goes back;
+- it goes into another case of a `switch`, with cases still to come. A `break` goes past all of them, and an `if` stays in its own case.
+
+**A return with nothing equal in it.** `return a;` and `return b;` both end in an op without code, `TO_AX_DX`, and a jump, and that
+is a tail too: one goes to the jump of the other. Each gets its own back (`returned`).
+
+**A block that only jumps** lost all it had to another. But the compares of a `switch` end in one, the jump to the default, and that
+is as it was; unless all of the default was joined, and then it looks the same. Both are tried.
+
+**How far.** Else only to the first place where nothing is half done; from there everybody goes on together. So a `return` that
 two tails share is not written twice.
 
 **Does it matter if too much is copied?** For the code, hardly: TCC joins it again. For the answer it does. Copying all the

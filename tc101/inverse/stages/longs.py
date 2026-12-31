@@ -41,8 +41,8 @@ def helper(operand):
 
 
 class Longs:
-    def __init__(self, blocks, make):
-        self.blocks, self.make = blocks, make
+    def __init__(self, blocks, make, register):
+        self.blocks, self.make, self.register = blocks, make, register
         self.known, self.done, self.dropped = set(), {}, set()
         self.pairs = {}                         # (line, operand) -> its other word is known
         self.last = len(blocks) - 1
@@ -424,7 +424,7 @@ class Longs:
                     continue
                 new = self.make("helper", [])
                 new.kind, new.size = kind, "l"
-                reg = type(next(o for one in self.blocks for l in one for o in l.operands if is_reg(o)))
+                reg = self.register
                 if (b, i) in self.taken:
                     good = len(self.taken[b, i]) == 4
                     for (hb, hi), (lb, li) in zip(self.taken[b, i][::2], self.taken[b, i][1::2]):
@@ -613,7 +613,7 @@ class Longs:
             if not low or not high:
                 continue
             self.use[b, i, AX], self.use[b, i, DX] = low, high
-            reg = type(next(o for one in self.blocks for l in one for o in l.operands if is_reg(o)))
+            reg = self.register
             new = self.make("long", [reg(AX, "w"), reg(AX, "w")])
             new.size = "l"
             ends.append((b, new, i, reg(DX, "w")))
@@ -673,7 +673,7 @@ class Longs:
                     made.before = [new]
             elif r == DX and (at, r) not in self.asked and not made.before and made.name in ("call", "callf", "cwd", "helper") \
                     and not line.jump and line.name not in ("idiv", "div") and not getattr(line, "kind", None):
-                reg = type(next(o for one in self.blocks for l in one for o in l.operands if is_reg(o)))
+                reg = self.register
                 new = self.make("upper", [reg(DX, "w"), reg(AX, "w")])
                 new.size, last = "l", made
                 if made.name in ("call", "callf"):      # after what cleans the stack

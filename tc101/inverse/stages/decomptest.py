@@ -44,6 +44,20 @@ if (x || y && g) return 1; return x > u; }""",
     "an index in SI": "int f(int x) { t[x] = 3; { register int i = k(x); s[i] = i; } return t[x] | s[x]; }",
     "code nobody reaches": """int f(int x) { while (x > g) { if (x == 3) goto out; if (k(x)) return 1; else return x; x = 2; if (g) goto out; h++; }
 x = 7; goto out; g = 5; out: return x; }""",
+    "it only calls": "void f(void) { h = k(3); fill(t); }",
+    "it calls and that is all": "void f(void) { fill(t); }",
+    "one call in an if": "void f(int c) { if (c == 0) fill(t); }",
+    "not of a char": """int f(char *q, unsigned char v, char d) { while (!*q) q++; if (!v) g = 1; if (!d) h = 2; if (d == 0) h++; g = !v;
+u = !!d; return !*q; }""",
+    "a value beside a ?:": "int f(int x) { g = 1 - (x ? h : 3); return 5 - (x > g); }",
+    "a value for four": "int f(int x, int y) { int i, j; g = x = i = y = h; j = i; g = h = j; return x + i + y; }",
+    "steps in conditions": "int f(char *q, int *r) { while (*q++) fill(t); while (r--) if (*r++) return 1; return *q; }",
+    "bits of two in memory": "int f(int x, char *q) { if (x & g) h = 1; if (*q & 4) h++; if (b & 128) return 2; while (g & h) x--; return x; }",
+    "values nobody reads": "int f(int x, int y) { ~x; x + y; if (x) ~y; y - 3; return y; }",
+    "a longer one": """int f(int x, char *q, int *r) { int i, j, n = 0; for (i = 0; i < x; i++) { j = r[i]; if (j > g) { n += j; r[i] = n - g; }
+else if (j == h) { q[i] = j; k(n); } } g = n; while (n > 0) { j = k(n); if (!j) break; h += j; n -= two(j, x) + q[n]; }
+for (i = x, j = 0; i > j; i--, j++) { n = r[i]; r[i] = r[j]; r[j] = n; } if (x & 1 && *q) { fill(r); *q++ = i; i = *q; }
+do { i += t[j]; s[i] = i; j = i / 3; if (j == 7) return n; } while (j < u); return n ? i : j - x; }""",
     "equal ends": "int f(int x) { if (x > 1) { g = x; h = 2; } else if (x) { x++; h = 2; } else { g = 4; h = 2; } return x; }",
     "jumps to jumps": "int f(int x) { do { if (x) { if (g) break; h = 1; } else { if (h) continue; g = x; } x--; } while (k(x)); return x ? g : h; }",
     "jumps that cross": "int f(int x) { if (x > g) goto in; while (k(x)) { x--; in: if (x == h) goto out; g++; } x = 2; out: return x; }",
@@ -67,6 +81,10 @@ FAR = {
     "far pointers": """int f(char *s1, int *w, int i) { char *z = s1; *z++ = i; w[i] = *w + 3; p = s1 + i; if (z == p) return *--z;
 while (*s1) s1++; return p ? z[i] : w == 0; }""",
     "an int as an address": "int f(int i) { *(int *)i = 3; g = *(char *)1000; return *(int *)(unsigned)i; }",
+    "an array between pointers": """int f(char *q, int i) { char *z; char a[3]; int n, m; char *y; z = q; y = p; m = k(i); n = k(m); fill(&n); a[1] = m;
+while (n < i) { n += z[n] + y[i]; a[1] += m; z++; } return a[1] + y[n] + z[m]; }""",
+    "an int where a pointer was": """int f(int i, int j) { if (i > j) { int n = k(i), m = k(j), o = k(3); h = n + k(m) + o; g = n + m + j; } else
+{ char *z = p; char *y = p + i; g = z[i] + y[j]; k(j); z[j] = y[i]; } return i + j; }""",
     "far calls": "int f(int i, int (*r)(int)) { g = (*r)(i) + ft[i](3); fill(&i); fill(t + i); return two(k(i), i); }",
 }
 NOT_YET = {**{f"a long that waits {options} -O": "x ^ y << 16, whose low word -O leaves out" for options in ("-ms", "-ml", "-mc")},
@@ -86,6 +104,11 @@ case 512: x = g; } return x + h; }""",
 return x; }""",
     "one in another and in a loop": """int f(int x) { while (x > g) { switch (x) { case 0: x++; continue; case 1: h = 2; break; case 2: case 3:
 switch (h) { case 4: g++; break; default: return h; } x -= 2; } x--; } return g; }""",
+    "one that leaves another": """int f(int x, int i) { switch (i) { case 1: switch (x) { case 2: g = 1; break; case 5: if (g) return 3; h = 2; break;
+case 8: h++; } x = 4; break; case 3: if (x) break; g = 2; case 6: h = x; } return x; }""",
+    "returns in it": """int f(int x, int y) { switch (x) { case 1: g = y; return h; case 5: h++; break; case 7: return x; case 9: y = k(y); g = y;
+return h; case 11: y -= h; break; default: return k(3); } g += y; return h; }""",
+    "all to the default": "int f(int x) { switch (k(x)) { case 1: default: ; } return x; }",
     "a char": "int f(char *q, int x) { switch (*q++) { case 'a': x++; case 'b': x += *q; break; case 'c': return 1; case 'e': g = x; } return x; }",
 }
 CHECKED = {

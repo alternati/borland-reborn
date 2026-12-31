@@ -73,14 +73,36 @@ one that supposes least, and this is the order:
    can be explained, and it explains nothing.
 4. Another reading: `x += y` as a value; another register taken for a variable's; and again 1 and 3.
 
+Before 4 is tried for all of the function it is tried in one place, as the next part tells.
+
 The order of the table is taken from the choice: parameters, what is in the frame from the top down, and then the
 registers' so that the one chosen first goes last.
 
 **TCC is asked at the end**, to compare the visible file: 12 times for a function at most (`RUNS`, set before anything
 was measured). Three more bounds are only for time: 60 readings (`READINGS`), 2500 answers for a reading
-(`choose.LIMIT`), and `WORK`, the lines read and the pieces placed in all of them together. Time goes with this last one: some 30 s at
-most, and the longest right answer has needed 20. A first look at each reading gets little of it, and what is left goes to those that need more. When TCC says no to all of them the first is given, and it is
+(`choose.LIMIT`), and `WORK`, the lines read and the pieces placed in all of them together. Time goes with this last one: some 20 s at
+most. A first look at each reading gets little of it, and what is left goes to those that need more. When TCC says no to all of them the first is given, and it is
 wrong.
+
+## In a long function
+
+The plain reading is right nearly everywhere. With 400 or 800 instructions there is nearly always a place where it is not, and one is enough
+for the whole to fail. To try another way for all of the function does not come to an end, and spoils what was right.
+But where it is wrong is known (`repair.py`):
+
+| What happens | Where the fault is |
+|---|---|
+| an instruction fits nothing | in the block where the reader stopped, or where a value it needs was made |
+| no choice of variables gives the registers | where the variables are used that are left over in the choice that comes nearest |
+| TCC started from the state gives other code | at the lines that differ, but for the numbers of the frame, which all move when one variable more is in it |
+
+Only what was decided there is changed: whether a move is an assignment or the allocator's, which of two registers is a variable's, whether a
+statement is the left side of a comma, whether `x += e` is a value. All the places that differ are changed at once, so that one answer of TCC's serves
+for all of them, and a change that did not help is taken back before the next one. With `-O` what TCC gave goes back before the passes too
+(`after.md`), and of its texts the one most like ours is compared.
+
+Some moves need no guess. A temporary goes to the first free register, AX, DX, BX, CX (`PICK_FREE_REGISTER`,
+`regalloc.c:664`), so `mov cx, ax` with DX free is an assignment to a variable in CX.
 
 ## The address of a local, and arrays in the frame
 
@@ -94,6 +116,12 @@ as a variable, goes into such an operand (`codeop.c:46`). Such a variable is cal
   after them (`frame.c:68`, `cgdriver.c:60`). `layouts` gives the ways to divide it: each address seen is a variable by itself;
   an object goes on to the next one; the whole frame is one array. `choose.py` then has to give every place seen, the
   objects' too.
+- **An array of which only `a[2]` is used**, with a number, shows no address: a place in the frame like any other, and
+  a gap beside it. The whole frame as one array has no gaps. A far pointer is not put in an array, so with them
+  the frame is what is between the pointers; there no array may have more than 10 bytes, or TCC would put it after the pointers, and
+  `small_parts` cuts it.
+- **Two blocks side by side share their places**, so an `int` can be where a far pointer or a `long` is in the other block. They are two variables:
+  nobody writes one word of a `long` alone.
 - `undo.answer` gives the sizes beside the state, in an `About`: the bytes of each array by the number of its variable, the
   prototypes that say `char`, and whether the function returns a `char`. The C it writes says the same. An array is written as one
   of `char`: its type leaves nothing in the state but the ops that read it.

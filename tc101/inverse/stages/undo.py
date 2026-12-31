@@ -17,7 +17,6 @@ again as the front end does (cgexpr.c, cgoper.c, cgcall.c, flowblk.c).
 Which variables there are, in which blocks of the C and which are declared register comes from
 choose.py: it does TCC's own sums until they give the registers seen.  Only then is TCC asked, once
 for an answer and at most RUNS times.  (`path.c:n` is a line of tc101/port/src.)"""
-import copy
 import itertools
 import re
 import sys
@@ -28,6 +27,7 @@ import jumps
 import loads
 import longs
 import pairs
+import repair
 import stackcheck
 import switches
 import tails
@@ -57,8 +57,16 @@ class NoValue(Exception):
 
 class IsVariable(Exception):
     """a register's value is not one expression's: the register is a variable's, or one of others is"""
-    def __init__(self, web, *others):
-        self.web, self.others = web, others
+    def __init__(self, web, *others, order=False):
+        self.web, self.others, self.order = web, others, order
+
+
+class Turn:
+    """an instruction where some register had to be a variable's: the webs it could be, and the one that was taken.
+    order: it was the order of two operands that said so"""
+    def __init__(self, key, webs, web, order):
+        self.key, self.webs, self.web, self.order = key, webs, web, order
+        self.block = web[0] if order else key[0]
 
 
 # ---------------------------------------------------------------- the text
@@ -88,6 +96,7 @@ class Line:
         self.near = False                           # the segment it stores was in no other register
         self.how, self.before, self.then, self.kind = {}, [], [], None      # longs.py
         self.value, self.default, self.temp = 0, False, None                # switches.py
+        self.number = None                          # which line of the listing it is
 
     @property
     def jump(self):
@@ -164,10 +173,11 @@ def read(text, optimized=False, ints=False, data=None, wide=None):
     data: the pointers to data are far, or None if they are as the code is (-ms and -ml)"""
     frame, blocks = {}, []
     lines = [line.split(";")[0].rstrip() for line in text.splitlines()]
+    numbers = [number for number, line in enumerate(lines) if line]
     lines = [line for line in lines if line]
     if not lines or lines[0].split() != ["visible", "B", "version=1"]:
         raise Unread("this is no visible B")
-    for line in lines[1:]:
+    for number, line in zip(numbers[1:], lines[1:]):
         words = line.split(None, 1)
         if words[0] == "frame":
             frame = dict(word.split("=") for word in words[1].split())
@@ -182,6 +192,7 @@ def read(text, optimized=False, ints=False, data=None, wide=None):
             else:
                 operands = [read_operand(operand) for operand in operands]
             blocks[-1].append(Line(words[0], operands))
+            blocks[-1][-1].number = number
     if not blocks or blocks[-1]:                # who jumps to the last code does not return
         blocks.append([])
     frame["code"] = frame.get("far") == "1"         # a function ends with RETF: -mm and -ml
@@ -196,7 +207,7 @@ def read(text, optimized=False, ints=False, data=None, wide=None):
         if frame["ends"]:
             blocks[-2].append(Line("jmp", [len(blocks) - 1]))
         unfolded(blocks)
-    found = longs.Longs(blocks, Line)
+    found = longs.Longs(blocks, Line, Reg)
     carry = any(line.name in ("adc", "sbb", "rcl", "rcr") and not found.borrow(line)
                 or line.name in ("call", "callf") and longs.helper(line.operands[0]) for block in blocks for line in block)
     if wide:                                    # what the calls to itself say
@@ -369,6 +380,23 @@ def seen_in(blocks, frame):
     return addressed, direct, beyond
 
 
+def small_parts(start, end, begins, direct, inside, bottom):
+    """start..end as arrays of 10 bytes at most, the fewest, for TCC puts a larger one after all the rest (cgdriver.c:60).
+    begins: where one has to begin; inside: where none can; bottom: where that larger one begins"""
+    def good(low, high):
+        if low in inside or any(low < place < high for place in begins):
+            return False
+        used = any(low < place < high for place in direct)
+        return (used or low in direct or low in begins) and (high - low <= 10 or low in begins and (low == bottom or not used))
+
+    ways = {start: ()}                          # up to each place, the parts
+    for high in range(start + 2, end + 1, 2):
+        found = [(*ways[low], (low, high)) for low in ways if good(low, high)]
+        if found:
+            ways[high] = min(found, key=len)
+    return ways.get(end, ((start, end),))
+
+
 def layouts(blocks, size, frame):
     """the ways to divide the frame into objects, variables that are never in a register because their address is
     taken (codenode.c:105, the 4 of 34h) or because they are arrays (regvars.c:229); the plainest first.  Each is
@@ -388,9 +416,14 @@ def layouts(blocks, size, frame):
         else:                                   # or one before a far pointer, and another after it
             gaps = [(start, end) for start, end in zip([-size, *(place + 4 for place in between)], [*between, beyond]) if start < end]
             seen = [place for place in {*addressed, *direct} if place not in between]
-            out.append([gap for gap in gaps if any(gap[0] <= place < gap[1] for place in seen)])
+            inside = {operand.place + n for block in blocks for line in block for operand in line.operands if isinstance(operand, Mem)
+                      and operand.registers == ("bp",) and line.name != "lea" for n in range(1, {"b": 1, "w": 2}.get(line.size, 4))}
+            gaps = [gap for gap in gaps if any(gap[0] <= place < gap[1] for place in seen)]
+            out.append(gaps)
+            out.append([part for gap in gaps for part in small_parts(*gap, {place & ~1 for place in inner}, direct, inside, -size)])
     seen = []
-    for objects in out:
+    for objects in out:                         # what is where a far pointer is in another block of the C
+        objects = objects + [(place, place + 1) for place in inner if not any(start <= place < end for start, end in objects)]
         if objects not in seen:
             seen.append(objects)
             yield objects + parameters
@@ -421,6 +454,7 @@ def divided(blocks, objects):
             new = Line(f"{line.name}_{line.size}", [changed(line, operand) for operand in line.operands])
             new.repeat, new.extra, new.wide, new.how, new.kind = line.repeat, line.extra, line.wide, line.how, line.kind
             new.value, new.default, new.temp, new.near = line.value, line.default, line.temp, line.near
+            new.number = line.number
             out[-1].append(new)
     return out
 
@@ -668,15 +702,26 @@ class Webs:
             for d in reaching:
                 uses_of.setdefault(d, []).append((b, i))
         self.uses_of = uses_of
+        self.living = self.odd = None
 
-    def another(self):
-        """the same, for another reader to join what it finds"""
-        out = copy.copy(self)
-        out.parent = dict(self.parent)
-        return out
+        self.starts = [0, *itertools.accumulate(map(len, blocks))]      # the lines before each block
+        self.firsts = {}
+
+    def first_block(self, web):
+        """the first block where a web is"""
+        if not self.firsts:
+            for (b, i), (uses, defs, _) in self.effects.items():
+                for one in [self.of_use(b, i, r) for r in uses] + [self.of_def(b, i, r) for r in defs]:
+                    self.firsts[one] = min(b, self.firsts.get(one, b))
+        return self.firsts.get(web, 0)
 
     def alive(self):
         """(block, web): the web has a value there that is still to be read"""
+        if self.living is None:
+            self.living = list(self.alive_now())
+        return self.living
+
+    def alive_now(self):
         reads, live = {}, {b: set() for b in range(len(self.blocks))}
         for b, block in enumerate(self.blocks):
             reads[b], gone = set(), set()
@@ -777,6 +822,7 @@ class Held:
         self.gone_to = None         # the web a move took it to
         self.source_home = None
         self.changed = False        # an instruction has worked on it since that move
+        self.chained = False        # and it was the value of an assignment to memory: x = (g = e) takes it to AX
 
     def blame(self, home):
         """a move nobody needed: into a variable, or out of one whose copy an instruction changes"""
@@ -793,19 +839,27 @@ PUSHED = {"ADD", "SUB", "AND", "OR", "XOR", "SHL", "NEG", "NOT", "CBW", "ZX"}
 
 # ---------------------------------------------------------------- reading
 class Reader:
-    def __init__(self, frame, blocks, loads=9, webs=None):
-        """loads: how many registers are parameters loaded by the prologue; the others are locals x = p"""
-        self.frame, self.blocks, self.limit = frame, blocks, loads
-        self.valued = False                 # x += e; and then a load of x is (x += e) as a value
+    def __init__(self, frame, blocks, way=None, webs=None):
+        """way: what of the reading could be otherwise (repair.py)"""
+        self.way = way or repair.Way(9)
+        self.frame, self.blocks, self.limit = frame, blocks, self.way.count
         self.now = Line("", [])             # the instruction in hand
-        self.commas = False                 # a statement while a value waits is the left side of a comma
-        self.used = False                   # and there was one
-        self.plan, self.turns = {}, []      # which web to take at a turn, when not the first; the webs there were
-        self.webs = webs.another() if webs else Webs(blocks, frame.get("ends"), frame["point"] == "O", frame.get("void", ()))
+        self.used = False                   # there was a comma
+        self.b = self.i = 0
+        self.turns = []                     # a Turn each time that a register had to be a variable's
+        self.webs = webs or Webs(blocks, frame.get("ends"), frame["point"] == "O", frame.get("void", ()))
         self.variables = set()
+        self.sure = None            # the variables that are seen before any reading
+        self.lines = 0              # how many it has read
+        self.marks = []             # (block, the items before it, what is the same): where a value was in no register
         self.names = {}             # (register, size) of a variable -> its name
         self.parameters = {}        # name -> bp
         self.find_parameters()
+
+    def here(self, which, *blocks):
+        """this block is one of those of the way, or all are"""
+        which = getattr(self.way, which)
+        return self.b in which or True in which or any(b in which for b in blocks)
 
     # ---- which registers are variables, before reading
     def find_parameters(self):
@@ -838,29 +892,49 @@ class Reader:
     def is_variable(self, web):
         return web in self.variables
 
+    def origin(self, web):
+        """of BX = CX or DX, for an address, where the value was: that is the one that can be a variable's"""
+        b, i, r = web or (0, 0, AX)
+        line = self.blocks[b][i] if i < len(self.blocks[b]) else None
+        if r != BX or not line or line.name != "mov" or not isinstance(line.operands[1], Reg) or line.operands[1].home not in (CX, DX):
+            return None
+        source = self.webs.of_use(b, i, line.operands[1].home)
+        return source if source not in self.variables else None
+
+    def assignments(self):
+        """the variables in CX that get a value by a move no allocator does, where no variable is near in DX"""
+        if self.webs.odd is None:
+            kept = {c for (b, i, r), uses in self.webs.uses_of.items() if r == DX and (len(uses) > 1 or any(c != b for c, *_ in uses))
+                    for one in [b, *(c for c, *_ in uses)] for c in range(one - 3, one + 4)}
+            self.webs.odd = frozenset(
+                self.webs.of_def(b, i, CX) for b, block in enumerate(self.blocks) if b not in kept for i, line in enumerate(block)
+                if line.name == "mov" and line.size in "wb" and isinstance(line.operands[0], Reg) and line.operands[0].home == CX
+                and not self.is_param_load(b, i) and self.odd(b, i))
+        return self.webs.odd
+
+    def follow(self, other):
+        """to go on from another reading, up to where this one differs"""
+        ways = self.way, other.way
+        first = [b for name in ("valued", "commas", "loose") for b in getattr(ways[0], name) ^ getattr(ways[1], name)]
+        first += [key[0] for key in ways[0].plan.keys() | ways[1].plan.keys() if ways[0].plan.get(key, 0) != ways[1].plan.get(key, 0)]
+        first += [b for b, _ in ways[0].pulled ^ ways[1].pulled]
+        first += [self.webs.first_block(web) for web in ways[0].forced ^ ways[1].forced]
+        first = min((0 if b is True else b for b in first), default=0)
+        while True:                             # what was decided from there on is open again
+            gone = [turn for turn in other.turns if turn.block >= first]
+            least = min([first, *(self.webs.first_block(turn.web) for turn in gone), *(turn.block for turn in gone)])
+            if least == first:
+                break
+            first = least
+        self.loads, self.copies, self.sure = dict(other.loads), other.copies, other.sure
+        self.turns = [turn for turn in other.turns if turn.block < first]
+        self.variables = {*self.sure, *(self.way.forced ^ self.assignments()), *(turn.web for turn in self.turns)}
+        self.marks = [mark for mark in other.marks if mark[0] <= first]
+
     def run(self, write):
         """write(statements), as soon as every register that has to be a variable's is known"""
-        for b, block in enumerate(self.blocks):
-            for i in range(len(block)):
-                uses, defs, _ = self.webs.effects[b, i]
-                for r in (SI, DI):
-                    if r in uses and block[i].name != "mov" and self.webs.use.get((b, i, r)):
-                        continue                        # what gave it the value says it
-                    if r in defs and not self.of_long(b, i, r) and not self.may_be_index(b, i, r):
-                        self.variables.add(self.webs.of_def(b, i, r))
-                if block[i].name == "mov":              # a value nobody reads is an assignment's
-                    for r in defs - {AX}:
-                        if not self.webs.uses_of.get((b, i, r)) and not (r == BX and self.steps(block, i)):
-                            self.variables.add(self.webs.of_def(b, i, r))
-        for i, (register, _) in list(self.loads.items()):
-            if register.home not in (SI, DI) and not self.kept(i, register.home):
-                for later in [n for n in self.loads if n >= i]:
-                    del self.loads[later]
-                break
-            self.variables.add(self.webs.of_def(0, i, register.home))
-        for i, home in self.copies:             # x = p goes through AX when x was in memory yet
-            if home not in (SI, DI) and self.kept(i, home):
-                raise Unread("a parameter loaded where no variable is")
+        if self.sure is None:
+            self.before()
         for _ in range(4 * sum(map(len, self.blocks)) + 8):
             try:
                 return write(self.read())
@@ -871,12 +945,45 @@ class Reader:
                     raise NoValue from None
                 webs = [web for web in dict.fromkeys([found.web, *found.others, *self.near()])
                         if web is not None and web not in self.variables]
-                if not webs or found.web is None or found.web in self.variables and len(self.turns) not in self.plan:
+                key = self.b, self.i, found.web
+                if not webs or found.web is None or found.web in self.variables and key not in self.way.plan:
                     raise Unread("a register is used in a way not known")
-                web = webs[min(self.plan.get(len(self.turns), 0), len(webs) - 1)]
-                self.turns.append(webs)
+                web = webs[min(self.way.plan.get(key, 0), len(webs) - 1)]
+                self.turns.append(Turn(key, webs, web, found.order))
                 self.variables.add(web)
+                self.back_to(self.webs.first_block(web))
         raise Unread("no reading")
+
+    def before(self):
+        """the variables that are seen before any reading"""
+        for b, block in enumerate(self.blocks):
+            for i in range(len(block)):
+                uses, defs, _ = self.webs.effects[b, i]
+                for r in (SI, DI):
+                    if r in uses and block[i].name != "mov" and self.webs.use.get((b, i, r)):
+                        continue                        # what gave it the value says it
+                    if r in defs and not self.of_long(b, i, r) and not self.may_be_index(b, i, r):
+                        self.variables.add(self.webs.of_def(b, i, r))
+                if block[i].name in ("mov", "inc", "dec", "neg", "not"):       # a value nobody reads is an assignment's
+                    for r in defs & ({AX, BX, CX, DX, SI, DI} if block[i].name == "mov" else {BX, CX, DX}) - {AX}:
+                        if not self.webs.uses_of.get((b, i, r)) and not (r == BX and len(block[i].operands) > 1 and self.steps(block, i)):
+                            self.variables.add(self.webs.of_def(b, i, r))
+        for i, (register, _) in list(self.loads.items()):
+            if register.home not in (SI, DI) and not self.kept(i, register.home):
+                for later in [n for n in self.loads if n >= i]:
+                    del self.loads[later]
+                break
+            self.variables.add(self.webs.of_def(0, i, register.home))
+        self.sure = frozenset(self.variables)
+        self.variables |= self.way.forced ^ self.assignments()
+        for i, home in self.copies:             # x = p goes through AX when x was in memory yet
+            if home not in (SI, DI) and self.kept(i, home):
+                raise Unread("a parameter loaded where no variable is")
+
+    def back_to(self, block):
+        """what was read of the blocks before this one stays"""
+        while self.marks and self.marks[-1][0] > block:
+            self.marks.pop()
 
     def near(self):
         """the other webs that the instruction in hand could blame"""
@@ -893,7 +1000,7 @@ class Reader:
                 yield self.webs.of_def(self.b, self.i, r)
 
     def moved(self):
-        """the webs that are taken for a value on its way and may be a variable's: x = y, and then z = x"""
+        """the webs that are taken for a value on its way and may be a variable's: x = y, and then z = x; and where"""
         for b, block in enumerate(self.blocks):
             for i, line in enumerate(block):
                 if line.name == "mov" and line.size == "w" or line.name == "mov" and line.operands[1] != 0:
@@ -901,7 +1008,19 @@ class Reader:
                     if isinstance(target, Reg) and target.home not in (AX, SI, DI):
                         web = self.webs.of_def(b, i, target.home)
                         if web not in self.variables:
-                            yield web
+                            yield web, (b, i)
+
+    def odd(self, b, i):
+        """no move of the allocator's: it takes the lowest register that is free (PICK_FREE_REGISTER, regalloc.c:664).  What
+        is not known is if a variable has the lower one in all of that block of the C"""
+        line = self.blocks[b][i]
+        home = line.operands[0].home
+        self.b, self.i = b, i
+        if home not in (BX, CX) or not isinstance(line.operands[1], Reg) or self.busy(DX) or home == CX and self.busy(BX) and self.busy(DX):
+            return False
+        uses = [(self.blocks[c][n], n) for c, n, *_ in self.webs.uses_of.get((b, i, home), ())]
+        return not any(line.size == "l" or line.name in ("shl", "shr", "sar", "helper", "loop") and home == CX or home == BX and any(    # (a pair)
+            isinstance(operand, Mem) and "bx" in operand.registers for operand in line.operands) for line, _ in uses)
 
     @staticmethod
     def steps(block, i):
@@ -974,16 +1093,29 @@ class Reader:
     def is_param_load(self, b, i):
         return b == 0 and i in self.loads
 
+    def as_it_is(self, *webs):
+        """the order of these operands is as it is"""
+        which = self.way.loose
+        return bool(which) and (True in which or any(web and web[0] in which for web in webs))
+
     # ---- the walk
     def read(self):
-        self.items, self.held, self.stack, self.arms, self.i, self.used = [], {}, [], {}, 0, False
+        """the statements.  It goes on from the last mark; what came before that is read already"""
+        start, items, same, self.used = self.marks.pop() if self.marks else (0, [], [], False)
+        self.items, self.held, self.stack, self.arms, self.i = items, {}, [], {}, 0
+        for item in items:
+            if isinstance(item, Jump):
+                item.label = None
         self.pushed_at = {}
         self.dropped = None
-        self.same = []              # what is one variable and the flow does not say
-        self.time = 0
+        self.same = same            # what is one variable and the flow does not say
+        self.time = self.webs.starts[start]
         self.pending = []           # (web, from, to, tree) of every value read
-        for b, block in enumerate(self.blocks):
+        for b, block in enumerate(self.blocks[start:], start):
             self.b = b
+            if not self.arms and not self.stack and not self.dropped:
+                self.marks.append((b, self.items[:], self.same[:], self.used))
+            self.lines += len(block)
             self.enter(b)
             self.start = len(self.items)
             self.skip = 0
@@ -1004,8 +1136,6 @@ class Reader:
             if not (block and block[-1].jump):
                 self.leave(b, None)
             self.check_order()
-        if self.dropped:
-            raise IsVariable(self.dropped.web)
         if self.stack:
             raise Unread("a push nobody takes")
         return self.items
@@ -1071,7 +1201,7 @@ class Reader:
                 break
             start = root
             before = root - 1
-            if self.commas:                     # x && (y = 5, z): the statements before the second test
+            if self.here("commas", items[at][1]):       # x && (y = 5, z): the statements before the second test
                 while before > 0 and isinstance(items[before], Node):
                     before -= 1
                 if not (before > 0 and isinstance(items[before], tuple) and isinstance(items[before - 1], Jump)
@@ -1093,7 +1223,7 @@ class Reader:
         for held, items_ in (first, one), (second, two):
             when = held.node.when() or (self.time,)
             loose = [x for x in self.loose(items_) if not x.inside]
-            if any(not (self.commas and x.time_made < when[0]) for x in loose):
+            if any(not (self.here("commas", *(item[1] for item in items_ if isinstance(item, tuple))) and x.time_made < when[0]) for x in loose):
                 raise IsVariable(first.web)
             self.used |= bool(loose)
         gone = {item[1] for item in items[start:] if isinstance(item, tuple)}
@@ -1118,6 +1248,7 @@ class Reader:
         return out
 
     def leave(self, b, jump):
+        self.wasted()
         last = len(self.blocks) - 1
         block = self.blocks[b]
         target = jump.operands[0] if jump else b + 1
@@ -1265,7 +1396,7 @@ class Reader:
             changed = line.name in ("inc", "dec", "add", "sub") and isinstance(line.operands[0], Reg)
             both = (web, held.gone_to) if changed and line.operands[0].home == web[2] != AX else (held.gone_to, web)
             raise IsVariable(*(x for x in both if x))   # and x += 2 is of the variable
-        if held.moved_from is not None and not required:
+        if held.moved_from is not None and not required and not (held.chained and home == AX):
             raise IsVariable(held.blame(home))
         if not required and held.key and held.key[0] == "r":
             self.assigned(held, self.items)     # the variable's register could have been used
@@ -1302,7 +1433,7 @@ class Reader:
     def comma(self, first, second):
         """two operands, and what was said after one was made goes before the other: x + (y = 5, z)"""
         a, b = first.when(), second.when()
-        if not self.commas or not a and not b:
+        if not self.here("commas") or not a and not b:
             return
         early, late = (first, second) if not b or a and a[0] < b[0] else (second, first)
         said, done = self.said(early.when()[0]), late.when()
@@ -1312,7 +1443,15 @@ class Reader:
             late.before = said + late.before
             self.used |= bool(said)
 
+    def wasted(self):
+        """a value that nobody reads and that no `0 &` took: the statement `x + 1;`, or a switch where all goes to one place"""
+        held, self.dropped = self.dropped, None
+        if held is not None:
+            held.node.time_made = held.time
+            self.items.append(held.node)
+
     def root(self, node):
+        self.wasted()
         node.time_made = self.time
         self.items.append(node)
 
@@ -1328,13 +1467,17 @@ class Reader:
         if old and not old.taken and not old.again:
             self.unread(old)
         self.freed(home)
+        if (self.b, self.i) in self.way.pulled and len(self.items) > self.start and isinstance(self.items[-1], Node):
+            node.before = [self.items.pop(), *node.before]      # (x = 5, y)
         node.time = self.time
         web = node.web = self.webs.of_def(self.b, self.i, home)
         held = self.held[home] = Held(node, web, self.time, key)
         after = self.blocks[self.b][self.i + 1:self.i + 2]
-        if self.frame["point"] == "O" and home == AX and not (after and after[0].jump) and node.kind not in ("CALL", "CONST", "ADDR") \
+        if (home == AX or home == DX and node.kind in PUSHED) and not (after and after[0].jump) \
+                and node.kind not in ("CALL", "CONST", "ADDR") and (self.frame["point"] == "O" or node.kind not in ("VAR", "IND")) \
                 and not self.webs.uses_of.get((self.b, self.i, home)):
-            self.dropped, held.taken = held, 1      # nobody reads it: it is the x of `0 & x`, still worked out
+            self.wasted()
+            self.dropped, held.taken = held, 1      # nobody reads it: it is the x of `0 & x`, still worked out; or see wasted
         return held
 
     def unread(self, held):
@@ -1429,6 +1572,8 @@ class Reader:
             self.freed(DX)
             self.put(Reg(AX, "w"), node)
         elif name == "long":
+            if not isinstance(first, Reg):
+                raise Unread("a long goes to no register")
             self.put(first, self.operand(second, "d", required=True))
         elif name == "upper":
             self.put(first, Node("UPPER", "w", self.operand(second, "d", required=True)))
@@ -1493,7 +1638,7 @@ class Reader:
         self.put(target, node, key=source.key() if isinstance(source, Mem) else ("r", source.home)
                  if isinstance(source, Reg) else None)
         self.held[target.home].loaded = not isinstance(source, (int, tuple)) and (target.home == AX or self.busy(AX))
-        if self.valued or target.home == BX and isinstance(source, Reg) and source.home in (SI, DI) and self.only_address():
+        if self.here("valued") or target.home == BX and isinstance(source, Reg) and source.home in (SI, DI) and self.only_address():
             self.assigned(self.held[target.home], self.items)
 
     def only_address(self):
@@ -1520,7 +1665,7 @@ class Reader:
     def with_dropped(self, node):
         """the constant 0 is `0 & x` (codepass.c:622) if an x has been worked out for nothing"""
         held = self.dropped
-        if held is None or node.kind != "CONST" or node.value:
+        if held is None or node.kind != "CONST" or node.value or self.frame["point"] != "O":
             return node
         self.dropped = None
         value = held.node
@@ -1581,10 +1726,10 @@ class Reader:
                    and self.webs.of_use(b, i, BX) == web for b, block in enumerate(self.blocks) for i, line in enumerate(block))
 
     def busy(self, home):
-        """the register's value is still to be read in this block"""
+        """the register's value is still to be read in this block.  It may be of one before, as that of ?: is"""
         for j in range(self.i + 1, len(self.blocks[self.b])):
             for d in self.webs.use.get((self.b, j, home), ()):
-                if d[0] == self.b and d[1] <= self.i:
+                if d[0] != self.b or d[1] <= self.i:
                     return True
         return False
 
@@ -1593,12 +1738,13 @@ class Reader:
         old = self.held.get(source.home)
         if old and old.moved_from is not None:
             raise IsVariable(old.blame(source.home))    # moved once already: the first move was an assignment
+        chained = old is not None and old.again
         node = self.value_of(source, required=True, carried=True)
         made = node.time
         old.gone_to = self.webs.of_def(self.b, self.i, target.home)
         held = self.put(target, node)
         node.time = made
-        held.source = old.web
+        held.source, held.chained = old.web, chained
         held.key = old.key
         held.moved_from = held.source_home = source.home
 
@@ -1834,10 +1980,18 @@ class Reader:
         a.web, b.web = self.webs.of_def(self.b, self.i, second.home), self.webs.of_def(self.b, self.i, first.home)
         a.moved_from = b.moved_from = None
 
+    def just_loaded(self, operand):
+        """the instruction before took a variable to this register"""
+        if not isinstance(operand, Reg) or self.is_var_register(operand):
+            return False
+        held = self.held.get(operand.home)
+        return held is not None and held.loaded and held.time == self.time - 1 and held.key is not None and held.node.kind in ("VAR", "IND")
+
     def last_before_jump(self, block, i):
         return i + 2 == len(block) and block[i + 1].jump and block[i + 1].name != "jmp"
 
     def compare(self, kind, size, first, second):
+        late = kind == "TEST" and isinstance(second, Mem) and self.just_loaded(first)
         left = self.operand(first, size)
         if isinstance(first, Reg) and not isinstance(second, tuple):
             left = self.nought(left)
@@ -1845,6 +1999,10 @@ class Reader:
             left = self.through(left, first, "r" if isinstance(second, Mem) else None)
         right = self.operand(second, size)
         self.comma(left, right)
+        if late and left.kind in ("VAR", "IND"):    # of two in memory it is the second that TEST takes to a register
+            left, right = right, left
+        elif kind == "TEST" and self.is_var_register(first) and first.home not in (SI, DI):
+            return self.root(Node(kind, size, left, right))     # a variable that was in memory then too (regvars.c:220)
         self.root(Node(kind, size, left, self.through(right, second) if size == "w" else right))
 
     def do_cmp(self, line, size, first, second):
@@ -1910,8 +2068,8 @@ class Reader:
             source = Node("CONST", size, value=value)
         elif name in ("shl", "shr", "sar"):
             source = Node("CONST", "b", value=line.repeat) if isinstance(second, int) else None
-        elif name in ("add", "sub") and isinstance(second, int) and (second == 4 or line.wide) and in_place and size == "w":
-            source = Node("CONST", "w", value=second)   # p++, of longs, or of a far pointer
+        elif name in ("add", "sub") and isinstance(second, int) and in_place and size == "w":
+            source = Node("CONST", "w", value=second)   # p++, of whatever has that size
         else:
             source = None
         if in_place:
@@ -2208,10 +2366,11 @@ class Writer:
         if a is not None and b is not None and a[0] != b[0]:
             first = a[0] < b[0]                 # the instructions show it
             most = [max(need(kid, 1), byte and kid.kind == "VAR" and kid.size == "w") for kid in (left, right)]
-            if self.reader.strict and first and most[0] + (not assignment) <= need(right):
-                raise IsVariable(a[1], b[1])    # and the front end would not: they are two statements
-            if self.reader.strict and not first and most[1] + (assignment or back) <= need(left):
-                raise IsVariable(b[1], a[1])
+            early, late = (a[1], b[1]) if first else (b[1], a[1])
+            other = most[0] + (not assignment) <= need(right) if first else most[1] + (assignment or back) <= need(left)
+            if other and not self.reader.as_it_is(early, late):
+                from_ = [self.reader.origin(web) for web in (early, late)]      # and the front end would not: they are two
+                raise IsVariable(*(web for web in from_ if web), early, late, order=True)       # statements
         else:
             a, b = plain_need(left), plain_need(right)
             first = a > b or a == b and not assignment
@@ -2933,10 +3092,10 @@ class Function:
     """what was read, and the pieces of variables in it (choose.py)"""
     def __init__(self, reader, items, codes):
         self.reader, self.codes = reader, codes
+        blocks = {item[1] for item in items if jumps.is_block(item)}
+        if any(isinstance(item, Jump) and item.target not in blocks for item in items):
+            raise Unread("a jump into the middle of a statement")
         if reader.frame["point"] == "O":
-            blocks = {item[1] for item in items if jumps.is_block(item)}
-            if any(isinstance(item, Jump) and item.target not in blocks for item in items):
-                raise Unread("a jump into the middle of a statement")
             items = jumps.straight(items, reader.blocks, JUMPS, INVERSE, reader.frame)
         self.jumps = sorted(set(all_jumps(items)))
         last = len(reader.blocks) - 1
@@ -2961,13 +3120,43 @@ class Function:
                 self.flat.append(item)
                 self.times.append(item[2] if isinstance(item, tuple) else item.time_made)
         self.loops()
+        self.numbers = []                       # (the node of a variable, the number of its piece)
         self.pieces = self.find_pieces()
+        self.number()
         plain = Writer(reader, codes)
         plain.function(self.flat, self.jumps, None, self.labelled, self.begin)
         tally = plain.tally()
         for n, piece in enumerate(self.pieces):
             piece.uses, piece.index, piece.shifts = tally.get(n, (3 if piece.temp else int(piece.memory), 0, 0))
         self.problem = choose.Problem(self.pieces, self.regions(), self.claims(), int(reader.frame["locals"]))
+
+    def number(self):
+        """a node may be of several readings, that go on from the same statements"""
+        for node, piece in self.numbers:
+            node.piece = piece
+
+    def print(self):
+        """what tells one reading from another"""
+        def of(item):
+            if isinstance(item, Node):
+                return (item.kind, item.size, getattr(item, "place", None), getattr(item, "value", None), getattr(item, "op", None),
+                        getattr(item, "piece", None), *map(of, item.kids), *map(of, item.before))
+            return (item.kind, item.target) if isinstance(item, Jump) else item if not isinstance(item, tuple) else tuple(map(of, item))
+        return hash((*map(of, self.flat), *((piece.place, piece.lo, piece.hi) for piece in self.pieces)))
+
+    def places_of(self, choice):
+        """the blocks where the variables are that a choice leaves in another place, the shortest first"""
+        starts, out = sorted((n, b) for b, n in self.block.items()), []
+
+        def block(n):
+            return max((b for start, b in starts if start <= n), default=0)
+
+        wrong = [v for v in choice.variables if choice.given.get(v) != v.want] + choice.misplaced
+        pieces = sorted((piece.hi - piece.lo, piece.lo, piece.hi) for v in wrong for piece in v.pieces)
+        for _, lo, hi in pieces:
+            first, last = block(lo), block(hi)
+            out += [first, last, *range(first + 1, last)][:repair.MOST]
+        return list(dict.fromkeys(out))
 
     def loops(self):
         """a do has a label more before its condition, where continue goes, and another after it, for break"""
@@ -3040,11 +3229,13 @@ class Function:
                     found.setdefault((node.place, find(node.unit)), []).append((n, node))
         if any(place[0] == "register" and place[1] not in choose.LAST_FIRST for place, _ in found):
             raise Unread("a value stays in ES")
+        of_unit = {}
+        for (place, unit), uses in found.items():
+            of_unit.setdefault(unit, []).append(uses)
         for b, web in webs.alive():
             if b in self.block:
-                for (place, unit), uses in found.items():
-                    if unit == find(web):
-                        uses.append((self.block[b], None))
+                for uses in of_unit.get(find(web), ()):
+                    uses.append((self.block[b], None))
         given = [node.kids for item in self.flat for node in nodes_of(item)
                  if node.kind == "CALL" and node.symbol == "self"]      # what a call to itself says of the parameters
         start = self.reader.frame["first"]
@@ -3085,11 +3276,12 @@ class Function:
                     joined.append(web)
             for lo, hi, byte, bp, nodes in joined:
                 for node in nodes:
-                    node.piece = len(pieces)
+                    self.numbers.append((node, len(pieces)))
                 pieces.append(choose.Piece(place, lo, hi, byte, bp))
                 if any(node.size == "d" for node in nodes) or place[0] == "frame" and passed.get(place[1]) == {"d"}:
                     pieces[-1].memory, pieces[-1].exact, pieces[-1].least, pieces[-1].alone = True, 4, 4, "d"
                 pieces[-1].narrow = any(node.size == "b" for node in nodes)
+                pieces[-1].word = not pieces[-1].exact and any(node.set for node in nodes)
         for n, item in enumerate(self.flat):    # the variable that a switch looks for in a table (switch.c:136)
             if isinstance(item, Node) and item.kind == "SWITCH" and item.temp:
                 pieces.append(choose.Piece(item.temp, 0, len(self.flat) - 1, False, 0))
@@ -3111,8 +3303,7 @@ class Function:
             pieces[-1].exact = self.reader.frame["known"].get(base, 0)
             most = max((offset + {"b": 1, "w": 2, "d": 4}[size] for offset, size in parts), default=1)
             pieces[-1].least = min(most, -base) if base < 0 else most       # beyond BP is a[2] of int a[2]
-            for _, node in uses:
-                node.piece = len(pieces) - 1
+            self.numbers += [(node, len(pieces) - 1) for _, node in uses]
         self.parameters = {bp for piece in pieces if piece.bp for bp in range(piece.bp, piece.bp + max(piece.exact, 2), 2)}
         bp, end = start, max([*self.parameters, *(bp + 1 for bp in passed)], default=2)
         while bp < end:
@@ -3176,6 +3367,7 @@ class Function:
 
     def write(self, choice):
         """the C and the state of an answer, and what decomp.py needs besides"""
+        self.number()
         names, scopes = {}, ({}, {})
         for number, variable in enumerate(choice.variables):
             variable.key = ("variable", number)
@@ -3194,74 +3386,101 @@ class Function:
         return writer.variables(), writer.text(), writer.about
 
 
-def readings(frame, blocks, codes, work=None):
-    """the ways to read the instructions, the plainest first.  First as many parameters in registers as the prologue
-    may load, then fewer; then with another register taken for a variable where one had to be, and with one that
-    needed not be.  work: what may be done yet, one for each line that is read"""
-    frame.pop("void", None)                     # another way to divide the frame may have left it
-    fresh = Reader(frame, blocks)
-    loads = len(fresh.loads)
-    seen, plain, failure = set(), [], None
-    size = sum(map(len, blocks))
+class Readings:
+    """the ways to read one division of the frame, the plainest first.  First as many parameters in registers as the
+    prologue may load, then fewer; then what repair.py finds; then what is changed for all of the function, or once"""
+    def __init__(self, frame, blocks, codes, work, left):
+        """work: what may be done yet, one for each line that is read and piece that is placed;
+        left: the same for this division alone"""
+        frame.pop("void", None)                 # another division may have left it
+        self.frame, self.blocks, self.codes, self.work, self.left = frame, blocks, codes, work, left
+        self.fresh = Reader(frame, blocks)
+        self.failure, self.seen, self.hard, self.plain = None, set(), [], []
+        self.lines = {line.number: (b, i) for b, block in enumerate(blocks) for i, line in enumerate(block) if line.number is not None}
 
-    def one(count, plan=None, forced=(), valued=False, commas=False):
-        nonlocal failure, fresh
-        for strict in (True, False):
-            if work:
-                work[0] -= size
-                if work[0] < 0 and turns:
-                    return None
-            reader = Reader(frame, blocks, count, fresh.webs)
-            reader.strict = strict              # the order of two operands says that they are two statements
-            reader.plan, reader.valued, reader.commas = plan or {}, valued, commas
-            reader.variables |= set(forced)
-            try:
-                function = reader.run(lambda items: Function(reader, items, codes))
-            except NoValue:
-                fresh = Reader(frame, blocks)
-                return one(count, plan, forced, valued, commas)
-            except Unread as error:
-                failure = failure or error
-                continue
-            finally:
-                turns.append((count, reader))
-                if work:                        # each variable it finds makes it start again
-                    work[0] -= size * len(reader.turns)
-            key = count, strict, valued, reader.used, frozenset(map(reader.webs.find, reader.variables))
-            if key not in seen:
-                seen.add(key)
-                return function
+    def spend(self, amount):
+        for one in [self.work] if self.left is self.work else [self.work, self.left]:
+            one[0] -= amount
+
+    def over(self):
+        return self.work[0] < 0 or self.left[0] < 0
+
+    def read(self, way, parent=None):
+        """a Reading, or None when it comes to one that was seen"""
+        reader = Reader(self.frame, self.blocks, way, self.fresh.webs)
+        if parent and parent.reader.webs is reader.webs and parent.reader.sure is not None and parent.way.count == way.count:
+            reader.follow(parent.reader)
+        try:
+            function = reader.run(lambda items: Function(reader, items, self.codes))
+        except NoValue:
+            self.fresh = Reader(self.frame, self.blocks)
+            return self.read(way)
+        except Unread as error:
+            self.failure = self.failure or error
+            return repair.Reading(self, way, reader, stopped=reader.b)
+        finally:
+            self.spend(reader.lines)
+        self.spend(PIECING * len(function.flat))
+        known = way.count, function.print()
+        if known in self.seen:
             return None
-        return None
+        self.seen.add(known)
+        return repair.Reading(self, way, reader, function)
 
-    turns = []
-    for count in range(loads, -1, -1):
-        function = one(count)
-        if function:
-            yield function
-    first = list(turns)
-    for count in range(loads, -1, -1):
-        function = one(count, valued=True)
-        if function:
-            yield function
-    for count in range(loads, -1, -1):
-        for valued in (False, True):
-            function = one(count, valued=valued, commas=True)
-            if function:
-                yield function
-    for count, reader in first:
-        for turn, webs in enumerate(reader.turns):
-            for other in range(1, len(webs)):
-                function = one(count, {turn: other})
-                if function:
-                    yield function
-    for count, reader in first:
-        for web in dict.fromkeys(reader.moved()):
-            function = one(count, forced=(web,))
-            if function:
-                yield function
-    if not seen:
-        raise failure
+    def choose(self, reading, registers=(False, True), most=None):
+        """its variables; nothing more is done when it has them"""
+        for which in registers:
+            given = min(self.left[0], self.work[0], most or FEW)
+            if reading.choice or given < 0:
+                return
+            here, problem = [given], reading.function.problem
+            reading.choice = choose.search(problem, which, here)
+            self.spend(given - here[0])
+            if problem.near and (reading.near is None or problem.near.wrong < reading.near.wrong):
+                reading.near = problem.near
+            if here[0] < 0 and not most:
+                self.hard.append((reading, which))
+
+    def first(self):
+        """the plain readings with a choice, to ask TCC about: who takes one leaves in it, `got`, what TCC made of it.  And
+        None now and then, for another text to have its turn"""
+        self.plain = plain = []
+        for count in range(len(self.fresh.loads), -1, -1):
+            reading = self.read(repair.Way(count))
+            if reading:
+                plain.append(reading)
+        for which in (False, True):
+            for reading in plain:
+                if reading.function and not reading.choice:
+                    self.choose(reading, (which,))
+                    yield reading if reading.choice else None
+
+    def then(self):
+        """after what repair.py finds"""
+        for number, way in enumerate(self.others(self.plain)):
+            if self.over() or number == READINGS:
+                break
+            reading = self.read(way)
+            if reading and reading.function:
+                self.choose(reading)
+                yield reading if reading.choice else None
+
+    def others(self, plain):
+        """what is changed for all of the function, and then in one place"""
+        counts = [reading.way.count for reading in plain]
+        everywhere = {True}
+        for more in ({"valued": everywhere}, {"commas": everywhere}, {"valued": everywhere, "commas": everywhere}, {"loose": everywhere}):
+            for count in counts:
+                yield repair.Way(count, **more)
+        for reading in plain:
+            yield from (way for _, way in repair.moves(reading, range(len(self.blocks))))
+
+    def last(self):
+        """those whose search was cut short, to the end"""
+        for reading, which in self.hard:
+            if not reading.choice:
+                self.choose(reading, (which,), WORK)
+                yield reading if reading.choice else None
 
 
 def before_the_passes(text):
@@ -3280,9 +3499,13 @@ def before_the_passes(text):
                     yield out
 
 
+LIKE = 8                                        # texts of what TCC gave, to find the one that is most like the text
+SHORT = 250                                     # the lines of a listing for which so many are made; of a longer one, fewer
+UNDOING = 15                                    # what a line of each counts
 READINGS, RUNS = 60, 12                         # how many are looked at, and how often TCC is asked
 ASKING = 4                                      # what it counts to ask it, when several texts take turns
-WORK = 1700000                                  # lines read and pieces placed in all, some 30 s; an answer has needed nearly as many
+WORK = 800000                                   # lines read and pieces placed in all, some 20 s
+PIECING = 6                                     # what an item of the function counts, to find the pieces of variables
 OBJECTS = 20000                                 # how many of them for a way to divide the frame that is not the only one
 FEW = 4000                                      # and for a first look at each reading
 
@@ -3298,10 +3521,11 @@ def undo(text, codes, matches=None, optimized=False, data=None, check=None):
     return source, stackcheck.put_in(state, check, codes) if check else state
 
 
-def answer(text, codes, matches=None, optimized=False, data=None, check=None):
+def answer(text, codes, matches=None, optimized=False, data=None, check=None, serves=None):
     """the answer that supposes least: the plain readings, without `register` and then with it; then the others.
     text: the visible file, or several that could be it, the likeliest first.  matches(source, state) asks TCC, and
-    without it the first answer is given.  check: what stackcheck.py took out of the text; the state is without it too"""
+    without it the first answer is given.  check: what stackcheck.py took out of the text; the state is without it too.
+    serves(answer): is one that TCC says is right any good, or do we go on?"""
     texts = [text] if isinstance(text, str) else list(text)
     work = [WORK]                               # for all the texts together
     first, runs, asked = None, 0, set()
@@ -3335,65 +3559,33 @@ def answer(text, codes, matches=None, optimized=False, data=None, check=None):
         ways = list(layouts(blocks, int(frame["locals"]), frame))
         whole = [[]] if not addressed and not beyond else []
         ways = whole + [way for way in ways if way]
-        why = None
+        why, all_, repairs = None, [], repair.Repairs(text)
         for number, way in enumerate(ways):
             left = work if way == [] or number + 1 == len(ways) and not whole else [OBJECTS]
             try:
-                for function, registers in answers_in(frame, divided(blocks, way)):
-                    yield function, registers, left
+                found = Readings(frame, divided(blocks, way), codes, work, left)
+                found.text = text
+                all_.append(found)
+                for reading in found.first():
+                    yield reading
+                    if reading and reading.got:
+                        yield from repairs.ask(reading, 3)
             except Unread as error:
                 why = why or error
+        yield from repairs.run([reading for found in all_ for reading in found.plain])
+        for found in all_:
+            yield from found.then()
+            why = why or found.failure
+        for found in all_:
+            yield from found.last()
         if why:
             raise why
 
-    def answers_in(frame, blocks):
-        plain, others = [], itertools.islice(readings(frame, blocks, codes, work), READINGS)
-        fewest = None
-        for function in others:
-            if fewest is not None and function.reader.limit >= fewest:
-                break
-            fewest = function.reader.limit
-            plain.append(function)
-        else:
-            function = None
-        for registers in (False, True):
-            for known in plain:
-                yield known, registers
-        for function in itertools.chain([function] if function else (), others):
-            yield function, False
-            yield function, True
-
-    def chosen():
-        """the readings with their choice.  First what little work shows; what needs more is left for the end"""
-        nonlocal failure
-        hard = []
-
-        def look(function, registers, left, most):
-            given = min(left[0], work[0], most)
-            if given < 0:
-                return None, True
-            here = [given]
-            choice = choose.search(function.problem, registers, here)
-            for one in [work] if left is work else [work, left]:
-                one[0] -= given - here[0]
-            return choice, here[0] < 0
-
-        for function, registers, left in answers():
-            choice, short = look(function, registers, left, FEW)
-            if short:
-                hard.append((function, registers, left))
-            yield function, choice
-        for function, registers, left in hard:
-            choice, short = look(function, registers, left, WORK)
-            if short:
-                failure = failure or Unread("no answer in the pieces that may be placed")
-            yield function, choice
-
-    for function, choice in chosen():
-        if not choice:
+    for reading in answers():
+        if not reading:
             continue
         try:
-            answer = function.write(choice)
+            answer = reading.function.write(reading.choice)
         except Unread as error:
             failure = failure or error
             continue
@@ -3405,8 +3597,17 @@ def answer(text, codes, matches=None, optimized=False, data=None, check=None):
         first = first or answer
         runs += 1
         if matches(answer[0], stackcheck.put_in(answer[1], check, codes) if check else answer[1]):
-            undo.runs = runs
-            return answer
+            if serves is None or serves(answer):
+                undo.runs = runs
+                return answer
+            continue
+        reading.got = getattr(matches, "got", None)
+        if optimized and reading.got:           # compared as the text is, before the passes
+            lines = len(reading.got.splitlines())
+            several = min(LIKE, max(2, LIKE * SHORT // lines))
+            work[0] -= UNDOING * lines * several
+            reading.got = min(itertools.islice(before_the_passes(reading.got), several), default=None,
+                              key=lambda one: len(repair.differ(reading.source.text, one)))
         if runs == RUNS:
             break
     undo.runs = runs
@@ -3436,11 +3637,14 @@ class Asked:
 class AskedForCode(Asked):
     """TCC started from an answer gives the same code with the same fixups"""
     def __call__(self, source, state):
-        run = self.library.compile(source.encode("latin1"), self.options, start=state, dump=False)
+        run, self.got = self.library.compile(source.encode("latin1"), self.options, start=state, dump=False), None
         try:
-            return bool(run.obj) and fromcode.write(run.obj) == self.text
+            code = run.obj and fromcode.write(run.obj)
         except fromcode.Unread:
             return False
+        if code and code != self.text:
+            self.got = fromcode.listing(code)
+        return code == self.text
 
 
 def op_codes():

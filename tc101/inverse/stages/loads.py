@@ -321,6 +321,14 @@ def loaded(line, register, size, held, late):
     return not number or kind in ("sub", "and", "or", "xor") and home(operands[0]) == register  # 7 - x (simplify.c:431)
 
 
+def selects(line, before):
+    """the first comparison of a switch: `x == 5` alone has no need of a register (cgexpr.c:647)"""
+    before = [one for one in before if one and one.kind != ";"]
+    return bool(line) and line.name == "cmp_w" and is_number(line.operands[1]) and not (
+        len(before) > 1 and before[-1].name in ("je", "jne") and compares(before[-2]) and before[-2].operands[0] == "ax"
+        and (is_number(before[-2].operands[1]) or before[-2].kind == "or"))
+
+
 def parse(text):
     """(the first lines, the blocks as lists of Line)"""
     head, blocks = [], []
@@ -435,6 +443,8 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False):
                 new.append(line)
                 continue
             wanted = reads(line) if line else []
+            if line and i + 1 < len(block) and block[i + 1].name.startswith("jumptable"):
+                wanted = []                                 # the selector is compared and goes on in BX (switch.c:328)
             spare = next((r for operand in line.operands for r in inside(operand) if r in VARIABLES), None) if line else None
             if spare in now.spare and new and new[-1] and new[-1].text == "  push es":
                 new.append(put(spare, "les", now.spare[spare]))     # BX was taken, and this one has a second address
@@ -461,6 +471,8 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False):
                     (size, held), (_, at) = now.stepped[r]
                 can = held is not None and (line is None or at is not None or (size == "lea" or not now.right_first(line, r))
                                             and loaded(line, r, size, held, home(first) in after))
+                if r == "ax" and held and held[0] == "[" and size == "w" and selects(line, new or (out[-2] if number else [])):
+                    can = True
                 if once and can and r in inside(first) and twice(block, i):
                     continue
                 if use == STORED and not (often and can):

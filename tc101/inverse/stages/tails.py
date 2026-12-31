@@ -18,6 +18,7 @@ TAIL = "  ; tail"
 COPIES = 200
 # the answers of Tail.chosen that are taken for two statements: all that may be, fewer, only the sure ones
 STATEMENTS = (False, None, 0), (False, 0), (False,)
+ALL = 2                                             # see emptied
 # with (char) before it these are done in a byte (RETYPE_EXPR_TREE, exprmake.c:268)
 NARROWED = ("mov", "add", "sub", "and", "or", "xor", "neg", "not", "inc", "dec", "shl")
 
@@ -142,6 +143,22 @@ class Tail:
             return False                            # it has more than one statement
         return len(self.webs.into[goes].get("ax", ())) > 1 and "ax" in self.webs.awaited(goes)
 
+    def of_return(self):
+        """it ends with the value of a return"""
+        block, last = self.blocks[self.t], len(self.blocks) - 1
+        lines = [line for line in block if not line.jump and line.kind != ";"]
+        return (leaves(block) == last or self.t + 1 == last and not conditional(block)) and bool(lines) and "ax" in writes(lines[-1])
+
+    def had_it(self, user):
+        """the block that jumps here had all of this at its own end, for sure: it jumps to the next one, and OPTIMIZE_JUMPS
+        leaves no such jump; or it jumps back to a return; or into another case of its switch, where no break goes"""
+        if len(self.blocks[user]) == 1 and not emptied(self.blocks, user, True):
+            return False
+        t, low, high = self.t, min(user, self.t), max(user, self.t)
+        return user == t - 1 or user > t and self.of_return() or any(
+            (user > t or max(labels) > t) and any(low < label <= high for label in labels)
+            for labels in switched(self.blocks))
+
     def expression(self, user):
         """from the arm that jumps to the tail, is all there is until the tail the other arm of a ?:, and no statements?
         None: something is stored there, but as x++ or x += e as a value would do it"""
@@ -210,6 +227,39 @@ def facts(blocks, t):
     return webs, stacks(blocks)[0], set(webs.lasting(jumped(blocks) - {t + 1}))
 
 
+def switched(blocks):
+    """for each switch, the blocks its cases go to, and where it goes with none"""
+    out, last = [], None
+    for b, block in enumerate(blocks):
+        name, now = block[-1].name if conditional(block) else "", None
+        if "table:" in name:
+            now = name.partition(":")[0]
+        elif name == "je" and len(block) > 1 and block[-2].name[:3] == "cmp" and (last is None or len(block) == 2):
+            now = block[-2].operands[0]
+        if now:
+            if now != last:
+                out.append([int(blocks[b - 1][-1].operands[0]) - 1] if "table" in now and b and blocks[b - 1] and blocks[b - 1][-1].jump else [])
+            out[-1].append(int(block[-1].operands[0]) - 1)
+        elif last and "table" not in last and len(block) == 1 and leaves(block) is not None:
+            out[-1].append(leaves(block))
+        last = now
+    return [labels for labels in out if len(set(labels)) > 1]
+
+
+def emptied(blocks, b, empty):
+    """a block that only jumps had something in it.  But the compares of a switch end so, in the jump to the default: there
+    the test before goes somewhere else than over it, or it is one of several.  Then either can be (empty == ALL: it had),
+    for a default of which all was joined leaves the same"""
+    if len(blocks[b]) > 1:
+        return False
+    if empty == ALL or not b or not conditional(blocks[b - 1]):
+        return True
+    test, before = blocks[b - 1], blocks[b - 2] if b > 1 else []
+    return int(test[-1].operands[0]) - 1 == b + 1 and not (
+        [line.name[:3] for line in test] == ["cmp", "je"] and len(before) > 1 and before[-1].name == "je"
+        and before[-2].operands[0] == test[0].operands[0])
+
+
 def wanted(blocks, arms, empty):
     """(the block, how far it is copied, the groups of blocks that get one copy each, does it stay), or None if there is no
     tail left.  arms: when a value in AX is of two statements, see STATEMENTS; empty: a block that only jumps had
@@ -238,7 +288,9 @@ def wanted(blocks, arms, empty):
             stays = not tail.falls
             users = users[stays and not tail.asked:]    # somebody has to come to it
         elif empty and not tail.values:
-            users, stays = [[b] for b in tail.users if len(blocks[b]) == 1 or tail.is_arm()], True
+            users, stays = [[b] for b in tail.users if emptied(blocks, b, empty) or tail.is_arm() or tail.had_it(b)], True
+            if any(tail.had_it(b) for b in tail.users) and not conditional(blocks[t]):
+                end = len(blocks[t]) - (leaves(blocks[t]) is not None)
         else:
             continue
         if users and end is not None:
@@ -494,6 +546,15 @@ def arms_apart(text):
     return written(head, out)
 
 
+def returned(blocks):
+    """The end of a return is an op without code, TO_AX_DX, and a jump, so of two returns with nothing equal in their values
+    one goes to the jump of the other (crossjmp.c:208): each gets its own back"""
+    last = len(blocks) - 1
+    for block in blocks:
+        if block and block[-1].name == "jmp" and len(blocks[block[-1].to]) == 1 and leaves(blocks[block[-1].to]) == last:
+            block[-1].to = last
+
+
 def split(text):
     """the listings, the likeliest first"""
     for out in divided(text):
@@ -512,9 +573,10 @@ def divided(text):
         for line in block:
             if line.jump:
                 line.to = int(line.operands[0]) - 1
+    returned(blocks)
     seen = set()
-    for arms, empty, whole in ((0, True, False), (1, True, False), (2, True, False), (0, False, False),
-                               (2, False, False), (0, True, True)):
+    for arms, empty, whole in ((0, True, False), (0, ALL, False), (1, True, False), (2, True, False), (1, ALL, False), (2, ALL, False),
+                               (0, False, False), (2, False, False), (0, ALL, True)):
         out = copied(blocks, arms, empty, whole)
         out = written(head, out) if out else text
         if out not in seen:
