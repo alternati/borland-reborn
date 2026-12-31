@@ -15,35 +15,46 @@ is read as one. `if (a) goto L;` over 130 bytes of code does it. It is another B
 `undocheck.py --code`: the state that `undo.py --code` gives makes TCC write the same code with the same fixups, and
 `possible.py` accepts it. **It stops at a state that some C leads to; it is not a C program.**
 
-| | first 1500 | other 500 | 1000 more |
-|---|---|---|---|
-| without `-O` | 1490, 99.3 % | 488, 97.6 % | 986, 98.6 % |
-| with `-O` | 1416, 94.4 % | 454, 90.8 % | 801, 80.1 % |
-| with `-O`, before `loads.py` | 1078, 71.9 % | 331, 66.2 % | |
+| | first 1500 | other 500 | 1000 more | 1500 not seen | 1000 not seen |
+|---|---|---|---|---|---|
+| without `-O` | 1490, 99.3 % | 488, 97.6 % | 986, 98.6 % | 1478, 98.5 % | 985, 98.5 % |
+| with `-O` | 1478, 98.5 % | 474, 94.8 % | 978, 97.8 % | 1469, 97.9 % | 967, 96.7 % |
+| with `-O`, before `tails.py` | 1416, 94.4 % | 454, 90.8 % | 801, 80.1 % | | |
+| with `-O`, before `loads.py` too | 1078, 71.9 % | 331, 66.2 % | | | |
 
-The 1000 are made of what costs most here: 250 for loads, 250 for joined tails, 250 that call themselves and 250 of
-everything. Tails were joined in 192 of its 199 that do not come out.
+The two columns of a thousand are made of what costs most here: 250 for loads, 250 for joined tails, 250 that call
+themselves and 250 of everything. Those not seen were made when all this was written, and counted once. 1409 of another 1500
+not seen came out with `-O` before `tails.py`.
 
 With `-O`, by what the two passes did to the code:
 
-| | functions | come out | functions | come out |
-|---|---|---|---|---|
-| neither did anything | 723 | 718 | 248 | 238 |
-| loads only | 682 | 672 | 226 | 209 |
-| tails only | 38 | 13 | 8 | 1 |
-| both | 57 | 13 | 18 | 6 |
+| | first 1500 | come out | other 500 | come out | 1000 more | come out |
+|---|---|---|---|---|---|---|
+| neither did anything | 723 | 717 | 248 | 239 | 301 | 298 |
+| loads only | 682 | 669 | 226 | 214 | 322 | 319 |
+| tails only | 38 | 38 | 8 | 5 | 168 | 168 |
+| both | 57 | 54 | 18 | 16 | 209 | 193 |
 
-The same measure with a TCC in which a pass is turned off, for the code given and for the answers, says what
-undoing that pass without a fault would bring at most. This was before `loads.py`:
+Nearly all come out at the first answer tried: 1455 of the 1469 and 932 of the 967 not seen.
 
-| | first 1500 | other 500 |
+**What does not come out.** Of the 64 not seen, by what comes out of the same function when less is asked:
+
+| from the bytes it fails, and | 1500 | 1000 |
 |---|---|---|
-| as TCC is | 71.9 % | 66.2 % |
-| no `CROSS_JUMP_PASS` | 74.5 % | 68.8 % |
-| no `ELIMINATE_REDUNDANT_LOADS` | 94.4 % | 91.6 % |
-| neither | 98.9 % | 95.8 % |
+| from TCC's own B and without `-O` too | 16 | 10 |
+| from TCC's own B too, but without `-O` it comes out | 7 | 11 |
+| from B it comes out | 6 | 11 |
+| from B it comes out, but `possible.py` refuses the state | 2 | 1 |
 
-So the loads came first, and they were also the last pass to work. Next are the tails.
+- The first two rows are 44, and no matter of the passes after B: the choice of registers. Many variables that share the
+  registers (blocks side by side, and `register`), so that 12 tries, or the pieces placed in the search, are not enough; two calls of the
+  function that ask for other types of its parameters; an instruction read as one that no variable gives.
+- The third is what is left to the two passes. In 2 of the 17 the right listing is there and the tries end before: the 12 are
+  shared by all the listings, one each in turn. For that 5 functions of the first three columns that came out before
+  `tails.py` do not now; to give the first listing more gained three and lost four. In the other 15 no listing is B.
+  Six differ in one or two instructions, loads most of them. In most others a tail with nothing half done stayed as a `goto`: the
+  code is the same, but the variables are counted once where TCC counted them twice, and that can change the registers.
+- The fourth is a state in which a conversion to `char`, or the order of two operands, is as no C makes it.
 
 ## `ELIMINATE_REDUNDANT_LOADS` (`peephole.c:135`)
 
@@ -91,7 +102,8 @@ register that an instruction reads it asks what became of the value there:
 2. **A load before a variable in a register.** AX is never a variable's. BX, CX and DX are when they are read again and
    hold nothing known; when nobody reads what was put there; when they are alive where a jump arrives, as what they
    held is forgotten there; when a plain variable or a number goes to them through AX, as a temporary would have been loaded
-   directly; and when they are a copy of another register, unless it is BX for an address.
+   directly; and when they are a copy of another register, unless it is BX for an address. CX as a word is always a
+   variable's: a temporary is there only to shift by it, and that is CL.
 3. **Where the load stood.** Just before the instruction, but for the front end's order:
    the first operand before the CL of a shift, before the divisor, and before the BX of an address that is compared with it;
    the address before the other operand in `x + *p` and `*p = x`, and before the push that makes room for `*p`.
@@ -112,7 +124,8 @@ without a jump, means that; `visible.py` never writes one. `undo.py` makes it `g
 **How near it is.** Of the 983 functions with loads gone, the first listing is TCC's own state B in 918. Most of the
 others differ in a load at the very end, `return x;` or nothing, which no code shows.
 
-**What it does not do.** Where a tail was joined, a value or a push comes from two blocks at once. That is for the pass below.
+**What it needs first.** Where a tail was joined, a value or a push comes from two blocks at once, and this does not know
+whose it is. The pass below is undone before; at the line `; tail` that it leaves the registers are forgotten.
 
 ## `CROSS_JUMP_PASS` (`crossjmp.c:208`)
 
@@ -127,14 +140,63 @@ a block was emptied it all begins again (`:175`). With `-G` only a block that fa
 121 functions, by up to 15 bytes less. What shows is a `jmp` into the middle of a straight run. A plain `if` with an
 `else` and a `goto` show the same.
 
-**What stays ambiguous.**
+### How it is undone: `tails.py`
 
-- Two copies, or one and a `goto`. When nothing is on its way at the join, either gives the code, and `undo.py`
-  writes the `goto`: `k(a); return 0;` twice comes out like that.
-- When something is on its way it can only be two copies: an argument pushed before the join and called
-  after it (`if (a) k(1, a); else k(2, a);` shares `push ax; call; pop cx; pop cx`), or a value in a register.
-  `undo.py` finds a push nobody takes, or a pop of something not saved.
-- How long the copies were. It should not matter: if too much is copied TCC joins it again. This has not been tried.
-- Which of the two was the one that stays: it is the one above the tail, without a jump.
+A listing goes in and listings come out, the likeliest first, as in `loads.py`. The tail is copied into the blocks that
+jump to it, and TCC joins the copies again.
 
-The loads were dropped after the tails were joined, so they are put back first.
+**When.** What comes half done to a block is worked out, not tried: the pushes nobody has taken back, one list of them for
+each way to come, and the registers with a value from more than one place that is not a variable's. If nothing is half
+done nothing is copied: `k(a); return 0;` twice comes out as one and a `goto`, which is the same code. Else
+
+- **an argument in the stack**, pushed in different places: one copy for each place. Those that come with the same one share
+  a copy;
+- **a value in BX, CX or DX**: one copy for each block that jumps there. Only for DX it can be a `?:`, when an arm ends in
+  `mov dx, ax`: the other left a remainder there, and the allocator moved this one to it;
+- **a value in AX**: the same, unless it is of the arms of a `?:`. Those are never joined by this pass, each ends in an
+  `ARM_VALUE` of its own. See below.
+
+**How far.** Only to the first place where nothing is half done; from there everybody goes on together. So a `return` that
+two tails share is not written twice.
+
+**Does it matter if too much is copied?** For the code, hardly: TCC joins it again. For the answer it does. Copying all the
+blocks that somebody jumps to, whole, 338 of 400 functions full of tails still come out, with 387 as it is done. A copy
+changes three things:
+
+- what waits in AX may have been a `?:`. Then `mov ax, di; mov [x], ax` is no copy of anything: `x = a` is
+  `mov [x], di`;
+- it uses the variables once more, and the choice of registers counts uses;
+- a block that is left empty makes the pass begin again, and the second time it joins what the first did not.
+
+**A `?:` or two statements.** `x = a ? e : f;` and `if (a) x = e; else x = f;` with the store joined are the same code. It was a
+`?:` for sure when something from before the arms waits as well; when a conditional jump comes to the join; when the two arms end in the same
+instruction, for in two statements it would be in the tail; when an arm is a load that a statement would not need
+(`mov ax, 5; mov [x], ax`), or the 1 and 0 of a comparison; and when an `int` was made and a `char` is stored, for in a statement
+it is made in a byte (`exprmake.c:268`). It was two statements for sure when an arm stores something and goes on with
+something else. Otherwise it is not known, and both are tried, first the statements. What is stored last, or by `x++` and
+`x += e`, can be part of the value, but is more likely a statement: one of the listings takes only these for statements.
+
+**The pass that begins again** (`:175`) has not to be undone in turns. Each copy is made in the listing as the one before left
+it, and that goes through the tails of tails until none is left. But two of its marks are read:
+
+- **a block that only jumps, and nobody comes to it.** Several ways met there, and the whole of what followed was equal
+  to another tail. The block was emptied, the jumps to it were led on to the end (`continuation`, `:182`), and its own
+  `jmp` stayed. The copy goes back in it and the ways meet there again. A constant condition leaves such a block too, so
+  the listing without this is tried after;
+- **the test of a loop.** The last block before the body jumps to the test, and others too. If the tail stayed in that
+  last one, it fell: there was a block with only the jump after it, where the others met. Had it jumped like
+  them, the first would have kept the tail.
+
+**How near it is.** Of the 121 functions of the first 2000 whose code the pass changed, the first listing is TCC's own state B
+in 68, and one of the listings in 91. It need not be B to give the code: a copy with nothing half done stays as a `goto`.
+
+### Which of the two is undone first
+
+TCC drops the loads after it joins the tails, so to undo them in order the loads would go first. **They go last.** To put back a
+load one has to know which value is in a register, and in a joined tail there are two, from two places. Once the tail is
+copied each has one. The other way round nothing is lost: which instructions are equal does not depend on the loads
+that are missing before them, since the block that TCC made of the tail starts with all registers forgotten (`:174`), and
+no load at its beginning was dropped. That has to be said to `loads.py`, or it would put loads there: a line `; tail`
+stands where each copy begins, and it forgets the registers at it, as TCC did.
+
+So each goes once, and neither again. `undo.py` tries the texts in turn, one answer of each, up to 12 answers in all.

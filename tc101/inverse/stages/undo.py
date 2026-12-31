@@ -24,6 +24,7 @@ import choose
 import fromcode
 import jumps
 import loads
+import tails
 from items import Jump, Node
 
 WORD = {"ax": 0, "dx": 2, "bx": 4, "cx": 6, "si": 8, "di": 9}
@@ -1840,6 +1841,8 @@ class Writer:
             elif block.kind == 2:
                 line = f"kind=2 refs=0 first={block.first} count=0 jump=0 entry={number[id(block.scope)]}"
             else:
+                if block.target and id(block.target) not in number:
+                    raise Unread("a jump to a block that went into another")
                 target = number[id(block.target)] if block.target else 0
                 line = f"kind={block.kind} refs=0 first={block.first} count={block.count} jump={block.jump} target={target}"
             out.append(f"block {n} {line} flags={block.flags} weight=1")
@@ -2177,6 +2180,20 @@ def readings(text, codes, optimized=False):
         raise failure
 
 
+def before_the_passes(text):
+    """a listing of the code -> what it may have been before the two passes after B (after.md)"""
+    given = [loads.restored(split) for split in tails.split(text)]
+    seen = set()
+    while given:                                # the likeliest of each first
+        for texts in list(given):
+            out = next(texts, None)
+            if out is None:
+                given.remove(texts)
+            elif out not in seen:
+                seen.add(out)
+                yield out
+
+
 READINGS, RUNS = 60, 12                         # how many are looked at, and how often TCC is asked
 WORK = 1500000                                  # pieces placed in all, some 20 s; twice what an answer has needed
 
@@ -2191,11 +2208,16 @@ def undo(text, codes, matches=None, optimized=False):
 
     def answers():
         nonlocal failure
-        for text in texts:
-            try:
-                yield from answers_of(text)
-            except Unread as error:
-                failure = failure or error
+        waiting = [answers_of(text) for text in texts]
+        while waiting:                          # one of each in turn, for a wrong text can have many answers
+            for turn in list(waiting):
+                try:
+                    yield next(turn)
+                except StopIteration:
+                    waiting.remove(turn)
+                except Unread as error:
+                    failure = failure or error
+                    waiting.remove(turn)
         if failure and not first:
             raise failure
 
@@ -2289,7 +2311,7 @@ if __name__ == "__main__":
         if isinstance(asked, AskedForCode):
             text = fromcode.listing(text)
             if "-O" in options:
-                text = loads.restored(text)
+                text = before_the_passes(text)
         source, state = undo(text, op_codes(), asked, "-O" in options)
     except (Unread, fromcode.Unread) as error:
         sys.exit(f"undo.py: {error}")

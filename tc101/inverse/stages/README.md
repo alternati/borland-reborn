@@ -26,6 +26,7 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `choose.py` | the part of it that finds the variables, by TCC's own sums |
 | `possible.py` | says whether some C can lead TCC to a state O or A |
 | `undocheck.py` | checks the two over a folder of C files |
+| `tails.py` | undoes the pass of `-O` that joins equal ends of blocks: a listing in, listings with the copies out (`after.md`) |
 | `loads.py` | undoes the last pass of `-O`, the loads it drops: a listing in, listings with them out, the likeliest first (`after.md`) |
 | `fromcode.py` | the visible file from the bytes and the fixups of an object file, for when no state is known |
 | `undotest.py` | the test of these, part of `make check` |
@@ -53,10 +54,11 @@ apart and only counted, so they say more.
 |---|---|---|---|---|
 | the visible B, the choice of registers | `-ms` | 1490 | 488 | 1483 |
 | | `-ms -O` | 1468 | 471 | 1458 |
-| the bytes, `--code` | `-ms` | 1490 | 488 | |
-| | `-ms -O` | 1416 | 454 | |
+| the bytes, `--code` | `-ms` | 1490 | 488 | 1478 |
+| | `-ms -O` | 1478 | 474 | 1469 |
 
-The column of those not seen was counted before `loads.py`. The causes of the rest are in `after.md` and `jumps.md`.
+The upper two not seen were counted before `loads.py` and `tails.py`. The causes of the rest are in `after.md` and
+`jumps.md`.
 
 ## The text of a state
 

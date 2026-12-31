@@ -6,14 +6,17 @@
   3 it refuses a state with one thing changed: a value the code does not show, two ops in the other
     order, a label marked as a loop's;
   4 without -O the code and its fixups alone give the same visible file (fromcode.py), and undo.py --code a state with
-    the same code that possible.py accepts; with -O too when CROSS_JUMP_PASS does nothing (after.md);
-  5 loads.py puts back the loads that TCC dropped from the functions of LOADS: the first listing is B's."""
+    the same code that possible.py accepts; with -O too, whatever the two passes after B did (after.md);
+  5 loads.py puts back the loads that TCC dropped from the functions of LOADS: the first listing is B's;
+  6 tails.py copies the tails that TCC joined in the functions of TAILS: a listing is B's, and without it none is."""
+import re
 import sys
 
 import fromcode
 import loads
 import possible
 import states
+import tails
 import undocheck
 import visible
 
@@ -71,6 +74,32 @@ int f(int a, int b, int c) { register int x, y; x = a; y = b; c = x + y; g = c; 
     "a place forgotten": """extern int g, h;
 int f(int a) { g = a + 2; goto on; on: h = g; return a - h; }""",
 }
+# with -O equal ends of blocks are joined in all of these but the last four, where the ways of a ?: only meet
+TAILS = {
+    "an argument on its way": """extern int two(int, int); extern int g;
+int f(int a, int b) { if (a > b) two(a + b, 1); else two(a ^ b, 1); g = a; return b; }""",
+    "a value on its way": """extern int k(int); extern int g, h;
+int f(int a, int b) { if (a) { h = b; g = a + b; } else { k(b); g = k(a) - 3; } return a; }""",
+    "an address on its way": """extern int g, h;
+int f(int a, int *p, int *q) { if (a) { g = 1; p[a] = 5; } else { h = 2; q[a + h] = 5; } return g; }""",
+    "a ?: twice": """extern int k(int); extern int g, h;
+int f(int a, int b) { if (a > g) { h = a; k(b > 3 ? a : b); } else { h = b; k(b > 3 ? a : b); } return h; }""",
+    "three ways": """extern int k(int); extern int g, h;
+int f(int a, int b) { if (a > 5) k(a - b); else if (b > 5) { g = 2; k(b); k(a + b); } else { h = 1; k(a ^ b); } return g; }""",
+    "before a loop": """extern int k(int); extern int g;
+int f(int a, int b) { if (a) { b = 1; g = k(a + 1); } else g = k(b); while (b != a) { b = k(b) - 1; a++; } return b; }""",
+    "a loop without a start": """extern int k(int); extern int g;
+int f(int a, int b) { if (a) { b = 1; g = k(a); } else g = k(b + 1); for (a = a; a != b; a++) b = k(b) - 1; return b; }""",
+    "a ?: once": """extern int g, h;
+int f(int a, int b) { h = a ? b : g; g = a > b; return h; }""",
+    "a ?: for an argument": """extern int two(int, int); extern int g;
+int f(int a, int b) { g = two(b > 3 ? a + 1 : g, a); return b; }""",
+    "a ?: with a store": """extern int k(int); extern int g, h;
+int f(int a, int b) { g = a > h ? b++ : h; k(a); return b; }""",
+    "a ?: in a ?:": """extern int k(int); extern int g, h;
+int f(int a, int b) { g = a > 3 ? b : b ? h - 1 : a; k(b); b = k(b) + b; return g; }""",
+}
+WHERE_WAYS_MEET = list(TAILS)[-4:]
 OPTIONS = (["-ms"], ["-ms", "-O"])
 
 
@@ -116,6 +145,14 @@ def spoilings(state, names):
         yield "the mark of a loop", states.write(records)
 
 
+def same(listing):
+    """a listing without what does not count: the lines of tails.py, the numbers of the symbols and an empty end"""
+    seen = {}
+    lines = [line for line in listing.splitlines() if line != tails.TAIL]
+    lines = lines[:-1] if lines[-1].startswith("block") else lines
+    return [re.sub(r"\bs(\d+)", lambda found: seen.setdefault(found[0], f"s{len(seen) + 1}"), line) for line in lines]
+
+
 def from_code(library, name, options, true, shown, that):
     """4: from the object's bytes"""
     code = fromcode.write(true.obj)
@@ -123,11 +160,13 @@ def from_code(library, name, options, true, shown, that):
     that("-O" in options or seen == shown, name, *options, "the code read is not the visible file")
     if "-O" in options:
         tries = list(loads.restored(seen))
+        if name in TAILS:
+            that((same(shown) in map(same, tries)) == (name in WHERE_WAYS_MEET), name, *options, "no tail was joined")
+            that(same(shown) in [same(text) for split in tails.split(seen) for text in loads.restored(split)],
+                 name, *options, "the tails are not as they were")
         if name in LOADS:
             that(tries[0] == shown or name == "a place forgotten", name, *options, "the loads are not where they were")
             that(seen != shown or name == "a place forgotten", name, *options, "no load went")
-        elif shown not in tries:                # tails were joined
-            return
     status, both, said = undocheck.run("undo.py", ["--code", *options], code)
     that(status == 0, name, *options, "undo.py --code:", *said)
     if status:
@@ -158,7 +197,8 @@ def main():
             failed += 1
             print("undotest: FAIL", *what)
 
-    for name, source, options in [(*item, options) for options in OPTIONS for item in [*SOURCES.items(), *LOADS.items()]]:
+    for name, source, options in [(*item, options) for options in OPTIONS for item in [
+            *SOURCES.items(), *LOADS.items(), *TAILS.items()]]:
         true = library.compile(source.encode(), options)
         shown = visible.visible(true.states["B"], true.states["F"])
         from_code(library, name, options, true, shown, that)
