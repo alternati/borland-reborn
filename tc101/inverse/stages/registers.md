@@ -146,8 +146,8 @@ and of none of 1000 without:
 A call to the function itself is seen: it has no fixup, and its bytes say how far back it goes. The visible file
 says `call self`. Other functions of the same file are not told apart from external ones.
 
-`long`, floating point, far data and `_seg`, `volatile`, `-rd`, `switch`, structs by value, inline
-assembler. Only with `-ms`. With `-O` the state is O, before the passes on the jumps, which are undone only in part
+Floating point, `_seg`, `volatile`, `-rd`, `switch`, structs by value, inline
+assembler. Only with `-ms` and `-ml`; `long` and `-ml` only without `-O` (`expressions.md`). With `-O` the state is O, before the passes on the jumps, which are undone only in part
 (`jumps.md`); there, the address of a local, arrays in the frame and calls through a pointer have been tried on the functions of
 `undotest.py` only.
 

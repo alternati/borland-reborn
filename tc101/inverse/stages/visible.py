@@ -43,7 +43,7 @@ MASKS = {("op", "flags"): IN_OPERAND | IN_PLACE | USED | DEAD | DONE, ("var", "f
 NONE = 0xFF
 AUTO, PARAM = 5, 6                      # VAR_SYMBOL_KIND
 CX, SP, BP = 6, 11, 10
-WORDS = {0: "ax", 2: "dx", 4: "bx", 6: "cx", 8: "si", 9: "di", 10: "bp", 11: "sp"}
+WORDS = {0: "ax", 2: "dx", 4: "bx", 6: "cx", 8: "si", 9: "di", 10: "bp", 11: "sp", 12: "es", 13: "ds", 14: "cs", 15: "ss"}
 BYTES = {0: "al", 1: "ah", 2: "dl", 3: "dh", 4: "bl", 5: "bh", 6: "cl", 7: "ch"}
 JUMPS = {1: "jmp", 2: "jl", 3: "jg", 4: "jb", 5: "ja", 6: "jle", 7: "jge", 8: "jbe", 9: "jae", 10: "je", 11: "jne"}
 
@@ -337,15 +337,20 @@ class Listing:
             return str(operand[1])
         if kind == "offset":
             return "offset " + self.show_symbol(operand[1])
+        if kind == "segment":
+            return "seg " + self.show_symbol(operand[1])
         if kind == "code":
             return self.show_symbol(operand[1])
-        _, registers, symbol, place = operand
+        _, registers, symbol, place, *segment = operand
         text = "+".join([*registers, *([self.show_symbol(symbol)] if symbol else [])])
-        return "[" + (text + (f"{place:+d}" if place else "") if text else str(place & 0xFFFF)) + "]"
+        return "[" + "".join(name + ":" for name in segment) + (
+            text + (f"{place:+d}" if place else "") if text else str(place & 0xFFFF)) + "]"
 
     def show_symbol(self, symbol):
         if symbol[1] == self.function:          # a call to itself has no fixup: its bytes say how far back it goes
             return "self" + (f"{symbol[2]:+d}" if symbol[2] else "")
+        if symbol[1].endswith("@"):             # a routine of the compiler's library, which its code tells
+            return symbol[1]
         number = self.symbols.setdefault(symbol[1], len(self.symbols) + 1)
         return f"s{number}" + (f"{symbol[2]:+d}" if symbol[2] else "")
 
@@ -363,7 +368,7 @@ def render(frame, lines, jumps, show):
     number = {at: n for n, at in enumerate(starts, 1)}
     saved = [name for bit, name in ((0x100, "si"), (0x200, "di")) if frame["saved"] & bit]
     out = ["visible B version=1",
-           f"frame bp={frame['made']} locals={frame['locals']} saved={','.join(saved) or '-'}"]
+           f"frame bp={frame['made']} locals={frame['locals']} saved={','.join(saved) or '-'}" + " far=1" * bool(frame.get("far"))]
     for at in range(len(lines) + 1):
         if at in number:
             out.append(f"block {number[at]}")

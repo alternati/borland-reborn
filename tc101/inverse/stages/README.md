@@ -5,11 +5,13 @@ state as text, and start it from such a text. A program that undoes one pass can
 checked against that pass alone: give TCC the state it found and see whether the rest comes out
 the same.
 
-**How far `decomp.py`, from the bytes to a C, goes today.** Only the small model (`-ms`), with and without `-O`; `int`,
-`unsigned`, `char`, near pointers and what is reached through them, arrays also in the frame, near calls, also through
-pointers. Not tried at all: `long`, floating point, `far`, `switch`, strings, bit-fields, structs by value. On functions
+**How far `decomp.py`, from the bytes to a C, goes today.** The small model (`-ms`), with and without `-O`, and the large one
+(`-ml`) without it; `int`, `unsigned`, `char`, `long` (not with `-O`), pointers and what is reached through them, arrays also in the frame,
+calls, also through pointers. Not tried at all: the other models, floating point, `far` written in the C, `switch`, strings, bit-fields,
+structs by value. On functions
 made at random and not seen before it gives the exact bytes for 988 of 1000 of the thirteen kinds it was made with and
-584 of 600 of six other kinds; with `-O`, for 970 of 1000, 579 of 600, and 387 of 400 of four kinds made for `-O`.
+584 of 600 of six other kinds; with `-O`, for 970 of 1000, 579 of 600, and 387 of 400 of four kinds made for `-O`;
+and without it for 293 of 300 functions with `long`, 290 of 300 with `long` and `-ml`, 587 of 600 with `-ml` alone.
 They are generated functions, not programs. `expressions.md` has the rest.
 
 The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriver.c:30`):
@@ -30,6 +32,7 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `statecheck.py` | the test, part of `make check` |
 | `undo.py` | undoes the register stage: a visible file in, a small C and a state A out, and beside it what a state does not have (sizes, prototypes). `registers.md` explains it; with `-O` the state is O (`jumps.md`) |
 | `jumps.py`, `items.py` | the parts of it that write the jumps `-O` has changed, and what it reads |
+| `longs.py`, `pairs.py` | the parts of it that find which registers have the two words of a `long` or of a far pointer (`expressions.md`) |
 | `choose.py` | the part of it that finds the variables, by TCC's own sums |
 | `possible.py` | says whether some C can lead TCC to a state O or A |
 | `undocheck.py` | checks the two over a folder of C files |
@@ -37,7 +40,7 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `loads.py` | undoes the last pass of `-O`, the loads it drops: a listing in, listings with them out, the likeliest first (`after.md`) |
 | `fromcode.py` | the visible file from the bytes and the fixups of an object file, for when no state is known |
 | `undotest.py` | the test of these, part of `make check` |
-| `decomp.py` | from the bytes and the fixups to a C with the same ones, through `undo.py`: a trial, only `-ms` and `-ms -O` (`expressions.md`) |
+| `decomp.py` | from the bytes and the fixups to a C with the same ones, through `undo.py`: a trial, only `-ms`, `-ms -O` and `-ml` (`expressions.md`) |
 | `decomptest.py` | its test, part of `make check` |
 
 `registers.md` is about the registers, `jumps.md` about what `-O` does before state A, and `after.md` about what it does
@@ -74,6 +77,7 @@ pointer, and its upper two before `loads.py` and `tails.py`. The causes of the r
 |---|---|---|---|---|
 | | `-ms` | 988 | 584 | |
 | | `-ms -O` | 970 | 579 | 387 |
+| | `-ml` | 295 of 300 | 292 of 300 | |
 
 ## The text of a state
 

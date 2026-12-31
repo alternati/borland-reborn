@@ -27,6 +27,7 @@ class Piece:
         self.memory = False         # it is never in a register: its address is taken, or it is an array
         self.least, self.alone = 1, None        # its bytes, that are seen; the size, "b", "w" or "", if it has no parts
         self.big = False            # of more than 10 bytes
+        self.exact = 0              # the bytes it has, when they are known: a far pointer
 
 
 class Variable:
@@ -215,7 +216,7 @@ def places(scope, amount, out, big=False):
 def down(amount, base, pieces):
     """the bytes of an object that goes from amount down to base; all but a char start at an even place"""
     size = amount - base
-    if size < max(piece.least for piece in pieces) or base & 1 and (size > 1 or pieces[0].alone in (None, "w")):
+    if any(piece.exact not in (0, (amount & ~1) - base) for piece in pieces) or size < max(piece.least for piece in pieces) or base & 1 and (size > 1 or pieces[0].alone in (None, "w")):
         return None
     return size
 

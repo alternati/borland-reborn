@@ -1,4 +1,5 @@
-"""Part of make check: decomp.py on the functions below and on those of undotest.py, with -ms and with -ms -O.
+"""Part of make check: decomp.py on the functions below and on those of undotest.py, with -ms, -ms -O and -ml, and on
+those of LONGS with -ms and -ml.
 
   1 from the bytes and the fixups alone it gives a C file that TCC compiles into the same ones, with 12 compilations at
     most, with one function and with none of the ways out that would make it easy;
@@ -44,15 +45,41 @@ x = 7; goto out; g = 5; out: return x; }""",
     "equal ends": "int f(int x) { if (x > 1) { g = x; h = 2; } else if (x) { x++; h = 2; } else { g = 4; h = 2; } return x; }",
     "jumps to jumps": "int f(int x) { do { if (x) { if (g) break; h = 1; } else { if (h) continue; g = x; } x--; } while (k(x)); return x ? g : h; }",
     "jumps that cross": "int f(int x) { if (x > g) goto in; while (k(x)) { x--; in: if (x == h) goto out; g++; } x = 2; out: return x; }",
+    "ints that are no long": """int f(int i, int j) { char *r; int n; r = p; n = j; *r++ = i + n; if (j || i) n = (c + i) / 10;
+if (j) j |= -n; g = n; return n ? b : j; }""",
+}
+LONG_NAMES = NAMES + """extern long l, m, a[], *q, kl(int), take(long, int); extern unsigned long v;
+"""
+LONGS = {
+    "a carry": "long f(long x, int i) { l = x + m; x -= a[i]; m = -x; q[i] = ~l & x | m ^ 5; l += 3; x--; return x + i; }",
+    "helpers": "long f(long x, int i) { l = x * m; v = v / 3; l %= x; m = x << i; v >>= i; x >>= g; return x / a[i]; }",
+    "shifts by 1 and by 16": "long f(long x, int i) { l = x << 1; m = x >> 1; v >>= 1; a[i] = l << 16; g = x >> 16; return v >> 16; }",
+    "long comparisons": """int f(long x, int i) { if (x > l && v <= x) i++; if (x == a[i]) return 1; while (x) x -= i;
+return x >= 65536L || l != -1L; }""",
+    "words of a long": "int f(long x, int i) { g = x; h = (int)l + i; u = v >> 16; c = m; l = i; v = u; return x + 1; }",
+    "longs in calls": "long f(long x, int i) { take(x, i); l = kl(i) + kl(3); take(l + x, k(i)); return i ? kl(i) : x; }",
+    "a long that waits": "long f(long x, int i) { return (l + i) * (m - x) + (a[i] ^ (long)k(i) << 16); }",
+    "constants of a long": "long f(long x) { l = 0; m = -1; x = x - 65536L; x *= 1; l = x & 0xFFFFL; return 100000L; }",
+}
+FAR = {
+    "far pointers": """int f(char *s1, int *w, int i) { char *z = s1; *z++ = i; w[i] = *w + 3; p = s1 + i; if (z == p) return *--z;
+while (*s1) s1++; return p ? z[i] : w == 0; }""",
+    "an int as an address": "int f(int i) { *(int *)i = 3; g = *(char *)1000; return *(int *)(unsigned)i; }",
+    "far calls": "int f(int i, int (*r)(int)) { g = (*r)(i) + ft[i](3); fill(&i); fill(t + i); return two(k(i), i); }",
 }
 NOT_YET = {"conditions -ms -O": "return x > u is read as two returns, which -O would have joined",
-           "conditions known in part -ms": "a jump over a jump is not read as x || 0"}
+           "conditions known in part -ms": "a jump over a jump is not read as x || 0",
+           "conditions known in part -ml": "the same",
+           "an array over all the frame -ml": "two addresses of one array, and one of them is not at its start",
+           "words made chars -ml": "a pointer difference that is made a char"}
 
 
 def main():
     failed, runs, library = [], [], states.Stages()
     texts = {**{name: NAMES + text for name, text in SOURCES.items()}, **undotest.SOURCES}
     every = [(name, text, options) for options in (["-ms"], ["-ms", "-O"]) for name, text in texts.items()]
+    every += [(name, NAMES + text, ["-ml"]) for name, text in {**SOURCES, **FAR}.items()]
+    every += [(name, LONG_NAMES + text, [option]) for option in ("-ms", "-ml") for name, text in LONGS.items()]
     every += [(name, text, ["-ms", "-O"]) for name, text in {**undotest.LOADS, **undotest.TAILS}.items()]
     given = {}
     for name, text, options in every:

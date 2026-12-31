@@ -2,13 +2,14 @@
 
 `undo.py` ends at a state A: ops, blocks and variables, and beside it the sizes of the arrays in the frame, the
 prototypes that say `char` and the type of the function. `decomp.py` goes on to a C file, and gives it only after TCC
-has compiled it into the same bytes and the same fixups. It is a trial of the way, only with `-ms` and `-ms -O`.
+has compiled it into the same bytes and the same fixups. It is a trial of the way, only with `-ms`, `-ms -O` and `-ml`.
 The C is ugly: every pointer is an `int`, memory is `*(int *)(x + 4)`, an array in the frame is `char m8[8]`, and
 there are `goto`s.
 
 ```sh
 python3 stages/fromcode.py of T.OBJ > code.txt
 python3 stages/decomp.py -ms [-O] < code.txt    # the C, or a reason and exit code 1; "compilations N" on stderr
+python3 stages/decomp.py -ml < code.txt
 ```
 
 ## How
@@ -121,6 +122,87 @@ Of the states that `possible.py` accepts and that give other code than before th
 that same code. The other 4 are two functions with an expression that does not come out with their own jumps either.
 `crossjmp.c` comes after B, so it has no part in this.
 
+## `long`, and the large model
+
+On functions made at random by a generator and not seen before, with no `-O`; the last column starts from the true state and not from the bytes:
+
+| Functions | options | the same bytes from the bytes | from the true state |
+|---|---|---|---|
+| 300 with `long` | `-ms` | 293 | 297 |
+| 600 of the kinds measured with `-ms` before, without `long` | `-ml` | 587 | 596 |
+| 300 with `long` | `-ml` | 290 | 298 |
+
+Those that come out need 2 compiles, but for two of them.
+
+**In the state, a value of two words is two ops.** They are made together, in an order that depends on the op:
+
+| Value | Ops |
+|---|---|
+| a variable, `long` or far pointer | `VAR_HIGH_W` with the offset of the high word, `VAR_W` |
+| through a pointer | `IND_W_NEXT`, `IND_W` |
+| an address, `-ml` | `ADDR_OFF` and `ADDR_SEG`, or `REG_W` of DS or SS when an int was added to it or it is in the frame |
+| a constant | two `CONST_W`, the high one first; the low one knows the other |
+| a call | the call, and `FROM_DX` after it |
+| `+` `-` | `ADD_LOW_W`, `ADC_W`; `SUB_LOW_W`, `SBB_W` |
+| `&` `\|` `^` `~` | two ops alike, the low one first |
+| a far pointer and an int, `p + 2`, `p++` | one op on the low word. The segment is the one there was |
+| `<<` and `>>` by 1, by 16 | `SHL_W`, `RCL`; `SAR_W` or `SHR_W`, `RCR`; by 16, no op: a word changes places |
+| an int made a `long` | `CWD`, `FROM_DX`; an unsigned one gets a `CONST_W` of 0 |
+| `<` and the like, `==` | `CMP_W` of the high words in one block, of the low ones in another (`EMIT_COMPARE`, cgexpr.c:647) |
+
+A `long` in registers is DX:AX or CX:BX. A far pointer is ES:BX when it is used, and anywhere when it is copied.
+The order of two `PUSH` tells more: the segment before the low word is worked out, for an address in the segment of the data or of the stack
+(`f(t + i)` with a prototype); both words made and then pushed, for a far pointer that is a value (`f(p + 1)`); and of two ints each is pushed
+before the next one is worked out. A far function that calls itself does it with `push cs` and a near call, and is read as one far call.
+
+**Helpers** are known by the name in their fixup, and nothing else is needed: `N_LXMUL@`, `N_LXLSH@`, `N_LXRSH@`, `N_LXURSH@`,
+`N_LDIV@`, `N_LUDIV@`, `N_LMOD@`, `N_LUMOD@`, with `F_` where code is far. The name says the operation, whether it has a sign, and where the
+operands go (cgoper.c:182-250): `*` takes DX:AX and CX:BX, a shift DX:AX and CL, and a division four words that it takes off the
+stack itself. Which operand is made first is a flag of the expression (cgoper.c:183, :206), and it is seen: `x *= y` makes them in the
+other order than `x = x * y`, and that is how the two are told apart.
+
+**What the bytes do not show**, and what is done about it:
+
+| Not seen | What is done |
+|---|---|
+| that a pair is a `long` and not a far pointer, when it is only copied, passed or returned | `long`, unless something is read through it or an int is added to its low word alone. The conversion makes no code |
+| that two words are a pair, when both are in memory or are numbers: `f(a, b)` of two ints and `f(l)`, `a = 0, b = 0` and `l = 0L` | two ints, unless the same place is a pair somewhere else in the function. The bytes are the same |
+| the same, when both are in registers and nothing carries from one to the other | a `long` first, and when no answer gives the bytes, two ints |
+| the type of a `long` that is only added, moved or compared with `==` | signed. A `>>`, `/`, `%`, or `<` of it says it |
+| that a function gives a `long`, when it ends with a call or a helper: DX is left with something in any case | an int, unless another `return` or the helper of a `*` shows it |
+| `x - 5L`, `x * 8L`: TCC makes `x + -5L` and `x << 3` of them | written as what TCC made. When the subtraction, or the multiplication, is there all the same, the C had another form: `x - 5UL`, `x *= 8L` |
+
+None of it stops the bytes from coming out.
+
+**What was used as it was, and what was made.** `choose.py`, the sums that place the variables, changed in one line:
+a place whose size is known now has that size and no other. In `decomp.py` the walk over the ops, the
+jumps and the sum of registers are the same, and pairs are a new kind of value with its own ops, about a fourth more code.
+In `undo.py` the reading of the blocks and the search are the same; the trees of pairs and the ops they make are new,
+about a fifth more. New are `longs.py` and `pairs.py`, which run before and find which registers go together: `longs.py`
+from the instructions that carry from one word to the other, from `CWD` and from the helpers, `pairs.py` from what uses ES,
+DS and SS. After them a pair is one operand, and the rest reads it as it reads a word.
+`fromcode.py` got the new instructions and the fixups of segments. `possible.py` knows nothing of pairs, and refuses `-ml`.
+
+**Why the rest do not come out.** 30 of the 1200, a few for each cause. In 21 the true state does give a C, so the fault is in `undo.py`: a register given to
+a variable that has none, no choice of variables, or one word read where a pair goes. In the other 9 it is in the C that `decomp.py` writes, which TCC folds before it
+makes the ops: `x + 0L`, a product by 0 whose other side was already worked out, `!1000`; the others are a remainder of an `unsigned char`,
+a test of a `char` just stored and a difference of pointers of which both words are used. A `?:` between two addresses of the same segment, `w = i ? t : t + 2` with `-ml`,
+and a function that calls itself with a `long` that it does not use are not read either.
+
+**Is there something that no C can give back from the state?** Nothing of that kind was seen with pairs. The nine above are ways of writing that are not known, and each state came from some C. What a state lacks is
+the same as with `-ms`: the size of an array in the frame, prototypes with `char`, and now whether the function gives back one word or two,
+which is in the last op, `TO_AX_DX`, and so is in the state after all.
+
+**Medium and compact** were looked at and not tried. The states of one function in the four models show that they are the two halves of large:
+
+| | code | data | what differs from `-ms` |
+|---|---|---|---|
+| `-mm` | far | near | `CALL_FAR` for `CALL_NEAR`, helpers `F_`, parameters from `[bp+6]`, `retf`. No pair but the `long`s, and pointers to functions |
+| `-mc` | near | far | everything of the data as in `-ml`: `VAR_HIGH_W` of pointers, `ADDR_SEG`, `REG_W`, `les`. Calls, helpers and parameters as in `-ms` |
+
+The programs have one switch, `large`, for both things. They would need two, one for calls and the frame and another for data, and `fromcode.py`
+sees only the first in the bytes (`retf`): the second has to come from the option.
+
 ## What the state does not say
 
 Two C files with the same state A and other bytes. Both things are in the bytes, so nothing is lost for good, but a
@@ -138,7 +220,8 @@ program that starts from the state alone cannot know them:
 
 These functions never touch, so nothing is known about it:
 
-- `cgoper.c`: 32-bit values and their helpers, far and huge pointers, copies of structs, pseudo-registers;
-- `cgexpr.c`: `long`, `float` and `double` (8087 code), bit-fields, a `?:` without a value (refused);
-- `cgcall.c`: arguments wider than a word, structs by value, `pascal`, far calls;
+- `cgoper.c`: huge pointers, `far` and `near` written in the C, copies of structs, pseudo-registers;
+- `cgexpr.c`: `float` and `double` (8087 code), bit-fields, a `?:` without a value (refused);
+- `cgcall.c`: structs by value, `pascal`;
+- `long` and `-ml` with `-O`;
 - `switch`, strings, `static` and the other memory models.

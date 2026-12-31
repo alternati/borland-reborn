@@ -11,7 +11,9 @@ The code text has the bytes and nothing with a name:
     fixup 9 57 86 s1            place in the code, the fixup's own fields as in the object, the symbol
                                 (and the displacement, when the fixup has one)
 
-Symbols are numbered as they appear.  A call to the function itself has no fixup; it shows as self.
+Symbols are numbered as they appear.  A call to the function itself has no fixup; it shows as self.  Only the routines of
+the compiler's own library keep their names, N_LXMUL@ and the like (cgexpr.c:EMIT_HELPER_CALL): in a program their code
+tells which they are.  With a far code model the function ends in retf; far=1 in the frame says so.
 
 Without -O the listing is the visible B.  With -O it is that of the code after CROSS_JUMP_PASS and
 ELIMINATE_REDUNDANT_LOADS, which work after B (after.md), and nothing of them is undone here."""
@@ -25,7 +27,8 @@ CONDITIONS = {0x2: "jb", 0x3: "jae", 0x4: "je", 0x5: "jne", 0x6: "jbe", 0x7: "ja
 INVERSE = {"jl": "jge", "jge": "jl", "jg": "jle", "jle": "jg", "jb": "jae", "jae": "jb", "ja": "jbe", "jbe": "ja", "je": "jne",
            "jne": "je"}
 SUMS = ("add", "or", "adc", "sbb", "and", "sub", "xor", "cmp")
-SHIFTS = {4: "shl", 5: "shr", 7: "sar"}
+SHIFTS = {2: "rcl", 3: "rcr", 4: "shl", 5: "shr", 7: "sar"}
+SEGMENTS = ("es", "cs", "ss", "ds")
 UNARY = {2: "not", 3: "neg", 4: "mul", 5: "imul", 6: "div", 7: "idiv"}
 WORDS = (0, 6, 2, 4, 11, 10, 8, 9)              # ax cx dx bx sp bp si di, as visible.WORDS numbers them
 BYTES = (0, 6, 2, 4, 1, 7, 3, 5)                # al cl dl bl ah ch dh bh
@@ -46,10 +49,16 @@ def index(data, at):
 def code_of(obj):
     """(code bytes, fixups): each target as the order in which it first appears"""
     at, names, segment, base, code, fixups = 0, [], 0, 0, bytearray(), []
+    externals = [""]
     while at < len(obj):
         kind, size = obj[at], obj[at + 1] | obj[at + 2] << 8
         data = obj[at + 3:at + 2 + size]
         at += 3 + size
+        if kind == 0x8C:
+            p = 0
+            while p < len(data) - 1:
+                externals.append(data[p + 1:p + 1 + data[p]].decode("latin1"))
+                _, p = index(data, p + 1 + data[p])
         if kind == 0xA0:
             segment, p = index(data, 0)
             base = data[p] | data[p + 1] << 8
@@ -76,7 +85,8 @@ def code_of(obj):
                     if how & 3 == 2:                                   # an external
                         if number not in names:
                             names.append(number)
-                        number = names.index(number)
+                        name = externals[number] if number < len(externals) else ""
+                        number = name if name[:2] in ("N_", "F_") and name.endswith("@") else names.index(number)
                     target.append(number)
                 if not how & 4:
                     target.append(data[p] | data[p + 1] << 8)
@@ -92,9 +102,12 @@ def write(obj):
     for at, where, how, *rest in sorted(fixups):
         if how & 0xB != 2:
             raise Unread("a fixup that is not to an external")
-        if rest[0] not in order:
-            order.append(rest[0])
-        lines.append(" ".join(map(str, ("fixup", at, where, how, f"s{order.index(rest[0]) + 1}", *rest[1:]))))
+        name = rest[0]
+        if isinstance(name, int):
+            if name not in order:
+                order.append(name)
+            name = f"s{order.index(name) + 1}"
+        lines.append(" ".join(map(str, ("fixup", at, where, how, name, *rest[1:]))))
     return "\n".join(lines) + "\n"
 
 
@@ -107,9 +120,9 @@ def parse(text):
             code = bytes.fromhex(words[1])
         elif words[:1] == ["fixup"] and len(words) in (5, 6):
             at, where = int(words[1]), int(words[2])
-            if where & 0xF not in (1, 5):
-                raise Unread("a fixup that is not an offset's")
-            fixups[at] = (not where & 0x10, words[4], int(words[5]) if len(words) == 6 else 0)
+            if where & 0xF not in (1, 2, 3, 5):
+                raise Unread("a fixup that is not an offset's or a segment's")
+            fixups[at] = (not where & 0x10, words[4], int(words[5]) if len(words) == 6 else 0, {2: "seg", 3: "far"}.get(where & 0xF))
         elif words and words != ["code", "version=1"]:
             raise Unread("this is no code text: " + line[:40])
     if not code:
@@ -132,6 +145,8 @@ class Code:
     def word(self):
         """a word; with a fixup, a symbol"""
         fixup, value = self.fixups.get(self.at), self.byte() | self.byte() << 8
+        if fixup and fixup[3] == "seg":
+            return "seg", fixup[1], 0
         return ("symbol", fixup[1], visible.signed(value + fixup[2])) if fixup else value
 
     def near(self, short):
@@ -156,16 +171,38 @@ class Code:
         elif mode == 2 or not registers:
             place = self.word()
         if isinstance(place, tuple):
-            return ("memory", registers, place, 0), first >> 3 & 7
-        return ("memory", registers, None, visible.signed(place)), first >> 3 & 7
+            return ("memory", registers, place, 0, *self.segment), first >> 3 & 7
+        return ("memory", registers, None, visible.signed(place), *self.segment), first >> 3 & 7
 
     def number(self, wide):
         value = self.word() if wide else self.byte()
+        if isinstance(value, tuple) and value[0] == "seg":
+            return "segment", ("symbol", *value[1:])
         return ("offset", value) if isinstance(value, tuple) else ("number", value)
+
+    segment = ()
 
     def next(self):
         """(name, operands), or (jump, where it goes)"""
         op = self.byte()
+        self.segment = ()
+        if op & 0xE7 == 0x26:                   # es:
+            self.segment, op = (SEGMENTS[op >> 3 & 3],), self.byte()
+        if op & 0xE6 == 6:
+            return ("push", "pop")[op & 1], (("register", 12 + (0, 2, 3, 1)[op >> 3]),)
+        if op in (0x8C, 0x8E):
+            place, middle = self.modrm(1)
+            both = place, ("register", 12 + (0, 2, 3, 1)[middle & 3])
+            return "mov_w", both[::-1] if op & 2 else both
+        if op == 0xC4:
+            place, middle = self.modrm(1)
+            return "les", (self.register(middle, 1), place)
+        if op == 0x9A:
+            fixup = self.fixups.get(self.at)
+            if not fixup or fixup[3] != "far":
+                raise Unread("a far call to a number")
+            self.at += 4
+            return "callf", (("code", ("symbol", fixup[1], 0)),)
         wide, size = op & 1, "_w" if op & 1 else "_b"
         if op < 0x40 and op & 7 < 6:
             name = SUMS[op >> 3] + size
@@ -206,7 +243,8 @@ class Code:
             return ("cbw", "cwd")[wide], ()
         if 0xA0 <= op < 0xA4:
             place = self.word()
-            place = ("memory", (), place, 0) if isinstance(place, tuple) else ("memory", (), None, visible.signed(place))
+            place = ("memory", (), place, 0, *self.segment) if isinstance(place, tuple) else \
+                ("memory", (), None, visible.signed(place), *self.segment)
             return "mov" + size, (place, ("register", 0)) if op & 2 else (("register", 0), place)
         if op in (0xA8, 0xA9):
             return "test" + size, (("register", 0), self.number(wide))
@@ -226,7 +264,7 @@ class Code:
             place = self.near(False)
             if place:
                 raise Unread("a call to another place of the code")
-            return "call", (("code", ("symbol", "self", 0)),)
+            return "call", SELF
         if op in (0xE9, 0xEB):
             return "jmp", self.near(op == 0xEB)
         if op in (0xF6, 0xF7):
@@ -239,8 +277,8 @@ class Code:
             place, middle = self.modrm(wide)
             if middle < 2:
                 return ("inc", "dec")[middle] + size, (place,)
-            if op == 0xFF and middle in (2, 6):
-                return ("call" if middle == 2 else "push"), (place,)
+            if op == 0xFF and middle in (2, 3, 6):
+                return {2: "call", 3: "callf", 6: "push"}[middle], (place,)
         raise Unread(f"an instruction not known, {op:02X}")
 
 
@@ -260,10 +298,14 @@ def frame_of(code):
         if code[at:at + 1] == push:
             frame["saved"], at = frame["saved"] | bit, at + 1
     last = (b"\x5F" if frame["saved"] & 0x200 else b"") + (b"\x5E" if frame["saved"] & 0x100 else b"") + \
-        (b"\x8B\xE5" if frame["locals"] else b"") + (b"\x5D" if frame["made"] else b"") + b"\xC3"
-    if not code.endswith(last) or at > len(code) - len(last):
+        (b"\x8B\xE5" if frame["locals"] else b"") + (b"\x5D" if frame["made"] else b"") + code[-1:]
+    frame["far"] = int(code[-1:] == b"\xCB")
+    if code[-1:] not in (b"\xC3", b"\xCB") or not code.endswith(last) or at > len(code) - len(last):
         raise Unread("the end of the code is not that of its start")
     return frame, at, len(code) - len(last)
+
+
+CS, SELF = 14, (("code", ("symbol", "self", 0)),)
 
 
 def listing(text):
@@ -285,6 +327,9 @@ def listing(text):
                 what == found[n + 1][3] and after not in aimed:
             n += 1
             name, what = INVERSE[name], found[n][2]
+        if name == "push" and what == (("register", CS),) and n + 1 < len(found) and found[n + 1][1:3] == ("call", SELF):
+            n += 1                              # a far call to what is in the same segment: to itself
+            name, what = "callf", SELF
         if isinstance(what, int):
             jumps[len(lines)] = what
             what = None
