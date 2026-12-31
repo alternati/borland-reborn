@@ -17,8 +17,8 @@ is read as one. `if (a) goto L;` over 130 bytes of code does it. It is another B
 
 | | first 1500 | other 500 | 1000 more | 1500 not seen | 1000 not seen |
 |---|---|---|---|---|---|
-| without `-O` | 1490, 99.3 % | 488, 97.6 % | 986, 98.6 % | 1478, 98.5 % | 985, 98.5 % |
-| with `-O` | 1478, 98.5 % | 474, 94.8 % | 978, 97.8 % | 1469, 97.9 % | 967, 96.7 % |
+| without `-O` | 1492, 99.5 % | 489, 97.8 % | 990, 99.0 % | 1478, 98.5 % | 985, 98.5 % |
+| with `-O` | 1479, 98.6 % | 476, 95.2 % | 980, 98.0 % | 1469, 97.9 % | 967, 96.7 % |
 | with `-O`, before `tails.py` | 1416, 94.4 % | 454, 90.8 % | 801, 80.1 % | | |
 | with `-O`, before `loads.py` too | 1078, 71.9 % | 331, 66.2 % | | | |
 
@@ -26,7 +26,8 @@ The two columns of a thousand are made of what costs most here: 250 for loads, 2
 themselves and 250 of everything. Those not seen were made when all this was written, and counted once. 1409 of another 1500
 not seen came out with `-O` before `tails.py`.
 
-With `-O`, by what the two passes did to the code:
+The two columns not seen, and what follows, were counted before `undo.py` knew the address of a local, arrays in the
+frame and calls through a pointer. With `-O`, by what the two passes did to the code:
 
 | | first 1500 | come out | other 500 | come out | 1000 more | come out |
 |---|---|---|---|---|---|---|

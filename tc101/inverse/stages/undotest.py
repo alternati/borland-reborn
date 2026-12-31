@@ -58,6 +58,14 @@ int f(int a) { g = 1; goto over; dead: h = 2; over: return a; 5; goto dead; }"""
 int f(int a) { register int x = 0 ^ a; g = (0 & a) == h; h |= 0 & b; if ((0 | g) >= x) g = x & a; return x; }""",
     "between two arms": """extern int k(int); extern int g;
 int f(int a, int b) { if (a) { k(b); g = 2; } else return k(a); g = b > 3 ? a : b; return g; }""",
+    "an address of a local": """extern int fill(int *); extern int g;
+int f(int a) { int x, y, z; x = a; y = fill(&x); z = x + y; g = z ^ x; fill(&a); return z * a; }""",
+    "through a pointer": """extern int (*fp)(int), (*ft[])(int); extern int g;
+int f(int a, int (*q)(void)) { g = fp(a + 1); ft[g](a); if (ft[2](3) > a) (*q)(); return g - q(); }""",
+    "arrays in the frame": """extern int k(int); extern int g;
+int f(int i) { char s[6]; int t[9]; int n = k(i); s[i] = n; t[1] = s[2]; t[n] += 3; s[n + 1] = t[i]; return t[1] + s[i] + n; }""",
+    "the address of an array": """extern void fill(int *, int); extern int g;
+int f(int i) { int t[4]; fill(t, 4); fill(&t[2], i); g = t[i]; return t[3]; }""",
 }
 # with -O loads go from all of these but the last, where one stays: a jump came to it (jumpopt.c:273)
 LOADS = {
@@ -112,6 +120,8 @@ def spoilings(state, names):
     number = {name: code for code, name in names.items()}
     for what, kind, code, name, step in (
             ("what a call destroys", "op", "CALL_NEAR", "offset", 1), ("the mask of LOST_REGS", "op", "LOST_REGS", "low", 1),
+            ("what a call through a pointer destroys", "op", "CALL_REGS", "low", 1),
+            ("the pointer of a call", "op", "CALL_IND_NEAR", "left", -1),
             ("the operand of CWD", "op", "CWD", "left", 1), ("the dividend", "op", "IDIV_W", "left", 1),
             ("the dividend", "op", "IDIV_REM_W", "left", 1), ("a flag of an op", "op", "VAR_W", "flags", 0x40),
             ("a scope's info", "block", None, "info", 8), ("a block's references", "block", None, "refs", 1),
@@ -137,6 +147,22 @@ def spoilings(state, names):
             yield "the sides of a sum", states.write(records)
             op["left"], op["right"] = op["right"], op["left"]
             yield "the order of two ops", states.write(records)
+            break
+    records = states.parse(state)
+    for fields in fields_of(records, "var"):    # its address is taken (34h), and nothing says so
+        if fields["symbol_kind"] in (5, 6) and fields["flags"] & 4:
+            fields["flags"] &= ~0x14
+            yield "the mark of an address taken", states.write(records)
+            break
+    records = states.parse(state)
+    for n, op in enumerate(ops[1:], 1):         # the pointer of a call is made when the arguments have been pushed
+        if op["code"] == number["CALL_REGS"] and ops[n - 1]["code"] in (number["PUSH_W"], number["LOST_REGS"]):
+            at = [fields for kind, _, fields in records if kind == "op"]
+            mine, before = dict(at[n]), dict(at[n - 1])
+            for fields, other in ((at[n], before), (at[n - 1], mine)):
+                fields.clear()
+                fields.update(other)
+            yield "the pointer before the last argument", states.write(records)
             break
     records = states.parse(state)
     labels = [fields for kind, _, fields in records if kind == "block" and fields["kind"] == 3]
@@ -188,7 +214,7 @@ def refused(function, text):
 
 def main():
     library, names = states.Stages(), states.op_names()
-    done, failed, same_code = 0, 0, set()
+    done, failed, same_code, seen_changes = 0, 0, set(), set()
 
     def that(right, *what):
         nonlocal done, failed
@@ -218,13 +244,15 @@ def main():
         alike = ours.obj and undocheck.code_of(ours.obj) == undocheck.code_of(true.obj)
         that(alike or name == "a place forgotten" and "-O" in options, name, *options, "other code")    # B does not show it
         for what, damaged in spoilings(state, names):
+            seen_changes.add(what)
             that(possible.check(made, damaged, options) is not None, name, *options, "accepted with another value in", what)
             if library.compile(made.encode(), options, start=damaged).obj == ours.obj:
                 same_code.add(what)
     calls = SOURCES["calls"]
     that(possible.check(calls, library.compile(calls.encode(), OPTIONS[0]).states["A"], OPTIONS[1]),
          "a state A is accepted with -O")
-    that({"what a call destroys", "the operand of CWD", "a use count"} <= same_code,
+    that({"the mark of an address taken", "the pointer before the last argument"} <= seen_changes
+         and {"what a call destroys", "the operand of CWD", "a use count"} <= same_code,
          "the changes were to give the same code:", *sorted(same_code))
     status, _, _ = undocheck.run("undo.py", OPTIONS[0], "visible B version=1\nblock 1\n  hlt\n")
     that(status, "undo.py takes what it cannot read")

@@ -672,7 +672,8 @@ class Reader:
                 more["bare"] = f"((char *){a.text} - (char *){b.text})"
             self.make(n, text, kind, base, scaled=scaled, loose=loose, **more)
         else:
-            self.make(n, f"((char){text})", "c", base, bare=text, **more)
+            kind = "b" if wants == "b" else "c"
+            self.make(n, f"(({TYPES[kind]}){text})", kind, base, bare=text, **more)
 
     def settle(self, n, own, a, b, assignment=False):
         """the operand that needs more is made first; when they need the same, the left one, or the right one in an
@@ -762,7 +763,8 @@ class Reader:
                 break
             if self.key(m + 1) == read and by.get("low") == self.step.get(read, 1) and m not in self.moved:
                 self.moved |= {m, m + 1, m + 2}
-                text = f"({self.name(read[0]) if read in self.step else b.text}{'++' if op['name'] == 'ADD_W' else '--'})"
+                sign = "++" if op["name"] == "ADD_W" else "--"
+                text = f"({self.name(read[0])}{sign})" if read in self.step else f"(({b.text}){sign})"
                 return E(text, b.kind, b.first, "++", need=1, own=1, start=b.start, low=b.low)
         if not b.after:
             return None
@@ -792,7 +794,8 @@ class Reader:
             one, two, kind = a.text, b.text, "u"
             if "u" not in (a.kind, b.kind):
                 one = cast(a, "u")
-        self.make(n, f"({one} {sign} {two})", kind, "DIV", divided=(a.text, sign + "=", b.text) if back else None,
+        by = cast(b, "u") if name[0] == "D" and "u" not in (a.kind, b.kind) else b.text
+        self.make(n, f"({one} {sign} {two})", kind, "DIV", divided=(a.text, sign + "=", by) if back else None,
                   need=needs(2, a, b), own=2)
         return n + 1
 
@@ -866,8 +869,8 @@ class Reader:
             value = b.text
         if size == "B" and sign[0] not in "=/%" and b.value is None and base not in ("SHL", "SHR", "SAR"):
             value = cast(b, kind)               # of two types it is x = x op y (EXPAND_COMPOUND_ASSIGN, exprmake.c:195)
-        if size == "B" and b.value == 0 and sign[0] in "+-|^":      # of an int it would be x = x + 0
-            value = f"({TYPES[kind]})0"
+        if size == "B" and b.value not in (None, 1) and sign[0] in "+-&|^":     # of an int it would be x = x + 5
+            value = f"({TYPES[kind]}){value}"
         if size == "B" and b.wants and b.wants != kind and sign == "=":
             value = f"({TYPES[b.wants]}){value}"
         own = 2 if base[:2] in ("SH", "SA") and size == "W" else 1
@@ -876,7 +879,11 @@ class Reader:
         text = f"({place} {sign} {value})"
         if base in ("ADD", "SUB") and value == "1":     # of bytes, only x++ and x-- are done in place (cgexpr.c:977)
             text = f"{SIGN[base] * 2}{place}" if self.ops[n]["flags"] & USED else f"({place}){SIGN[base] * 2}"
-        copied = a.copied or b.copied
+        # ++x and x += y of a variable are taken out of a statement as x++ is, but before it (constfld.c:91); in
+        # y = (x += 3) the bytes are the same
+        given = any(later["name"][:4] == "MOV_" and later["right"] == n for later in self.ops[n + 1:n + 3])
+        inner = self.ops[n]["flags"] & USED and base in ("ADD", "SUB") and "var" in op and not given
+        copied = a.copied or b.copied or bool(inner)
         self.target = (op["var"], value) if "var" in op and sign == "=" and not op["offset"] else None
         self.make(n, text if not step else f"((int){text})" if self.ops[n]["flags"] & USED else text, kind, "=",
                   need=needs(own, a, b), own=own, copied=copied)
@@ -1105,9 +1112,9 @@ def nest(items, end, loose=0):
 
 
 # ---------------------------------------------------------------- the whole C
-def write(state, minimal, loose=0):
-    """the C of a state.  Of the C that undo.py writes beside it only the prototypes and the type of the
-    function are read"""
+def write(state, about, loose=0):
+    """the C of a state.  about (undo.About): the sizes of the arrays in the frame, the prototypes and the type of the
+    function, which the state does not hold"""
     reader = Reader(state)
     body = nest(reader.read(), reader.end, loose)
     outside, parameters, inside = [], [], {}
@@ -1116,10 +1123,7 @@ def write(state, minimal, loose=0):
         step = reader.step.get((v, 0))
         declared = f"char {name}[]" if kind == ARRAY else f"{TYPES[KINDS.get(kind, 'i')]} {name}"
         if kind == ARRAY and where == 5:        # its size is not in the state, only in the frame
-            known = re.search(rf"^\s*((?:unsigned )?(?:char|int|unsigned)) {name}\[(\d+)\];", minimal, re.M)
-            if not known:
-                raise Unread("an array in the frame, and its size is not in the state")
-            declared = f"char {name}[{int(known[2]) * (1 if 'char' in known[1] else 2)}]"
+            declared = f"char {name}[{about.sizes[v]}]"
         if step and kind != ARRAY:
             declared = (f"int *{name}" if step == 2 else f"char (*{name})[{step}]")
         if var["flags"] & 8:
@@ -1130,12 +1134,10 @@ def write(state, minimal, loose=0):
             inside.setdefault(var["scope"], []).append(declared + (f" = {reader.initial[v]};" if v in reader.initial else ";"))
         elif kind == FUNCTION:
             if where != 1:
-                known = re.search(rf"^extern .*\b{name}\(.*\);", minimal, re.M)
-                outside.append(known[0] if known else f"extern int {name}();")
+                outside.append(f"extern int {name}({', '.join(about.prototypes.get(v, ()))});")
         else:
             outside.append(f"extern {f'char {name}[]' if reader.whole(v) else declared};")
-    head = re.search(r"^(char|unsigned char|int|void|unsigned|\w+ \*) ?f\(", minimal, re.M)
-    kind = "char" if reader.byte or head and "char" in head[1] and "*" not in head[1] else "int"
+    kind = "char" if reader.byte else about.returns
     lines = [*outside, f"{kind} f({', '.join(parameters) or 'void'})", "{", *("    " + x for x in inside.get(1, ()))]
     for one in body:
         if one.strip()[:1] == "@":
@@ -1174,20 +1176,20 @@ class Asked(undo.AskedForCode):
 
 
 def decompile(text, options, asked):
-    minimal, state = undo.undo(fromcode.listing(text), undo.op_codes(), asked, False)
-    for source in options_of(state, minimal):
+    _, state, about = undo.answer(fromcode.listing(text), undo.op_codes(), asked)
+    for source in options_of(state, about):
         if asked.compiles(source):
             return source
     raise Unread("the C gives other bytes" if asked.good else "undo.py has no state that gives the bytes")
 
 
-def options_of(state, minimal):
+def options_of(state, about):
     """the C to try, in order.  There is more than one only when two jumps cross"""
     try:
-        yield write(state, minimal)
+        yield write(state, about)
     except Crossed:
         for loose in 1, 2, 3:
-            yield write(state, minimal, loose)
+            yield write(state, about, loose)
 
 
 def main():

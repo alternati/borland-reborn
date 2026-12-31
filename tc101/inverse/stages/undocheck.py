@@ -1,6 +1,6 @@
 """Checks undo.py over a folder of C files with one function each.
 
-    python3 undocheck.py FOLDER [--jobs N] [--index indice.tsv] [--list] [--code] -- -ms
+    python3 undocheck.py FOLDER [--jobs N] [--index index.tsv] [--list] [--code] -- -ms
 
 For each file TCC compiles it and visible.py writes what shows of its state B.  undo.py gets
 that text and nothing else, in a process of its own; possible.py gets what undo.py wrote, in
@@ -22,7 +22,8 @@ They are told apart at O and at A with TCC's own states, which undo.py never see
 written as the place TCC gave it, and the lists of ops are compared.  When undo.py gives no state
 (unread), what it says of the same C without -O decides: if it reads that, the cause is the jumps.
 A state that possible.py refuses (impossible) counts by the same causes.  With an index
-(indice.tsv, column rasgos) the counts are also given by feature.
+(one line for each file, after a line of titles: the file first, its options next, its features last, tabs between
+them) the counts are also given by feature.
 
 --code is another measure, from the bytes: undo.py gets the code and the fixups of the object file (fromcode.py), and
 nothing of a state.  A function counts when the state gives the same code with the same fixups and possible.py takes it;
@@ -280,10 +281,10 @@ def main():
         features = collections.defaultdict(collections.Counter)
         kind_of = {Path(path).name: kind for path, kind, _ in results}
         with open(given.index, newline="") as lines:
-            for row in csv.DictReader(lines, delimiter="\t"):
-                if row["fichero"] in kind_of and row["opciones"].split() == options:
-                    for feature in {*(row["rasgos"] or "").split(","), "all"} - {""}:
-                        features[feature][kind_of[row["fichero"]]] += 1
+            for name, its_options, *_, its_features in csv.reader(lines, delimiter="\t"):
+                if name in kind_of and its_options.split() == options:
+                    for feature in {*its_features.split(","), "all"} - {""}:
+                        features[feature][kind_of[name]] += 1
         kinds = ("ok", "unread", "impossible", "other code") if given.code else ("ok", "reading", "jumps", "registers")
         print(f"{'feature':24}{'all':>6}" + "".join(f"{kind:>12}" for kind in kinds))
         for feature, n in sorted(features.items(), key=lambda item: -sum(item[1].values())):

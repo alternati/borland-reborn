@@ -1,8 +1,10 @@
 # From the bytes to a C with the same bytes
 
-`undo.py` ends at a state A: ops, blocks and variables. `decomp.py` goes on to a C file, and gives it only after TCC has
-compiled it into the same bytes and the same fixups. It is a trial of the way, only with `-ms` and without `-O`. The C
-is ugly: every pointer is an `int`, memory is `*(int *)(x + 4)`, and there are `goto`s.
+`undo.py` ends at a state A: ops, blocks and variables, and beside it the sizes of the arrays in the frame, the
+prototypes that say `char` and the type of the function. `decomp.py` goes on to a C file, and gives it only after TCC
+has compiled it into the same bytes and the same fixups. It is a trial of the way, only with `-ms` and without `-O`.
+The C is ugly: every pointer is an `int`, memory is `*(int *)(x + 4)`, an array in the frame is `char m8[8]`, and
+there are `goto`s.
 
 ```sh
 python3 stages/fromcode.py of T.OBJ > code.txt
@@ -21,8 +23,8 @@ tree *before* it makes the ops, and to write the tree that ends as the one in th
   dropped. It writes the one that makes the sum right.
 - **Constants say where a conversion was.** `x - 7` of `int`s is made `x + -7` (simplify.c:512), and constants of one type
   are gathered (`REASSOCIATE_OPERANDS`, constfld.c:663). One that was not is of another type.
-- **`x++` has two forms.** In a statement it goes after it (`HOIST_SIDE_EFFECTS`, constfld.c:91). In a `return`, a
-  condition or the value of a declaration it does not.
+- **`x++` has two forms.** In a statement it goes after it, and `++x` and `x += y` before it (`HOIST_SIDE_EFFECTS`,
+  constfld.c:91). In a `return`, a condition or the value of a declaration they stay where they are.
 - **A char goes down** into the tree that makes it (`RETYPE_EXPR_TREE`, exprmake.c:268).
 
 This is worked out, not tried. There are several texts to choose from only when two jumps cross: then one of them is an
@@ -30,52 +32,52 @@ This is worked out, not tried. There are several texts to choose from only when 
 
 ## How far it goes
 
-1600 functions made at random, not seen before and counted once. The first 1000 are of the thirteen kinds that `undo.py`
-was made with. The other 600 have commas, conversions, nested `?:`, `break`, fields, calls through pointers and arrays in
-the frame. All compilations count, those of `undo.py` too, 12 at most.
+1600 functions made at random, not seen before and counted once, when the programs were done. The first 1000 are of
+the thirteen kinds that `undo.py` was made with. The other 600 have commas, conversions, nested `?:`, `break`, fields,
+calls through pointers, the address of locals and arrays in the frame. All compilations count, those of `undo.py` too,
+12 at most.
 
 | | 1000 | 600 |
 |---|---|---|
-| comes out at the first C (2 compilations: one for the state, one for the C) | 979 | 308 |
-| comes out after choosing | 4 (4, 8, 10 and 12 compilations) | 3 (6, 6 and 7) |
-| does not come out | 17 | 289 |
+| comes out | 988 | 584 |
+| at the first C (2 compilations: one for the state, one for the C) | 982 | 582 |
+| after choosing | 6 (4, 6 and 10 compilations, two of each) | 2 (6 and 8) |
+| does not come out | 12 | 16 |
+| the same before local addresses, arrays and pointers to functions, on others | 983 | 311 |
 
-| kind | | kind | | kind | |
+| of the 1000 | | | | of the 600 | |
 |---|---|---|---|---|---|
-| blocks | 76 of 77 | calls | 75 of 77 | control | 79 of 82 |
-| loops | 77 of 77 | many variables | 76 of 77 | fields | 108 of 108 |
-| chars | 76 of 77 | few variables | 77 of 77 | expressions | 92 of 107 |
-| ties | 77 of 77 | pointers | 76 of 77 | calls through pointers | 4 of 108 |
-| ints | 77 of 77 | `register` | 76 of 77 | the frame | 19 of 109 |
-| blocks side by side | 72 of 77 | all of it | 75 of 76 | a mixture | 9 of 86 |
-| | | variables alive at once | 73 of 77 | | |
+| blocks | 76 of 77 | many variables | 77 of 77 | control | 89 of 93 |
+| loops | 76 of 77 | few variables | 77 of 77 | fields | 103 of 104 |
+| chars | 77 of 77 | pointers | 77 of 77 | expressions | 103 of 104 |
+| ties | 76 of 77 | `register` | 74 of 77 | calls through pointers | 103 of 104 |
+| ints | 77 of 77 | all of it | 75 of 76 | the frame | 103 of 104 |
+| blocks side by side | 73 of 77 | variables alive at once | 76 of 77 | a mixture | 83 of 91 |
+| calls | 77 of 77 |  |  |  |  |
+
+The longest took 18.6 s.
 
 Why the rest do not:
 
 | | 1000 | 600 |
 |---|---|---|
-| the state is not there, or it gives other bytes | 12 | 286 |
-| known how, not done | 3 | 3 |
-| ambiguous | 2 | 0 |
-| impossible from the state | 0 | 0 |
+| no state: `undo.py` cannot read it | 1 | 2 |
+| a state that gives other bytes, or no choice of variables | 9 | 8 |
+| the state gives the bytes, the C does not | 2 | 6 |
 
-**The state.** In the 600: the address of a local variable (101), a call through a pointer (47) or through one in a table
-(72, a `ValueError` in `read_operand`), an element of an array in the frame (13), no choice of variables (17), a state
-with other bytes (33), and 3 more. In the 1000: a state with other bytes (9), no answer in time (2), no choice of
-variables (1).
+**The C.** In 5 of the 8 `x = y++`, or a `+ 0` in a `char`, stood in the declaration of a variable of an inner block,
+where TCC does not take the `++` out nor drop the 0; `undo.py` had put the variable in the block around it, and there
+it cannot be written as a declaration. The others are one each: a `%=` of a `char` made in a word, a copy of a
+variable through AX, and a jump that left code out.
 
-**From TCC's own state A** the same step gives 998 of the 1000 and 598 of the 600, all with the first C. There the sizes
-of the arrays in the frame, the prototypes and the type of the function are read from the original, because the
-state does not have them. So this measures the expressions and the jumps, not the whole way.
+**The state.** In 15 of the 20 TCC refused every answer, 12 or fewer. One has no choice of variables, one ran out of
+the pieces that may be placed, and three were not read: two load a parameter where no variable is, and one seems to
+call into a variable. Of all 28, 26 come out from TCC's own state.
 
-**Known how.** A `(x & u) <= 0` that must stay a TEST; a `x ^ 0` whose 0 came from `0 * u`; `~(x - 7)` in a char; a comma
-before `x = x`; two jumps to labels that were not written; and `g = 7 ? *++p : 0`, where `++p` is not taken out of the
-statement, because the `?:` is folded after `HOIST_SIDE_EFFECTS`.
-
-**Ambiguous.** Two sums of calls, shifts and products. The state does not say that a variable is unsigned when no op depends
-on it, but the order of the operands does. In both, one variable declared unsigned gives the bytes; the state does not
-say which one, and `decomp.py` changes the type of an operand, not of a variable. To try them one by one would be 5 or 6
-compilations. It is not done, and not counted above.
+**Types are chosen for each expression**, not for the whole function. A variable that no op shows as unsigned can be
+so, and only the order of the operands of a sum says it; `~(x - 7)` in a `char` is another. To do it for all the
+function at once every expression would have to say which types it allows, and today it gives one text. It is not
+done.
 
 ## What the state does not say
 
@@ -87,23 +89,14 @@ program that starts from the state alone cannot know them:
 | the size of an array in the frame | `int f(int i) { char a[6]; a[i] = 1; return a[0]; }` and the same with `a[8]` | only in the frame, laid out after B. `a[5]` and `a[6]` give the same bytes |
 | the calling convention | `int pascal f(int i) { return i; }` and without `pascal` | in the function's symbol; in the bytes, `ret 2` |
 
-`decomp.py` reads the size from the C that `undo.py` writes beside the state. It does nothing about `pascal`.
+`undo.py` gives the size as data beside the state, and `decomp.py` takes it from there (`registers.md`). Nothing is done about
+`pascal`.
 
-No function of the 1600 needed anything that neither the bytes nor the state say.
+## What has not been tried
 
-## Is the way good?
-
-Yes, for what was tried. With a right state, 99% and more come out, almost always with the first C, and the few
-that do not are single rules and not a wall. What fails is before: `undo.py` has no state for the address of a local, an
-array in the frame or a call through a pointer. That comes first.
-
-What these functions never touch, so that nothing is known about it:
+These functions never touch, so nothing is known about it:
 
 - `cgoper.c`: 32-bit values and their helpers, far and huge pointers, copies of structs, pseudo-registers;
 - `cgexpr.c`: `long`, `float` and `double` (8087 code), bit-fields, a `?:` without a value (refused);
 - `cgcall.c`: arguments wider than a word, structs by value, `pascal`, far calls;
 - `switch`, strings, `static`, the other memory models and `-O`.
-
-A real stage would need: those forms; the choice of types for the whole function at once and not for each expression,
-which would end the ambiguous ones; the size of the arrays and the calling convention carried beside the state; and, for a C
-that somebody would read, pointers and fields with their types.

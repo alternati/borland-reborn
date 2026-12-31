@@ -267,8 +267,8 @@ def loaded(line, register, size, held, late):
     A variable in BX, CX or DX was still in memory when that was decided: they are given out last (regvars.c:220);
     late: the first operand is one"""
     kind, operands = line.kind, line.operands
-    if line.jump or any(register in inside(operand) for operand in operands):
-        return True
+    if line.jump or size == "lea" or any(register in inside(operand) for operand in operands):
+        return True                                         # an address of the frame is no operand (emitblk.c:317)
     number = is_number(held)
     if size == "w" and line.size == "b" and home(held) in VARIABLES and kind not in ("imul", "idiv", "div"):
         return True                                         # an int made a char
@@ -373,7 +373,7 @@ def put_back(blocks, webs, variables, often, once, marks):
                 (size, held), at = (now.holds.get(r) or (None, None)), None
                 if held is None and r in now.stepped and now.stepped[r][1][0] == number:
                     (size, held), (_, at) = now.stepped[r]
-                can = held is not None and (line is None or at is not None or not now.right_first(line, r)
+                can = held is not None and (line is None or at is not None or (size == "lea" or not now.right_first(line, r))
                                             and loaded(line, r, size, held, home(first) in after))
                 if once and can and r in inside(first) and twice(block, i):
                     continue

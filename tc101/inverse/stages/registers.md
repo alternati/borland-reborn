@@ -20,14 +20,16 @@ The ops are made again in the order the front end makes them. The operand that n
 first (`LABEL_REGISTER_NEED`, `flowblk.c:528`; its use in `cgoper.c:67`), with these exceptions: the left
 one of a comparison (`cgexpr.c:647`), the arguments from the last (`cgcall.c:343`). The groups of ops are
 those of `/`, `%` (`cgoper.c:191`), `*=` and the `/=` of bytes (`:258`), `!` (`:332`), `x++` as a value
-(`cgexpr.c:1022`), `?:` (`:307`) and calls (`cgcall.c:389`).
+(`cgexpr.c:1022`), `?:` (`:307`) and calls (`cgcall.c:389`). In a call through a pointer the arguments are pushed, then
+comes `CALL_REGS`, then the pointer is made and `CALL_IND_NEAR` uses it (`cgcall.c:209-226`).
 
 A variable and a constant need no register, whatever they are cast to; an address that is made an `int` needs one, and so
 does an `int` read as a `char` for an op of bytes. `x /= y` and `x %= y` are made in the order of an assignment. A
 constant goes to the right of a sum, a product and a comparison (`simplify.c:431`, `cgexpr.c:651`).
 
 The same order tells expressions from statements: when a value was made before another that the
-front end would make first, it was a statement of its own, and its register a variable's. So
+front end would make first, it was a statement of its own, and its register a variable's. When that cannot be, the
+statement was the left side of a comma, `x + (y = 5, z)`: so is always one between two pushes of a call. So
 does a word whose low byte is read, if it is a sum or a like op: a conversion to `char` is made on the
 operands (`RETYPE_EXPR_TREE`, `exprmake.c:268`).
 
@@ -80,6 +82,22 @@ was measured). Three more bounds are only for time: 60 readings (`READINGS`), 25
 what the longest right answer has needed: some 20 s. When TCC says no to all of them the first is given, and it is
 wrong.
 
+## The address of a local, and arrays in the frame
+
+`&x` marks the variable with 34h (`codenode.c:105`), and the 4 of it takes it out of the choice of registers; so does being
+an array (`regvars.c:229`). What shows is a `lea`, or an index beside BP: `[bp+si-6]` is an element, because only SI or DI,
+as a variable, goes into such an operand (`codeop.c:46`). Such a variable is called an *object* here.
+
+- What is read and written in an object is read again as memory with a symbol of its own, so a store through a
+  pointer or a call does not mix with the variables, and the need of its address is 1 (`flowblk.c:566`), not 0 as a global's.
+- **Its size** is not in the state. It is in the frame: TCC puts the variables of up to 10 bytes first and the larger ones
+  after them (`frame.c:68`, `cgdriver.c:60`). `layouts` gives the ways to divide it: each address seen is a variable by itself;
+  an object goes on to the next one; the whole frame is one array. `choose.py` then has to give every place seen, the
+  objects' too.
+- `undo.answer` gives the sizes beside the state, in an `About`: the bytes of each array by the number of its variable, the
+  prototypes that say `char`, and whether the function returns a `char`. The C it writes says the same. An array is written as one
+  of `char`: its type leaves nothing in the state but the ops that read it.
+
 ## Which states are possible
 
 `possible.py` checks an A with the C around it: the fields that the stage fills are as they were made; the variable
@@ -87,7 +105,9 @@ table is the C's (parameters, locals as declared, globals at their first use, `r
 the ops do (`codenode.c:105`), and their types allow the ops (a byte made a word with its sign or without, `x >>= n`,
 a comparison of bytes, `cgexpr.c:724`); every op belongs to a whole tree, in the order above, with the flags its users
 give it (`codenode.c:57`), or to one of the groups; what a call destroys, its pushes and what is taken off the stack
-agree; an argument is pushed as a byte when the prototype says `char`, and only then (`cgcall.c:153`); blocks, scopes
+agree; an argument is pushed as a byte when the prototype says `char`, and only then (`cgcall.c:153`); a call through a
+pointer has its `CALL_REGS` after the pushes and before what makes the pointer (`cgcall.c:221`); the address of something in the
+frame needs a register (`flowblk.c:566`) and is marked as taken (`codenode.c:105`); blocks, scopes
 and labels are nested as statements are, and a loop has its three labels (`stmtc.c:494`, `608`, `661`: `continue`,
 `break` and the top).
 
@@ -102,27 +122,43 @@ It lets through some states that no C gives. They do not touch the choice of reg
   first use (`regvars.c:105`). Only their names changed is another C, and possible. A local and a global are
   refused, unless a local of the same block is before them: `int x = g; int y;` does put `g` between `x` and `y`
   (`extdecl.c:708`), and whether `g` is in that first value is not looked at.
-- Which of two labels at the same place a jump goes to, and conversions that need a cast.
+- Which of two labels at the same place a jump goes to, and conversions that need a cast. A `char` made a word as the
+  other kind of `char` is one of these: `(char)b` of an `unsigned char` makes no op (`exprmake.c:268`).
+- The arguments of a call through a pointer that is no variable with a prototype: the state does not say its type.
 - **The mark of a loop** (`flags`, `flowblk.c:481`). A loop makes two or three labels at once, one of them is marked,
   and the last, for `break`, never is: a mark that does not fit in that is refused. A loop with a label of the C
   inside has none, and that is not looked at.
 
 A statement that does nothing, `5;` or `x;`, is possible: TCC makes the op and no code. Two operands that change
-places are another C, `b - a`, unless one is a constant that would be on the left.
+places are another C, `b - a`, unless one is a constant that would be on the left. Even that is possible after a comma,
+`(x = 3, 1) > y` (`cgexpr.c:425`), if a statement ends just before it.
+
+It refuses a few that a C does give. They are in TCC's own states of 6 of 600 random functions with commas,
+and of none of 1000 without:
+
+- an order of the operands that only a comma on the left explains, `(x = 3, x) + y * z`: to let it through would let any order
+  through in the first expression after a statement;
+- a loop whose condition is a false constant.
 
 ## Out of it
 
 A call to the function itself is seen: it has no fixup, and its bytes say how far back it goes. The visible file
 says `call self`. Other functions of the same file are not told apart from external ones.
 
-`long`, floating point, far data and `_seg`, `volatile`, `-rd`, calls through a pointer, `switch`, inline
-assembler; not read either: local arrays and the address of a local. Only with `-ms`. With `-O` the state
-is O, before the passes on the jumps, which are undone only in part: `jumps.md`.
+`long`, floating point, far data and `_seg`, `volatile`, `-rd`, `switch`, structs by value, inline
+assembler. Only with `-ms`. With `-O` the state is O, before the passes on the jumps, which are undone only in part
+(`jumps.md`); there, the address of a local, arrays in the frame and calls through a pointer have been tried on the functions of
+`undotest.py` only.
+
+The visible file writes a direct call `call s1`, and one through a pointer with what is read: `call [s1]`, `call [s2+4]`,
+`call [bx+s2]`, `call si`.
+
+Not read: a statement in an argument when a value made before the call is pushed first, `f() + g((x = 5, x))`.
 
 ## Checking it
 
 ```sh
-python3 stages/undocheck.py FOLDER --index indice.tsv --list -- -ms     # a folder of C files, one function each
+python3 stages/undocheck.py FOLDER --index index.tsv --list -- -ms     # a folder of C files, one function each
 python3 stages/undotest.py                                              # part of make check
 ```
 

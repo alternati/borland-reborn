@@ -8,8 +8,8 @@ It ends with 0 when the state is possible; else with 1 and one line.  That the s
 right bytes is no part of the question: many impossible states do.  undo.py neither uses this
 nor is used here.  Each rule is what a function of tc101/port/src does, named beside it.
 
-What it knows (registers.md): one function, words and bytes, near data and
-near calls.  An op out of that is refused as unknown."""
+What it knows (registers.md): one function, words and bytes, near data, near calls, also through a
+pointer, local arrays and the address of a local.  An op out of that is refused as unknown."""
 import re
 import sys
 
@@ -18,7 +18,7 @@ import states
 ENTRY, EXIT, LABEL, CODE = 1, 2, 3, 0
 USED, WRITTEN, IN_OPERAND, IN_PLACE, FIRST, SECOND = 8, 4, 1, 2, 0x10, 0x20         # codeop.h, COPF_
 LOST = 0x1055                                   # AX, DX, BX, CX and ES (cgcall.c:389, cgexpr.c:316)
-CHAR, UCHAR, INT, UINT, POINTER, ARRAY, FUNCTION = 1, 2, 5, 6, 13, 17, 18
+CHAR, UCHAR, INT, UINT, POINTER, ARRAY, FUNCTION, STRUCT = 1, 2, 5, 6, 13, 17, 18, 19        # kind.h
 OWN, GLOBAL, OWN_STATIC, LOCAL, PARAM = 1, 2, 3, 5, 6
 
 LEAVES = {"VAR_B", "VAR_W", "ADDR_OFF", "CONST_B", "CONST_W"}
@@ -47,7 +47,7 @@ def must(holds, why):
 # ---------------------------------------------------------------- the C: what it declares
 TYPES = {"char": CHAR, "signed char": CHAR, "unsigned char": UCHAR, "int": INT, "signed": INT, "signed int": INT,
          "short": INT, "unsigned": UINT, "unsigned int": UINT, "void": 0}
-WORDS = {"char", "int", "unsigned", "signed", "short", "void", "register", "extern", "static", "auto"}
+WORDS = {"char", "int", "unsigned", "signed", "short", "void", "register", "extern", "static", "auto", "struct"}
 
 
 class Declared:
@@ -73,6 +73,9 @@ class Declared:
     def base(self, at):
         words, register = [], False
         while self.tokens[at] in WORDS:
+            if self.tokens[at] == "struct":     # struct name, with or without what it has
+                at += 1 + (self.tokens[at + 1] != "{")
+                return STRUCT, register, self.close(at) + 1 if self.tokens[at] == "{" else at
             register |= self.tokens[at] == "register"
             if self.tokens[at] not in ("register", "extern", "static", "auto"):
                 words.append(self.tokens[at])
@@ -84,6 +87,14 @@ class Declared:
         """(name, type kind, place after it, where its parameters start)"""
         while self.tokens[at] == "*":
             kind, at = POINTER, at + 1
+        if self.tokens[at] == "(":              # (*p)(int), (*t[])(int), (*p)[3]
+            name, kind, _, _ = self.declarator(kind, at + 1)
+            at = self.close(at) + 1
+            if self.tokens[at] == "(":
+                self.prototypes[name] = self.prototype(at + 1)
+            while self.tokens[at] in ("(", "["):
+                at = self.close(at) + 1
+            return name, kind, at, None
         name, at, inside = self.tokens[at], at + 1, None
         if self.tokens[at] == "[":
             kind, at = ARRAY, self.close(at) + 1
@@ -102,6 +113,8 @@ class Declared:
     def declaration(self, at, depth):
         start = at
         base, register, at = self.base(at)
+        if self.tokens[at] == ";":              # struct name { ... };
+            return at + 1
         while True:
             name, kind, at, inside = self.declarator(base, at)
             if depth:
@@ -290,7 +303,7 @@ class State:
         op, block = self.ops[n], self.block_of[n]
         if op["flags"] & USED:
             self.stack.append(n)
-        elif not op["flags"] & IN_PLACE and op["name"] not in ("CALL_NEAR", "IND_B", "IND_W"):  # *p++; reads *p
+        elif not op["flags"] & IN_PLACE and op["name"] not in ("CALL_NEAR", "CALL_IND_NEAR", "IND_B", "IND_W"):  # *p++; reads *p
             must(self.last_of[block] == n and self.blocks[block]["jump"] > 1, f"op {n}: a value nobody uses")
 
     def name(self, n):
@@ -311,11 +324,22 @@ class State:
             if self.name(kid) == "VAR_W" and self.name(n)[-2:] == "_B":
                 self.need[kid] = self.table[kid] = (0, 1)
         a, b = self.need[left], self.need[right]        # (the least, the most) each may have needed
+        if assignment and self.taken_off_after(n, right):
+            b = b[0], b[1] + 1                  # x = y--: what ++ and -- need goes on top (flowblk.c:574)
         if first:
             must(a[1] > b[0] or a[1] == b[0] and not assignment, f"op {n}: the right operand is made first")
         elif not fixed:
             must(b[1] > a[0] or b[1] == a[0] and (assignment or either and self.put_back(n, left)),
                  f"op {n}: the left operand is made first")
+
+    def taken_off_after(self, n, right):
+        """the assignment n reads a variable to which the next ops add a constant"""
+        if self.name(n)[:3] != "MOV" or self.name(right)[:4] != "VAR_" or self.name(n + 1)[:5] != "CONST":
+            return False
+        place, step = self.ops[right], self.ops[n + 3] if n + 3 < len(self.ops) else {}
+        return (self.name(n + 3)[:3] in ("ADD", "SUB") and step["flags"] & IN_PLACE
+                and (step["left"], step["right"]) == (n + 2, n + 1) and self.name(n + 2)[:4] == "VAR_"
+                and [self.ops[n + 2][k] for k in ("var", "offset")] == [place[k] for k in ("var", "offset")])
 
     def put_back(self, n, left):
         """the value of op n goes to where its operand left came from"""
@@ -347,7 +371,7 @@ class State:
 
     def width(self, n):
         name = self.name(n)
-        if name in ("CALL_NEAR", "CBW", "MOV_W_B", "ADDR_OFF", "INC_W"):
+        if name in ("CALL_NEAR", "CALL_IND_NEAR", "CBW", "MOV_W_B", "ADDR_OFF", "INC_W"):
             return "W"
         if name == "JOINED_VALUE":
             arms = [self.width(self.ops[self.ops[n][side]]["left"]) for side in ("left", "right")]
@@ -360,8 +384,16 @@ class State:
         if size == "W":
             must(self.width(n) == "W", f"op {user}: a word from the byte of op {n}")
         else:
-            must(self.width(n) == "B" or name not in CONVERTED or self.ops[n]["flags"] & IN_PLACE,
+            must(self.width(n) == "B" or name not in CONVERTED or self.ops[n]["flags"] & IN_PLACE
+                 or name == "SUB_W" and self.points(self.ops[n]["left"]) and self.points(self.ops[n]["right"]),
                  f"op {user}: the conversion to char goes into op {n} (RETYPE_EXPR_TREE, exprmake.c:268)")
+
+    def points(self, n):
+        """a pointer: the difference of two is made a char only when it is done (exprmake.c:285)"""
+        op, name = self.ops[n], self.name(n)
+        if "var" in op:
+            return name == "ADDR_OFF" or name == "VAR_W" and self.vars[op["var"]]["type_kind"] == POINTER
+        return name in ("ADD_W", "SUB_W") and (self.points(op["left"]) or self.points(op["right"]))
 
     def one(self, n):
         """checks the op n, or the group that starts at it; the number after it"""
@@ -385,8 +417,22 @@ class State:
             self.stack[-1] = ("lost", self.stack[-1][1], name[-1] + self.stack[-1][2])      # the last one goes first
             self.take(left)
             return n + 1
+        if name == "CALL_REGS":                 # the arguments are pushed, and the pointer comes (cgcall.c:221)
+            must(op["low"] == LOST and op["high"] == 0, f"op {n}: a near call destroys {LOST} (cgcall.c:389)")
+            must(self.stack and isinstance(self.stack[-1], tuple) and self.stack[-1][0] == "lost",
+                 f"op {n}: a call without its LOST_REGS")
+            self.stack[-1] = ("pointer", *self.stack[-1][1:])
+            return n + 1
         if name == "CALL_NEAR":
             return self.call(n, op)
+        if name == "CALL_IND_NEAR":             # cgcall.c:229
+            must(right == 0 and own == 0, f"op {n}: {name} has one operand")
+            self.single(n, left)
+            must(self.width(left) == "W", f"op {n}: a call through a byte")
+            must(self.name(left) != "ADDR_OFF" or self.vars[self.ops[left]["var"]]["type_kind"] != FUNCTION,
+                 f"op {n}: a function called through its own address (cgcall.c:214)")
+            self.take(left)
+            return self.called(n, "pointer", self.vars[self.ops[left]["var"]]["name"] if self.name(left) == "VAR_W" else None)
         if name == "ARM_VALUE":
             return self.arm(n, left, right)
         if name in UNARY or name == "INC_W":
@@ -451,10 +497,12 @@ class State:
             must(kind != FUNCTION or name == "ADDR_OFF" and op["offset"] == 0, f"op {n}: a function read as data")
             if name != "ADDR_OFF":
                 must(name == "VAR_B" or kind not in (CHAR, UCHAR), f"op {n}: a word read from a char")
-                must(op["offset"] == 0 or kind == ARRAY, f"op {n}: an offset in a variable without parts")
+                must(op["offset"] == 0 or kind in (ARRAY, STRUCT), f"op {n}: an offset in a variable without parts")
         else:
             must(op["high"] == 0 or op["high"] == 0xFFFF and op["low"] & 0x8000, f"op {n}: the constant has no such sign")
         self.need[n] = self.table[n] = (0, int(name == "ADDR_OFF"))     # 1 for an address made an int
+        if name == "ADDR_OFF" and self.vars[op["var"]]["symbol_kind"] in (LOCAL, PARAM):
+            self.need[n] = (1, 1)               # a place in the frame is no constant (flowblk.c:566)
         if op["flags"] & USED:
             self.stack.append(n)
         return n + 1
@@ -542,10 +590,15 @@ class State:
         must(0 < op["var"] < len(self.vars) and self.vars[op["var"]]["type_kind"] == FUNCTION
              and self.vars[op["var"]]["symbol_kind"] in (OWN, GLOBAL, OWN_STATIC),
              f"op {n}: a call to what is no function")
-        must(self.stack and isinstance(self.stack[-1], tuple) and self.stack[-1][0] == "lost",
-             f"op {n}: a call without its LOST_REGS")
+        return self.called(n, "lost", self.vars[op["var"]]["name"])
+
+    def called(self, n, mark, name):
+        """a call takes its arguments off; name: of the function or of the variable that points to it, if there is one"""
+        must(self.stack and isinstance(self.stack[-1], tuple) and self.stack[-1][0] == mark,
+             f"op {n}: a call without its {'LOST_REGS' if mark == 'lost' else 'CALL_REGS'}")
         pushes = self.stack.pop()[2]
-        self.arguments(n, str(self.vars[op["var"]]["name"]), pushes)
+        if mark == "lost" or name in self.declared.prototypes:  # what another pointer points to, the state does not say
+            self.arguments(n, str(name), pushes)
         self.need[n], self.table[n] = (5, 99), (1, 5)
         if pushes:
             must(self.name(n + 1) == "ADD_SP", f"op {n}: the pushed arguments stay on the stack (cgcall.c:405)")
@@ -606,7 +659,9 @@ class State:
                  f"op {n}: the left operand is made first (cgexpr.c:651)")
         else:
             must(top == [left, right] and left != right, f"op {n}: its operands are not the two values just made")
-        must(self.name(left)[:5] != "CONST" or self.name(right) == "ADDR_OFF",
+        after = left - 1                        # (x = 3, 1) > y: a comma is no constant (cgexpr.c:425)
+        comma = after > 0 and self.block_of[after] == self.block_of[left] and not self.ops[after]["flags"] & USED
+        must(self.name(left)[:5] != "CONST" or self.name(right) == "ADDR_OFF" or comma,
              f"op {n}: the constant goes on the right (cgexpr.c:651)")
         del self.stack[-2:]
         self.sized(left, n, name[-1])
@@ -644,8 +699,8 @@ class State:
             left = self.ops[op["left"]] if op.get("left") else None
             if left and "var" in left:          # what the type of a variable makes of it (cgoper.c, cgexpr.c)
                 kind, shift = self.vars[left["var"]]["type_kind"], op["name"] if op["flags"] & IN_PLACE else ""
-                wrong = {"CBW": UCHAR, "MOV_W_B": CHAR}.get(op["name"]) if left["name"] == "VAR_B" else None
-                must(kind != wrong and not (shift[:3] == "SHR" and kind in (CHAR, INT))
+                # CBW and MOV_W_B do not say: a cast to the other char makes no op (RETYPE_EXPR_TREE, exprmake.c:268)
+                must(not (shift[:3] == "SHR" and kind in (CHAR, INT))
                      and not (shift[:3] == "SAR" and kind in (UCHAR, UINT)), f"op {n}: {op['name']} of a variable of kind {kind}")
             if op["name"] == "MOV_B" and self.name(op["right"]) == "CONST_B" and "var" in self.ops[op["left"]]:
                 must(self.vars[self.ops[op["left"]]["var"]]["type_kind"] != CHAR or self.ops[op["right"]]["low"] < 128

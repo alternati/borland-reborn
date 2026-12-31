@@ -222,11 +222,11 @@ class Code:
                 return SHIFTS[middle] + size, (place, ("register", 6) if op & 2 else ("number", 1))
         if op == 0xE8:
             if self.at in self.fixups:
-                return "call", (("memory", (), self.word(), 0),)
+                return "call", (("code", self.word()),)
             place = self.near(False)
             if place:
                 raise Unread("a call to another place of the code")
-            return "call", (("memory", (), ("symbol", "self", 0), 0),)
+            return "call", (("code", ("symbol", "self", 0)),)
         if op in (0xE9, 0xEB):
             return "jmp", self.near(op == 0xEB)
         if op in (0xF6, 0xF7):

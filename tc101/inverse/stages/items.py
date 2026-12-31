@@ -3,10 +3,12 @@
 
 class Node:
     """an expression.  kind: VAR CONST ADDR IND, a binary op, NEG NOT CBW ZX LNOT, CALL, SET, OPSET,
-    POST, MULSET, JOIN; time: when an instruction left it in a register, None when it is folded"""
+    POST, MULSET, JOIN; time: when an instruction left it in a register, None when it is folded; before: the
+    statements at the left of a comma, in (x = 5, y)"""
     def __init__(self, kind, size="w", *kids, **more):
         self.kind, self.size, self.kids, self.time = kind, size, list(kids), None
         self.web = None
+        self.before = []
         self.__dict__.update(more)
 
     def when(self):

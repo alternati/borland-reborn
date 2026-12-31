@@ -5,6 +5,13 @@ state as text, and start it from such a text. A program that undoes one pass can
 checked against that pass alone: give TCC the state it found and see whether the rest comes out
 the same.
 
+**How far `decomp.py`, from the bytes to a C, goes today.** Only the small model (`-ms`) without `-O`; `int`,
+`unsigned`, `char`, near pointers and what is reached through them, arrays also in the frame, near calls, also through
+pointers. Not tried at all: `long`, floating point, `far`, `switch`, strings, bit-fields, structs by value, and `-O`:
+with it `undo.py` gets to a state, and no program to a C. On functions made at random and not seen before it gives the
+exact bytes for 988 of 1000 of the thirteen kinds it was made with and 584 of 600 of six other kinds, 1572 of 1600
+together. They are generated functions, not programs. `expressions.md` has the rest.
+
 The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriver.c:30`):
 
 | Point | Where | What is there |
@@ -21,7 +28,7 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `states.py` | a compile that dumps its states or starts from one; reads and writes the text |
 | `visible.py` | state B as the machine code shows it, and nothing more: the input of a program that undoes the stage |
 | `statecheck.py` | the test, part of `make check` |
-| `undo.py` | undoes the register stage: a visible file in, a small C and a state A out. `registers.md` explains it; with `-O` the state is O (`jumps.md`) |
+| `undo.py` | undoes the register stage: a visible file in, a small C and a state A out, and beside it what a state does not have (sizes, prototypes). `registers.md` explains it; with `-O` the state is O (`jumps.md`) |
 | `jumps.py`, `items.py` | the parts of it that write the jumps `-O` has changed, and what it reads |
 | `choose.py` | the part of it that finds the variables, by TCC's own sums |
 | `possible.py` | says whether some C can lead TCC to a state O or A |
@@ -55,13 +62,17 @@ apart and only counted, so they say more.
 
 | `undo.py` starts from | options | first 1500 | other 500 | 1500 not seen |
 |---|---|---|---|---|
-| the visible B, the choice of registers | `-ms` | 1490 | 488 | 1483 |
-| | `-ms -O` | 1468 | 471 | 1458 |
-| the bytes, `--code` | `-ms` | 1490 | 488 | 1478 |
-| | `-ms -O` | 1478 | 474 | 1469 |
+| the visible B, the choice of registers | `-ms` | 1492 | 489 | 1483 |
+| | `-ms -O` | 1469 | 472 | 1458 |
+| the bytes, `--code` | `-ms` | 1492 | 489 | 1478 |
+| | `-ms -O` | 1479 | 476 | 1469 |
 
-The upper two not seen were counted before `loads.py` and `tails.py`. The causes of the rest are in `after.md` and
-`jumps.md`.
+The last column was counted before `undo.py` knew the address of a local, arrays in the frame and calls through a
+pointer, and its upper two before `loads.py` and `tails.py`. The causes of the rest are in `after.md` and `jumps.md`.
+
+| `decomp.py`, from the bytes to a C | options | 1000 of the thirteen kinds, not seen | 600 of six other kinds, not seen |
+|---|---|---|---|
+| | `-ms` | 988 | 584 |
 
 ## The text of a state
 

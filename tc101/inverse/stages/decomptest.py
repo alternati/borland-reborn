@@ -14,7 +14,8 @@ import states
 import undotest
 
 FORBIDDEN = re.compile(r"\basm\b|__emit__|\b_(AX|BX|CX|DX|AL|AH|BL|BH|CL|CH|DL|DH|SI|DI|BP|SP|CS|DS|ES|SS|FLAGS)\b|#|\binterrupt\b")
-NAMES = """extern int g, h, t[], k(int); extern unsigned u; extern char c, *p, s[]; extern unsigned char b;
+NAMES = """extern int g, h, t[], k(int), two(int, int), (*fp)(int), (*ft[])(int); extern void fill(int *);
+extern unsigned u; extern char c, *p, s[]; extern unsigned char b;
 """
 SOURCES = {
     "commas": "int f(int x, int y) { if ((g = x, y) > h) y = (x++, 3); return (x = y--, 0); }",
@@ -25,6 +26,14 @@ return (x - k(1)) - (k(x) - (t[x] - k(v))); }""",
     "conditions": """int f(int x, int y) { g = x > y && y || !x ? x : y < 3 ? h : 7; h = !(x < y || c == b); u = (x == 4) + 2;
 if (x || y && g) return 1; return x > u; }""",
     "bytes": "char f(char x, unsigned char y) { x += y; c = x & y | 5; b %= 3; b /= y; y = (g = y); if (x <= y) x = -x; return x ^ 5; }",
+    "local arrays": """int f(int i) { char s[7]; int d[3]; int n = k(i); s[i] = n; d[n]++; fill(d); g = s[n + 2]; return d[i] - s[3]; }""",
+    "an array over all the frame": "int f(int i) { char s[11]; s[i + 1] = i; fill((int *)s); return s[0] + s[i]; }",
+    "the address of a local": "int f(int x) { int y = x + 1, z; fill(&y); z = y; fill(&x); return *(&y + z) + x - z; }",
+    "through pointers": """int f(int x, int (*q)(int, int)) { g = (*fp)(x) + ft[x](x - 1); return q(x, g) - ft[3](k(x)); }""",
+    "commas in arguments": "int f(int x, int y) { h = two((g = x, x + 1), (y -= 3, y)); return (*fp)((x = h, x + y)); }",
+    "a step in a declaration": "int f(int *p, int x) { int a = *--p; if (x) g = a; return a + p[x]; }",
+    "a step of an array": "int f(int i) { int t[3]; t[1] = i; s[i] = t[1]++; t[0] = -s[t[1]]; g = t[i]; return t[1]; }",
+    "a char out": "char f(char x, int y) { if (y) return x; return k(y); }",
     "jumps that cross": "int f(int x) { if (x > g) goto in; while (k(x)) { x--; in: if (x == h) goto out; g++; } x = 2; out: return x; }",
 }
 

@@ -261,7 +261,9 @@ class Listing:
             # an unused one has no register, and FFh + 1 is AL: TCC does clear AL then
             self.line("mov_b", ("register", own + 1 & 0xFF), ("number", 0))
         elif code == "CALL_NEAR":
-            self.line("call", self.operand(number, memory=True))
+            self.line("call", ("code", self.operand(number, memory=True)[2]))
+        elif code == "CALL_IND_NEAR":           # through a pointer (cgcall.c:221)
+            self.line("call", self.operand(left))
         elif code in SHIFTS and self.code(right) == "CONST_B" and self.ops[right]["flags"] & IN_OPERAND:
             for _ in range(self.ops[right]["low"]):
                 self.line(code.lower(), self.operand(left), ("number", 1))
@@ -335,10 +337,10 @@ class Listing:
             return str(operand[1])
         if kind == "offset":
             return "offset " + self.show_symbol(operand[1])
+        if kind == "code":
+            return self.show_symbol(operand[1])
         _, registers, symbol, place = operand
         text = "+".join([*registers, *([self.show_symbol(symbol)] if symbol else [])])
-        if name == "call" and symbol and not registers:
-            return text
         return "[" + (text + (f"{place:+d}" if place else "") if text else str(place & 0xFFFF)) + "]"
 
     def show_symbol(self, symbol):

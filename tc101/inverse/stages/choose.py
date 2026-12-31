@@ -24,11 +24,14 @@ class Piece:
         self.uses = self.index = self.shifts = 0
         self.narrow = False         # it is read as a byte: neither SI nor DI (varuses.c:42)
         self.parameter = bp > 0
+        self.memory = False         # it is never in a register: its address is taken, or it is an array
+        self.least, self.alone = 1, None        # its bytes, that are seen; the size, "b", "w" or "", if it has no parts
+        self.big = False            # of more than 10 bytes
 
 
 class Variable:
     __slots__ = ("place", "pieces", "scope", "byte", "uses", "index", "shifts", "parameter", "declared", "want", "narrow",
-                 "key")
+                 "key", "memory", "size")
 
     def __init__(self, place, pieces, scope, byte, parameter, declared):
         self.place, self.pieces, self.scope, self.byte = place, pieces, scope, byte
@@ -38,6 +41,13 @@ class Variable:
         self.parameter, self.declared = parameter, declared
         self.narrow = any(piece.narrow for piece in pieces)
         self.want = place[1] if place[0] == "register" else None
+        self.memory = any(piece.memory for piece in pieces)
+        self.size = 2 - byte                    # of what is in memory, what the frame leaves for it: layout says it
+
+    def plain(self):
+        """it can be a char or an int, and no array"""
+        alone = self.pieces[0].alone
+        return alone is not None and (alone != "w" if self.size == 1 else alone != "b" and self.size < 4)
 
 
 # ---------------------------------------------------------------- where a block of the C can be
@@ -122,6 +132,8 @@ def tree_of(spans, root):
 
 def score(variable, mask):
     """REGISTER_VARIABLE_SCORE (regvars.c:194): (what it is worth, the register it would get)"""
+    if variable.memory:
+        return 0, None
     if variable.narrow:
         mask &= BYTES
     if not mask:
@@ -178,18 +190,34 @@ def give(choice, mask):
             scope = scope.parent
 
 
-def places(scope, amount, out):
-    """ASSIGN_LOCAL_OFFSETS (frame.c:68)"""
+def places(scope, amount, out, big=False):
+    """ASSIGN_LOCAL_OFFSETS (frame.c:68).  The size of an object is not known: it is what makes its place right"""
     for variable in scope.variables:
-        if not variable.parameter and variable.uses and variable.want is None:
-            amount -= 1 if variable.byte else 2
-            if not variable.byte:
-                amount &= ~1
+        if not variable.parameter and variable.uses and variable.want is None and variable.pieces[0].big == big:
+            if variable.memory:
+                size = down(amount, variable.place[1], variable.pieces)
+                if size is None or (size > 10) != big:
+                    out[variable] = None
+                    continue
+                variable.size = size
+                amount -= size
+            else:
+                amount -= 1 if variable.byte else 2
+                if not variable.byte:
+                    amount &= ~1
             out[variable] = amount
     lowest = amount
     for child in scope.children:
-        lowest = min(lowest, places(child, amount, out))
+        lowest = min(lowest, places(child, amount, out, big))
     return lowest
+
+
+def down(amount, base, pieces):
+    """the bytes of an object that goes from amount down to base; all but a char start at an even place"""
+    size = amount - base
+    if size < max(piece.least for piece in pieces) or base & 1 and (size > 1 or pieces[0].alone in (None, "w")):
+        return None
+    return size
 
 
 class Choice:
@@ -242,6 +270,9 @@ class Choice:
         """how many locals would be in another place of the frame"""
         at = {}
         lowest = places(self.scopes[self.problem.root], 0, at)
+        if self.problem.big:                    # what has more than 10 bytes goes after all the rest (cgdriver.c:60)
+            start = -(-lowest + 1 & ~1)
+            lowest = min(start, places(self.scopes[self.problem.root], start, at, True))
         wrong = sum(at[variable] != variable.place[1] for variable in at)
         return wrong or int(-lowest + 1 & ~1 != self.problem.size)
 
@@ -283,6 +314,11 @@ class Problem:
     def __init__(self, pieces, regions, claims, size):
         self.pieces, self.regions, self.claims, self.size = pieces, regions, claims, size
         self.root = 0, max(regions.count - 1, 0)
+        above = 0
+        for piece in sorted((p for p in pieces if p.place[0] == "frame" and not p.parameter), key=lambda p: -p.place[1]):
+            piece.big = piece.memory and max(above - piece.place[1], piece.least) > 10
+            above = piece.place[1]
+        self.big = any(piece.big for piece in pieces)
         self.alone = []             # for each piece: blocks only for it, of several kinds
         self.options = [self.blocks_of(piece) for piece in pieces]
         self.kinds = max(map(len, self.alone), default=0)
@@ -395,7 +431,12 @@ def layers(problem):
             if count:
                 group = groups[order[count - 1]]
                 kinds = {pieces[n].byte for n in group} - {None}
-                amount = amount - 1 if kinds != {False} else amount - 2 & ~1
+                if any(pieces[n].memory for n in group):
+                    if down(amount, order[count - 1], [pieces[n] for n in group]) is None:
+                        break
+                    amount, kinds = order[count - 1], ()
+                else:
+                    amount = amount - 1 if kinds != {False} else amount - 2 & ~1
                 if len(kinds) > 1 or amount != order[count - 1]:
                     break
                 own.update(dict.fromkeys(group, block))
@@ -429,8 +470,9 @@ def layers(problem):
             found.append(some(here))
         return found[-1]
 
-    numbers = tuple(n for n, piece in enumerate(pieces) if piece.place[0] == "frame" and not piece.parameter)
-    return [spans for _, spans in scope(numbers, problem.root, 0, 0)]
+    numbers = tuple(n for n, piece in enumerate(pieces) if piece.place[0] == "frame" and not piece.parameter and not piece.big)
+    return [{**spans, **{n: problem.root for n, piece in enumerate(pieces) if piece.big}}
+            for _, spans in scope(numbers, problem.root, 0, 0)]
 
 
 def starts(problem):
