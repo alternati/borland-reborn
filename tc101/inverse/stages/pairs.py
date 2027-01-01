@@ -21,6 +21,11 @@ def is_mem(operand):
     return hasattr(operand, "registers")
 
 
+def is_segment(operand, low=None):
+    """the segment of a function; low: its offset, that has to be of the same"""
+    return isinstance(operand, tuple) and operand[0] == "seg" and (low is None or isinstance(low, tuple) and low[:2] == ("offset", operand[1]))
+
+
 def above(high, low):
     """the word after that one"""
     return is_mem(high) and is_mem(low) and (high.registers, high.symbol, high.segment, high.place) == \
@@ -69,10 +74,11 @@ class Pairs:
                     return True
                 source = line.operands[1]
                 after = self.step(b, i, 1)
-                if after is None or is_reg(source, DS, SS):
-                    if do and is_reg(source, DS, SS):
+                whole = is_reg(source, DS, SS) or is_segment(source)
+                if after is None or whole:
+                    if do and whole:
                         line.out = line.high = True
-                    return is_reg(source, DS, SS)
+                    return whole
                 low = self.blocks[b][after]
                 if low.name != "mov" or low.size != "w" or not is_reg(low.operands[0]) or not above(source, low.operands[1]):
                     return False
@@ -97,6 +103,8 @@ class Pairs:
                     self.seen(low)
                 return True
             return False
+        if is_segment(operand):
+            return is_segment(operand, low)
         if is_reg(operand, DS, SS, ES):
             return is_reg(low) or isinstance(low, (int, tuple)) or operand.number == ES
         return is_reg(operand) and (is_reg(low) or isinstance(low, tuple)) and self.loaded(b, i, operand.home, do)
@@ -124,6 +132,17 @@ class Pairs:
                     self.argument(b, i)
             elif line.name == "push" and is_reg(first, DS, SS):
                 self.argument(b, i)
+            elif line.name == "push" and is_reg(first):         # a segment that waits on the stack: AX was wanted
+                back = self.popped(b, i)
+                if back is not None:
+                    line.out = back.out = True
+                    line.out = back.out = self.loaded(b, i, first.home)
+            elif line.name == "mov" and is_segment(second) and is_reg(first) and i + 1 < len(block) \
+                    and block[i + 1].name == "push" and is_reg(block[i + 1].operands[0], first.number):
+                line.out = True
+                self.argument(b, i + 1)
+            elif line.name == "mov" and is_reg(second, ES) and is_reg(first):
+                self.spilled(b, i, first)
             elif line.name == "mov" and is_mem(first) and is_reg(second, DS, SS, ES):
                 before = self.step(b, i, -1)
                 if before is not None and block[before].name == "mov" and above(first, block[before].operands[0]):
@@ -141,6 +160,10 @@ class Pairs:
                     return
         elif is_reg(source) and self.loaded(b, i, source.home):
             block[i].out = True
+            for line in reversed(block[:i]):    # the register is not free from the one to the other
+                if line.out and line.operands and is_reg(line.operands[0]) and line.operands[0].home == source.home:
+                    break
+                line.kept = line.kept | {source.home}
         elif is_reg(source):                    # an int with no sign, or a number: its high word is made in the register
             for zero in reversed(block[:i]):
                 if zero.out or not zero.operands or not any(is_reg(operand, source.number) for operand in zero.operands):
@@ -167,6 +190,23 @@ class Pairs:
                     new = self.make("long", [type(source)(BX, "w"), type(source)(BX, "w")])
                     new.size, new.how, new.extra = "l", {1: 0}, {source.home}
                     block.insert(i, new)
+                return
+
+    def spilled(self, b, i, copy):
+        """*p *= *q: the address of *p waits on the stack, its offset and a copy of ES (regalloc.c, cgoper.c:258)"""
+        block = self.blocks[b]
+        for n in range(i + 1, len(block)):
+            if block[n].name == "push" and is_reg(block[n].operands[0], copy.number):
+                back = self.popped(b, n)
+                if back is None:
+                    return
+                block[i].out = block[n].out = back.out = True       # ES alone waits, or
+                after = next((block[k + 1] for k in range(n, len(block) - 1) if block[k] is back), None)
+                if after is not None and after.name == "pop" and block[n - 1].name == "push" and is_reg(block[n - 1].operands[0]):
+                    block[n - 1].size, block[n - 1].extra = "d", block[n - 1].extra | {copy.home}
+                    block[n - 1].aside = True
+                return
+            if any(is_reg(operand, copy.number) for operand in block[n].operands):
                 return
 
     def popped(self, b, i):
@@ -226,7 +266,7 @@ class Pairs:
             if line.name == "mov" and other.name == "mov" and is_mem(line.operands[0]) and other.size == "w" \
                     and above(other.operands[0], line.operands[0]):
                 low, high = line.operands[1], other.operands[1]
-                if is_reg(high) and is_reg(low) and self.loaded(b, i, high.home) or \
+                if is_reg(high) and is_reg(low) and self.loaded(b, i, high.home) or is_segment(high, low) or \
                         isinstance(high, int) and isinstance(low, int) and line.operands[0].key() in self.known:
                     line.size, other.out = "d", True
                     self.seen(line.operands[0])

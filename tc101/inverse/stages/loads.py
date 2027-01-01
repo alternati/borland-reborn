@@ -184,7 +184,9 @@ class Webs:
 
 class Registers:
     """what each register holds, as the pass knows it: (size, place); and what became of the value"""
-    def __init__(self):
+    def __init__(self, known=False):
+        """known: with -Z a store through a pointer changes no variable, for the pass (peephole.c:213)"""
+        self.known_all = known
         self.holds, self.use, self.time = {}, {}, 0
         self.address = {}           # the instruction where it was read as an address, once
         self.made = {}              # when it got it
@@ -199,6 +201,8 @@ class Registers:
     def stored(self, place, at=None):
         """a variable gets another value; through a pointer (place None) those that live in memory may.  LES loads two
         words: ES has a slot of its own, with the pointer it came from"""
+        if place is None and self.known_all:
+            return
         self.spare = {r: held for r, held in self.spare.items() if (held[:2] != "[s" if place is None else variable(held) != variable(place))}
         for r, (size, held) in list(self.holds.items()):
             if place is None and held.startswith("[s") or place is not None and variable(held) == variable(place):
@@ -260,7 +264,7 @@ class Registers:
             if r not in before:
                 self.use[r] = STORED if store and value == r and r not in inside(target) else SPENT
         if kind == "call":
-            self.__init__()
+            self.__init__(self.known_all)
             self.use = dict.fromkeys(WORDS, SPENT)
             self.use["ax"] = self.use["dx"] = FRESH
         elif kind in ("cbw", "cwd", "imul", "idiv", "div"):
@@ -277,7 +281,7 @@ class Registers:
                     del self.holds[r]                       # the second word of a long is a store to all of it
             self.stored(None if inside(target) else target, at if kind in ("inc", "dec", "add", "sub") else None)
             self.statement(value)
-            if value in WORDS and value not in before and not inside(target):
+            if value in WORDS and value not in before and not inside(target) and target != "es":
                 plain = self.plain.pop(value, None)
                 if plain and (is_number(plain) or register in VARIABLES):
                     self.use[value] = FRESH                 # x = 5; needs no register: it is (x = 5) as a value
@@ -339,6 +343,8 @@ def loaded(line, register, size, held, late):
 def selects(line, before):
     """the first comparison of a switch: `x == 5` alone has no need of a register (cgexpr.c:647)"""
     before = [one for one in before if one and one.kind != ";"]
+    if [one.name for one in before] in (["jg"], ["ja"]):        # the lower half of a tree of compares, with -G (switch.c:248)
+        return False
     return bool(line) and line.name == "cmp_w" and is_number(line.operands[1]) and not (
         len(before) > 1 and before[-1].name in ("je", "jne") and compares(before[-2]) and before[-2].operands[0] == "ax"
         and (is_number(before[-2].operands[1]) or before[-2].kind == "or"))
@@ -399,6 +405,8 @@ def segment(rest, register):
         for operand in line.operands:
             if register in inside(operand):
                 return operand.startswith("[es:" + register)
+        if line.kind == "les" or line.operands[:1] == ["es"]:           # another one comes first
+            return False
         if line.kind == "call" or register in writes(line) and register not in reads(line):
             return False
     return False
@@ -428,13 +436,13 @@ def first_reads(block, start):
         gone |= set(reads(block[n])) | (set(WORDS) if block[n].kind == "call" else set(writes(block[n])))
 
 
-def put_back(blocks, webs, variables, often, once, marks, pair=False):
+def put_back(blocks, webs, variables, often, once, marks, pair=False, known=False):
     """(the blocks with the loads put back, None, None), or (None, the web of a register that has to be a variable's,
     because no load explains what it is read for, None), or (None, None, (block, line)): there is a mark before that line.
     marks: those known; often: also where a value that was only stored is read once more; once: x *= e has the address
     of x only once; pair: two words that are together have one address"""
     targets = jumped(blocks)
-    now, out, temporary = Registers(), [], {}
+    now, out, temporary = Registers(known), [], {}
     uses = Counter(webs.find((b, i, r)) for b, block in enumerate(blocks) for i, line in enumerate(block) for r in reads(line))
 
     def read_once(b, i):
@@ -442,12 +450,12 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False):
 
     for number, block in enumerate(blocks):
         if number + 1 in targets:                           # CNF_REGS_UNKNOWN
-            now = Registers()
+            now = Registers(known)
         out.append([])
         new = out[-1]
         for i, line in enumerate(block if block and block[-1].jump else [*block, None]):
             if (number, i) in marks:
-                now = Registers()
+                now = Registers(known)
                 new.append(None)
             if line and line.kind == ";":                   # a tail starts: what comes with it is ready before
                 for r, j in first_reads(block, i + 1):
@@ -484,13 +492,20 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False):
                 if line and r in now.address and (pair and halves(now.address[r], line) or stepped(now.address[r], line, now)
                                                    or i and as_address(block[i - 1], line, read_once(number, i - 1))):
                     del now.address[r]
+                    step = block[i + 1] if i + 1 < len(block) else line
+                    steps = step.kind in ("inc", "dec", "add", "sub") and step.operands[1:] != line.operands[:1]
+                    if line.kind == "mov" and steps and step.operands[0] == line.operands[1]:
+                        now.address[r] = line               # *p->q++ of a far pointer: one address, for three
                     continue
-                if r in VARIABLES or r in before or use == FRESH:
+                if r in VARIABLES or r in before or use == FRESH or line and i and tested(block[i - 1], line, block[i + 1:]):
                     continue
-                if i and [one.kind for one in block[i - 1:i + 3]] == ["push", "mov", "mov", "pop"] and all(
-                        home(one) == r for one in (block[i - 1].operands[0], line.operands[0], block[i + 1].operands[1], block[i + 2].operands[0])):
+                k = i - (line is not None and line.kind == "mov")
+                if line and k >= 0 and [one.kind for one in block[k:k + 4]] == ["push", "mov", "mov", "pop"] and all(home(one) == r for one in (
+                        block[k].operands[0], block[k + 1].operands[0], block[k + 2].operands[1], block[k + 3].operands[0])):
                     continue                                # the allocator put it aside (regalloc.c:140), and that is no use of it
                 (size, held), at = (now.holds.get(r) or (None, None)), None
+                if held and size != "lea" and home(held) not in VARIABLES and into_another(line, r, after):
+                    continue                                # a load into another register is no operand (peephole.c:216)
                 if held is None and r in now.stepped and now.stepped[r][1][0] == number:
                     (size, held), (_, at) = now.stepped[r]
                 can = held is not None and (line is None or at is not None or (size == "lea" or not now.right_first(line, r))
@@ -541,6 +556,13 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False):
     return out, None, None
 
 
+def into_another(line, r, after):
+    """a register copied into another that is no variable's: it is the value of an assignment, `x = (*p = e)`"""
+    if line is None or line.kind != "mov" or home(line.operands[1]) != r:
+        return False
+    return home(line.operands[0]) in WORDS and home(line.operands[0]) != r and home(line.operands[0]) not in after
+
+
 def marked(line, rest, number, new, now, temporary, is_variable):
     """how many lines before this one the pass forgot what the registers held, or None if it did not.  The mark is where a
     statement starts: no value waits there in a register or in the stack"""
@@ -587,9 +609,19 @@ def copied(line, before, after, now, web):
 
 
 def stepped(earlier, line, now):
-    """*p++ as a value: what was read there has not been used when it is changed, and p was loaded once"""
+    """*p++ as a value: what was read there has not been used when it is changed, and p was loaded once.  In *p -= *p it was
+    loaded twice"""
+    if line.kind in ("add", "sub") and home(line.operands[1]) == home(earlier.operands[0]):
+        return False
     return earlier.kind == "mov" and line.kind in ("inc", "dec", "add", "sub") and earlier.operands[1] == line.operands[0] \
         and now.use.get(home(earlier.operands[0])) == FRESH
+
+
+def tested(earlier, line, rest):
+    """if (--p->n >= 0) of an unsigned one: the value of the step is read again where it was stored, by the same address (cgoper.c:258),
+    and tested in its register.  `if (p->n)` would compare it where it is"""
+    return (line.kind == "mov" and earlier.kind in ("inc", "dec", "add", "sub") and earlier.operands[0] == line.operands[1]
+            and any(one.kind == "or" and one.operands == [line.operands[0]] * 2 for one in rest[:1]))
 
 
 def as_address(earlier, line, once):
@@ -745,8 +777,8 @@ def has_pairs(blocks):
                for line in lines) or any(line.kind == "cwd" and after.kind not in ("idiv", "mov") for line, after in zip(lines, lines[1:]))
 
 
-def restored(text):
-    """the listings, the likeliest first"""
+def restored(text, known=False):
+    """the listings, the likeliest first.  known: with -Z"""
     head, blocks = parse(text)
     whole(blocks)
     pairs = has_pairs(blocks)
@@ -756,7 +788,7 @@ def restored(text):
     for (often, first, once), pair in itertools.product(ways, (pairs, not pairs)):
         variables, marks, out = others | first, set(), None
         while out is None:
-            out, web, mark = put_back(blocks, webs, variables, often, once, marks, pair)
+            out, web, mark = put_back(blocks, webs, variables, often, once, marks, pair, known)
             if out is None and (web in variables or mark in marks):
                 break
             if web:

@@ -34,10 +34,15 @@ def leaves(block):
     return int(block[-1].operands[0]) - 1 if block and block[-1].name == "jmp" else None
 
 
+TAKES = ("LDIV", "LUDIV", "LMOD", "LUMOD", "SCOPY")      # helpers that take their 8 bytes away (cgexpr.c:876, and those of the library)
+
+
 def moved(line):
     """how many words more there are in the stack after the instruction"""
     if line.kind == "add" and line.operands[0] == "sp":
         return -(int(line.operands[1]) // 2)
+    if line.kind == "call" and line.operands and line.operands[0].rpartition("_")[2].rstrip("@") in TAKES:
+        return -4
     return (line.kind == "push") - (line.kind == "pop")
 
 
@@ -272,6 +277,8 @@ def no_case(blocks, b):
     if len(blocks[b]) > 1 or b < 2:
         return False
     test, before = blocks[b - 1], blocks[b - 2]
+    if len(before) == 1 and before[0].name in ("jg", "ja") and b > 2 and conditional(blocks[b - 3]):    # with -G (switch.c:248)
+        before = blocks[b - 3]
     return ([line.name[:3] for line in test] == ["cmp", "je"] and len(before) > 1 and before[-1].name == "je"
             and before[-2].operands[0] == test[0].operands[0])
 
@@ -595,27 +602,33 @@ def returned(blocks):
             block[-1].to = last
 
 
-def split(text):
-    """the listings, the likeliest first"""
-    lost = lost_values(text)
-    for out in filter(None, itertools.chain(*itertools.zip_longest(divided(lost) if lost else (), divided(text)))):
-        apart = arms_apart(out)
-        if apart:
-            yield apart
-        yield out
+def split(text, fast=False):
+    """the listings, the likeliest first.  fast: with -G"""
+    lost, parted = lost_values(text, fast), joins_apart(text)
+    for out in filter(None, itertools.chain(*itertools.zip_longest(
+            divided(lost) if lost else (), divided(parted) if parted else (), divided(text)))):
+        again = None if parted else joins_apart(out)        # it shows only when the arms have their own ends
+        for one in filter(None, (again, out)):
+            apart = arms_apart(one)
+            if apart:
+                yield apart
+            yield one
 
 
-def lost_values(text):
+def lost_values(text, fast=False):
     """Two arms go to a block that is only a jump, and OPTIMIZE_JUMPS did not take them past it (jumpopt.c:148): there is an
     op without code in it.  With a value in AX that nobody reads it is the JOINED_VALUE of a ?: (cgexpr.c:350).  The listing
     with a line that reads it, as unused.py does it for others, or None.  And two ways to a block that end alike, which the
-    pass did not join, end with the ARM_VALUE of a ?: (crossjmp.c:245)"""
+    pass did not join, end with the ARM_VALUE of a ?: (crossjmp.c:245); with -G it looks only at the one that is over the
+    block (crossjmp.c:255)"""
     head, blocks = parse(text)
     webs, found = Webs(blocks), False
     read = {webs.find((b, i, "ax")) for b, block in enumerate(blocks) for i, line in enumerate(block) if "ax" in reads(line)}
     for t, block in enumerate(blocks):
         ways = [b for b in range(len(blocks)) if leaves(blocks[b]) == t or b == t - 1 and leaves(blocks[b]) is None]
         ends = [[line.text for line in blocks[b] if not line.jump][-1:] for b in ways if not conditional(blocks[b])]
+        if fast and t - 1 not in ways:
+            ends = []
         if t and len(ends) > 1 and ends[0] and ends[0] == ends[1] and "ax" not in webs.awaited(t):
             block.insert(0, Line("  unused_w ax"))
             found = True
@@ -628,6 +641,49 @@ def lost_values(text):
             elif any(webs.find(d) not in read and blocks[d[0]][d[1]].kind != "call" for d in made):
                 block.insert(0, Line("  unused_w ax"))
                 found = True
+            elif leaves(block) == len(blocks) - 1:      # return c ? a : b; which is not the last
+                block.insert(0, Line(JOINED))
+                found = True
+    return written(head, blocks) if found else None
+
+
+def joins_apart(text):
+    """Two ways to a block end with the JOINED_VALUE of a ?: that nobody reads, and the pass made them one: of the first there
+    is only its jump left (crossjmp.c:229), where nobody comes, for its arms were led on.  The listing with a line there that
+    reads the value, and with the arms that go to it; or None"""
+    head, blocks = parse(text)
+    targets = {int(line.operands[0]) - 1 for block in blocks for line in block if line.jump and line.operands}
+    if not any(len(blocks[d]) == 1 and leaves(blocks[d]) is not None and d not in targets and leaves(blocks[d - 1]) == leaves(blocks[d])
+               for d in range(2, len(blocks))):
+        return None
+    webs = Webs(blocks)
+    read, found = {webs.find((b, i, "ax")) for b, block in enumerate(blocks) for i, line in enumerate(block) if "ax" in reads(line)}, False
+
+    def left(first, last):
+        """0: these blocks leave no value in AX; 1: that of a call; 2: one that only an arm of a ?: leaves"""
+        for b in range(last, first - 1, -1):
+            for i in range(len(blocks[b]) - 1, -1, -1):
+                line, after = blocks[b][i], blocks[b][i + 1:]
+                if line.jump or line.kind == ";" or "ax" not in writes(line):
+                    continue
+                number = line.text.startswith("  mov_w ax, ") and line.operands[1].isdigit() and after and after[0].text[-4:] == ", ax"
+                return 1 if line.kind == "call" else 2 if number or webs.find((b, i, "ax", "new")) not in read else 0
+        return 0
+
+    for d in range(2, len(blocks)):
+        goes = leaves(blocks[d]) if len(blocks[d]) == 1 else None
+        if goes is None or d in targets or leaves(blocks[d - 1]) != goes:
+            continue
+        for a in range(d - 2, -1, -1):
+            tests = [b for b in range(a) if conditional(blocks[b]) and int(blocks[b][-1].operands[0]) - 1 == a + 1]
+            if leaves(blocks[a]) == goes and tests:
+                values = left(tests[-1] + 1, a), left(a + 1, d - 1)
+                if all(values) and 2 in values:
+                    blocks[a][-1] = Line(f"  jmp {d + 1}")
+                    blocks[d - 1].pop()
+                    blocks[d].insert(0, Line("  unused_w ax"))
+                    found = True
+                break
     return written(head, blocks) if found else None
 
 

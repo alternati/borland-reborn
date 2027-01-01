@@ -52,8 +52,8 @@ class Graph:
         """the blocks with a jmp alone that has something without code before it.  If not, who jumps there would go
         to the end of the chain (jumpopt.c:148), and a conditional jump over it would be one with it (:197)"""
         def over(n):
-            return self.kind[n - 1] > 1 and self.target[n - 1] == n + 1
-        return {n for n in range(1, self.last) if self.alone[n] and self.kind[n] == 1 and self.target[n] != n
+            return n > 0 and self.kind[n - 1] > 1 and self.target[n - 1] == n + 1
+        return {n for n in range(self.last) if self.alone[n] and self.kind[n] == 1 and self.target[n] != n
                 and (self.refs[n] or over(n))}
 
     def references(self, ends):
@@ -184,7 +184,7 @@ def straight(items, blocks, kinds, inverse, frame):
     """the items as the front end would have made them"""
     last, hidden = len(blocks) - 1, frame["hidden"]
     graph = Graph(blocks, kinds, hidden, frame["back"], frame["marked"])
-    silent = graph.silent()
+    silent = graph.silent() - frame["led"]
     kept, round_ = graph.references(frame["ends"])
     gotos, chained = crossed(items, graph)
     tops = {item.target for item in items if isinstance(item, Jump) and item.kind in TESTS and item.target <= item.at}
@@ -254,5 +254,7 @@ def straight(items, blocks, kinds, inverse, frame):
                 dead += [nothing(), go(n, last, time)]
                 dead[-2].time_made = time
             dead += [go(n, last, time) for n in round_]
+            for jump in (one for one in dead if isinstance(one, Jump)):
+                jump.dead = True            # it is there for its reference, and is no loop (weights.py)
             out[host + 1:host + 1] = dead
     return out

@@ -1,10 +1,12 @@
 """The code of a `switch`, that LOWER_SWITCH (switch.c:70) makes of one block of the front end, put together again.
-undo.py uses it.  Three shapes:
+undo.py uses it.  Four shapes:
 
     compares    up to three cases: cmp R,v / je for each, and a jump to the default (switch.c:212)
     jumps       four or more, close together: a table with a jump for each value (switch.c:300)
     values      four or more, far apart, or a long: the value goes into a variable without a name, and a loop
-                looks for it in a table (switch.c:123)
+                looks for it in a table (switch.c:123).  With -G only for a long
+    tree        with -G, four or more, far apart: cmp R,v / je for the one in the middle, jg or ja to those that are more,
+                and then those that are less; each half is again any of these but the third (switch.c:227)
 
 After it, the block ends with a line `switch X`, X the selector, and a jump `case` for each value, each in a block
 of its own after the first; the last one ends with a jmp to the default.  So a block has one jump, as all the others."""
@@ -142,6 +144,58 @@ class Switches:
         return None
 
     # ---- the shapes: (lines before, the line of the selector, cases, default, the next block)
+    def tree(self, b):
+        found = self.compare(b, None)
+        if not found or not self.over(b + 1):
+            return None
+        register, block = found[2], self.blocks[b]
+        self.extra, self.signs = set(), set()
+        half = self.half(b, register, True)
+        if not half:
+            return None
+        cases, default, n = half
+        for k in range(1, len(cases)):
+            value, target = cases[k]
+            cases[k] = value + 0x10000 * (value <= cases[k - 1][0]), target
+        if len(self.signs) > 1 or not all(one[0] < two[0] for one, two in zip(cases, cases[1:])):
+            return None
+        line = self.selector(block[-2].operands[0])
+        line.extra, line.unsigned = self.extra, self.signs == {"ja"}
+        return block[:-2], line, cases, default, n
+
+    def over(self, b):
+        """the jump over the half of those that are less"""
+        return self.only(b) and (self.alone(b, "jg") or self.alone(b, "ja"))
+
+    def half(self, b, register, first=False):
+        """(cases, default, the next block) of the compares or the table that starts at block b"""
+        if b >= len(self.blocks):
+            return None
+        table = None if first else self.jumps(b)
+        if table:
+            lines, line, cases, default, n = table
+            if lines or number_of(line.operands[0]) != register:
+                return None
+            self.extra |= line.extra
+            return cases, default, n
+        cases, n = [], b
+        while len(cases) < 3:
+            found = self.compare(n, register)
+            if not found or not first and len(self.blocks[n]) != 2:
+                break
+            over = not cases and found[3] is None and self.over(n + 1)
+            if over:
+                self.signs.add(self.blocks[n + 1][0].name)
+                less = self.half(n + 2, register)
+                more = less and less[2] == over and self.half(over, register)
+                return (less[0] + [found[:2]] + more[0], less[1], more[2]) if more and more[1] == less[1] else None
+            cases.append(found[:2])
+            n += 1
+            if found[3] is not None:
+                return cases, found[3], n
+        default = self.alone(n, "jmp")
+        return (cases, default, n + 1) if cases and default is not None else None
+
     def compares(self, b):
         found = self.compare(b, None)
         if not found:
@@ -292,7 +346,7 @@ class Switches:
         out, moved, b, found = [], {}, 0, False
         while b < len(self.blocks):
             moved[b] = len(out)
-            shape = self.values(b) or self.jumps(b) or self.compares(b)
+            shape = self.values(b) or self.jumps(b) or self.tree(b) or self.compares(b)
             if not shape:
                 if any(line.name in ("jumptable", "scantable", "loop") for line in self.blocks[b]):
                     return None

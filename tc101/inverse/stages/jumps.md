@@ -64,6 +64,8 @@ Everything is worked out from the visible blocks, once, and nothing is tried. `j
   nearest; before a loop, not where the `goto` would be the only jump to `X`, which would be moved to it (`:64`).
   A conditional jump into a loop goes there too, when a `jmp` before the loop enters at the same place: no condition of a
   C enters a loop half way.
+- **A test that leaves a loop.** `while (a) { while (b) ...; }`: when the inner loop ends, its test would go to the place after it, and from there back to the outer condition. `jumpopt.c:148` sends it
+  there directly, so in B the inner loop ends outside of itself. `undo.py` gives the test its own end back (`out_of_loops`) before the statements are put together; that jump was led on, so it leaves no mark.
 - **`if (c) goto L;`** is for when there is no such place. When the next block is only `jmp Y`, that would be a jump
   over a `jmp` turned round again: it is written `if (!c) goto Y; goto X;`.
 - **Something without code.** `5;` as a statement is an op that gives no instruction, and its block is not empty for
@@ -71,7 +73,7 @@ Everything is worked out from the visible blocks, once, and nothing is tried. `j
   block, a block with only a `jmp` that others jump to, and a conditional jump over a `jmp`. The generated
   functions have `x = x` there, with `x` in a register.
 - **A reference too many**, `5; goto L;` after a `return` or a `jmp`: for a block that nobody reaches, and for one
-  with a single `jmp` to it that was not moved to that `jmp`. When only the `return` at the end would have moved it, a
+  with a single `jmp` to it that was not moved to that `jmp`. When it goes back it is no loop, and its variables do not count more with `-G`. When only the `return` at the end would have moved it, a
   bare `goto L;` is enough. The dead code does not go after a block that it would let move.
 - **A comparison without a jump** is `if (c) ;`.
 - **A `?:` with other code between its arms.** The block after an `if` whose `else` leaves was moved to the end of the

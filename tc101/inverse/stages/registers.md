@@ -78,10 +78,22 @@ Before 4 is tried for all of the function it is tried in one place, as the next 
 The order of the table is taken from the choice: parameters, what is in the frame from the top down, and then the
 registers' so that the one chosen first goes last.
 
+**With `-G` a use in a loop counts three times**, in a loop inside it nine, and so on up to 8191 (`ENTER_LOOP_WEIGHT`, `stmtc.c:64`), and with that the
+choice is another one. The sums are the same, only each use has the weight of its block. `weights.py` gives the weights. What a block weighs depends on which statement the loop was: the condition of a
+`while` is made outside of the loop and weighs less (`stmtc.c:672`), that of a `for` and of a `do` inside (`:518`, `:613`), and a jump back that is a `goto` or a `continue` weighs nothing. The
+code does not tell them apart, so the likeliest is taken first: a step before the condition and a first value before the loop make a `for`, a jump to the
+condition a `while`. Then one loop at a time is taken for another thing, 10 ways at most, and the first with which the sums give every register is the answer. The
+C then has to say the same statement, so here `while` and `for (;;)` are written as such.
+With `-G`, too, a register that was free and not given says something: two words of the frame that in a loop are only stepped, or only pushed one after the other, would be in SI or DI if they were `int`s, and are a far
+pointer.
+
+**The need of a comparison is that of an `int`.** The table of register needs goes by the type of the result (`flowblk.c:528`), and the result of `l == m` or `p != 0` is an `int` whatever
+is compared. It decides the order in `t[x] = p != 0`.
+
 **TCC is asked at the end**, to compare the visible file: 12 times for a function at most (`RUNS`, set before anything
-was measured). Three more bounds are only for time: 60 readings (`READINGS`), 2500 answers for a reading
-(`choose.LIMIT`), and `WORK`, the lines read and the pieces placed in all of them together. Time goes with this last one: some 20 s at
-most. A first look at each reading gets little of it, and what is left goes to those that need more. When TCC says no to all of them the first is given, and it is
+was measured). Four more bounds are only for time: 12000 lines in all the texts that are tried with `-O` (`LINES`), 60 readings (`READINGS`), 2500 answers for a reading
+(`choose.LIMIT`), and `WORK`, the lines read and the pieces placed in all of them together. Time goes with this last one: some 20 s, and
+with `-O` what the texts take besides. A first look at each reading gets little of it, and what is left goes to those that need more. When TCC says no to all of them the first is given, and it is
 wrong.
 
 ## In a long function
@@ -120,6 +132,7 @@ as a variable, goes into such an operand (`codeop.c:46`). Such a variable is cal
   a gap beside it. The whole frame as one array has no gaps. A far pointer is not put in an array, so with them
   the frame is what is between the pointers; there no array may have more than 10 bytes, or TCC would put it after the pointers, and
   `small_parts` cuts it.
+- **A struct in the frame** of which only a far pointer is used looks like that pointer and a gap. The whole frame as one object is tried for it.
 - **Two blocks side by side share their places**, so an `int` can be where a far pointer or a `long` is in the other block. They are two variables:
   nobody writes one word of a `long` alone.
 - `undo.answer` gives the sizes beside the state, in an `About`: the bytes of each array by the number of its variable, the
@@ -139,6 +152,8 @@ frame needs a register (`flowblk.c:566`) and is marked as taken (`codenode.c:105
 and labels are nested as statements are, and a loop has its three labels (`stmtc.c:494`, `608`, `661`: `continue`,
 `break` and the top). A conditional jump goes to a label of its own `if` or loop, so it does not leave a block of the
 C, or enter one, half way (`stmtc.c:448`), and no jump enters a `?:`, `&&` or `||` from outside (`expressions.md`).
+
+The weight of a block is 1, and with `-G` a power of 3, more than 1 only inside a loop.
 
 It lets through some states that no C gives. They do not touch the choice of registers:
 

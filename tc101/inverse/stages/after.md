@@ -111,7 +111,7 @@ register that an instruction reads it asks what became of the value there:
 3. **Where the load stood.** Just before the instruction, but for the front end's order:
    the first operand before the CL of a shift, before the divisor, and before the BX of an address that is compared with it;
    the address before the other operand in `x + *p` and `*p = x`, and before the push that makes room for `*p`.
-   For `x++` as a value, before the `inc`.
+   For `x++` as a value, before the `inc`. In `if (--p->n >= 0)` of an `unsigned` the value is read again where it was stored, by the same address, and none is loaded in between.
 4. **`x *= e` with an element as `x`** makes its address once, `x = x * e` twice, with the second one dropped. The second
    goes first: it is the same code, and it needs nothing new.
    A place that is only read once and then stepped, `*p->next++`, has its address in SI or DI if these are free, and in BX
@@ -212,6 +212,26 @@ it, and that goes through the tails of tails until none is left. But two of its 
 
 **How near it is.** Of the 121 functions of the first 2000 whose code the pass changed, the first listing is TCC's own state B
 in 68, and one of the listings in 91. It need not be B to give the code: a copy with nothing half done stays as a `goto`.
+
+## The same with `-G` and with `-Z`
+
+**`-G` (`OPTION_OPTIMIZE_SPEED`)** changes three things after B:
+
+- `CROSS_JUMP_PASS` compares a tail only with the block that falls into the place (`crossjmp.c:255`), so two blocks that both jump there keep
+  their equal ends. `tails.py` gives a tail back only to the ones that jump to where another falls, and never makes the pushes or the values of two
+  that jump into one. Equal ends that are still there say nothing now;
+- what a call took goes off the stack with `add sp,n` also when it is 2 or 4 bytes, and not with `pop cx` (`emitblk.c:176`). For 2 the bytes are `inc sp; inc sp`, and `fromcode.py` reads it as the `add sp,2` it is;
+- the compares of a `switch` (`expressions.md`).
+
+**`-Z` (`OPTION_SUPPRESS_RELOADS`)** changes one: a store through a pointer no longer makes `ELIMINATE_REDUNDANT_LOADS` forget the variables that live in
+memory (`peephole.c:213`). So more loads are gone, and `loads.py` keeps what a register holds at such a store. In the sums it is one condition, and nothing more is guessed. Also with
+`-Z`, a register that goes into another register is the value of an assignment and no load that was dropped: only an operand of an ordinary op is ever
+changed for a register that has its value (`peephole.c:216`).
+
+**Two values that were joined.** The `JOINED_VALUE` of two `?:` in the two arms of an `if` can be the same op with the same operands, and then they are a tail like any other
+(`crossjmp.c:229`). What is left is one jump into the arms of the other. `joins_apart` gives each its own, as one more listing. The commonest is `putc(a, f); while (x) putc(b, f);`: the value of the first and that of the last meet at the condition.
+
+**Helpers that take their operands from the stack**, a division of two `long` and the copy of a struct, take 8 bytes: the pushes before them are of that call and wait for nothing.
 
 ### Which of the two is undone first
 

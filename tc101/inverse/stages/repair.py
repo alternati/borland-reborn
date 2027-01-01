@@ -100,6 +100,8 @@ def shape(text):
     out = []
     for line in text.splitlines():
         line = re.sub(r"^(  (?:j\w+|loop\w*)) \d+$", r"\1", line)
+        if line.startswith("frame"):
+            line = line.replace(" made=1", "")              # undo.asked_for
         out.append("block" if line.startswith("block") else re.sub(r"\[bp-\d+\]", "[bp-]", line))
     return out
 

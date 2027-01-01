@@ -3,10 +3,14 @@ its value in AX, and where they come together nothing reads it (generate_conditi
 In the listing a line is put there that reads it, `unused ax`, so that undo.py finds a ?: like any other.
 
 What says that it was no if and else: at the end of an arm AX has a value that no instruction reads and that is not only what a
-call gave, or a number that went to its variable through AX, where a statement puts it there at once (cgoper.c:258)."""
+call gave, or a number that went to its variable through AX, where a statement puts it there at once (cgoper.c:258).  And no way comes there with what AX had for a condition or
+for an address: that one ends with a statement.  At the end of the function, without -O, every return has its jump, and the last arm has none."""
 
 AX, DX, VARIABLES = 0, 2, (8, 9)         # SI and DI
 CALLS = ("call", "callf", "helper")
+
+
+STORES = ("mov", "inc", "dec", "add", "sub", "and", "or", "xor", "neg", "not", "shl", "shr", "sar")
 
 
 def follows(block):
@@ -21,23 +25,35 @@ def is_number(line):
         and getattr(line.operands[0], "number", None) == getattr(line.operands[1], "number", -1)
 
 
+def stores(line):
+    return line.name in ("mov", "unused") and (line.name == "unused" or hasattr(line.operands[0], "registers")
+                                               or getattr(line.operands[0], "number", None) in VARIABLES)
+
+
 def left_over(blocks, webs, start, b):
     """what AX has at the end of block b, that of an arm which begins at block start.  True: a value that only an arm of a ?:
     leaves there; None: none, or one from before"""
     made = webs.out[b].get(AX)
     if not made or b not in webs.made or any(c < start for c, *_ in made):
         return None
+    if all(c != b for c, *_ in made) and any(hasattr(line.operands[0], "registers") and (b, i, AX) not in webs.use
+                                             for i, line in enumerate(blocks[b]) if line.name in STORES):
+        return None                             # the value is of a statement before this one
+    found = False
     for c, i, _ in made:
         line, uses = blocks[c][i], webs.uses_of.get((c, i, AX), ())
+        tests = i + 2 == len(blocks[c]) and blocks[c][-1].jump and blocks[c][-1].name != "jmp"
+        if not uses and tests or uses and not any(stores(blocks[d][j]) for d, j, *_ in uses):
+            return None                         # some way comes here with what a condition or an address had: a statement, and no arm
         if line.name in ("idiv", "div") and webs.uses_of.get((c, i, DX)):       # x % y: what is in AX is nothing
             continue
-        if not uses and line.name not in CALLS and not (i + 2 == len(blocks[c]) and blocks[c][-1].jump and blocks[c][-1].name != "jmp"):
-            return True
+        if not uses and line.name not in CALLS:
+            found = True
         if len(uses) == 1 and is_number(line) and uses[0][0] == c:
             store = blocks[c][uses[0][1]]
             if store.name == "mov" and (hasattr(store.operands[0], "registers") or getattr(store.operands[0], "number", None) in VARIABLES):
-                return True
-    return False
+                found = True
+    return found
 
 
 def arms(blocks, webs, join, ends):
@@ -60,8 +76,14 @@ def arms(blocks, webs, join, ends):
     return out
 
 
-def put_in(blocks, webs_of, Line, reg):
-    """the blocks, with the lines.  webs_of(blocks) gives their webs, reg the operand for AX"""
+def put_in(blocks, webs_of, Line, reg, optimized=False):
+    """the blocks, with the lines.  webs_of(blocks, void) gives their webs, reg the operand for AX"""
+    if not optimized and len(blocks) > 1 and follows(blocks[-2]):       # a return has its jump to the end, and here the last has none
+        join = len(blocks) - 1
+        webs = webs_of(blocks, range(join))
+        found = arms(blocks, webs, join, join - 1) if AX in webs.into[join] else []
+        if found and left_over(blocks, webs, found[0] + 1, join - 1):       # else a return, and then statements
+            blocks = insert(blocks, join, [Line("unused", [reg])], found)
     webs, join = webs_of(blocks), len(blocks) - 2
     while join > 0:
         found = arms(blocks, webs, join, join - 1) if follows(blocks[join - 1]) and AX in webs.into[join] else []

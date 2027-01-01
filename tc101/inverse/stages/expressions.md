@@ -260,6 +260,23 @@ Three things look like something else:
 `EMIT_STACK_CHECK` (cgexpr.c:802) makes four ops and three blocks, always the same, in front of the function. `stackcheck.py` takes them out of the listing, the function is read as one without them,
 and they go back into the state. The C has nothing of it, for the option makes it.
 
+With `-G` a table of values is only for a `long` (switch.c:83). Other cases that are far apart make a tree of compares: the middle one first, `cmp R,v`, `je` to it, `jg` to the half above, and the half below follows
+(switch.c:240); a half whose values are close together gets a table of jumps of its own (:228);
+of an `unsigned` selector it is `ja` (:248), and that is the only place where the type of the selector shows. `switches.py` goes down the tree and wants each half in its place; a value that is not in its half
+makes it no tree.
+
+## `-G`, `-Z` and `-k-`
+
+| Option | What it changes | Where it is undone |
+|---|---|---|
+| `-G` | the weight of the uses in a loop, and so the registers | `weights.py`, `registers.md` |
+| | the compares of a `switch` | above |
+| | equal ends of two blocks that jump are not joined; `inc sp` twice | `after.md` |
+| `-Z` | a store through a pointer does not make `-O` forget the variables | `after.md` |
+| `-k-` | no `push bp` and `mov bp,sp` when the function has no parameter, no local and nothing on the stack to undo (`frame.c:180`) | `fromcode.py` reads the frame as it is. One that is made and holds nothing that is seen has a parameter that the function does not use, and the C declares it (`undo.asked_for`) |
+
+In the C they ask for one thing more: with `-G` it matters which statement a loop is, so what `weights.py` took is what is written.
+
 ## What it gives now
 
 Functions made at random by the generator, with seeds not used before, each set measured once:
@@ -306,7 +323,7 @@ What they needed, and where the reason is in TCC:
   no instruction reads it. No `if` does that. `unused.py` finds the arms and puts a line there that reads the value, so that the rest of `undo.py`
   sees a common `?:`. With `-O` two more things tell it. `ARM_VALUE` and `JOINED_VALUE` are ops without code, but they are ops: a block with
   one in it is not empty, and `OPTIMIZE_JUMPS` does not lead a jump past it (`jumpopt.c:148`); and two arms with equal ends are not joined, for
-  each ends in an `ARM_VALUE` of its own (`crossjmp.c:245`).
+  each ends in an `ARM_VALUE` of its own (`crossjmp.c:245`). At the end of a function without `-O`, `x && f();`, it is known too: every `return` has its jump there, and the second arm has none.
 - **`*p->curp++` when SI and DI are variables.** The address needs BX twice, for `p` and for what `p->curp` was, and there is no other. The allocator saves it with a push
   and moves the value out of the way (`regalloc.c:140`, `:706`). It is read as the one load it was.
 - **The last statement of a `void` function, with `-O`.** `if (a) f(); else g();` and `if (a) return f(); return g();` have the same code. The first
@@ -327,6 +344,15 @@ Seeds not used before, two sets of each, with at most 12 compilations:
 Between the two one rule was corrected, for far pointers. In the second set of `files` 175 came out, and one took 69 seconds; with a lower bound for the search
 (`WORK`) it is the 174 of the table. Of all that come out 98 of 100 with `-ms`, and nine of ten with `-ms -O`, do so with the first C.
 
+With `-G`, `-Z` and `-k-`, later, and each set measured once too:
+
+| Functions | options | come out |
+|---|---|---|
+| `current` and `short` | `-mc -G -O -N -Z` | 291 of 300 |
+| `files` | `-mc -G -O -N -Z` | 91 of 100 |
+| `current` and `short` | `-ms -G -O -k-` | 91 of 100; 98 of 100 others after one correction |
+| of the thirteen kinds | `-ms -G -O -Z` | 294 of 300 |
+
 What does not come out is of two sorts. Some forms are not known: `return n = 7;` of a `long`, `(unsigned long)c << 16 | u` with `-O`. The others are of
 `-O`: `getc` and `putc` in several arms of a `switch` or of a `?:`, with their tails joined, have more listings from before the passes than there are compilations. Most of those looked at in `files` are of this sort.
 
@@ -346,7 +372,8 @@ A long function is not harder in kind, it only has more places where something c
 again (`repair.py`; `registers.md` tells how). Read as a whole each time, about half of the longest came out; this way seven of eight do, most of them with the first C.
 
 With `-O` a place can be wrong in one thing more, the text from before the passes, of which each joined tail and each load that is missing has several. With `-ml` it can also be a pair:
-which two words make a pointer is found for all the function before it is read, and `repair.py` does not go back over that.
+which two words make a pointer is found for all the function before it is read, and `repair.py` does not go back over that. Later work on far pointers made all of these
+50 with `-ml` come out, but they were no longer new then.
 
 **Time.** What takes long is not the reading but the search of `choose.py`: which block of the C each variable is declared in. It tries the ways one after another, and in a function with many variables that live in turn in the same registers there are
 thousands; most of the time goes into searches that end with nothing. Each reading of the bytes gets a short search first, and a long one only when no other came out,

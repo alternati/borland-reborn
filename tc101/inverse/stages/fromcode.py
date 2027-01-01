@@ -382,6 +382,10 @@ def listing(text):
     while n < len(found):
         at, name, what, after = found[n]
         starts[at] = len(lines)
+        if code[at:at + 2] == b"\x44\x44":        # add sp, 2, with -G (emitblk.c:176)
+            n += 1
+            starts[found[n][0]] = len(lines)
+            name, what = name.replace("inc", "add"), (what[0], ("number", 2))
         if name in INVERSE and n + 1 < len(found) and found[n + 1][1] == "jmp" and code[after] == 0xE9 and \
                 what == found[n + 1][3] and after not in aimed:
             n += 1

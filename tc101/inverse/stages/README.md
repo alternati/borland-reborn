@@ -6,18 +6,19 @@ checked against that pass alone: give TCC the state it found and see whether the
 the same.
 
 **How far `decomp.py`, from the bytes to a C, goes today.** The small, medium, compact and large models (`-ms`, `-mm`, `-mc`, `-ml`),
-with and without `-O`, and with and without `-N`; `int`, `unsigned`, `char`, `long`, pointers and what is reached through them, arrays also in the frame,
+with and without `-O`, `-N`, `-G`, `-Z` and `-k-`; `int`, `unsigned`, `char`, `long`, pointers and what is reached through them, arrays also in the frame,
 calls, also through pointers and to the function itself, `switch`. Not tried at all: the huge and tiny models, floating point, `far` written in the C, strings, bit-fields,
 structs by value.
 
-**C as people write it comes first.** Functions made at random, not seen before, in the way programs are written (`expressions.md` tells how): of the longer
-ones, 5 to 40 lines, 250 of 256 come out with `-ms` and 250 of 260 with `-ms -O`; of short ones 343 of 344 and 338 of 340; and of those that read and write
-files with `getc` and `putc` as macros, 361 of 400 with `-ms -O`.
+**C as people write it comes first.** Functions made at random, not seen before, in the way programs are written (`expressions.md` tells how). With all the options
+that make code fast, `-mc -G -O -N -Z`, 291 of 300 come out, long ones of 5 to 40 lines and short ones, and 91 of 100 of those that read and write files with `getc` and `putc` as macros.
+With `-ms`, 250 of 256 of the longer ones and 343 of 344 of the short; with `-ms -O`, 250 of 260 and 338 of 340, and 361 of 400 of those with files.
 
 The other sets try one form at a time. Of functions not seen before either it gives the exact bytes for 988 of 1000 of the thirteen kinds it was made with and
 584 of 600 of six other kinds; with `-O`, for 970 of 1000, 579 of 600, and 387 of 400 of four kinds made for `-O`;
 and without it for 293 of 300 functions with `long`, 290 of 300 with `long` and `-ml`, 587 of 600 with `-ml` alone.
 With what came last, also on functions not seen before: 296 of 300 functions with a `switch`; with `-O`, 274 of 300 with `long`, and 558 of 600 with `-ml`; 589 of 600 with `-mm` and `-mc`; 298 of 300 with `-N`.
+With `-ms -G -O -Z`, 294 of 300 of the thirteen kinds.
 With a `switch` and `-O`, 275 of 300. Of functions of some 200, 400 and 800 instructions, 98, 94 and 87 of 100 with `-ms`; of 400 instructions, 40 of 50 with `-ms -O` and 41 of 50 with `-ml`.
 They are generated functions, not programs. `expressions.md` has the rest.
 
@@ -44,14 +45,15 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `longs.py`, `pairs.py` | the parts of it that find which registers have the two words of a `long` or of a far pointer (`expressions.md`) |
 | `choose.py` | the part of it that finds the variables, by TCC's own sums |
 | `repair.py` | the part of it that reads one place of a function another way when the whole did not come out (`registers.md`) |
-| `possible.py` | says whether some C can lead TCC to a state O or A. It knows `-ms`, with and without `-O`, and no `long`, `switch` or `-N`: such a state is refused as unknown |
+| `possible.py` | says whether some C can lead TCC to a state O or A. It knows `-ms`, with and without `-O`, `-G`, `-Z` and `-k-`, and no `long`, `switch` or `-N`: such a state is refused as unknown |
 | `undocheck.py` | checks the two over a folder of C files |
+| `weights.py` | how much a use in a loop counts with `-G` (`registers.md`) |
 | `unused.py` | finds the values of `?:`, `&&` and `||` that nobody uses, as `getc` and `putc` leave them, and marks them for `undo.py` (`expressions.md`) |
 | `tails.py` | undoes the pass of `-O` that joins equal ends of blocks: a listing in, listings with the copies out (`after.md`) |
 | `loads.py` | undoes the last pass of `-O`, the loads it drops: a listing in, listings with them out, the likeliest first (`after.md`) |
 | `fromcode.py` | the visible file from the bytes and the fixups of an object file, for when no state is known |
 | `undotest.py` | the test of these, part of `make check` |
-| `decomp.py` | from the bytes and the fixups to a C with the same ones, through `undo.py`: a trial, with `-ms`, `-mm`, `-mc` or `-ml`, and `-O` and `-N` if wanted (`expressions.md`) |
+| `decomp.py` | from the bytes and the fixups to a C with the same ones, through `undo.py`: a trial, with `-ms`, `-mm`, `-mc` or `-ml`, and `-O`, `-N`, `-G`, `-Z` and `-k-` if wanted (`expressions.md`) |
 | `decomptest.py` | its test, part of `make check` |
 
 `registers.md` is about the registers, `jumps.md` about what `-O` does before state A, and `after.md` about what it does
@@ -63,7 +65,7 @@ python3 stages/states.py start A.txt -- -ms -- T.C      # T.OBJ made from the st
 python3 stages/visible.py B.txt F.txt                   # the visible file
 python3 stages/fromcode.py of T.OBJ > code.txt          # the code and the fixups of a file with one function
 python3 stages/undo.py --code -ms < code.txt            # a C and a state A that give that code
-python3 stages/decomp.py -ms < code.txt                 # a C that gives that code by itself
+python3 stages/decomp.py -ms -O -G < code.txt           # a C that gives that code by itself
 ```
 
 The library side is `tc101/port/include/stages.h` and `native/stages.c`. Without a call to it
@@ -88,6 +90,8 @@ pointer, and its upper two before `loads.py` and `tails.py`. The causes of the r
 |---|---|---|---|---|
 | | `-ms` | 250 of 256 | 343 of 344 | |
 | | `-ms -O` | 250 of 260 | 338 of 340 | 361 of 400 |
+| | `-mc -G -O -N -Z` | 291 of 300, longer and short | | 91 of 100 |
+| | `-ms -G -O -k-` | 98 of 100, longer and short | | |
 
 | `decomp.py`, from the bytes to a C | options | 1000 of the thirteen kinds, not seen | 600 of six other kinds, not seen | 400 of four kinds made for `-O`, not seen |
 |---|---|---|---|---|

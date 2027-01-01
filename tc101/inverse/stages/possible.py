@@ -8,7 +8,7 @@ It ends with 0 when the state is possible; else with 1 and one line.  That the s
 right bytes is no part of the question: many impossible states do.  undo.py neither uses this
 nor is used here.  Each rule is what a function of tc101/port/src does, named beside it.
 
-What it knows (registers.md): with -ms, and -O or not, one function, words and bytes, near data, near
+What it knows (registers.md): with -ms, and -O, -G, -Z and -k- or not, one function, words and bytes, near data, near
 calls, also through a pointer, local arrays and the address of a local.  Nothing of a long, a switch, a
 far pointer, the other models or the check of -N: what is out of that is refused as unknown.  decomp.py
 does not need it, for there the C itself is compiled."""
@@ -34,7 +34,8 @@ CONVERTED = {"ADD_W", "SUB_W", "AND_W", "OR_W", "XOR_W", "SHL_W", "NEG_W", "NOT_
              "CBW", "MOV_W_B", "IND_W"}         # not VAR_W: x = y-- reads y before the op that takes 1 off
 
 
-KNOWN = {"-ms", "-c", "-O"}                     # with -O the state is O, the front end's; without it A is the same
+KNOWN = {"-ms", "-c", "-O", "-G", "-Z", "-k-"}  # with -O the state is O, the front end's; without it A is the same
+LOOPS = {3 ** n for n in range(10)}             # with -G what is in a loop weighs three times more, up to 8191 (stmtc.c:66)
 
 
 class Impossible(Exception):
@@ -170,7 +171,7 @@ class Declared:
 # ---------------------------------------------------------------- the state
 class State:
     def __init__(self, text):
-        self.names = states.op_names()
+        self.names, self.fast = states.op_names(), False        # fast: with -G
         self.blocks, self.vars, self.ops, self.all, self.function = [None], [None], [None], None, None
         last = None
         for kind, number, fields in states.parse(text):
@@ -215,7 +216,7 @@ class State:
                     LABEL: ("refs", "count", "jump", "target"), CODE: ("refs",)}[block["kind"]]
             for name in zero:
                 must(block[name] == 0, f"block {n}: {name} is not 0 before the register stage")
-            must(block["weight"] == 1, f"block {n}: weight is not 1 (flowblk.c:162)")
+            must(block["weight"] == 1 or self.fast and n > 1 and block["weight"] in LOOPS, f"block {n}: weight is not 1 (flowblk.c:162)")
             must(block["flags"] == 0 or block["kind"] == LABEL and block["flags"] == 1,
                  f"block {n}: flags {block['flags']}")
         for n, var in enumerate(self.vars[1:], 1):
@@ -866,6 +867,7 @@ def check(source, state, options=()):
         return f"not known with {' '.join(others)} (registers.md)"
     try:
         given = State(state)
+        given.fast = "-G" in options
         must(given.point == "O" or given.point == "A" and "-O" not in options, f"not a state {'O' if '-O' in options else 'A'}")
         given.check(Declared(source))
     except Impossible as error:
