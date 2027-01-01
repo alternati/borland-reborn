@@ -7,9 +7,10 @@ the same.
 
 **How far `decomp.py`, from the bytes to a C, goes today.** The small, medium, compact and large models (`-ms`, `-mm`, `-mc`, `-ml`),
 with and without `-O`, `-N`, `-G`, `-Z` and `-k-`; `int`, `unsigned`, `char`, `long`, pointers and what is reached through them, arrays also in the frame,
-calls, also through pointers and to the function itself, `switch`, structs also by value. Not tried at all: the huge and tiny models, floating point, `far` written in the C, strings, bit-fields.
-Not read yet: with `-mm` and `-ml`, a call to a function defined before in the same file, which is `push cs` and a near `call`. The generated functions, one to a file, do not show it.
-It does one function to a file: it does not put together functions, strings or `static`.
+calls, also through pointers and to the function itself, `switch`, structs also by value. Not tried at all: the huge and tiny models, floating point, `far` written in the C, bit-fields.
+With `-mm` and `-ml`, a call to a function defined before in the same file is `push cs` and a near `call`: the C puts an empty definition of that function in front.
+Not read yet: pointers to functions with `-mm`; local arrays with values; `pascal`.
+It does one function. `wholefile.py` puts together the functions of an object file, with their data, strings and `static` ([A whole file](#a-whole-file)).
 
 **On real programs**, counted apart from this work, function by function and from the bytes to a C:
 
@@ -74,10 +75,12 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `tails.py` | undoes the pass of `-O` that joins equal ends of blocks: a listing in, listings with the copies out (`after.md`) |
 | `crossing.py` | does that pass forward, on a listing, to refuse the copies that TCC would not join into the code there is (`after.md`) |
 | `loads.py` | undoes the last pass of `-O`, the loads it drops: a listing in, listings with them out, the likeliest first (`after.md`) |
-| `fromcode.py` | the visible file from the bytes and the fixups of an object file, for when no state is known |
+| `fromcode.py` | the visible file from the bytes and the fixups of an object file, for when no state is known: of its only function, or of one of several |
 | `undotest.py` | the test of these, part of `make check` |
 | `decomp.py` | from the bytes and the fixups to a C with the same ones, through `undo.py`: a trial, with `-ms`, `-mm`, `-mc` or `-ml`, and `-O`, `-N`, `-G`, `-Z` and `-k-` if wanted (`expressions.md`) |
 | `decomptest.py` | its test, part of `make check` |
+| `wholefile.py` | from an object file with several functions to one C file with the same object ([A whole file](#a-whole-file)) |
+| `filetest.py` | its test, part of `make check` |
 
 `registers.md` is about the registers, `jumps.md` about what `-O` does before state A, and `after.md` about what it does
 after B and how far `undo.py` goes from the bytes alone. `expressions.md` is about the way from state A or O to a C.
@@ -89,7 +92,38 @@ python3 stages/visible.py B.txt F.txt                   # the visible file
 python3 stages/fromcode.py of T.OBJ > code.txt          # the code and the fixups of a file with one function
 python3 stages/undo.py --code -ms < code.txt            # a C and a state A that give that code
 python3 stages/decomp.py -ms -O -G < code.txt           # a C that gives that code by itself
+python3 stages/wholefile.py -ms -O T.OBJ > T.C          # a C that gives that object by itself
 ```
+
+## A whole file
+
+`wholefile.py` takes an object file with several functions and writes one C file. It ends with 0 only when TCC, with the same options, makes the same object of it:
+code, data, publics, externals and fixups. If not, it says why on stderr, function by function or what differs in the file.
+
+- Each function goes through `decomp.py` by itself. `fromcode.py` writes its text as if all the rest were in other files, so it is the same text that the function has alone.
+- A near call to another function of the file has no fixup in the object. The text writes it as one to an external, `fixup 12 33 86 s3`; behind a `push cs` the listing says `callf s3`, and `defined=s3` in its `frame` line.
+  The address of such a function has its segment from `CS`, if it had no prototype before; then the C has none either.
+- `tools/whole.py` joins the pieces: one type for a variable, one prototype for a function, and casts where a function sees them in another way. So this needs iced-x86, and the rest of `stages/` does not.
+- Where the variables end and the strings begin is not in the object. The likely place goes first, and up to three more are tried.
+- With `-O` TCC drops the code that nothing reaches, and the strings and the external names of it stay in the object. The strings are written as statements of their own, `"text";`.
+  The names can be missing from the C: it still ends with 0, and stderr names them.
+
+Files made at random and not seen before, of 3 to 10 functions that `decomp.py` gives one by one, with calls among them, strings, and variables that are external, `static` or defined, with a value or without:
+
+| Options | The same object | The same, harder files |
+|---|---|---|
+| `-ms` | 100 of 100 | 50 of 50 |
+| `-ms -O` | 100 of 100 | 50 of 50 |
+| `-ml` | 50 of 50 | 50 of 50 |
+| `-mm -O` | 50 of 50 | 50 of 50 |
+| `-mc -G -O -N -Z` | 49 of 50 | 49 of 50 |
+
+A first round with as many other files gave 346 of 350 and 247 of 250. What failed was corrected after each round, and now 1199 of those 1200 come out. The slowest file took a minute.
+
+No C that it gave for good was a wrong one. In the harder files some functions are called without a prototype, and there are tables of functions and of strings, `static` in functions and variables defined between functions.
+
+A file fails when one of its functions does, so what `decomp.py` does not know counts here for the whole file. Seen so far: floating point, `pascal`, a local array or structure with values,
+and the address of a function with `-mm`. One thing is known to fail in the joining: with `-mm` and `-ml`, a variable whose value is the address of a function that the source defines before it.
 
 The library side is `tc101/port/include/stages.h` and `native/stages.c`. Without a call to it
 the compiler does what it always did.

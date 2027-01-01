@@ -18,6 +18,12 @@ A `switch` with a table has the second kind: for the address of the table in the
 table is after the last instruction, and its bytes are among the others.  A table of values has first all the values, that
 have no fixup (of a long the low words, then the high ones), and then the labels.
 
+One function of several in an object gives the same text as it would alone.  A variable, a string or a function of the
+same file is written as one of another file: the fixup gets the target method 2 and the symbol, and the word in the bytes is what
+is added to the symbol.  A near call to another function of the file has no fixup in the object; here it has one, `fixup 9 33 86 s1`,
+and 0 in the bytes.  With a far code model TCC calls a function defined before in the same file with `push cs` and a near call
+(any other with a far one), so `0e e8 0000` with that fixup says that s1 is defined before; `defined=s1` in the listing.
+
 In the listing a table is one line at its jump: `jumptable 0:3, 1:4`, what is in BX and the block it goes to, or
 `scantable 65532:9, 1:6`, the value and the block.
 
@@ -56,8 +62,8 @@ def index(data, at):
     return data[at], at + 1
 
 
-def code_of(obj):
-    """(code bytes, fixups): each target as the order in which it first appears"""
+def code_of(obj, named=False):
+    """(code bytes, fixups): each target as the order in which it first appears, or with its name"""
     at, names, segment, base, code, fixups = 0, [], 0, 0, bytearray(), []
     externals = [""]
     while at < len(obj):
@@ -96,13 +102,80 @@ def code_of(obj):
                         if number not in names:
                             names.append(number)
                         name = externals[number] if number < len(externals) else ""
-                        number = name if name[:2] in ("N_", "F_") and name.endswith("@") else names.index(number)
+                        number = name if name[:2] in ("N_", "F_") and name.endswith("@") else ("E", name) if named else names.index(number)
                     target.append(number)
                 if not how & 4:
                     target.append(data[p] | data[p + 1] << 8)
                     p += 2
                 fixups.append((base + (where & 0x3FF), where >> 10, *target))
     return bytes(code), fixups
+
+
+def publics_of(obj):
+    """{place in the code: name} of the functions with a name"""
+    at, out = 0, {}
+    while at < len(obj):
+        kind, size = obj[at], obj[at + 1] | obj[at + 2] << 8
+        data = obj[at + 3:at + 2 + size]
+        at += 3 + size
+        if kind == 0x90:
+            _, p = index(data, 0)
+            segment, p = index(data, p)
+            while segment == 1 and p < len(data):
+                name = data[p + 1:p + 1 + data[p]].decode("latin1")
+                p += 1 + data[p]
+                out[data[p] | data[p + 1] << 8] = name
+                _, p = index(data, p + 2)
+    return out
+
+
+def calls_of(code, fixups):
+    """[(where the word is, where it goes)] of the near calls of a function that have no fixup"""
+    known = {at: (0, "self" if how & 0xB == 0 and number == 1 else "", 0, {2: "seg", 3: "far"}.get(where & 0xF), False)
+             for at, where, how, number, *_ in fixups}
+    reader, out, end = Code(code, known), [], min([*tables_of(code, known), len(code)])
+    reader.told = out
+    try:
+        while reader.at < end:
+            jump = code[reader.at:reader.at + 3]
+            if jump in (b"\x2E\xFF\x67", b"\x2E\xFF\xA7"):        # a switch
+                reader.at += 4 if jump[2] == 0x67 else 5
+            elif jump[0] in (0xC3, 0xCB):
+                reader.at += 1
+            else:
+                reader.next()
+    except Unread:
+        pass                                    # listing() will not read it either
+    return out
+
+
+def part_of(code, fixups, start, end, place):
+    """the code and the fixups of the function from start to end, as if all the rest were of other files"""
+    out, mine, latest = [], bytearray(code[start:end]), {}
+    for at, where, how, number, *rest in sorted(fixups):
+        if not start <= at < end:
+            continue
+        if how & 0xB:
+            out.append((at - start, where, how, number, *rest))
+            continue
+        word, segment = code[at] | code[at + 1] << 8, where & 0xF == 2
+        if segment:                             # of what: in `mov [p+2], seg f` that of the offset before it, elsewhere that of the next one
+            word = latest.get(number, 0)
+            if 0xC7 not in code[at - 4:at - 1]:
+                word = next((code[place] | code[place + 1] << 8 for place, where, how, other, *_ in sorted(fixups)
+                             if at < place < end and how & 0xB == 0 and other == number and where & 0xF == 1), word)
+        latest[number] = word
+        if number == 1 and start <= word < end:
+            key, more = None, word - start      # a table of this function, or itself
+        else:
+            key, more = place(number, word, at)
+        mine[at - start:at - start + 2] = (0 if segment else more & 0xFFFF).to_bytes(2, "little")
+        out.append((at - start, where, how, number, *rest) if key is None else (at - start, where, how | 2, key, *rest))
+    for at, goes in calls_of(bytes(mine), out):
+        if goes:
+            mine[at:at + 2] = bytes(2)
+            out.append((at, 33, 86, place(1, goes + start & 0xFFFF, at + start)[0]))
+    return bytes(mine), out
 
 
 def tables_of(code, fixups):
@@ -119,9 +192,13 @@ def tables_of(code, fixups):
     return sorted(set(starts))
 
 
-def write(obj):
-    """the code text of an object file with one function"""
-    code, fixups = code_of(obj)
+def write(obj, part=None, place=lambda segment, word, at: ((segment, word), 0), told=None):
+    """the code text of a function of an object file: the one from part[0] to part[1], or the last with a name.
+    place(segment, word, at): (what is there in this file, whatever names it, and how far the word is from it), at is where the code names it; told gets {name in the
+    text: what it is}, of an external ("E", its name)"""
+    code, fixups = code_of(obj, told is not None)
+    if part or max(publics_of(obj), default=0):
+        code, fixups = part_of(code, fixups, *(part or (max(publics_of(obj)), len(code))), place)
     lines, order = ["code version=1", "bytes " + code.hex()], []
     for at, where, how, *rest in sorted(fixups):
         name = rest[0]
@@ -130,11 +207,13 @@ def write(obj):
             continue
         if how & 0xB != 2:
             raise Unread("a fixup that is not to an external")
-        if isinstance(name, int):
+        if not isinstance(name, str):
             if name not in order:
                 order.append(name)
             name = f"s{order.index(name) + 1}"
         lines.append(" ".join(map(str, ("fixup", at, where, how, name, *rest[1:]))))
+    if told is not None:
+        told.update((f"s{n}", key) for n, key in enumerate(order, 1))
     return "\n".join(lines) + "\n"
 
 
@@ -208,7 +287,7 @@ class Code:
             return "segment", ("symbol", *value[1:])
         return ("offset", value) if isinstance(value, tuple) else ("number", value)
 
-    segment = ()
+    segment, told = (), None                     # told: the near calls without a fixup, for calls_of
 
     def next(self):
         """(name, operands), or (jump, where it goes)"""
@@ -290,7 +369,9 @@ class Code:
             if self.at in self.fixups:
                 return "call", (("code", self.word()),)
             place = self.near(False)
-            if place:
+            if self.told is not None:
+                self.told.append((self.at - 2, place))
+            elif place:
                 raise Unread("a call to another place of the code")
             return "call", SELF
         if op == 0xE2:
@@ -378,7 +459,18 @@ def listing(text, far=False):
         found.append((at, *reader.next(), reader.at))
     # `je $+5; jmp near X` is what SHRINK_JUMPS_AND_EMIT writes for `jne X` when X is too far
     aimed = [what for _, name, what, _ in found if name == "jmp" or name in INVERSE]
-    lines, jumps, many, starts, n = [], {}, {}, {}, 0
+    lines, jumps, many, starts, n, defined = [], {}, {}, {}, 0, set()
+
+    def near_function(n):
+        """the function whose offset goes with a segment: the nearest one named, which goes to memory before it and elsewhere behind"""
+        first = 1 if found[n][2][0][0] == "memory" else -1
+        for m in sorted(range(max(0, n - 6), min(len(found), n + 7)), key=lambda m: (abs(m - n), first * m)):
+            for part in found[m][2] if isinstance(found[m][2], tuple) else ():
+                if part[0] == "offset" and part[1][1] in functions:
+                    return part[1][1]
+        raise Unread("CS, and no function that it is of")
+
+    functions = {fixup[1] for fixup in fixups.values() if fixup[4]}
     while n < len(found):
         at, name, what, after = found[n]
         starts[at] = len(lines)
@@ -395,11 +487,25 @@ def listing(text, far=False):
         if name == "push" and what == (("register", CS),) and n + 1 < len(found) and found[n + 1][1:3] == ("call", SELF):
             n += 1                              # a far call to what is in the same segment: to itself
             name, what = "callf", SELF
+        elif name == "push" and what == (("register", CS),) and n + 1 < len(found) and found[n + 1][1] == "call" and \
+                found[n + 1][2][0][0] == "code" and code[found[n + 1][0]] == 0xE8:
+            n += 1                              # to one that is defined before
+            name, what = "callf", found[n][2]
+            defined.add(what[0][1][1])
         if isinstance(what, int):
             jumps[len(lines)] = what
             what = None
         if name in ("jumptable", "scantable"):
             many[len(lines)] = what
+        elif isinstance(what, tuple) and ("register", CS) in what:      # the segment of one that is defined before
+            one = near_function(n)
+            defined.add(one)
+            segment = "segment", ("symbol", one, 0)
+            if name == "push":
+                lines.append(("mov_w", (("register", 0), segment)))
+                what = (("register", 0),)
+            else:
+                what = tuple(segment if part == ("register", CS) else part for part in what)
         lines.append((name, what))
         n += 1
     starts[end] = len(lines)
@@ -407,11 +513,15 @@ def listing(text, far=False):
         raise Unread("a jump into an instruction")
     shown = visible.Listing.__new__(visible.Listing)
     shown.symbols, shown.function = {}, "self"
+    if defined:                                 # the segment from CS shows a name before its fixup: the numbers are those of the text
+        shown.symbols = {fixup[1]: int(fixup[1][1:]) for _, fixup in sorted(fixups.items()) if fixup[1][0] == "s" and fixup[1][1:].isdigit()}
     out = visible.render(frame, lines, {line: starts[place] for line, place in jumps.items()}, shown.show,
                          {line: [(value, starts[place]) for value, place in table] for line, table in many.items()}).split("\n")
-    functions = sorted({shown.symbols[fixup[1]] for fixup in fixups.values() if fixup[4] and fixup[1] in shown.symbols})
+    functions = sorted({shown.symbols[one] for one in functions if one in shown.symbols})
     if functions:
         out[1] += " functions=" + ",".join(f"s{number}" for number in functions)
+    if defined:
+        out[1] += " defined=" + ",".join(f"s{number}" for number in sorted(shown.symbols[one] for one in defined))
     return "\n".join(out)
 
 

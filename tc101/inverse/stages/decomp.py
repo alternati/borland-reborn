@@ -1862,7 +1862,8 @@ def write(state, about, loose=0, marks=False, large=False, optimized=False, fast
                         known[k], = got
                     elif one == TYPES["c"] and TYPES["b"] in got:       # x - 1 of it is x + 255 and no DEC
                         known[k] = TYPES["b"]
-                outside.append(f"extern {TYPES[reader.returns.get(v, 'i')]} {name}({', '.join(known)});")
+                gives = TYPES[reader.returns.get(v, 'i')]
+                outside.append(undo.empty(f"{gives} {name}", known) if name in about.defined else f"extern {gives} {name}({', '.join(known)});")
         else:
             outside.append(f"extern {f'char {name}[]' if reader.whole(v) else declared};")
     kind = "char" if reader.byte else TYPES[reader.returns[0]] if 0 in reader.returns else about.returns

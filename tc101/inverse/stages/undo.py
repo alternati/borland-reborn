@@ -102,6 +102,7 @@ class Line:
         self.value, self.default, self.temp, self.unsigned = 0, False, None, False      # switches.py
         self.aside, self.kept = False, set()    # the push of an address that comes back; who has a segment here (pairs.py)
         self.moved = False                          # see put_back
+        self.late = False                           # a push of a far pointer that was made before its segment went
         self.data, self.struct = False, 0           # the push of an address in DS or SS; of a struct there, its bytes (structs.py)
         self.dropped = False                        # a load that is not in the code, but was before the passes
         self.valued = False                         # a load that is a part of the op before it (crossing.py)
@@ -652,7 +653,7 @@ def divided(blocks, objects, size=0):
             new = Line(f"{line.name}_{line.size}", [changed(line, operand) for operand in line.operands])
             new.repeat, new.extra, new.wide, new.how, new.kind = line.repeat, line.extra, line.wide, line.how, line.kind
             new.value, new.default, new.temp, new.near = line.value, line.default, line.temp, line.near
-            new.unsigned, new.aside, new.kept = line.unsigned, line.aside, line.kept
+            new.unsigned, new.aside, new.kept, new.late = line.unsigned, line.aside, line.kept, line.late
             new.number, new.data, new.struct, new.valued = line.number, line.data, line.struct, line.valued
             out[-1].append(new)
     return out
@@ -2203,6 +2204,7 @@ class Reader:
         node = self.operand(operand, "d" if size == "d" else "w")
         node.copy = self.through(node, operand)     # what it is if a call takes it
         node.half = size == "w" and self.low(node) is not node      # only its low word, if a call takes it
+        node.late = line.late
         self.pushed_at[id(node)] = self.time
         web = None
         if isinstance(operand, Reg) and not self.is_var_register(operand):
@@ -2731,12 +2733,19 @@ def plain_need(node):
     return max(right, left, own, min(right + own_need(kids[0]), left + own_need(kids[1])))
 
 
+def empty(name, types):
+    """a definition of a function for the sake of those that call it: with far code TCC makes `push cs` and a near call to what it has
+    already in the file"""
+    return f"{name}({', '.join(one if one == '...' else f'{one} p{n}' for n, one in enumerate(types))}) {{ }}"
+
+
 class About:
     """what the C says and the state does not hold: sizes, of each array in the frame, by its number in the table;
     prototypes, the types of the arguments of a function, when one is a char, by its number too; returns, the type;
     loops, with -G, what each is (weights.py), by the number of its label"""
     def __init__(self, sizes=(), prototypes=(), returns="int"):
         self.sizes, self.prototypes, self.returns, self.loops = dict(sizes), dict(prototypes), returns, {}
+        self.defined = set()                    # the names of the functions that have to be defined before this one
         self.nothing = "void"                   # what stands for the parameters when none is seen
 
 
@@ -2755,6 +2764,7 @@ class Writer:
         self.large, self.far_code = reader.frame["large"], reader.frame["code"]
         self.about = About()
         self.functions = reader.frame.get("functions", "").split(",")       # those whose address is taken
+        self.defined = reader.frame.get("defined", "").split(",")           # those defined before in the same file
 
     # ---- ops (codenode.c)
     def new(self, name, flags=0, left=0, right=0):
@@ -3135,7 +3145,7 @@ class Writer:
                 self.high[self.ops[-1].fields["left"]] = len(self.ops) - 3
                 pushes.insert(0, len(self.ops) - 1)
                 continue
-            near = argument.size == "d" and of_address(argument)
+            near = argument.size == "d" and of_address(argument) and not getattr(argument, "late", False)
             if near:                            # and its segment, when more is added to it
                 self.new("PUSH_W", 0, self.segment(argument))
                 pushed = len(self.ops) - 2
@@ -3475,7 +3485,9 @@ class Writer:
                 body.append(f"    L{name[2:-1]} {sign}= L{name[2:-1]};")
             elif kind == 18:
                 known = self.prototypes.get("s" + name[1:]) or []
-                lines.append(f"extern int {name}({', '.join(known)});")
+                if "s" + name[1:] in self.defined:
+                    self.about.defined.add(name)
+                lines.append(empty(f"int {name}", known) if name in self.about.defined else f"extern int {name}({', '.join(known)});")
                 body.append(f"    {name}({', '.join('0' for kind in known if kind != '...')});")
             elif kind == 17:
                 lines.append(f"extern {'char' if byte else 'int'} {name}[];")

@@ -234,6 +234,11 @@ class Pairs:
 
     def argument(self, b, i):
         """push ds, and then the low word"""
+        block = self.blocks[b]
+        if 0 < i < len(block) - 1:
+            made, low = block[i - 1], block[i + 1]
+            if low.name == "push" and is_reg(low.operands[0], AX) and not made.out and made.name in ("add", "sub", "inc", "dec") and is_reg(made.operands[0], AX):
+                low.late = True                 # the whole pointer was made before (cgcall.c:145)
         for line in self.blocks[b][i + 1:]:
             if line.name == "push" and not line.out:
                 line.size, self.blocks[b][i].out = "d", True
