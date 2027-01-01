@@ -193,7 +193,8 @@ class Switches:
         table = None if first else self.jumps(b)
         if table:
             lines, line, cases, default, n = table
-            if lines or number_of(line.operands[0]) != register:
+            copied = [(one.name, *map(number_of, one.operands)) for one in lines] == [("mov", self.bx, register)]   # its index is in BX
+            if not copied and (lines or number_of(line.operands[0]) != register):
                 return None
             self.extra |= line.extra
             return cases, default, n
@@ -232,7 +233,10 @@ class Switches:
             n += 1
         if len(cases) < self.least:
             return None
-        if default is None or not self.optimized and min(default, *(target for _, target in cases)) != n:  # its body comes next
+        if default is None:
+            return None
+        body = min(default, *(target for _, target in cases))
+        if not self.optimized and body != n and not (body == n + 1 and self.only(n)):   # its body comes next, or what nobody reaches: switch (x) { break; case 1:
             return None
         lines = self.blocks[b][:-2]
         self.doubt |= len(cases) == 1 and found[3] is not None

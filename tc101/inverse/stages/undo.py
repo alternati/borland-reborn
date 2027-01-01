@@ -30,6 +30,7 @@ import longs
 import pairs
 import repair
 import stackcheck
+import structs
 import switches
 import tails
 import unused
@@ -101,6 +102,7 @@ class Line:
         self.value, self.default, self.temp, self.unsigned = 0, False, None, False      # switches.py
         self.aside, self.kept = False, set()    # the push of an address that comes back; who has a segment here (pairs.py)
         self.moved = False                          # see put_back
+        self.data, self.struct = False, 0           # the push of an address in DS or SS; of a struct there, its bytes (structs.py)
         self.dropped = False                        # a load that is not in the code, but was before the passes
         self.led = False                            # who went to this jump was led on (tails.py)
         self.number = None                          # which line of the listing it is
@@ -247,7 +249,7 @@ def alone(blocks):
     return whole, apart
 
 
-def read(text, optimized=False, ints=False, data=None, wide=None, least=1, other=False, fast=False):
+def read(text, optimized=False, ints=False, data=None, wide=None, least=1, other=False, fast=False, gives=False):
     """the frame and the blocks, each a list of Line; a jump's operand is a block's index.  ints: no two words are a long;
     data: the pointers to data are far, or None if they are as the code is (-ms and -ml)"""
     frame, blocks = {}, []
@@ -294,19 +296,23 @@ def read(text, optimized=False, ints=False, data=None, wide=None, least=1, other
             blocks[-2].append(Line("jmp", [len(blocks) - 1]))
         unfolded(blocks)
     respilled(blocks)
+    copied = structs.run(blocks, Line, frame["large"])
     found = longs.Longs(blocks, Line, Reg)
+    found.known |= copied
     carry = any(line.name in ("adc", "sbb", "rcl", "rcr") and not found.borrow(line)
                 or line.name in ("call", "callf") and longs.helper(line.operands[0]) for block in blocks for line in block)
     if wide:                                    # what the calls to itself say
         found.known |= wide[0]
         found.gives = wide[1]
+    found.gives = found.gives or gives
     if not ints:
         blocks = found.run()
+    frame["gives"] = found.maybe                # nothing proves that it gives one
     frame["either"] = not carry and bool(found.known or found.dropped)     # nothing proves that they are longs
     # the frame places of longs and of far pointers: their bytes
     frame["known"] = {place: 4 for registers, _, place in found.known if registers == ("bp",)}
     if frame["large"]:
-        places, found = found.known, pairs.Pairs(blocks, Line)
+        places, found = found.known | copied, pairs.Pairs(blocks, Line)
         found.known |= places
         if fast and "di" not in frame["saved"]:
             found.known |= only_stepped(blocks)
@@ -314,7 +320,7 @@ def read(text, optimized=False, ints=False, data=None, wide=None, least=1, other
         frame["known"].update({place: 4 for registers, _, place in found.known if registers == ("bp",)})
     if not wide and not ints:
         more = {place for place in passed_to(blocks, frame["first"], frame["known"]) if place[0] != ("bp",) or place[2] not in frame["known"]}
-        gives = any(line.name in ("call", "callf") and line.size == "d" and line.operands[0] == ("symbol", "self", 0)
+        gives = gives or any(line.name in ("call", "callf") and line.size == "d" and line.operands[0] == ("symbol", "self", 0)
                     for block in blocks for line in block)
         if more or gives and not any(line.name == "long" for block in blocks for line in block[-2:-1]):
             return read(text, optimized, ints, data, (more, gives), least, other, fast)
@@ -511,12 +517,55 @@ def small_parts(start, end, begins, direct, inside, bottom):
     return ways.get(end, ((start, end),))
 
 
+def struct_sizes(blocks):
+    """the places of the frame that are copied or passed as structs, and how many bytes they have"""
+    out = {}
+    for block in blocks:
+        for i, line in enumerate(block):
+            ends = structs.pushes(block, i, 2) if line.name == "copy" else [i] if line.struct else []
+            for end in ends:
+                where = block[end].operands[0]
+                made = next((one for one in reversed(block[:end]) if one.operands and isinstance(where, Reg) and isinstance(one.operands[0], Reg)
+                             and one.operands[0].home == where.home), None)
+                if block[end].data and made and made.name == "lea" and made.operands[1].registers == ("bp",):
+                    size = (line.struct or line.operands[0]) + 1 & ~1
+                    out[made.operands[1].place] = max(size, out.get(made.operands[1].place, 0))
+    return out
+
+
+def above_holes(blocks, size, frame, addressed):
+    """Bytes of the frame that no line reads or writes are of a struct or an array.  All those of more than 10 bytes go below the rest
+    (cgdriver.c:60), and one array can be all of them, from the bottom up to above the highest hole.  That place, and the next ones"""
+    used = {place + n for place in frame["known"] for n in range(4)}
+    starts = set(frame["known"])
+    for block in blocks:
+        for line in block:
+            places = [operand.place for operand in line.operands if isinstance(operand, Mem) and operand.registers == ("bp",) and line.name != "lea"]
+            if line.temp and line.temp[0] == "frame":   # what a switch looks for in a table
+                places.append(line.temp[1])
+            starts.update(places)
+            used.update(place + n for place in places for n in range({"b": 1, "w": 2}.get(line.size, 4)))
+    top = 0
+    while top > -size:
+        low = top
+        while low > -size and low - 1 not in used:
+            low -= 1
+        if top - low > 2 or top - low == 2 and low not in addressed:
+            return [top - low > 2, top, *sorted(place for place in {*starts, *addressed, 0} if top < place <= 0)[:3]]
+        top = low - 1
+    return []
+
+
 def layouts(blocks, size, frame):
     """the ways to divide the frame into objects, variables that are never in a register because their address is
     taken (codenode.c:105, the 4 of 34h) or because they are arrays (regvars.c:229); the plainest first.  Each is
     a list of (base, end); what is read or written in an object is a part of it, and the rest are variables"""
     addressed, direct, beyond = seen_in(blocks, frame)
-    parameters = [(place & ~1, (place & ~1) + (4 if place & ~1 in frame["known"] else 2)) for place in sorted({place & ~1 for place in addressed if place >= frame["first"]})]
+    if size:                                    # a[i - 1] of the lowest array is below the frame
+        addressed = {max(place, -size) for place in addressed}
+    copied = struct_sizes(blocks)
+    parameters = [(place & ~1, (place & ~1) + (4 if place & ~1 in frame["known"] else copied.get(place, 2))) for place in sorted({place & ~1 for place in addressed if place >= frame["first"]})]
+    parameters = [(start, end) for start, end in parameters if not any(one < start < other for one, other in parameters)]
     # a long variable is never at an odd place (ASSIGN_LOCAL_OFFSETS, frame.c:93): that is a member of a struct, as in struct { char c; long l; }
     inner = sorted({*(place for place in addressed if place < 0), *(place for place in frame["known"] if place < 0 and place & 1)})
     between = sorted(place for place in frame["known"] if place < 0 and place not in inner)
@@ -545,8 +594,16 @@ def layouts(blocks, size, frame):
                 gaps = [(start, end) for start, end in zip([-size, *(place + extent[place] for place in sorted(single))], [*sorted(single), beyond]) if start < end]
                 out.append([gap for gap in gaps if any(gap[0] <= place < gap[1] for place in {*addressed, *direct})])
     seen = []
+    halved = sorted({operand.place - n for block in blocks for line in block if line.size in ("w", "b") and line.name != "lea" for operand in line.operands
+                     if isinstance(operand, Mem) and operand.registers == ("bp",) for n in (2, 3) if operand.place - n in frame["known"]})
     if single:
         out = [objects for objects in out if not any(start <= place < end for place in frame["alone"] for start, end in objects if place not in inner)] or out
+    tops = above_holes(blocks, size, frame, addressed) if not beyond else []
+    if tops:                                    # a struct of which only some members are used
+        rest = lambda top: [(-size, top)] + [(place, place + 1) for place in inner if place >= top]
+        sure, *tops = tops                      # two bytes may be an int that nobody uses
+        out[0 if sure else 1:0 if sure else 1] = [rest(top) for top in tops[:1]] if sure or len(out) > 1 else []
+        out[-1:-1] = [rest(top) for top in tops if rest(top) not in out]        # the last one is looked at with more care (answer)
     for one, other in frame["apart"]:
         cut = max(one, other)
         out = [[part for start, end in objects for part in ([(start, cut), (cut, end)] if start <= min(one, other) and cut < end else [(start, end)])]
@@ -556,17 +613,22 @@ def layouts(blocks, size, frame):
         if objects not in seen:
             seen.append(objects)
             yield objects + parameters
+            if halved and len(seen) == 1:       # two ints that are also copied as one
+                yield [part for part in objects + parameters if not any(start <= part[0] < start + 4 for start in halved)] + [(start, start + 4) for start in halved]
 
 
 class Divided(list):
     extent = {}                                 # the bytes of each object, by its base
 
 
-def divided(blocks, objects):
+def divided(blocks, objects, size=0):
     """the blocks, with what is in an object as if it had a symbol: ("object", base)"""
+    lowest = min((base for base, _ in objects if base < 0), default=0)
+    lowest = lowest if lowest == -size else None
+
     def place_in(place):
         for base, end in objects:
-            if base <= place < end:
+            if base <= place < end or place < base == lowest:
                 return ("object", base), place - base
         return None
 
@@ -589,7 +651,7 @@ def divided(blocks, objects):
             new.repeat, new.extra, new.wide, new.how, new.kind = line.repeat, line.extra, line.wide, line.how, line.kind
             new.value, new.default, new.temp, new.near = line.value, line.default, line.temp, line.near
             new.unsigned, new.aside, new.kept = line.unsigned, line.aside, line.kept
-            new.number = line.number
+            new.number, new.data, new.struct = line.number, line.data, line.struct
             out[-1].append(new)
     return out
 
@@ -781,6 +843,8 @@ def effects(line, returns):
         uses.add(AX), defs.add(AX), lost.add(DX)
     elif name == "cwd":
         uses.add(AX), defs.add(DX)
+    elif name == "copy":
+        lost.add(CX)
     elif name == "helper":
         uses |= set(regs)
         defs.add(AX)
@@ -1439,6 +1503,8 @@ class Reader:
         condition = items[start:depth_arm + 1]
         one = items[depth_arm + 1:other - 1]
         two = items[other + 1:]
+        if any(isinstance(item, Jump) for item in two):     # an if: no expression has one
+            raise IsVariable(first.web)
         self.assigned(first, one)
         self.assigned(second, two)
         for held, items_ in (first, one), (second, two):
@@ -1910,6 +1976,8 @@ class Reader:
         if held is None or held.node is not value or not held.loaded or value.kind not in ("VAR", "IND") \
                 or value.size != "w" or only and held.key[0] != only:
             return value
+        if held.key[0] == "r" and sum(not self.blocks[b][i].jump for b, i in self.webs.uses_of.get(held.web, ())) > 1:      # p->n = q->n = x: the register goes on to the other
+            return value
         if self.frame["point"] != "O":          # a variable in BX, CX or DX was in memory then (regvars.c:220)
             seen = value.kind == "VAR" and value.place[0] == "register" and value.place[1] not in (SI, DI)
             return value if seen else Node("SHL", "w", value, Node("CONST", "b", value=0))
@@ -1986,6 +2054,17 @@ class Reader:
             line = self.blocks[b][at]
             if any(isinstance(operand, Mem) and "bx" in operand.registers for operand in line.operands):
                 return True
+            if line.name == "push":             # it waits there while another address is in BX
+                depth = 1
+                while depth:
+                    at += 1
+                    if at == len(self.blocks[b]) or self.blocks[b][at].name in ("call", "callf"):
+                        return False
+                    depth += {"push": 1, "pop": -1}.get(self.blocks[b][at].name, 0)
+                line = self.blocks[b][at]
+                if getattr(line.operands[0], "home", None) != BX:
+                    return False
+                continue
             if line.name not in ("sub", "add", "shl", "and", "or", "xor", "neg", "not") or getattr(line.operands[0], "home", None) != BX:
                 return False
 
@@ -2007,7 +2086,7 @@ class Reader:
     def carry(self, target, source):
         """a move of the allocator's: the value goes on in another register"""
         old = self.held.get(source.home)
-        if old and old.moved_from is not None:
+        if old and old.moved_from is not None and not self.comes_back(source.home):
             raise IsVariable(old.blame(source.home))    # moved once already: the first move was an assignment
         chained = old is not None and old.again
         node = self.value_of(source, required=True, carried=True)
@@ -2018,6 +2097,12 @@ class Reader:
         held.source, held.chained = old.web, chained
         held.key = old.key
         held.moved_from = held.source_home = source.home
+
+    def comes_back(self, home):
+        """a value that waited on the stack comes back to this register right after the instruction: what was in it had to go to another
+        (regalloc.c:140), once for each word of a long"""
+        after = self.blocks[self.b][self.i + 1:self.i + 2]
+        return bool(after) and after[0].name == "pop" and isinstance(after[0].operands[0], Reg) and after[0].operands[0].home == home
 
     def clear_high(self, target, source):
         if source != 0:
@@ -2119,7 +2204,27 @@ class Reader:
         web = None
         if isinstance(operand, Reg) and not self.is_var_register(operand):
             web = self.held[operand.home]
+        if line.data or line.struct:
+            node = getattr(node, "copy", node)
+            if line.data and node.kind == "ADDR":
+                node.size = "d"
+            elif line.data:
+                node = Node("FAR", "d", node)
+            if line.struct:
+                node = Node("STRUCT", "w", node, value=line.struct)
+            self.pushed_at[id(node)] = self.time
         self.stack.append((node, web, self.time))
+
+    def do_copy(self, line, size, count):
+        """x = y of two structs: both addresses were pushed (cgexpr.c:876)"""
+        if len(self.stack) < 2:
+            raise Unread("a copy of nothing")
+        (to, _, time), (from_, _, _) = self.stack[-2:]
+        del self.stack[-2:]
+        if to.size != "d" or from_.size != "d":
+            raise Unread("a copy that takes half a far pointer")
+        from_.before = self.said(time) + from_.before
+        self.root(Node("COPY", "w", to, from_, value=count))
 
     def do_pop(self, line, size, target):
         if not self.stack:
@@ -2194,13 +2299,17 @@ class Reader:
 
     @staticmethod
     def words(node):
-        return 1 + (node.size == "d" and not getattr(node, "half", False))
+        return (node.value + 1) // 2 if node.kind == "STRUCT" else 1 + (node.size == "d" and not getattr(node, "half", False))
 
     do_callf = do_call
 
     def do_unused(self, line, size, operand):
         """the end of a ?: that is a statement (unused.py)"""
         self.root(self.value_of(operand, required=True))
+
+    def do_nothing(self, line, size, operand):
+        """a statement without code: `0;` (tails.py)"""
+        self.root(Node("CONST", "w", value=0))
 
     def do_null(self, line, size, operand):
         """if (p): the two words with OR"""
@@ -2405,12 +2514,16 @@ class Reader:
                 source = self.operand(second, "b", required=True)
             else:
                 source = self.operand(second, size)
+                size = "w" if size == "d" else size     # an int and then a far pointer (pairs.py)
                 if name in ("and", "or", "xor"):
                     source = self.nought(source)
                 if size == "w":
                     source = self.through(source, second)
         old = self.held.get(first.home)
         value = self.value_of(Reg(first.home, size), required=True)
+        if value.size == "d" and (name in ("shl", "shr", "sar") or name in ("and", "or", "xor") and not self.goes_on(first.home)):
+            # no far pointer has such an op: it is the low word of a long
+            value = Node("LOW", "w", value)
         self.comma(value, source)
         if value.kind == "LOW" or value.size == "d":
             whole = value.kids[0] if value.kind == "LOW" else value
@@ -2551,7 +2664,7 @@ def own_need(node):
     kind, word = node.kind, node.size != "b"
     if kind in ("VAR", "CONST", "ADDR"):
         return int(in_frame(node))
-    if kind == "CALL":
+    if kind in ("CALL", "COPY", "STRUCT"):
         return 5
     if kind == "OPSET" and node.op in ("SHL", "SHR", "SAR") or kind == "MULSET" \
             or kind in ("IMUL", "IDIV", "DIV", "SHL", "SHR", "SAR"):
@@ -2598,6 +2711,8 @@ def need_of_value(node, kids, own, leaf):
         return max([own] + [need(kid, leaf) for kid in kids])
     if len(kids) == 1:
         return max(own, need(kids[0], leaf))
+    if node.kind == "COPY":
+        return 5
     left, right = (need(kid, leaf) for kid in kids)
     if node.kind == "POST":
         left += own
@@ -2708,6 +2823,8 @@ class Writer:
         if node.size == "d" and node.kind not in ("IND", "JOIN", "CMP"):
             return self.gen_far(node)
         kind, size = node.kind, "_W" if node.size == "d" else "_" + node.size.upper()
+        if kind == "COPY":
+            return self.copy_struct(node)
         if kind == "LOW":
             return self.gen(node.kids[0])
         if kind == "UPPER":
@@ -2843,7 +2960,7 @@ class Writer:
             self.new("TO_AX_DX", 0, value, self.high[value])
             self.new("TO_BX_CX", 0, other, self.high[other])
         elif kind in ("LSHL", "LSAR", "LSHR"):
-            left, right = self.pair(*kids)
+            left, right = self.pair(*kids, back=hasattr(node, "back"))
             for name, low in (("TO_AX_DX", left), ("TO_CL", right))[::1 if left < right else -1]:
                 self.new(name, 0, low, self.high[low] if name == "TO_AX_DX" else 0)
         else:
@@ -2912,10 +3029,17 @@ class Writer:
             return self.both(self.leaf("ADDR_OFF", self.owner(node), node.offset), high)
         if kind == "CALL":
             return self.call(node)
+        if kind == "FAR":                       # a near address made far: DS or SS comes after it
+            low = self.gen(kids[0])
+            return self.both(low, self.segment(kids[0]))
         if kind == "NULL":
             low = self.gen(kids[0])
             return self.new("OR_W", 0, low, self.high[low])
         if kind == "SET":
+            place, value = kids                 # x >>= y too has the order of an assignment (EXPAND_COMPOUND_ASSIGN, exprmake.c:195)
+            if value.kind in ("LSHL", "LSAR", "LSHR") and value.kids[0].kind == place.kind and (
+                    place.kind != "VAR" or place.place == value.kids[0].place):
+                value.back = True
             left, right = self.pair(*kids, assignment=True)
             low = self.new("MOV_W", 2, left, right)
             return self.both(low, self.new("MOV_W", 2, self.high[left], self.high[right]))
@@ -2952,11 +3076,49 @@ class Writer:
         self.ops[left].flags &= ~4
         return result
 
+    def library(self, name, lost):
+        place = ("global", ("F_" if self.far_code else "N_") + name + "@")
+        self.leaf("CALL_FAR" if self.far_code else "CALL_NEAR", place, lost)
+        self.vars[place]["call"] = True
+
+    def copy_struct(self, node):
+        """GENERATE_STRUCT_ASSIGN (cgexpr.c:876)"""
+        self.constant("LOST_REGS", LOST)
+        for kid in node.kids:
+            value = self.place_of_struct(kid)
+            self.new("PUSH_W", 0, self.high[value])
+            self.new("PUSH_W", 0, value)
+        self.new("TO_BX_CX", 0, 0, self.constant("CONST_W", node.value))
+        self.library("scopy", 0x1040)
+        return self.constant("CALLEE_POPPED", 8)
+
+    def place_of_struct(self, node):
+        """a far pointer to it: of an address the offset is the first op"""
+        if node.kind != "ADDR":
+            return self.gen(node)
+        for said in node.before:
+            self.gen(said)
+        low = self.leaf("ADDR_OFF", self.owner(node), node.offset)
+        return self.both(low, self.segment(node) if in_frame(node) else self.leaf("ADDR_SEG", self.owner(node), 0))
+
+    def push_struct(self, node):
+        """PUSH_STRUCT_VALUE (cgexpr.c:856)"""
+        value = self.place_of_struct(node.kids[0])
+        self.new("TO_AX_DX", 0, value, self.high[value])
+        self.new("TO_BX_CX", 0, 0, self.constant("CONST_W", node.value))
+        self.library("spush", 0x1050)
+        return self.constant("CALLEE_POPPED", -node.value & 0xFFFF)
+
     def call(self, node):
         """cgcall.c:343-412: the last argument first, and then the pointer of a call through one (cgcall.c:209)"""
         self.constant("LOST_REGS", LOST)
         pushes, arguments = [], node.kids[:-1] if node.through else node.kids
         for argument in reversed(arguments):
+            if argument.kind == "STRUCT":
+                for said in argument.before:
+                    self.gen(said)
+                pushes.insert(0, self.push_struct(argument))
+                continue
             if argument.size == "d" and argument.kind == "ADDR":        # an address goes at once (cgcall.c:81)
                 self.new("PUSH_W", 0, self.segment(argument) if in_frame(argument) else self.leaf("ADDR_SEG", self.owner(argument), 0))
                 self.new("PUSH_W", 0, self.leaf("ADDR_OFF", self.owner(argument), argument.offset))
@@ -2986,7 +3148,7 @@ class Writer:
         if node.size == "d":
             self.both(result, self.new("FROM_DX"))
         if arguments:
-            self.constant("ADD_SP", 2 * sum(1 + (argument.size == "d") for argument in arguments))
+            self.constant("ADD_SP", 2 * sum(map(self.reader.words, arguments)))
         return result
 
     def join(self, node):
@@ -3202,7 +3364,9 @@ class Writer:
                 if variable.memory and not variable.parameter:
                     byte = variable.size == 1
                 kind = (2 if entry["zx"] else 1) if byte else 6 if entry["zx"] else 5
-                if variable.memory and not variable.parameter and variable.size > 4:
+                if variable.parameter and variable.memory and variable.pieces[0].least > 4:
+                    kind, variable.size = ARRAY, variable.pieces[0].least       # a struct
+                elif variable.memory and not variable.parameter and variable.size > 4:
                     kind = ARRAY                # or a struct
                 elif entry.get("far") and not entry["offset"] or any(piece.alone == "d" and piece.bp > 0 for piece in variable.pieces):
                     kind = FAR if entry.get("address") else LONG_KIND
@@ -3268,24 +3432,34 @@ class Writer:
                     if value[:-2] in PUSHED or value in ("CBW", "MOV_W_B", "ADDR_OFF", "CONST_W", "VAR_W", "IND_W"):
                         raise Unread("the calls of a function do not agree")
                     push.code = self.code["PUSH_B"]
-        far = {n for pushes in calls for n, op in enumerate(pushes) if self.ops[op].fields["left"] in self.high}
+        whole = {n: -self.ops[op].fields["low"] & 0xFFFF for pushes in calls for n, op in enumerate(pushes) if "low" in self.ops[op].fields}
+        far = {n for pushes in calls for n, op in enumerate(pushes) if n not in whole and self.ops[op].fields["left"] in self.high}
         pair = "char far *" if self.large else "long"
-        return ["char" if n in chars else pair if n in far else "int" for n in range(least)] + ["..."] * (least != most)
+        return [f"struct s{whole[n]}" if n in whole else "char" if n in chars else pair if n in far else "int" for n in range(least)] + ["..."] * (least != most)
 
     def source(self):
         types = {1: "char", 2: "unsigned char", 5: "int", 6: "unsigned", LONG_KIND: "long", FAR: "char far *"}
         lines, body, parameters, inside = [], [], [], {}
+        sizes = {-op.fields["low"] & 0xFFFF for op in self.ops[1:] if op.code == self.code["CALLEE_POPPED"] and op.fields["low"] != 8}
+        sizes |= {self.about.sizes[n] for n, entry in enumerate(self.table, 1) if entry[1] == "param" and n in self.about.sizes}
+        lines += [f"struct s{size} {{ char c[{size}]; }};" for size in sorted(sizes)]
         for n, (name, what, kind, flags, byte, scope) in enumerate(self.table, 1):
             declared = ("register " if flags & 8 else "") + f"{types.get(kind)} {name}"
             if n in self.about.sizes:
-                declared = f"char {name}[{self.about.sizes[n]}]"
+                declared = f"struct s{self.about.sizes[n]} {name}" if what == "param" else f"char {name}[{self.about.sizes[n]}]"
             if what == "param":
                 parameters.append(declared)
             elif what == "local":
                 inside.setdefault(id(scope), []).append(declared + ";")
             elif what == "own":
                 body.append(f"    f({', '.join('0' for entry in self.table if entry[1] == 'param')});")
-            elif name[-1] == "@":               # the front end knows it once it has been used
+            elif name[2:] == "scopy@":          # the front end knows it once it has been used
+                lines += ["extern struct S { char c[3]; } SC;"]
+                body.append("    SC = SC;")
+            elif name[2:] == "spush@":
+                lines += ["extern struct P { char c[3]; } SP;", "extern int SF();"]
+                body.append("    SF(SP);")
+            elif name[-1] == "@":
                 sign, signed = HELPED[name[2:-1]]
                 lines += [f"extern {signed}long L{name[2:-1]};"]
                 body.append(f"    L{name[2:-1]} {sign}= L{name[2:-1]};")
@@ -3656,9 +3830,10 @@ class Function:
             whole = getattr(self.reader.blocks, "extent", {}).get(base, 1)      # a struct that starts with a far pointer has more
             pieces[-1].exact = self.reader.frame["known"].get(base, 0) if whole <= 4 else 0
             most = max((offset + {"b": 1, "w": 2, "d": 4}[size] for offset, size in parts), default=1)
+            most = max(most, whole if whole > 4 else 0)
             pieces[-1].least = min(most, -base) if base < 0 else most       # beyond BP is a[2] of int a[2]
             self.numbers += [(node, len(pieces) - 1) for _, node in uses]
-        self.parameters = {bp for piece in pieces if piece.bp for bp in range(piece.bp, piece.bp + max(piece.exact, 2), 2)}
+        self.parameters = {bp for piece in pieces if piece.bp for bp in range(piece.bp, piece.bp + max(piece.exact, piece.least, 2), 2)}
         bp, end = start, max([*self.parameters, *(bp + 1 for bp in passed)], default=2)
         while bp < end:
             if bp not in self.parameters:
@@ -3876,7 +4051,7 @@ def before_the_passes(text, fast=False, known=False, tries=tails.TRIES):
 LIKE = 8                                        # texts of what TCC gave, to find the one that is most like the text
 TRIES = 5000                                    # lines that are made to settle the tails of it
 SHORT = 250                                     # the lines of a listing for which so many are made; of a longer one, fewer
-UNDOING = 15                                    # what a line of each counts
+UNDOING = 15                                    # what a line of each counts, and more in a very long one
 READINGS, RUNS = 60, 12                         # how many are looked at, and how often TCC is asked
 LATER = 6                                       # and readings that are seldom right wait as long as one text and a half
 FIRST, LOOKS = 2, 2                             # the texts start one after another; after two looks each, the likeliest goes on alone
@@ -3938,10 +4113,12 @@ def answer(text, codes, matches=None, optimized=False, data=None, check=None, se
         waiting = [[number * FIRST, answers_of(text), number] for number, text in enumerate(texts)]
         waiting += [[number * FIRST + 0.5, answers_of(text, True), number] for number, text in enumerate(texts[:OTHER_WAYS])]
         waiting += [[number * FIRST + LATER + 0.6, answers_of(text, least=2), number] for number, text in enumerate(texts[:OTHER_WAYS])]
+        waiting_for_long = [[number * FIRST + 0.55, answers_of(text, gives=True), number] for number, text in enumerate(texts[:OTHER_WAYS])]
         for plain, other in zip(waiting, waiting[-OTHER_WAYS:] if len(texts) >= OTHER_WAYS else waiting[-len(texts):]):
             if says(texts[plain[2]], "doubt"):      # a test of a value with a far jump: seldom a switch of one case
                 plain[0], other[0] = other[0], plain[0]
         waiting += [[number * FIRST + LATER + 0.7, answers_of(text, other=True), number] for number, text in enumerate(texts[:OTHER_WAYS])]
+        waiting += waiting_for_long
         looked = {}                             # how many turns each has had
         order = {id(turn[1]): place for place, turn in enumerate(waiting)}
         while waiting:                          # by turns, for a wrong text can have many answers.  Each goes on until it
@@ -3958,13 +4135,13 @@ def answer(text, codes, matches=None, optimized=False, data=None, check=None, se
                 failures.append((order[id(turn[1])], error))
                 waiting.remove(turn)
 
-    def answers_of(text, words=False, least=1, other=False):
+    def answers_of(text, words=False, least=1, other=False, gives=False):
         # two words that are together may be two ints, and a switch of one case may be an if
-        if other and not says(text, "part") or least > 1 and not says(text, "single") or words and not says(text, "either"):
+        if gives and not says(text, "gives") or other and not says(text, "part") or least > 1 and not says(text, "single") or words and not says(text, "either"):
             return
-        frame, blocks = read(text, optimized, words, data, least=least, other=other, fast=fast)
+        frame, blocks = read(text, optimized, words, data, least=least, other=other, fast=fast, gives=gives)
         frame["fast"] = fast
-        if not words and least == 1 and not other:
+        if not words and least == 1 and not other and not gives:
             seen[text] = frame
         addressed, _, beyond = seen_in(blocks, frame)
         ways = list(layouts(blocks, int(frame["locals"]), frame))
@@ -3974,7 +4151,7 @@ def answer(text, codes, matches=None, optimized=False, data=None, check=None, se
         for number, way in enumerate(ways):
             left = work if way == [] or number + 1 == len(ways) and not whole else [OBJECTS]
             try:
-                found = Readings(frame, divided(blocks, way), codes, work, left)
+                found = Readings(frame, divided(blocks, way, int(frame["locals"])), codes, work, left)
                 found.text = text
                 all_.append(found)
                 for reading in found.first():
@@ -4016,7 +4193,7 @@ def answer(text, codes, matches=None, optimized=False, data=None, check=None, se
         if optimized and reading.got:           # compared as the text is, before the passes
             lines = len(reading.got.splitlines())
             several = min(LIKE, max(2, LIKE * SHORT // lines))
-            work[0] -= UNDOING * lines * several
+            work[0] -= UNDOING * lines * several * (1 + lines // SHORT)
             reading.got = min(itertools.islice(before_the_passes(reading.got, fast, known, TRIES), several), default=None,
                               key=lambda one: len(repair.differ(reading.source.text, one)))
         if runs == RUNS:

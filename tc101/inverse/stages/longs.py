@@ -47,6 +47,7 @@ class Longs:
         self.pairs = {}                         # (line, operand) -> its other word is known
         self.last = len(blocks) - 1
         self.gives = False              # it is known that the function gives a long or a far pointer
+        self.maybe = False              # it can be, from the last thing it does
         self.going = set()              # the lines whose pair is being looked for
 
     # ---- the flow of the words
@@ -485,8 +486,12 @@ class Longs:
                 if not above(other.operands[0], line.operands[0]):
                     continue
                 if any(not block[n].out and block[n].name == "mov" and not is_reg(other.operands[1], block[n].operands[0].number)
-                       for n in range(i + 1, j)):
-                    continue                    # another statement
+                       and not (is_reg(line.operands[1]) and is_reg(block[n].operands[1], line.operands[1].number)) for n in range(i + 1, j)):
+                    continue                    # another statement, and no copy of what is stored
+                one, two = line.operands[1], other.operands[1]
+                if is_reg(one) and is_reg(two, one.number) and not self.number(b, j, two) and self.use.get((b, i, one.home)) != self.use.get((b, j, one.home)) \
+                        and not any(at in self.pushed for at in self.use.get((b, j, one.home), ())):
+                    continue                    # the register had one and then the other: two members of a struct
                 sure = line.operands[0].key() not in self.known and "bx" not in line.operands[0].registers  # an int's is made again
                 if line.operands[1] == 0 and isinstance(line.operands[1], int) and is_reg(other.operands[1]):
                     made = self.use.get((b, j, other.operands[1].home), ())     # x = 0 is said before y is worked out
@@ -495,6 +500,11 @@ class Longs:
                 if self.number(b, i, line.operands[1]) and self.number(b, j, other.operands[1]) \
                         and line.operands[1].home != other.operands[1].home:        # x = y = 0: ints would have the number in one register
                     sure = False
+                made = self.use.get((b, j, DX), ()) if is_reg(other.operands[1], DX) and is_reg(line.operands[1], AX) else ()
+                if len(made) == 1 and max(made)[0] == b and max(made)[1] < i and self.number(b, j, other.operands[1]) and (
+                        not self.number(b, i, line.operands[1]) or any(self.blocks[n][m].size == "b" for n, m in self.use.get((b, i, AX), ()))):
+                    sure = False                # x = y of a y with no sign, and x is used again: else 0 would go straight to the high word
+                    self.noughts |= set(made)
                 if self.link(b, i, 1, j, 1, False, sure):
                     self.know(line.operands[0])
                     self.link(b, i, 1, j, 1)
@@ -533,18 +543,28 @@ class Longs:
             three = len(middle) == 1 and middle[0].jump and middle[0].name != "jmp"
             c = b + 1 + three
             lower = self.blocks[c] if c < self.last else []
-            if len(lower) != 2 or not lower[1].jump or lower[1].name == "jmp" or any(n in targets for n in range(b + 1, c + 1)):
+            # if (l != m) {}: with -O its jump to the next block is gone
+            alone = len(lower) in (1, 2) and lower[0].name in ("cmp", "or") and (len(lower) == 1 or lower[1].name == "jmp")
+            if not alone and (len(lower) != 2 or not lower[1].jump or lower[1].name == "jmp") or any(n in targets for n in range(b + 1, c + 1)):
                 continue
             high, low = self.zero(block[-2]), self.zero(lower[0])
             if not high or not low:
                 continue
-            to, after, first = lower[1].operands[0], c + 1, block[-1]
-            if three:
+            # with -O the jumps were led past a block with only a jump (jumpopt.c:148)
+            to, after, first = alone or self.led(lower[1].operands[0]), self.led(lower[1].operands[0] if alone and len(lower) > 1 else c + 1), block[-1]
+            went = self.led(first.operands[0])
+            if alone and three:
+                if len(lower) > 1 or went != after or self.led(middle[0].operands[0]) != after:
+                    continue
+                name = next((name for names, name in THREE.items() if names[:2] == (first.name, middle[0].name)), None)
+            elif alone:
+                name = first.name in ("je", "jne") and went == after
+            elif three:
                 name = THREE.get((first.name, middle[0].name, lower[1].name))
-                if first.operands[0] != to or middle[0].operands[0] != after:
+                if went != to or self.led(middle[0].operands[0]) != after:
                     continue
             else:
-                name = lower[1].name if first.name == "jne" and (lower[1].name, first.operands[0]) in (("je", after), ("jne", to)) else None
+                name = lower[1].name if first.name == "jne" and (lower[1].name, went) in (("je", after), ("jne", to)) else None
             if not name:
                 continue
             new = self.make("cmp", list(low))
@@ -552,9 +572,11 @@ class Longs:
             ends = (len(block) - 2, 0)          # where each word is read
             words = [(k, low[k], high[k]) for k in (0, 1)]
             made = is_mem(high[1]) and above(high[1], low[1]) and is_reg(high[0]) and self.use.get((b, len(block) - 2, high[0].home))
-            if made and len(made) == 1 and max(made)[0] == b and max(made)[1] == len(block) - 3 and block[-3].name == "xor":
+            widened = made and len(made) == 1 and max(made)[0] == b and block[max(made)[1]].name == "xor" and all(
+                line.name in ("mov", "les") and is_reg(line.operands[0], 4, 8, 9, 12) for line in block[max(made)[1] + 1:-2])     # the address of the other one
+            if widened:
                 self.know(low[1])               # a word with no sign and its 0, made for this
-            if not three and not any(self.halves(b, new, k, one, c, two, ends, False, True) for k, one, two in words) \
+            if not three and not widened and not any(self.halves(b, new, k, one, c, two, ends, False, True) for k, one, two in words) \
                     and not (is_mem(high[0]) and above(high[0], low[0])    # an int's test makes its own BX
                              and ({"bx", "si", "di"} & set(low[0].registers) or self.always(low[0]))):
                 continue
@@ -565,8 +587,20 @@ class Longs:
                 self.dropped |= {(b, len(block) - 2)}
                 if three:
                     middle[0].out = True
-                lower[0], lower[1].name = new, name
+                lower[0] = new
+                if alone and three:
+                    lower.append(self.make(name, [c + 1]))
+                elif not alone:
+                    lower[1].name = name
                 self.merged |= {b, b + 1} if three else {b}
+
+    def led(self, b):
+        """where a jump to this block comes out"""
+        seen = set()
+        while b < self.last and len(self.blocks[b]) == 1 and self.blocks[b][0].name == "jmp" and b not in seen:
+            seen.add(b)
+            b = self.blocks[b][0].operands[0]
+        return b
 
     def halves(self, b, new, k, low, c, high, ends, do=True, sure=False):
         if is_reg(low):                         # it is read in the other block, and what gave it is before this one's end
@@ -608,9 +642,15 @@ class Longs:
                         line.size = "d"
                         self.know(line.operands[1])
                         block[-2].name, block[-2].size, block[-2].operands = "null", "d", [low]
-            elif is_reg(low) and is_reg(high) and low.home != high.home and self.joined(b, block[-2], 0, low, i, high, i, False, True):
+            elif is_reg(low) and is_reg(high) and low.home != high.home and self.joined(
+                    b, block[-2], 0, low, i, high, i, False, not self.of_zero(b, i, high.home)):
                 self.joined(b, block[-2], 0, low, i, high, i)
                 block[-2].name, block[-2].size, block[-2].operands = "null", "d", [low]
+
+    def of_zero(self, b, i, r):
+        """the register read there has the 0 above a word with no sign, which went to memory as a long (stored)"""
+        made = self.use.get((b, i, r), ())
+        return bool(made) and set(made) <= self.noughts
 
     def returned(self):
         """DX:AX at the end: DX was given something that nobody reads"""
@@ -632,20 +672,27 @@ class Longs:
                 ends.pop()                      # a statement took it, and this is no return
                 continue
             own = [self.blocks[at[0]][at[1]] for at in high]
+            if len(high) == 1 and own[0].name == "cwd" and (self.used.get((*max(high), AX), set()) - {(b, i)} if low == high else low != self.use.get((*max(high), AX))):
+                ends.pop()                      # (int)(z >> 16), and then AX got what is returned
+                continue
             free = not any(self.used.get((*at, DX)) for at in high)
             if [line.kind for line in own] in (["LMUL"], ["LSHL"]) and high == low:
                 if not free:
                     ends.pop()                      # z *= e; is a statement, and says nothing of a return
                     continue
                 sure = True                     # an int's would be done with ints
-            elif free and self.joined(b, new, 1, new.operands[1], i, ends[-1][3], i, False):
+            elif (free or set(high) <= self.noughts and all(self.blocks[n][m].name == "mov" for at in high for n, m in self.used[(*at, DX)])
+                  ) and self.joined(b, new, 1, new.operands[1], i, ends[-1][3], i, False):
                 claimed = self.claims(b, i, DX, False)
+                sure = sure or set(high) <= self.noughts
                 if any(line.name in ("call", "callf", "idiv", "div", "imul", "helper") for line in own) or any(at[0] != b for at in high):
                     sure = sure or claimed == "pair" and any(line.name in ("mov", "xor") for line in own)    # the arms of a ?:
                     continue
                 sure = sure or claimed == "pair" or max(low)[0] == b and all(
                     line.name in ("mov", "xor", "pop") for line in self.blocks[b][min(min(high)[1], min(low)[1]) + 1:i])
-        if not sure:
+        if not sure:                            # return l / 10; or return (int)(l / 10);
+            self.maybe = any(line.kind in ("LDIV", "LUDIV", "LMOD", "LUMOD") for b, _, i, _ in ends
+                             for line in (self.blocks[n][m] for n, m in self.use[b, i, DX]) if self.use[b, i, AX] == self.use[b, i, DX])
             return
         for b, new, i, high in ends:
             if self.joined(b, new, 1, new.operands[1], i, high, i, False):
@@ -697,6 +744,7 @@ class Longs:
 
     # ---- all of it
     def run(self):
+        self.noughts = set()
         self.arms, self.merged, self.asked = [], set(), set()      # asked: the high words that somebody takes as one
         self.flow()
         self.carried()

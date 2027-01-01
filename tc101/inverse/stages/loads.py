@@ -137,6 +137,7 @@ class Webs:
                         into[c][r] |= d
                         if c not in work:
                             work.append(c)
+        self.out = []                                       # what each block leaves to the next one
         for b in range(count):
             now = dict(into[b])
             for i, line in enumerate(blocks[b]):
@@ -150,6 +151,7 @@ class Webs:
                     now[r] = {(b, i, r, "new")}
                     if r in needs and line.kind not in ("mov", "lea", "imul", "idiv", "div", "xchg", "cbw", "cwd"):
                         self.join((b, i, r), (b, i, r, "new"))          # the old value changed
+            self.out.append(now)
 
         self.into, self.blocks, self.unread = into, blocks, None
         for b in range(count):                              # who reads what came with the block
@@ -202,6 +204,7 @@ class Registers:
         self.points = set()         # it was read as an address since then
         self.word = None            # where the instruction before stored
         self.spare = {}             # SI or DI with a far pointer for a moment, while BX has another: its place
+        self.through = set()        # the last store of this one went where a pointer points
         self.stepped = {}           # x++ after the register held x: (what it held, where the instruction is)
 
     def stored(self, place, at=None):
@@ -234,6 +237,7 @@ class Registers:
 
     def makes(self, register, held=None):
         self.use[register] = FRESH
+        self.through.discard(register)
         self.address.pop(register, None)
         self.points.discard(register)
         self.made[register] = self.time
@@ -287,6 +291,7 @@ class Registers:
                     del self.holds[r]                       # the second word of a long is a store to all of it
             self.stored(None if inside(target) else target, at if kind in ("inc", "dec", "add", "sub") else None)
             self.statement(value)
+            (self.through.add if inside(target) else self.through.discard)(value)
             if value in WORDS and value not in before and not inside(target) and target != "es":
                 plain = self.plain.pop(value, None)
                 if plain and (is_number(plain) or register in VARIABLES):
@@ -324,6 +329,8 @@ def loaded(line, register, size, held, late):
     kind, operands = line.kind, line.operands
     if line.jump or size in ("lea", "les") or any(register in inside(operand) for operand in operands):
         return True                                         # an address of the frame is no operand (emitblk.c:317)
+    if kind == "call" and register == "cx" and size == "b":
+        return True                                         # the count of a shift of a long (cgoper.c:237)
     number = is_number(held)
     if size == "w" and line.size == "b" and home(held) in VARIABLES and kind not in ("imul", "idiv", "div"):
         return True                                         # an int made a char
@@ -380,6 +387,50 @@ def parse(text):
     return head, blocks
 
 
+def segments(blocks):
+    """p[i - 8] of a far p: the int is made first, and then come `mov es, [p+2]` and `add bx, [p]` (REASSOCIATE_OPERANDS, constfld.c:663).  If
+    ES had the segment already the first of them was dropped.  It goes back where the last segment in ES is of the same pointer"""
+    last, wait = None, False                    # the pointer whose segment ES has; its other half is still to come
+    for block in blocks:
+        i = 0
+        while i < len(block):
+            line = block[i]
+            if line.kind == "call":
+                last = None
+            elif line.kind == "les":
+                last = line.operands[1]
+            elif line.name == "mov_w" and line.operands[0] == "es":
+                last = next((other.operands[1] for other in block[i + 1:] if other.name in ("mov_w", "add_w") and len(other.operands) > 1
+                             and line.operands[1][0] == "[" and follows(line.operands[1], other.operands[1])), None)
+                wait = last is not None
+            elif wait and line.name in ("mov_w", "add_w") and len(line.operands) > 1 and line.operands[1] == last:
+                wait = False
+            elif line.name == "add_w" and last and line.operands[1] == last and at_segment(block, i):
+                before, offset = place_of(last)
+                block.insert(i, Line(f"  mov_w es, {before}{offset + 2:+d}]" if offset != -2 or "bp" in before else f"  mov_w es, {before}]"))
+                block[i].given = False
+                i += 1
+            i += 1
+
+
+def at_segment(block, i):
+    """does the sum of line i become an address with ES?"""
+    register = block[i].operands[0]
+    for line in block[i + 1:]:
+        if any(operand.startswith("[es:" + register) for operand in line.operands):
+            return True
+        if line.name == "mov_w" and line.operands[1] == register:
+            register = line.operands[0]
+        elif line.kind == "call" or line.jump or register in writes(line) and register not in reads(line):
+            return False
+    return False
+
+
+def added(line, rest):
+    """is this `mov es, [p+2]` of an `add bx, [p]`?"""
+    return any(other.name == "add_w" and follows(line.operands[1], other.operands[1]) for other in rest[:3])
+
+
 def whole(blocks):
     """the MOV that were LES"""
     for block in blocks:
@@ -389,7 +440,7 @@ def whole(blocks):
                 block[i] = Line(f"  les {', '.join(line.operands)}")
                 block[i].half = True
             elif line.name == "mov_w" and line.operands[0] == "es" and line.operands[1][0] == "[":
-                register = kept(block[i + 1:])
+                register = None if added(line, block[i + 1:]) else kept(block[i + 1:])
                 if register:
                     before, offset = place_of(line.operands[1])
                     block[i] = Line(f"  les {register}, {before}{offset - 2:+d}]" if offset != 2 or "bp" in before else f"  les {register}, {before}]")
@@ -549,6 +600,8 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False, known=Fals
                 if can and r in inside(first) and twice(block, i) and (once or backwards(block, i)):
                     continue
                 if use == STORED and (not (often and can) or held.isdigit()):     # x = 7; has no use for a register: it was
+                    if r in now.through:
+                        now.holds.pop(r, None)              # a store that is a value is what the register has (peephole.c:183)
                     continue                                                    # y = (x = 7), and here is what reads it
                 if r != "ax" and held and home(now.plain.get(r, "")) and r not in now.points and line and not any(
                         r in inside(q) for q in line.operands):
@@ -875,6 +928,7 @@ def has_pairs(blocks):
 def restored(text, known=False):
     """the listings, the likeliest first.  known: with -Z"""
     head, blocks = parse(text)
+    segments(blocks)
     whole(blocks)
     pairs = has_pairs(blocks)
     webs, seen = Webs(blocks), set()

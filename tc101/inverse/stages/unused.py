@@ -70,6 +70,9 @@ def arms(blocks, webs, join, ends):
         if not out:
             last = left_over(blocks, webs, b + 1, ends)
         here = left_over(blocks, webs, tests[-1] + 1, b)
+        arm = [*blocks[tests[-1] + 1:b], *(blocks[b + 1:ends] if not out else ())]
+        if any(other and other[-1].jump and other[-1].name not in ("jmp", "case") and join in other[-1].targets() for other in arm):
+            break                               # an if in the arm
         if here is None or not out and last is None or not here and not (last and not out):
             break
         out.append(b)

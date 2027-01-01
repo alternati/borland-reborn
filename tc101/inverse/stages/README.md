@@ -7,8 +7,7 @@ the same.
 
 **How far `decomp.py`, from the bytes to a C, goes today.** The small, medium, compact and large models (`-ms`, `-mm`, `-mc`, `-ml`),
 with and without `-O`, `-N`, `-G`, `-Z` and `-k-`; `int`, `unsigned`, `char`, `long`, pointers and what is reached through them, arrays also in the frame,
-calls, also through pointers and to the function itself, `switch`. Not tried at all: the huge and tiny models, floating point, `far` written in the C, strings, bit-fields,
-structs by value.
+calls, also through pointers and to the function itself, `switch`, structs also by value. Not tried at all: the huge and tiny models, floating point, `far` written in the C, strings, bit-fields.
 
 **On real programs**, counted apart from this work, function by function and from the bytes to a C: of gzip, zlib and Yacc with `-ms -O`, 307 of 358 come out (gzip 83 of 99, zlib 80 of 106,
 Yacc 144 of 153, without three of its files), counted before `-G` and `-Z` were known here; of a game, Bumpy, with `-mc -G -O -N -Z`, 205 of 236. No C that came out was a wrong one.
@@ -19,10 +18,10 @@ gives 95 of 99 and 100 of 106 of those two: there it is still ahead. In the game
 
 **C as people write it comes first.** Functions made at random, not seen before, in the way programs are written (`expressions.md` tells how). With all the options
 that make code fast, `-mc -G -O -N -Z`, 291 of 300 come out, long ones of 5 to 40 lines and short ones, and 91 of 100 of those that read and write files with `getc` and `putc` as macros.
-With `-ms`, 250 of 256 of the longer ones and 343 of 344 of the short; with `-ms -O`, 250 of 260 and 338 of 340, and 194 of 200 of those with files.
-**With all the forms mixed in one function it is less**: of 200 to 600 instructions, 58 of 100 with `-ms` and 54 with `-ms -O`; of less, 91 and 91. So it is with other functions of some
-400 instructions: 95 and 78 of 100. Of 351 functions of these four kinds that come out with `-ms`, 326 come out with `-ms -O` too. Of the 42 that are lost with `-O`
-in those and in the 95, 28 do not come out of the listing TCC itself had before the pass either: there it is the choice of registers that is not found.
+With `-ms`, 250 of 256 of the longer ones and 343 of 344 of the short; with `-ms -O`, 250 of 260 and 338 of 340, and 192 of 200 of those with files.
+**With all the forms mixed in one function it is a little less**: of 200 to 600 instructions, 94 of 100 with `-ms` and 178 of 200 with `-ms -O`; of shorter ones, 296 of 300 with `-ms -O`.
+Of other functions of some 400 instructions, 89 of 100 with `-ms -O`. Of 386 functions of these three kinds and with files that come out with `-ms`, 369 come out with `-ms -O` too.
+Of functions that work with bytes, 283 of 300 with `-mc -G -O -N -Z` and 287 of 300 with `-ms -O`; of those that copy, pass and return structs, 299 of 300 with `-ms`, 99 of 100 with `-ml`, and 99 of 100 with `-ms -O`.
 
 The other sets try one form at a time. Of functions not seen before either it gives the exact bytes for 988 of 1000 of the thirteen kinds it was made with and
 584 of 600 of six other kinds; with `-O`, for 970 of 1000, 579 of 600, and 387 of 400 of four kinds made for `-O`;
@@ -53,6 +52,7 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `switches.py` | the part of it that puts a `switch` together again from its compares or its table (`expressions.md`) |
 | `stackcheck.py` | takes the check of the stack of `-N` out of a listing, and puts it in a state |
 | `longs.py`, `pairs.py` | the parts of it that find which registers have the two words of a `long` or of a far pointer (`expressions.md`) |
+| `structs.py` | the part of it that finds the copies of structs, and those that are passed (`expressions.md`) |
 | `choose.py` | the part of it that finds the variables, by TCC's own sums |
 | `repair.py` | the part of it that reads one place of a function another way when the whole did not come out (`registers.md`) |
 | `possible.py` | says whether some C can lead TCC to a state O or A. It knows `-ms`, with and without `-O`, `-G`, `-Z` and `-k-`, and no `long`, `switch` or `-N`: such a state is refused as unknown |
@@ -100,9 +100,14 @@ pointer, and its upper two before `loads.py` and `tails.py`. The causes of the r
 | `decomp.py`, from the bytes to a C as people write it | options | longer | short | with files |
 |---|---|---|---|---|
 | | `-ms` | 250 of 256 | 343 of 344 | |
-| | `-ms -O` | 250 of 260 | 338 of 340 | 194 of 200 |
-| all the forms mixed | `-ms` | 58 of 100 | 91 of 100 | |
-| | `-ms -O` | 54 of 100 | 91 of 100 | |
+| | `-ms -O` | 250 of 260 | 338 of 340 | 192 of 200 |
+| all the forms mixed | `-ms` | 94 of 100 | | |
+| | `-ms -O` | 178 of 200 | 296 of 300 | |
+| bytes | `-ms -O` | 287 of 300, longer and short | | |
+| | `-mc -G -O -N -Z` | 283 of 300, longer and short | | |
+| structs by value | `-ms` | 299 of 300, longer and short | | |
+| | `-ml` | 99 of 100, longer and short | | |
+| | `-ms -O` | 99 of 100, longer and short | | |
 | | `-mc -G -O -N -Z` | 291 of 300, longer and short | | 91 of 100 |
 | | `-ms -G -O -k-` | 98 of 100, longer and short | | |
 

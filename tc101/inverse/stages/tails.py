@@ -874,9 +874,9 @@ def emptied_arms(text):
 
 def of_one(text, goal):
     """the listings of a listing.  goal: the code there is, and is it with -G"""
-    lost, parted = lost_values(text, goal[1]), joins_apart(text)
+    lost, parted, said = lost_values(text, goal[1]), joins_apart(text), without_code(text, goal[1])
     for out in filter(None, itertools.chain(*itertools.zip_longest(
-            divided(lost, goal) if lost else (), divided(parted, goal) if parted else (), divided(text, goal)))):
+            divided(lost, goal) if lost else (), divided(parted, goal) if parted else (), divided(text, goal)), divided(said, goal) if said else ())):
         again = None if parted else joins_apart(out)        # it shows only when the arms have their own ends
         for one in filter(None, (again, out)):
             apart = arms_apart(one)
@@ -895,6 +895,24 @@ def lost_values(text, fast=False):
     webs, found = Webs(blocks), False
     read = {webs.find((b, i, "ax")) for b, block in enumerate(blocks) for i, line in enumerate(block) if "ax" in reads(line)}
     crossing.look(webs, blocks)
+    end, apart = len(blocks) - 1, {}
+
+    def pair(t, ways):
+        """the ends of the two arms of a ?: that come to block t and end alike: of an if the pass would have made them one"""
+        if not t or t - 1 not in ways or "ax" in webs.awaited(t):
+            return None
+        for a in reversed(ways):
+            if a < t - 1 and leaves(blocks[a]) == t and any(
+                    conditional(block) and "table" not in block[-1].name and int(block[-1].operands[0]) - 1 == a + 1 for block in blocks[:a + 1]):
+                one, two = crossing.last_op(blocks[a]), crossing.last_op(blocks[t - 1])
+                return (a, t - 1) if one and one == two and second_arm(blocks, a, t) == t - 1 else None
+        return None
+
+    def given(t):
+        """has AX a value that nobody reads on all the other ways to the end of the function too?  They are returns, and so is this one"""
+        others = [b for b in range(end) if b != t and (leaves(blocks[b]) == end or b == end - 1 and leaves(blocks[b]) is None)]
+        gives = {b: any(webs.find(d) not in read for d in webs.out[b].get("ax", ())) for b in others}
+        return any(gives.values()) and all(gives[b] or len(blocks[b]) == 1 for b in others)     # a switch has a way with none
 
     def past(t, ways):
         """who leaves no value does not come to where the arms meet, but to the jump there"""
@@ -908,6 +926,11 @@ def lost_values(text, fast=False):
         ends = [crossing.last_op(blocks[b]) for b in ways if not conditional(blocks[b])]
         if fast and t - 1 not in ways:
             ends = []
+        two = pair(t, ways)
+        if two and any(b not in two and block and block[-1].jump and int(block[-1].operands[0]) - 1 == t for b, block in enumerate(blocks)):
+            apart[t] = two                      # others come there too: the arms have a place of their own before it
+            found = True
+            continue
         if t and len(ends) > 1 and ends[0] and ends[0] == ends[1] and "ax" not in webs.awaited(t):
             block.insert(0, Line("  unused_w ax"))
             found = True
@@ -915,7 +938,10 @@ def lost_values(text, fast=False):
             continue
         made = webs.into[t].get("ax", ())
         if t and len(block) == 1 and leaves(block) is not None and len(made) > 1 and any(leaves(other) == t for other in blocks[:t]):
-            if "ax" in webs.awaited(leaves(block)):     # x = c ? a : b; of which the pass took the end
+            if "ax" in webs.awaited(leaves(block)):    # x = c ? a : b; of which the pass took the end
+                block.insert(0, Line(JOINED))
+                found = True
+            elif leaves(block) == end and given(t):
                 block.insert(0, Line(JOINED))
                 found = True
             elif any(webs.find(d) not in read and blocks[d[0]][d[1]].kind != "call" for d in made):
@@ -927,7 +953,41 @@ def lost_values(text, fast=False):
                     for other in blocks[:t]):
                 block.insert(0, Line(JOINED))
                 found = True
+    if apart:
+        blocks = with_places(blocks, apart)
     return written(head, blocks) if found else None
+
+
+def without_code(text, fast=False):
+    """Two ways to a block end alike, and the pass did not make them one: there is an op after one of them that gives no code, as in
+    `c ? f(1) : (f(2), (void)0)` or `else { f(2); 0; }` (crossjmp.c:245).  The listing with a line for it, or None"""
+    head, blocks = parse(text)
+    found = False
+    for t in range(1, len(blocks)):
+        ways = [b for b in range(len(blocks)) if leaves(blocks[b]) == t or b == t - 1 and not (blocks[b] and blocks[b][-1].jump)]
+        ends = {b: crossing.last_op(blocks[b]) for b in ways}
+        if fast:                                # it looks only at the one over the block (crossjmp.c:255)
+            ways = [b for b in ways if b == t - 1 and ends[b] and any(ends[c] == ends[b] for c in ways if c != b)]
+        else:
+            ways = [b for n, b in enumerate(ways) if ends[b] and any(ends[c] == ends[b] for c in ways[n + 1:])]
+        for b in ways:
+            blocks[b].insert(len(blocks[b]) - (leaves(blocks[b]) is not None), Line(crossing.NOTHING))
+            found = True
+    return written(head, blocks) if found else None
+
+
+def with_places(blocks, apart):
+    """apart: {block: the two arms that meet before it}.  The blocks, with one for each of those places"""
+    place = [b + sum(t <= b for t in apart) for b in range(len(blocks))]
+    out = []
+    for b, block in enumerate(blocks):
+        if b in apart:
+            out.append([Line(UNUSED)])
+        lines = [Line(f"  {line.name} {place[int(line.operands[0]) - 1] + 1}") if line.jump else line for line in block]
+        if leaves(block) in apart and b in apart[leaves(block)]:
+            lines[-1] = Line(f"  jmp {place[leaves(block)]}")
+        out.append(lines)
+    return out
 
 
 def joins_apart(text):
@@ -1013,10 +1073,11 @@ def meets(blocks, a, e):
 UNUSED = "  unused_w ax"
 
 
-def own_joins(text, final=None):
+def own_joins(text, final=None, nested=False):
     """The value of a ?: that nobody uses, as that of `putc(c, f);`: its arms meet in a JOINED_VALUE of their own (cgexpr.c:353), though what
     the pass left goes on together with others.  The listing with that place, where an arm ends with a value that no statement makes.
-    final: also where the function ends, where a value is more likely what it returns: JOINED, by `return c ? a : b;`, or UNUSED"""
+    final: also where the function ends, where a value is more likely what it returns: JOINED, by `return c ? a : b;`, or UNUSED.
+    nested: instead of those, the ones in an arm of another one that gives a value, x = c ? d ? a : b : e;"""
     head, blocks = parse(text)
     webs = Webs(blocks)
     crossing.look(webs, blocks)
@@ -1032,11 +1093,15 @@ def own_joins(text, final=None):
     targets = jumped(blocks)
     for a in range(last - 1, -1, -1):
         goes = leaves(blocks[a])
-        if goes is None or goes <= a + 1 or not ends[a] or not any(b <= a for b in tests.get(a + 1, ())):
+        if goes is None or goes <= a + 1 or not (ends[a] or nested) or not any(b <= a for b in tests.get(a + 1, ())):
+            continue
+        if blocks[goes] and blocks[goes][0].text in (JOINED, UNUSED):           # the place is there already
             continue
         e = second_arm(blocks, a, goes)
         sure = final if ending(goes) else e is not None and 2 in (ends[a], ends[e])
-        if e is not None and e < last and ends[e] and e not in new and sure:
+        if nested:
+            sure = e is not None and e + 1 < goes and "ax" in webs.awaited(goes) and any(b < a for b in tests.get(e + 1, ()))
+        if e is not None and e < last and (ends[e] or nested) and e not in new and sure:
             spare = e + 1 < goes and leaves(blocks[e]) == goes and len(blocks[e + 1]) == 1 and leaves(blocks[e + 1]) == goes and e + 2 not in targets
             new[e] = a, goes, spare             # a jump where nobody comes is what the pass left of that place
     if not new:
@@ -1050,10 +1115,10 @@ def own_joins(text, final=None):
         if b in new and leaves(block) is not None:
             lines.pop()
         if b - 1 in new and new[b - 1][2]:
-            lines.insert(0, Line(final if ending(new[b - 1][1]) else UNUSED))
+            lines.insert(0, Line(JOINED if nested else final if ending(new[b - 1][1]) else UNUSED))
         out.append(lines)
         if b in new and not new[b][2]:
-            out.append([Line(final if ending(new[b][1]) else UNUSED), Line(f"  jmp {place[new[b][1]] + 1}")][:1 + (leaves(block) is not None)])
+            out.append([Line(JOINED if nested else final if ending(new[b][1]) else UNUSED), Line(f"  jmp {place[new[b][1]] + 1}")][:1 + (leaves(block) is not None)])
     return written(head, out)
 
 
@@ -1076,7 +1141,7 @@ def divided(text, goal):
         turns = Turns(other)
         out = copied(blocks, *way, turns)
         out = written(head, out) if out else text
-        all_ = list(dict.fromkeys((own_joins(out), own_joins(out, JOINED), own_joins(out, UNUSED))))
+        all_ = list(dict.fromkeys((own_joins(out), own_joins(out, JOINED), own_joins(out, UNUSED), own_joins(out, nested=True))))
         work[0] -= len(out.splitlines())
         return min(crossing.wrong(one, *goal) for one in all_), all_, turns.log
 

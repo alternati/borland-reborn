@@ -133,6 +133,9 @@ as a variable, goes into such an operand (`codeop.c:46`). Such a variable is cal
   the frame is what is between the pointers; there no array may have more than 10 bytes, or TCC would put it after the pointers, and
   `small_parts` cuts it.
 - **A struct in the frame** of which only a far pointer is used looks like that pointer and a gap. The whole frame as one object is tried for it.
+- **A struct of which some members are used** leaves gaps: places of the frame that no instruction reads or writes. Each variable that is used has its place, so a gap is always part of an object. And as
+  the objects of more than 10 bytes go below all the rest (`cgdriver.c:60`), one array from the bottom of the frame up to above the highest gap can be all of them (`above_holes`). That way is tried first.
+- **`a[i - 1]` of the lowest array** has a `lea` of a place that is below the frame. It is of that array.
 - **Two blocks side by side share their places**, so an `int` can be where a far pointer or a `long` is in the other block. They are two variables:
   nobody writes one word of a `long` alone.
 - `undo.answer` gives the sizes beside the state, in an `About`: the bytes of each array by the number of its variable, the

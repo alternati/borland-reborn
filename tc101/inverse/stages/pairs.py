@@ -5,6 +5,7 @@ of the high one say nothing more: here they are taken out, and those of the low 
     mov [n], dx; mov [n+2], ax          mov_d [n], dx           (the high word may be ds or ss)
     push ax; push dx                    push_d dx
     mov dx, [m]; or dx, [m+2]; je       mov_d dx, [m]; null dx; je
+    mov es, [m+2]; add bx, [m]      add_d bx, [m]           i + p: the int was made first (REASSOCIATE_OPERANDS, constfld.c:663)
     cmp ax, [n+2]; jne X | cmp dx, [n]; jcc Y       cmp_d dx, [n]; jcc Y
 
 What is seen this way once is a far pointer everywhere, and what is only passed on may be two ints as well."""
@@ -80,7 +81,14 @@ class Pairs:
                         line.out = line.high = True
                     return whole
                 low = self.blocks[b][after]
-                if low.name != "mov" or low.size != "w" or not is_reg(low.operands[0]) or not above(source, low.operands[1]):
+                for other in self.blocks[b][after:]:            # p->q[i - 8]: the int is made between the two
+                    if other.name == "add" and is_reg(other.operands[0]) and above(source, other.operands[1]):
+                        low = other
+                        break
+                    if other.out or other.name not in ("mov", "shl", "inc", "dec", "add") or not is_reg(other.operands[0]) or other.operands[0].home in (high, *(
+                            {"bx": BX, "si": 8, "di": 9}.get(r) for r in getattr(source, "registers", ()))):
+                        break
+                if low.name not in ("mov", "add") or low.size != "w" or not is_reg(low.operands[0]) or not above(source, low.operands[1]):
                     return False
                 if do:
                     line.out = line.high = True
@@ -153,8 +161,8 @@ class Pairs:
     def into_es(self, b, i, source):
         block = self.blocks[b]
         if is_mem(source):
-            for low in block[i + 1:]:           # les, with something between its two halves
-                if low.name == "mov" and above(source, low.operands[1]):
+            for low in block[i + 1:]:           # les, with something between its two halves; or p[i - 8], where the int is made first
+                if low.name in ("mov", "add") and low.size == "w" and above(source, low.operands[1]) and is_reg(low.operands[0]):
                     low.size, block[i].out = "d", True
                     self.seen(low.operands[1])
                     return

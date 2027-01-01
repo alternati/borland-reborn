@@ -108,6 +108,7 @@ def join(blocks, fast=False, told=None):
 
 
 # ---- on a listing ----
+NOTHING = "  nothing_w 0"                       # the op of a statement without code: f(x), (void)0
 ARM, OTHER, JOINED, RETURN = "arm", "other arm", "joined", "return"     # the ops without code that matter here
 
 
@@ -258,7 +259,7 @@ def code(nodes):
     lines, starts, aimed = [], {}, set()
     for node in nodes:
         starts[id(node)] = len(lines)
-        lines += [(text, None) for item in node.items if item not in (ARM, OTHER, JOINED, RETURN) for text in item.split("\n") if text != "high"]
+        lines += [(text, None) for item in node.items if item not in (ARM, OTHER, JOINED, RETURN) for text in item.split("\n") if text not in ("high", NOTHING)]
         if node.jump:
             lines.append((node.ways[0] if node.ways else "jmp", node.goes))
             aimed.add(id(node.goes))

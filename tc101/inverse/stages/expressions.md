@@ -172,7 +172,7 @@ other order than `x = x * y`, and that is how the two are told apart.
 | that two words are a pair, when both are in memory or are numbers: `f(a, b)` of two ints and `f(l)`, `a = 0, b = 0` and `l = 0L` | two ints, unless the same place is a pair somewhere else in the function. The bytes are the same |
 | the same, when both are in registers and nothing carries from one to the other | a `long` first, and when no answer gives the bytes, two ints |
 | the type of a `long` that is only added, moved or compared with `==` | signed. A `>>`, `/`, `%`, or `<` of it says it |
-| that a function gives a `long`, when it ends with a call or a helper: DX is left with something in any case | an int, unless another `return` or the helper of a `*` shows it |
+| that a function gives a `long`, when it ends with a call or a helper: DX is left with something in any case | an int, unless another `return` or the helper of a `*` shows it. After a helper of `/` or `%` a `long` is the other answer. With `-O` only one of them gives the code: two `return` of a `long` end in an equal op |
 | `x - 5L`, `x * 8L`: TCC makes `x + -5L` and `x << 3` of them | written as what TCC made. When the subtraction, or the multiplication, is there all the same, the C had another form: `x - 5UL`, `x *= 8L` |
 
 None of it stops the bytes from coming out.
@@ -224,6 +224,8 @@ The passes work on words, so what they do to a pair is done to each half.
 - **`les bx,X` is two loads.** The pass that drops loads has a slot for BX and another for ES (`ELIMINATE_REDUNDANT_LOADS`, peephole.c:135). When only ES has what it
   needs `mov bx,X` is left; when only BX has, `mov es,X+2`. `loads.py` makes one `les` of them, and puts back those that are gone. SI and DI hold a far pointer for a moment
   when BX has another; that load can be dropped too.
+- **The two compares of `l == m`** have jumps to one place, but with `-O` one of them can have been led past a block with only a jump, and the last one is gone when it goes to the next block,
+  `if (l != m) continue;` at the end of a loop (`jumpopt.c:148`).
 - **The second word of a `long` that is stored** counts as a store to all the variable, so what the first word was in is forgotten.
 - **Only a constant 0 is folded** after the front end (`SIMPLIFY_BLOCK_ZERO_CONSTS`, codepass.c:600): `x | 0` and `x ^ 0` are x, `x & 0` is 0. Of a `long` that is
   mostly the high word: `l | u` has one `or` and not two. `undo.py` puts the other one back where the register beside has the high word of the same value.
@@ -253,7 +255,40 @@ Three things look like something else:
   in a register, and an `if` compares a variable where it is and leaves out the compare with 0 after an op that sets the flags, if it is signed (cgexpr.c:117).
 - A value inside a table that goes to the default may be a case or none. It is taken for none, unless there would be too few cases for a table.
 - A jump out of a `switch` in another one, past the end of the outer one as well, can be the `break` of an `if` in the outer. The inner braces never end after the outer ones.
+- Statements before the first case are never run, but a `break` there leaves its jump.
 - With `-O` a `return` or a `break` right after a case leaves nothing, and the case goes far out of the braces. It is written again: `case 0: return;`.
+
+## Structs by value
+
+One of 1, 2 or 4 bytes goes in registers, as a `char`, an `int` or a `long` does, and comes out as one. But its address needs fewer registers than that of a `long`
+(`flowblk.c:537`): of `pa[i] = *q;` the left one is made first, and then the C says `*(struct s4 *)`.
+
+For any other size TCC calls a routine of its library, with the number of bytes in CX:
+
+| In C | the code | where |
+|---|---|---|
+| `x = y` | both far addresses are pushed, `call N_SCOPY@` | `GENERATE_STRUCT_ASSIGN`, `cgexpr.c:876` |
+| `f(x)` | the address in DX:AX, `call N_SPUSH@`, which leaves a copy on the stack. An odd size is one more | `PUSH_STRUCT_VALUE`, `cgexpr.c:856` |
+| `x = f()` | the address of a place in the frame is pushed as if it was the first argument, and then that is copied | the call is like any other |
+| `return x;` | a copy to where the first parameter says, and its offset in AX | |
+
+`structs.py` finds the two routines in the listing. A segment that is pushed from DS or SS says that the address was a near one: that push goes. What is left is a line `copy 6`, or the push of a struct,
+and `undo.py` makes the ops of it. The C has `struct s6 { char c[6]; };` for each size, and copies with `*(struct s6 *)x = *(struct s6 *)y`. A function that gives a struct is written as what it is in the code: one that gets
+a pointer to where it goes. Nothing in the bytes tells the two apart.
+
+A struct of two `int` is copied as a `long`, and its members are read and written as `int`. So two words of the frame that are once moved together and else alone are one
+object of 4 bytes, not two variables, and in a parameter too. The same goes for a global: when only one of its words is written it is not a `long`.
+
+## Bytes
+
+- **The far place `p[i + 1]`.** TCC turns `p + (i + 1)` into `(p + i) + 1` (`REASSOCIATE_OPERANDS`, `constfld.c:663`), but the addition to the segment's register shows that the `int` was made first.
+- **An argument of a function that takes a `char` or an `unsigned char`** is pushed from a byte. `x - 1` of an `unsigned char` is `x + 255`, so one such call says what the prototype has.
+- **`*p = x++` of two types of byte**: the conversion stays, and the value is worked out before the address.
+- **`(unsigned char)(v >> 16)`** reads the high word and stores its low byte. Of an `int` the byte would have been read (`exprmake.c:268`), so this is a `long`.
+- **The count of a shift of a `long` can be a byte** from memory, or one that is in CL already (`cgoper.c:237`).
+- **`t[c][i]`** has the row added to `t` before `i` is added. So what is added to `i` is a sum, which counts one register, and not a product, which counts two
+  (`flowblk.c:537` and its table). In `t[c][i] = e` it says which side is made first.
+- **A `switch` of a byte with `-G`** moves AX to BX before a table of jumps that is one half of a tree of compares.
 
 ## The check of the stack, `-N`
 
@@ -353,7 +388,24 @@ With `-G`, `-Z` and `-k-`, later, and each set measured once too:
 | `current` and `short` | `-ms -G -O -k-` | 91 of 100; 98 of 100 others after one correction |
 | of the thirteen kinds | `-ms -G -O -Z` | 294 of 300 |
 
-What does not come out is of two sorts. Some forms are not known: `return n = 7;` of a `long`, `(unsigned long)c << 16 | u` with `-O`. The others are of
+Later still, other kinds, each set measured once:
+
+| Functions | options | come out |
+|---|---|---|
+| all the forms mixed, of 200 to 600 instructions | `-ms` | 94 of 100 |
+| | `-ms -O` | 178 of 200 |
+| the same, shorter | `-ms -O` | 296 of 300 |
+| that work with bytes | `-ms -O` | 287 of 300 |
+| | `-mc -G -O -N -Z` | 283 of 300 |
+| that copy, pass and return structs | `-ms` | 299 of 300 |
+| | `-ml` | 99 of 100 |
+| | `-ms -O` | 99 of 100 |
+| `files` | `-ms -O` | 192 of 200 |
+
+In the mixed ones the errors are of many sorts, one or two of each. The most common are a place that is taken for a `long` in the whole function when it is one only in a part of it, as `[bx]` with other addresses
+in BX, and the tails.
+
+What does not come out in the others is of two sorts. Some forms are not known: `return n = 7;` of a `long`; with `-O` `(unsigned long)c << 16 | u`, and a comparison of two `long` with `<` and nothing after it. The others are of
 `-O`: `getc` and `putc` in several arms of a `switch` or of a `?:`, with their tails joined, have more listings from before the passes than there are compilations. Most of those looked at in `files` are of this sort.
 
 ## Long functions
@@ -365,7 +417,7 @@ Made at random too, of some 200, 400 and 800 instructions, with loops in loops, 
 | 200 | `-ms` | 98 of 100 | 91 | 0.3 | 14 |
 | 400 | `-ms` | 94 of 100 | 88 | 0.5 | 14 |
 | 800 | `-ms` | 87 of 100 | 78 | 0.9 | 14 |
-| 400 | `-ms -O` | 40 of 50 | 36 | 1.8 | over 60 |
+| 400 | `-ms -O` | 89 of 100, later | | | 15 |
 | 400 | `-ml` | 41 of 50 | 40 | 0.7 | 18 |
 
 A long function is not harder in kind, it only has more places where something can be read wrong, and one is enough. So the place is found and only that is read
@@ -397,7 +449,7 @@ program that starts from the state alone cannot know them:
 
 These functions never touch, so nothing is known about it:
 
-- `cgoper.c`: huge pointers, `far` and `near` written in the C, copies of structs, pseudo-registers;
+- `cgoper.c`: huge pointers, `far` and `near` written in the C, a struct that is given its value where it is declared, pseudo-registers;
 - `cgexpr.c`: `float` and `double` (8087 code), bit-fields, a `?:` without a value (`c ? v0() : v1()`, of two `void` functions: refused);
-- `cgcall.c`: structs by value, `pascal`;
+- `cgcall.c`: `pascal`;
 - strings, `static`, and the huge and tiny models.

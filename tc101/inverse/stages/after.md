@@ -120,6 +120,8 @@ register that an instruction reads it asks what became of the value there:
 6. **A constant** that was only stored is never loaded again: `y = 0;` stores the number at once, without a register, so this is `y = x = 0;`.
 7. **Nothing went**: the listing as it is, for a value of `y = x = e;` that the others took for a load.
 
+A store whose value is used, `if ((*p = e) != 0)`, makes the pass forget what the register held before and remember the place stored to (`peephole.c:183`).
+
 Variables in BX, CX and DX are given out last (`regvars.c:220`): the code was made as if they were in memory, so what
 would have been an operand in SI goes through a register from CX.
 
@@ -236,6 +238,13 @@ something else. Otherwise it is not known, and both are tried, first the stateme
 **The value of a `?:` that nobody uses.** The join of its arms has a `JOINED_VALUE`, an op without code. So a block that is only a jump, and that others
 jump to, is no empty block: from an empty one the jumps would have been led on (`jumpopt.c:148`). And two arms that end in the same instruction were not
 joined because an `ARM_VALUE` follows it. In both cases a line `unused ax` goes there (`lost_values`), and the listings with it are tried in turn with those without.
+
+When others come to the block too, from before the `?:`, the two arms have a place of their own before it (`with_places`). So have the two arms of a `?:` inside another one,
+`x = c ? d ? a : b : e;`: with the place where the inner ones meet gone, all three arms seem to belong to one (`own_joins`). In a function that gives a `char`, `return c ? a : b;` is known by the
+byte that the other ways leave in AX.
+
+**An op without code.** `c ? f(1) : (f(3), (void)0);` has an op for the `(void)0`, and no instruction. Two blocks that end alike and were not joined can have one between them
+(`crossjmp.c:245`). Then one of the listings has a line `nothing 0` at the end of one of the two (`without_code`), and the C a `0`.
 
 **The pass that begins again** (`:175`) has not to be undone in turns. Each copy is made in the listing as the one before left
 it, and that goes through the tails of tails until none is left. But two of its marks are read:

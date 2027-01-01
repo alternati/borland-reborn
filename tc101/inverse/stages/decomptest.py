@@ -89,6 +89,7 @@ while (n < i) { n += z[n] + y[i]; a[1] += m; z++; } return a[1] + y[n] + z[m]; }
     "an int where a pointer was": """int f(int i, int j) { if (i > j) { int n = k(i), m = k(j), o = k(3); h = n + k(m) + o; g = n + m + j; } else
 { char *z = p; char *y = p + i; g = z[i] + y[j]; k(j); z[j] = y[i]; } return i + j; }""",
     "a far pointer that is only stepped": "void f(int x) { *p--; t[1] >>= t[x] * 3; *p++; c = x; }",
+    "a far place after it": "int f(int *w, char *z, int i) { w[i - 8] = 3; z[i + 1] = c; p[i + 2]++; return w[i + 1] + z[i - 2]; }",
     "far calls": "int f(int i, int (*r)(int)) { g = (*r)(i) + ft[i](3); fill(&i); fill(t + i); return two(k(i), i); }",
 }
 NOT_YET = {**{f"a long that waits {options} -O": "x ^ y << 16, whose low word -O leaves out" for options in ("-ms", "-ml", "-mc")},
@@ -215,6 +216,49 @@ case 90: h = 4; break; } } return 0; }""",
     "returns of longs in a switch": """long f(int x) { switch (k(x)) { case 3: v0(); return l >> 3; case 20: done(); return l >> 4; case 1: k(2); return l >> 1;
 case 6: return l; case 90: h = 3; } return 5L; }""",
 }
+STRUCT_NAMES = STREAM_NAMES + """struct P { int x, y; }; struct T { int a[5]; char b; }; struct C { char c[3]; };
+struct M { char *in; unsigned n; unsigned long tin; char *at; long tout; int st; long ck; int own[4]; };
+extern struct P pg, pa[], *pq; extern struct T tg, ta[], *tp; extern struct C cg, cs[]; extern struct M sm, *pm;
+extern struct P rp(int); extern struct T rt(int); extern void vt(struct P, int), vu(struct T), vc(int, struct C); extern int run(struct M *);
+"""
+STRUCTS = {
+    "a struct copied": "void f(int i) { struct T z; z = tg; *tp = z; ta[i] = ta[i + 1]; cg = cs[i]; pa[i] = *pq; pg = pa[i]; }",
+    "a struct passed": "void f(struct T x, int i) { vu(x); vu(ta[i]); vu(*tp); vc(i, cg); vt(pg, x.a[2]); vt(*pq, x.b); }",
+    "a struct returned": "struct T f(int i) { if (i > 3) return rt(i); tg = rt(4); if (rt(5).b) pg = rp(3); return ta[i]; }",
+    "members of a parameter": "int f(struct P x, struct T y) { y.a[x.x] = x.y; return y.a[1]; }",
+    "two ints that are copied as one": "int f(struct P x, int i) { struct P z; z = x; z.y = i; pg = z; pg.x = i; return x.y; }",
+    "a struct of which some members are used": """int f(int i) { int n; struct M z; unsigned c[17]; n = k(i); z.tin = v; z.st = n; if (run(&z)) n++;
+c[i] += c[i - 1]; c[n]++; if (z.ck != v) return z.st; return n + i; }""",
+}
+BYTE_NAMES = STREAM_NAMES + """struct R { int k; unsigned char n[4]; char h; }; extern unsigned char uc, mm[], row[][4], *up, kb(unsigned char);
+extern char *cp, line[][8]; extern struct R rs[], *rp; extern int ib[][8];
+"""
+SINGLE = {
+    "rows of bytes": "int f(int i) { uc = row[i][g]; line[g][i] = c; line[i][3] = 5; return row[2][i] + line[i][h]; }",
+    "a byte to a function": "int f(int i) { kb(i - 1); kb(up[i]); return kb(3) + kb(uc + 1); }",
+    "the value of a step stored": "void f(char *s) { *cp = uc++; *s++ = uc--; *cp++ = c++; }",
+    "the high word as a byte": "void f(int i) { mm[1] = (unsigned char)(v >> 16); uc = v >> 16; c = (char)(l >> 16); mm[i] = mm[i] + (v >> 16); }",
+    "a switch of a byte": "int f(int i) { switch (*up) { case 1: g = 3; break; case 2: case 3: h = i; break; case 4: return 7; case 5: i++; break; case 60: i--; } return i; }",
+    "a byte returned": "unsigned char f(int i) { if (g) return i ? uc : 3; if (h > 2) return c == 3; return i > 3 ? 11 : 10; }",
+    "an index of bytes first": "void f(struct R *y, char a) { ib[c][g - 1] = y->k + a * 10; ib[uc][c - 2] = rs[uc].k + uc * 3; }",
+    "an index before a sign": "int f(int i, int j) { g = -i - (t[i] - j); while (g >= 10) g = -j - (t[j] - g); return g; }",
+    "a byte beside a long": "void f(int i) { v |= (unsigned long)uc << 8; l += c; v >>= uc; l -= mm[i]; if ((l = uc) != 0) h++; v ^= v >> mm[1]; }",
+}
+WORDS = {
+    "an arm with a statement of nothing": "void f(int i) { if (i) g ? k(1) : (k(3), (void)0); else if (h) k(4); done(); }",
+    "a word with no sign compared with a long": "int f(int i) { if ((unsigned long)u == *q) i++; if (i) v = u; return (unsigned long)u != v; }",
+    "the high word, and then a return": "int f(int i) { i = (int)(l >> 16); g = i; return !in->flags; }",
+    "the high word returned as a long": "long f(int i) { if (i) return in->size >> 16; return q[i]; }",
+    "a long stored by a multiplied index": "void f(int i) { list[i].size = *q; list[g].size += v; }",
+    "an arm with a ?: and then an if": "int f(int i) { if (i && g) ++in->left < 0 ? (unsigned char)(*in->at++ = '9') : full('9', in); else if (h) done(); return i; }",
+    "a switch that starts with a jump": "int f(int i) { switch (g) { break; case 27: case 3: ; } switch (h) { return 2; case 0: if (i) done(); } return i; }",
+    "two returns of a long": "long f(int i) { if (i == 2) { if (!h) { if (g) return kl(i); } return in->size / 10; } return kl(g); }",
+    "a loop after a comparison": "void f(int i) { if (g < 255 || (unsigned long)u != v) { while (two(g, h) == 0) h++; } }",
+    "a comparison and then nothing": "void f(int i) { while (*in->at++ != 'Z') { if (q[i] != l) continue; } if (u != v) {} }",
+    "a ?: inside a ?:": "void f(int i) { h = k(i) ? in->left == 9 ? k(1) : g : 2; done(); }",
+    "several shifts": "void f(int i) { v >>= 8; if (i) v <<= 3; else l >>= h; l >>= 5; v <<= g; *q >>= i; }",
+    "a value for two places": "void f(struct S *y, int i) { y->left = in->left = i; y->size = h = i; }",
+}
 
 
 def main():
@@ -234,6 +278,8 @@ def main():
     every += [(name, LONG_NAMES + text, ["-ms", "-G", "-O"]) for name, text in SWITCHES.items()]
     every += [(name, text, ["-ms", "-O"]) for name, text in {**undotest.LOADS, **undotest.TAILS}.items()]
     every += [(name, STREAM_NAMES + text, options.split()) for options in ("-ms -O", "-ml -O", "-mc -G -O -N -Z") for name, text in TOGETHER.items()]
+    every += [(name, names + text, options.split()) for options in ("-ms", "-ms -O", "-ml", "-mc -G -O -N -Z")
+              for names, sources in ((STRUCT_NAMES, STRUCTS), (BYTE_NAMES, SINGLE), (STREAM_NAMES, WORDS)) for name, text in sources.items()]
     given = {}
     for name, text, options in every:
         name += " " + " ".join(options)

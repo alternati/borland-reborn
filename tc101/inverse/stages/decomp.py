@@ -33,13 +33,17 @@ RELATIONS = {2: "<", 3: ">", 4: "<", 5: ">", 6: "<=", 7: ">=", 8: "<=", 9: ">=",
 INVERSE = {2: 7, 7: 2, 3: 6, 6: 3, 4: 9, 9: 4, 5: 8, 8: 5, 10: 11, 11: 10}
 FLAGS = {"ADD", "SUB", "OR", "XOR"}
 FIELDS = {                                      # what else is known of an expression
+    "row": "(k, 16, i), of t[k][i] of chars before its table is added",
+    "late": "(i, p), of a far pointer p that is added to an int made before it: of p[i + 1], without the 1",
     "value": "the number, of a constant", "place": "the address, of what is in memory",
     "base": "the text as an address that is not made an int, with @ for near or far", "step": "what it is an address of: 2, an int",
     "high": "the op of its high word, of a far pointer", "far": "near or far, of the pointer it is read with",
     "scaled": "(x, 4) of x << 2, which can be an index", "loose": "the same, its constant not joined to those around",
+    "below": "what c * 12 + i * 2 needs when it is t[c][i]",
     "near": "it has the address of a variable in it", "divided": "(x, '/=', y) of x / y made in the order of x /= y",
     "gathers": "the op whose constant TCC would move out of it", "inner": "the operands, when the second is a constant",
     "alike": "the text of the same op with the other type",
+    "upper": "the same as a byte, when it is the upper word of a long",
     "halved": "the long this is the low word of", "e": "the long this is the high word of",
     "flip": "the condition denied, of a comparison used as a value", "wants": "the type of byte that keeps its constant",
     "copied": "x++ is copied in it, as only in a declaration, a return or a comma", "led": "a statement goes before the whole",
@@ -234,6 +238,7 @@ class Reader:
         names = states.op_names()
         self.large, self.near = large, "near " if large else ""
         self.optimized = optimized
+        self.structs = set()                    # how many bytes those that are copied have
         self.passed = {}                        # what each function gets: the types, for each call
         self.returns = {}                       # the functions that give a far pointer; 0 is this one
         self.blocks, self.vars, self.ops = [None], [None], [None]
@@ -260,6 +265,9 @@ class Reader:
                 self.sizes[op["var"]].add(op["name"][-1] if op["name"] != "ADDR_OFF" else "&")
                 if op["offset"]:
                     self.parts.add(op["var"])
+                elif op["name"] == "VAR_W" and op["flags"] & WRITTEN and self.vars[op["var"]]["type_kind"] in PAIRS and not any(
+                        other["name"] == "VAR_HIGH_W" and other["var"] == op["var"] for other in self.ops[max(1, n - 1):n + 2]):
+                    self.parts.add(op["var"])       # one word of it gets a value: it is a struct of two
             if op["name"] in ("CALL_NEAR", "CALL_FAR") and "var" in op and not self.helper(op) \
                     and any(next["name"] == "FROM_DX" for next in self.ops[n + 1:n + 2]):
                 self.returns[op["var"]] = "l"
@@ -285,7 +293,8 @@ class Reader:
         return self.vars[v]["type_kind"] == ARRAY or self.outside(v) and (v in self.parts or "&" in self.sizes[v] or v in self.bytes)
 
     def name(self, v):
-        return str(self.vars[v]["name"])
+        var = self.vars[v]
+        return f"{var['name']}.c" if var["type_kind"] == ARRAY and var["symbol_kind"] == 6 else str(var["name"])     # a struct
 
     # ---- the expressions
     def read(self):
@@ -356,8 +365,8 @@ class Reader:
                 if name == "LOST_REGS":
                     opened.append(n)
                 elif name in ("CALL_NEAR", "CALL_IND_NEAR", "CALL_FAR", "CALL_IND_FAR") and opened \
-                        and self.helper(self.ops[n]) not in ("LXMUL", "LXLSH", "LXRSH", "LXURSH"):
-                    self.starts[opened.pop()] = "call"
+                        and self.helper(self.ops[n]) not in ("LXMUL", "LXLSH", "LXRSH", "LXURSH", "SPUSH"):
+                    self.starts[opened.pop()] = "copy" if self.helper(self.ops[n]) == "SCOPY" else "call"
                 elif name == "JOINED_VALUE" and opened:
                     self.starts[opened.pop()] = "choice"
         for n in opened:
@@ -545,7 +554,7 @@ class Reader:
         elif name == "REG_W" and op["word1"] in (DS, SS):
             if not (self.waiting and self.waiting[-1] == n - 1 and self.values[n - 1].high == n):
                 self.high = n
-        elif name[:4] == "VAR_" and size == "W" and (self.vars[op["var"]]["type_kind"] in PAIRS
+        elif name[:4] == "VAR_" and size == "W" and (self.vars[op["var"]]["type_kind"] in PAIRS and (self.high or op["var"] not in self.parts)
                                                      or self.high and self.ops[self.high]["name"] != "REG_W"):
             self.far(n, op)
         elif name[:4] == "VAR_":
@@ -564,7 +573,8 @@ class Reader:
             high = None                         # one that was pushed already is of all the argument (cgcall.c:127)
             if not self.pushed_segment() or self.next(n, "PUSH_W"):
                 high, self.high = self.high or self.segment(n), None
-            self.make(n, f"((int){self.put(text)})" if not high else f"({self.put(text, True)})", "p" if high else "i", "&", carried=[],
+            far = text if "@" in text else f"(char @*){text}"
+            self.make(n, f"((int){self.put(text)})" if not high else f"({self.put(far, True)})", "p" if high else "i", "&", carried=[],
                       base=text, need=int(not self.outside(v)), own=2 if high else 1, high=high)
         elif name[:6] == "CONST_":
             if name == "CONST_W" and n < self.last and self.ops[n + 1]["name"] == "TO_AX_DX" \
@@ -577,6 +587,11 @@ class Reader:
             self.waiting.append({"what": self.starts[n], "from": len(self.items), "low": n, "before": self.pending,
                                  "pushed": [], "needs": [5], "kinds": [], "values": []})
             self.pending = []
+        elif name == "PUSH_W" and self.next(n, name) and next((mark["what"] for mark in reversed(self.waiting) if isinstance(mark, dict)), "") == "copy" \
+                and isinstance(self.waiting[-1], int) and isinstance(self.waiting[-2], dict):
+            place = self.struct(self.ops[n + 1]["left"], left)
+            self.waiting[-1]["pushed"].append(place)
+            return n + 2
         elif base == "PUSH" and left not in self.waiting and \
                 (left == self.high or isinstance(self.waiting[-1], int) and self.values[self.waiting[-1]].high == left):
             pass                                # the high word goes first (cgcall.c:127)
@@ -587,7 +602,7 @@ class Reader:
             mark = self.waiting[-1] if self.waiting else None
             if not isinstance(mark, dict):
                 raise Unread(f"op {n} pushes outside a call")
-            mark["kinds"].insert(0, "char" if size == "B" else TYPES[e.kind] if e.high else "int")
+            mark["kinds"].insert(0, TYPES["b" if e.wants == "b" else "c"] if size == "B" else TYPES[e.kind] if e.high else "int")
             mark["needs"].append(e.need)
             mark["values"].append(e)
             text = e.text if size == "W" else e.bare
@@ -635,7 +650,7 @@ class Reader:
             high = n + 1 if self.next(n, "FROM_DX") else None
             far = "far " if name[-3:] == "FAR" else ""
             pair = "p" if self.large else "l"
-            self.make(n, f"(({TYPES[pair] if high else 'int'} ({far}*)({', '.join(mark['kinds']) if 'char' in mark['kinds'] else ''})){e.text})"
+            self.make(n, f"(({TYPES[pair] if high else 'int'} ({far}*)({', '.join(mark['kinds']) if {TYPES['b'], TYPES['c']} & {*mark['kinds']} else ''})){e.text})"
                       f"({', '.join(mark['pushed'])})", pair if high else "i", "call", mark["before"] + self.carried, mark["low"],
                       need=needs(5, e, E("", "", 0, need=max(mark["needs"]))), own=5, high=high)
             n = high or n
@@ -693,7 +708,8 @@ class Reader:
             place = self.put(e.base, right) if e.base else e.text
             text = f"*({TYPES[kind]} {far}*){place}"    # a word made a char is read as one (exprmake.c:268)
             self.make(n, text, kind, "*", place=place, halved=f"*(long {far}*){place}" if size == "W" else None, bare=f"*(int {far}*){place}" if e.step == 2 else text,
-                      need=max(1 + bool(high), e.need), own=1 + bool(high), far=far, high=high)
+                      need=max(1 + bool(high), e.need), own=1 + bool(high), far=far, high=high,
+                      other=[] if high else [(f"*({TYPES[kind]} {far}*){other}", max(1, need), kind, 1) for other, need, _, _ in e.other if e.near])
         elif name in ("CBW", "MOV_W_B"):
             if name == "CBW" and n < self.last and self.ops[n + 1]["name"] == "NEG_W" and self.ops[n + 1]["left"] == left:
                 return self.no(n + 1, left)
@@ -728,8 +744,10 @@ class Reader:
             if self.ops[n + 1]["flags"] & USED:
                 self.make(n, text, "l", "long", need=max(2, e.need), own=2, high=n + 1)
             else:                               # the low word alone is what goes up in << 16
-                whole = e.place and e.kind == "i" and f"*(long {e.far or self.near}*)((char {e.far or self.near}*){e.place} - 2) >> 16"
-                self.make(n, f"((int)({whole}))" if whole else f"((int){text})", "i", "", need=max(2, e.need), own=2, halved=text)
+                start = f"*({TYPES['i']} {e.far or self.near}*)"
+                place = e.text[len(start):] if e.op == "word" and e.text.startswith(start) else e.place      # of a global, or through a pointer
+                whole = place and e.kind == "i" and f"*(long {e.far or self.near}*)((char {e.far or self.near}*){place} - 2) >> 16"
+                self.make(n, f"((int)({whole}))" if whole else f"((int){text})", "i", "", need=max(2, e.need), own=2, halved=text, upper=self.upper(e, "l"))
             return n + 2
         elif name == "NEG_W" and n + 1 <= self.last and self.ops[n + 1]["name"] == "SBB_W":
             return self.no(n, left)
@@ -834,6 +852,11 @@ class Reader:
                 kind = "b"
             text = f"*({TYPES[kind]} {self.near}*)" + (f"({name} + {op['offset']})" if op["offset"] else name)
             return text, kind
+        if self.vars[v]["type_kind"] in PAIRS and v in self.parts and not self.outside(v):
+            kind, unit = ("c", 1) if size == "B" else ("i", 2)
+            if op["offset"] % unit:
+                raise Unread("a part of a local variable")
+            return f"*(({TYPES[kind]} @*)&{name}" .replace("@", self.near) + (f" + {op['offset'] // unit})" if op["offset"] else ")"), kind
         if op["offset"]:
             raise Unread("a part of a local variable")
         if step or kind == "p":
@@ -920,8 +943,43 @@ class Reader:
                   need=needs(5, a, b), own=5, high=high)
         return n + 2
 
+    def struct(self, low, high):
+        """the struct that is at this far address, made from a near one or not: what writes it, once its size is known"""
+        near = self.ops[high]["name"] in ("REG_W", "ADDR_SEG")
+        if not near:
+            self.join(self.values[low], high)
+        e, = self.take(low)
+        place = self.put(e.base, not near) if e.base else e.text if near else self.pointer(e).text
+        self.high, before = None, self.carried
+        self.carried = []
+
+        def text(size):
+            whole = f"*(struct s{size} {self.near if near else 'far '}*){place}"
+            return "(" + ", ".join([*before, whole]) + ")" if before else whole
+        return text
+
     def helped(self, n, name):
         """a multiplication, a division or a shift of longs by a helper: its name says which (cgoper.c:182-250)"""
+        if name in ("SCOPY", "SPUSH"):
+            left, right = self.given.pop("TO_BX_CX")
+            size, = self.take(right)
+            size = size.value + (size.value & 1 if name == "SPUSH" else 0) - (name == "SPUSH" and size.value == 4)     # 4 would be a long
+            self.structs.add(size)
+            if name == "SCOPY":
+                mark = self.waiting.pop()
+                if not isinstance(mark, dict) or len(mark["pushed"]) != 2:
+                    raise Unread(f"op {n} copies something else")
+                for text in mark["before"]:
+                    self.say(text)
+                self.say(Said(" = ".join(place(size) for place in mark["pushed"])))
+            else:
+                place = self.struct(*self.given.pop("TO_AX_DX"))
+                mark = self.waiting[-1]
+                mark["kinds"].insert(0, f"struct s{size}")
+                mark["needs"].append(5)
+                mark["values"].append(E(place(size), "i", n))
+                mark["pushed"].insert(0, place(size))
+            return n + 2                        # and CALLEE_POPPED
         if name not in HELPERS:
             raise Unread(f"{name} is not known here")
         sign, kind = HELPERS[name]
@@ -967,10 +1025,10 @@ class Reader:
         tree (RETYPE_EXPR_TREE, exprmake.c:268)"""
         if a.value is not None and b.value is not None:
             self.firm(a)
-        if (size == "B" or base[:2] in ("SH", "SA")) and b.op == "word":
-            b = self.after(n, b) or b
-        if size == "B" and a.op == "word":
-            a = self.after(n, a) or a
+        if (size == "B" or base[:2] in ("SH", "SA")) and (b.op in ("word", "*") or b.upper):
+            b = self.after(n, b) or self.upper(b) or b
+        if size == "B" and (a.op in ("word", "*") or a.upper):
+            a = self.after(n, a) or self.upper(a) or a
         one, two, scaled, loose = a.text, b.text, None, None
         if size == "B":
             one, two = a.bare, b.bare
@@ -1013,8 +1071,6 @@ class Reader:
             if base == "SHL" and size == "W" and b.value and b.value < 13:
                 scaled = (a.loose or a.text, 1 << b.value)
         elif base in ("ADD", "SUB") and size == "W" and (b.scaled or a.scaled and base == "ADD"):
-            # an index is a shift of a pointer's kind, and it needs one register less than a shift of an int
-            # (REGISTER_NEED_TABLE, flowblk.c:519): what is made first depends on it
             if b.scaled:
                 by, count = b.scaled[1], f"{SIGN[base]} {b.scaled[0]}"
                 address = f"(({pointer(by)}){a.base or a.text} {count})"
@@ -1030,21 +1086,39 @@ class Reader:
             if high:
                 self.make(n, f"((char far *){self.put(address, True)})", "p", "ADD", base=address, step=by, near=near, need=needs(own, a, b), own=own, high=high)
                 return
-            self.make(n, text, "u" if "u" in (a.kind, b.kind) else "i", "ADD", base=address, step=by, near=near, need=needs(1, a, b), own=1)
+            row = (*a.scaled, b.text) if base == "ADD" and a.scaled and not (b.scaled or b.base or b.high) else None
+            kind, need = "u" if "u" in (a.kind, b.kind) else "i", needs(1, a, b)
+            more = {}
+            if not near and b.scaled:           # t[c][i]: the row has t added to it before i, and a sum of a pointer is 1 where a product is 2
+                more["below"] = needs(1, E("", "", 0, need=a.need, own=min(1, a.own)), b)   # (REGISTER_NEED_TABLE, flowblk.c:519)
+            self.make(n, text, kind, "ADD", base=address, step=by, near=near, need=need, own=1, row=row, **more)
             return
         elif size == "W" and [self.pointer(a), self.pointer(b)] and (base == "ADD" and (a.base or b.base) or base in ("ADD", "SUB") and (a.high or b.high)):
             text = f"({f'(char @*){a.base}' if a.base else a.text} {SIGN[base]} " \
                    f"{f'(char @*){b.base}' if b.base and not a.base else b.text})"
             near = a.near or b.near or "&" in (a.op, b.op)
+            if b.op == "&" and a.row:           # t[i][j] of chars: what is added to the row goes before the table (REASSOCIATE_OPERANDS)
+                index, by, more = a.row
+                text = f"((char @*)(({pointer(by)}){b.base} + {index}) + {more})"
             high = a.high or b.high or near and self.segment(n) or None
-            own = 2 if high else 1
-            if self.settle(n, own, a, b):
+            own, late = 2 if high else 1, None
+            if a.late and b.value is not None:
+                text = f"({a.late[1]} + ({a.late[0]} {SIGN[base]} {b.text}))"
+            elif base == "ADD" and b.high and not (a.high or near):       # p + (i + 1) is made (i + p) + 1
+                late = a.text, f"(char @*){b.base}" if b.base else b.text
+            if not late and self.settle(n, own, a, b):
                 return self.binary(n, base, size, a, b)
+            need, more = needs(1, a, b), {}
+            if near and a.base and a.below and not high:    # t[c][i], where the row counts as t + c * 12
+                least = needs(1, E("", "", 0, need=a.below, own=a.own), b)
+                if least < need:
+                    more["other"] = [(f"((int){a.text} + (int){b.text})", need, "i", 1)]
+                    need = least
             if high:
-                self.make(n, self.put(text, True), "p", "ADD", base=text, near=near, need=needs(own, a, b), own=own, high=high)
+                self.make(n, self.put(text, True), "p", "ADD", base=text, near=near, need=needs(own, a, b), own=own, high=high, late=late)
                 return
             self.make(n, f"((int){self.put(text)})" if near else f"({one} + {two})", "i" if near or "u" not in (a.kind, b.kind) else "u", "ADD",
-                      base=text, near=near, need=needs(1, a, b), own=1)
+                      base=text, near=near, need=need, own=1, **more)
             return
         else:
             kind = "u" if "u" in (a.kind, b.kind) else "i"
@@ -1161,6 +1235,22 @@ class Reader:
         e.value = e.place = e.base = e.scaled = e.step = e.loose = e.gathers = e.inner = e.divided = None
         e.other = []
 
+    def upper(self, e, kind="m"):
+        """a word in memory where a byte is read, and no x++: the upper word of a long >> 16, for an int would be read as a byte (exprmake.c:268)"""
+        if e.upper:
+            return e.upper
+        if not e.text or self.ops[e.first]["name"] not in ("VAR_W", "IND_W") or e.high or e.value is not None:
+            return None
+        start = f"*({TYPES['i']} {e.far or self.near}*)"
+        if e.op == "word":
+            place = e.text[len(start):] if e.text.startswith(start) else f"(char *)&{e.text}" if e.text.isidentifier() else None
+        else:
+            place = e.place
+        if not place:
+            return None
+        return E(f"((unsigned char)(*({TYPES[kind]} {e.far or self.near}*)({place} - 2) >> 16))", "b", e.first, "*", need=max(2, e.need), own=2,
+                 start=e.start, low=e.low)
+
     def after(self, n, b):
         """a word variable where a byte is read is x++ or x = y, whose value is x itself.  x++ goes up when the
         statement is done (HOIST_SIDE_EFFECTS, constfld.c:91); x = y was done just before"""
@@ -1170,14 +1260,14 @@ class Reader:
         ups = [k for k in range(m + 1, self.last + 1) if self.ops[k]["name"] != "VAR_HIGH_W" or self.ops[k]["flags"] & USED]
         for m in ups[:len(ups) - 2:3]:
             by, place, op = (self.ops[k] for k in ups[ups.index(m):ups.index(m) + 3])
-            if not op["flags"] & IN_PLACE or op["flags"] & USED or op["name"] not in ("ADD_W", "SUB_W") \
+            if not op["flags"] & IN_PLACE or op["flags"] & USED or op["name"][:-1] not in ("ADD_", "SUB_") \
                     or (op["left"], op["right"]) != (m + 1, m) or "var" not in place:
                 break
             if self.key(m + 1) == read and by.get("low") == self.step.get(read, 1) and m not in self.moved:
                 self.moved |= {m, m + 1, m + 2}
-                sign = "++" if op["name"] == "ADD_W" else "--"
+                sign = "++" if op["name"][:3] == "ADD" else "--"
                 text = f"({self.name(read[0])}{sign})" if read in self.step else f"(({b.text}){sign})"
-                return E(text, b.kind, b.first, "++", need=1, own=1, start=b.start, low=b.low)
+                return E(text, b.kind, b.first, "++", need=1 + (op["name"][-1] == "B"), own=1, start=b.start, low=b.low)
         if not b.after:
             return None
         text, asks = b.after
@@ -1295,8 +1385,8 @@ class Reader:
         elif sign == "=" and b.divided and a.kind in "lp" and b.divided[0] == cast(a, "m"):     # an unsigned long's shift
             place, sign, value = b.divided
             place = f"*(unsigned long {a.far or self.near}*){a.place or '&' + a.text}"
-        if (size == "B" or base[:2] in ("SH", "SA")) and b.op == "word":
-            b = self.after(n, b) or b
+        if (size == "B" or base[:2] in ("SH", "SA")) and (b.op in ("word", "*") or b.upper):
+            b = self.after(n, b) or self.upper(b) or b
             value = b.text
         if size == "B" and sign[0] not in "=/%" and b.value is None and base not in ("SHL", "SHR", "SAR"):
             value = cast(b, kind)               # of two types it is x = x op y (EXPAND_COMPOUND_ASSIGN, exprmake.c:195)
@@ -1305,15 +1395,27 @@ class Reader:
         if size == "B" and b.wants and b.wants != kind and sign == "=":
             value = f"({TYPES[b.wants]}){value}"
         own = 2 if base[:2] in ("SH", "SA") and size == "W" or kind in "plm" else 1
+        if size == "B" and sign == "=" and b.start < a.start and b.need <= a.need < 2 and self.ops[b.first]["name"] == "VAR_B" and "var" not in op:
+            up = self.after(n, b)               # *p = x++ of another type: the conversion is still there, and it is worked out first
+            if up:
+                b, value = up, up.text
+                if b.kind == kind:
+                    kind = "c" if kind == "b" else "b"
+                    place = f"*({TYPES[kind]} {a.far or self.near}*){a.place or '&' + place}"
         if self.settle(n, own, a, b, True):
             return self.assign(n, left, right, sign, base, (a, b))
+        if sign == "=" and a.high and b.high and (a.place or "var" in op) and (b.place or "var" in self.ops[right]) and (b.need >= a.need) != (b.start < a.start):
+            # two structs of 4 bytes: an address of one needs less than that of a long (LABEL_REGISTER_NEED, flowblk.c:537)
+            self.structs.add(4)
+            place, value = (f"*(struct s4 {e.far or self.near}*){e.place or '&' + e.text}" for e in (a, b))
         tested = n == self.last and self.block["jump"] > 1 and sign != "="
         if tested and kind in "ub":             # only of ints and chars are the flags used (RESULT_SETS_FLAGS, cgexpr.c:117)
             kind = "i" if kind == "u" else "c"
             place, step = f"*({TYPES[kind]} {a.far or self.near}*){a.place or '&' + place}", None
         text = f"({place} {sign} {value})"
         if base in ("ADD", "SUB") and value == "1":     # of bytes, only x++ and x-- are done in place (cgexpr.c:977)
-            text = f"{SIGN[base] * 2}{place}" if tested or self.ops[n]["flags"] & USED else f"({place}){SIGN[base] * 2}"
+            # one of bytes whose value is used is x++ all the same: in the arm of a ?: that nobody uses
+            text = f"{SIGN[base] * 2}{place}" if tested or size == "W" and self.ops[n]["flags"] & USED else f"({place}){SIGN[base] * 2}"
         # ++x and x += y of a variable are taken out of a statement as x++ is, but before it (constfld.c:91)
         inner = self.ops[n]["flags"] & USED and base in ("ADD", "SUB") and "var" in op
         copied = a.copied or b.copied or bool(inner)
@@ -1725,11 +1827,14 @@ def write(state, about, loose=0, marks=False, large=False, optimized=False, fast
     body = nest(loops(reader.read(), about.loops), reader.end, loose, marks, optimized)
     outside, parameters, inside = [], [], {}
     for v, var in enumerate(reader.vars[1:], 1):
-        name, kind, where = reader.name(v), var["type_kind"], var["symbol_kind"]
+        name, kind, where = str(var["name"]), var["type_kind"], var["symbol_kind"]
         step = reader.step.get((v, 0))
         declared = f"char {name}[]" if kind == ARRAY else f"{TYPES[KINDS.get(kind, 'i')]} {name}"
         if kind == ARRAY and where == 5:        # its size is not in the state, only in the frame
             declared = f"char {name}[{about.sizes[v]}]"
+        if kind == ARRAY and where == 6:
+            declared = f"struct s{about.sizes[v]} {name}"
+            reader.structs.add(about.sizes[v])
         if step and kind != ARRAY:
             declared = reader.put(f"int @*{name}" if step == 2 else f"char (@*{name})[{step}]", kind == FAR)
         if var["flags"] & 8:
@@ -1745,11 +1850,13 @@ def write(state, about, loose=0, marks=False, large=False, optimized=False, fast
                     got = {kinds[k] for kinds in reader.passed.get(v, ()) if k < len(kinds)}
                     if one in OF_TWO and len(got) == 1 and got <= OF_TWO:
                         known[k], = got
+                    elif one == TYPES["c"] and TYPES["b"] in got:       # x - 1 of it is x + 255 and no DEC
+                        known[k] = TYPES["b"]
                 outside.append(f"extern {TYPES[reader.returns.get(v, 'i')]} {name}({', '.join(known)});")
         else:
             outside.append(f"extern {f'char {name}[]' if reader.whole(v) else declared};")
     kind = "char" if reader.byte else TYPES[reader.returns[0]] if 0 in reader.returns else about.returns
-    lines = [*outside, f"{kind} f({', '.join(parameters) or about.nothing})", "{", *("    " + x for x in inside.get(1, ()))]
+    lines = [*(f"struct s{size} {{ char c[{size}]; }};" for size in sorted(reader.structs)), *outside, f"{kind} f({', '.join(parameters) or about.nothing})", "{", *("    " + x for x in inside.get(1, ()))]
     for one in body:
         if one.strip()[:1] == "@":
             lines += [one[:len(one) - len(one.lstrip())] + x for x in inside.get(int(one.strip()[1:]), ())]
