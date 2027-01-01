@@ -25,7 +25,8 @@ It does one function. `wholefile.py` puts together the functions of an object fi
 
 No C that came out was a wrong one. The last row is the fairest, but the functions are few, which leaves a margin of some five points, and the other part of those two programs has been read.
 Functions with floating point are left out, 37 in the row of Lua and 14 in the last one: `stages/` gives none of them. Long functions come out least: of more than 200 instructions,
-30 of 43 in gzip, zlib and Yacc and 2 of 7 in the game. All of this is code with near calls: the calls with `push cs` of `-mm` and `-ml` are not in it.
+30 of 43 in gzip, zlib and Yacc and 2 of 7 in the game. All of this is code with near calls. With `-ml` it gives less: of the 358 functions of gzip, zlib and Yacc, 302 (80, 80 and 142),
+where `tools/`, which was made with these same programs, gives 354.
 
 **All the other numbers are of generated functions, and those come out better than the ones of real programs.**
 
@@ -110,10 +111,30 @@ code, data, publics, externals and fixups. If not, it says why on stderr, functi
 - A string that is written twice in the C is there twice, so an end of code that names one is never a copy that `-O` joined. `decomp.py` is told which externals are strings.
 - With `-O` TCC drops the code that nothing reaches, and the strings and the external names of it stay in the object. The strings are written as statements of their own, `"text";`.
   The names can be missing from the C: it still ends with 0, and stderr names them. One of them can be `__turboFloat`, that TCC adds when the file takes
-  the address of something with floating point; the linker uses it to put floating point in `printf` and `scanf`.
+  the address of something with floating point; the linker uses it to put floating point in `printf` and `scanf`, so without it the program can be another one.
+- No function is begun after four minutes, and stderr says which were left.
 - A C that `tools/whole.py` wrote alone can have an `#include` of Turbo C++'s own headers. TCC needs `-I` with their directory to compile it.
 
-Files made at random and not seen before, of 3 to 10 functions that `decomp.py` gives one by one, with calls among them, strings, and variables that are external, `static` or defined, with a value or without:
+**How many files come out whole.** The files of these two tables were made and counted apart from this work, once, and nobody chose their functions. The first ones, when `wholefile.py` did not ask `tools/` yet:
+
+| Options | `tools/whole.py` alone | `decomp.py` alone |
+|---|---|---|
+| `-ms` | 67 of 100 | 93 of 100 |
+| `-ms -O` | 32 of 100 | 84 of 100 |
+| `-ml` | 41 of 50 | 41 of 50 |
+
+Five of the 84 are the same but for an external that nothing uses; counted like that, the 32 are 34. Of the second ones, 61 of the 150 files have floating point, and the last column is what the program does today:
+
+| Options | `tools/whole.py` alone | `decomp.py` alone | the two |
+|---|---|---|---|
+| `-ms -O` | 42 of 100 | 55 of 100 | 74 of 100 |
+| `-ml` | 33 of 50 | 23 of 50 | 41 of 50 |
+
+Each file that one of them gives alone comes out with the two, and 14 come out only with the two. One more is the same but for `__turboFloat`, and it is not counted.
+
+Of gzip and zlib, 30 files with `-ms -O`: `tools/whole.py` alone gives 23, `decomp.py` alone 13, and the two 25. Each of the other five has a function that neither gives.
+
+The tables that follow are of the work itself. Files made at random and not seen before, of 3 to 10 functions that `decomp.py` gives one by one, with calls among them, strings, and variables that are external, `static` or defined, with a value or without:
 
 | Options | The same object | The same, harder files |
 |---|---|---|
@@ -125,7 +146,7 @@ Files made at random and not seen before, of 3 to 10 functions that `decomp.py` 
 
 A first round with as many other files gave 346 of 350 and 247 of 250. What failed was corrected after each round, and now 1199 of those 1200 come out. The slowest file took a minute.
 
-No C that it gave for good was a wrong one. In the harder files some functions are called without a prototype, and there are tables of functions and of strings, `static` in functions and variables defined between functions.
+No C that it gave for good was a wrong one, in any of these files. In the harder ones some functions are called without a prototype, and there are tables of functions and of strings, `static` in functions and variables defined between functions.
 
 That was with `decomp.py` alone. With the two, files made at random of 3 to 10 functions that nobody chose, ordinary ones among others with floating point and a few `pascal`:
 
@@ -138,9 +159,7 @@ A first round with as many other files gave 34 of 100 and 31 of 50. Four of thos
 In the second round each file that fails has a function that neither gives: 68 functions of 950. Of them 33 come out of `tools/decompile.py` near, 18 have
 floating point that it does not read, and 14 call themselves in a way that it does not write.
 
-Of gzip and zlib, 30 files with `-ms -O`: `tools/whole.py` alone gives 23, `decomp.py` alone 13, and the two 25. Each of the other five has a function that neither gives.
-
-A file fails when one function of it comes out with neither. One thing is known to fail in the joining: with `-mm` and `-ml`, a variable whose value is the address of a function that the source defines before it.
+A file fails when one function of it comes out with neither. Few fail in the joining, 3 of some 25 in the count above with `-ms -O`. One form is known: with `-mm` and `-ml`, a variable whose value is the address of a function that the source defines before it.
 
 The library side is `tc101/port/include/stages.h` and `native/stages.c`. Without a call to it
 the compiler does what it always did.
