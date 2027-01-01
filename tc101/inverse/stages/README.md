@@ -8,11 +8,23 @@ the same.
 **How far `decomp.py`, from the bytes to a C, goes today.** The small, medium, compact and large models (`-ms`, `-mm`, `-mc`, `-ml`),
 with and without `-O`, `-N`, `-G`, `-Z` and `-k-`; `int`, `unsigned`, `char`, `long`, pointers and what is reached through them, arrays also in the frame,
 calls, also through pointers and to the function itself, `switch`, structs also by value. Not tried at all: the huge and tiny models, floating point, `far` written in the C, strings, bit-fields.
+Not read yet: with `-mm` and `-ml`, a call to a function defined before in the same file, which is `push cs` and a near `call`. The generated functions, one to a file, do not show it.
+It does one function to a file: it does not put together functions, strings or `static`.
 
-**On real programs**, counted apart from this work, function by function and from the bytes to a C: of gzip, zlib and Yacc with `-ms -O`, 307 of 358 come out (gzip 83 of 99, zlib 80 of 106,
-Yacc 144 of 153, without three of its files), counted before `-G` and `-Z` were known here; of a game, Bumpy, with `-mc -G -O -N -Z`, 205 of 236. No C that came out was a wrong one.
-Long functions come out least: of more than 200 instructions, 20 of 43 in the first three and 2 of 7 in the game. The decompiler in `tools/`, which was made with gzip and zlib in sight,
-gives 95 of 99 and 100 of 106 of those two: there it is still ahead. In the game they are not compared, for that one wrote its C.
+**On real programs**, counted apart from this work, function by function and from the bytes to a C:
+
+| Program | options | functions | `tools/` | `stages/` | at least one of the two |
+|---|---|---|---|---|---|
+| gzip | `-ms -O` | 99 | 95 | 89 | 97 |
+| zlib | `-ms -O` | 106 | 100 | 95 | 103 |
+| Yacc, without three of its files | `-ms -O` | 153 | 138 | 151 | 151 |
+| Lua, most of its files | `-mc`, and the options of each file | 147 | 146 | 139 | 147 |
+| Bumpy, a game | `-mc -G -O -N -Z` | 236 | not compared: it wrote that C | 220 | |
+| files of Lua and Yacc whose failures nobody has looked at, counted once | as above | 101 | 96 | 95 | 99 |
+
+No C that came out was a wrong one. The last row is the fairest, but the functions are few, which leaves a margin of some five points, and the other part of those two programs has been read.
+Functions with floating point are left out, 37 in the row of Lua and 14 in the last one: `stages/` gives none of them. Long functions come out least: of more than 200 instructions,
+30 of 43 in gzip, zlib and Yacc and 2 of 7 in the game. All of this is code with near calls: the calls with `push cs` of `-mm` and `-ml` are not in it.
 
 **All the other numbers are of generated functions, and those come out better than the ones of real programs.**
 
