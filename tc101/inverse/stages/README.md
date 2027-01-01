@@ -10,17 +10,27 @@ with and without `-O`, `-N`, `-G`, `-Z` and `-k-`; `int`, `unsigned`, `char`, `l
 calls, also through pointers and to the function itself, `switch`. Not tried at all: the huge and tiny models, floating point, `far` written in the C, strings, bit-fields,
 structs by value.
 
+**On real programs**, counted apart from this work, function by function and from the bytes to a C: of gzip, zlib and Yacc with `-ms -O`, 307 of 358 come out (gzip 83 of 99, zlib 80 of 106,
+Yacc 144 of 153, without three of its files), counted before `-G` and `-Z` were known here; of a game, Bumpy, with `-mc -G -O -N -Z`, 205 of 236. No C that came out was a wrong one.
+Long functions come out least: of more than 200 instructions, 20 of 43 in the first three and 2 of 7 in the game. The decompiler in `tools/`, which was made with gzip and zlib in sight,
+gives 95 of 99 and 100 of 106 of those two: there it is still ahead. In the game they are not compared, for that one wrote its C.
+
+**All the other numbers are of generated functions, and those come out better than the ones of real programs.**
+
 **C as people write it comes first.** Functions made at random, not seen before, in the way programs are written (`expressions.md` tells how). With all the options
 that make code fast, `-mc -G -O -N -Z`, 291 of 300 come out, long ones of 5 to 40 lines and short ones, and 91 of 100 of those that read and write files with `getc` and `putc` as macros.
-With `-ms`, 250 of 256 of the longer ones and 343 of 344 of the short; with `-ms -O`, 250 of 260 and 338 of 340, and 361 of 400 of those with files.
+With `-ms`, 250 of 256 of the longer ones and 343 of 344 of the short; with `-ms -O`, 250 of 260 and 338 of 340, and 194 of 200 of those with files.
+**With all the forms mixed in one function it is less**: of 200 to 600 instructions, 58 of 100 with `-ms` and 54 with `-ms -O`; of less, 91 and 91. So it is with other functions of some
+400 instructions: 95 and 78 of 100. Of 351 functions of these four kinds that come out with `-ms`, 326 come out with `-ms -O` too. Of the 42 that are lost with `-O`
+in those and in the 95, 28 do not come out of the listing TCC itself had before the pass either: there it is the choice of registers that is not found.
 
 The other sets try one form at a time. Of functions not seen before either it gives the exact bytes for 988 of 1000 of the thirteen kinds it was made with and
 584 of 600 of six other kinds; with `-O`, for 970 of 1000, 579 of 600, and 387 of 400 of four kinds made for `-O`;
 and without it for 293 of 300 functions with `long`, 290 of 300 with `long` and `-ml`, 587 of 600 with `-ml` alone.
 With what came last, also on functions not seen before: 296 of 300 functions with a `switch`; with `-O`, 274 of 300 with `long`, and 558 of 600 with `-ml`; 589 of 600 with `-mm` and `-mc`; 298 of 300 with `-N`.
 With `-ms -G -O -Z`, 294 of 300 of the thirteen kinds.
-With a `switch` and `-O`, 275 of 300. Of functions of some 200, 400 and 800 instructions, 98, 94 and 87 of 100 with `-ms`; of 400 instructions, 40 of 50 with `-ms -O` and 41 of 50 with `-ml`.
-They are generated functions, not programs. `expressions.md` has the rest.
+With a `switch` and `-O`, 275 of 300. Of functions of some 200, 400 and 800 instructions, 98, 94 and 87 of 100 with `-ms`; of 400 instructions, 41 of 50 with `-ml`.
+`expressions.md` has the rest.
 
 The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriver.c:30`):
 
@@ -50,6 +60,7 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `weights.py` | how much a use in a loop counts with `-G` (`registers.md`) |
 | `unused.py` | finds the values of `?:`, `&&` and `||` that nobody uses, as `getc` and `putc` leave them, and marks them for `undo.py` (`expressions.md`) |
 | `tails.py` | undoes the pass of `-O` that joins equal ends of blocks: a listing in, listings with the copies out (`after.md`) |
+| `crossing.py` | does that pass forward, on a listing, to refuse the copies that TCC would not join into the code there is (`after.md`) |
 | `loads.py` | undoes the last pass of `-O`, the loads it drops: a listing in, listings with them out, the likeliest first (`after.md`) |
 | `fromcode.py` | the visible file from the bytes and the fixups of an object file, for when no state is known |
 | `undotest.py` | the test of these, part of `make check` |
@@ -89,7 +100,9 @@ pointer, and its upper two before `loads.py` and `tails.py`. The causes of the r
 | `decomp.py`, from the bytes to a C as people write it | options | longer | short | with files |
 |---|---|---|---|---|
 | | `-ms` | 250 of 256 | 343 of 344 | |
-| | `-ms -O` | 250 of 260 | 338 of 340 | 361 of 400 |
+| | `-ms -O` | 250 of 260 | 338 of 340 | 194 of 200 |
+| all the forms mixed | `-ms` | 58 of 100 | 91 of 100 | |
+| | `-ms -O` | 54 of 100 | 91 of 100 | |
 | | `-mc -G -O -N -Z` | 291 of 300, longer and short | | 91 of 100 |
 | | `-ms -G -O -k-` | 98 of 100, longer and short | | |
 

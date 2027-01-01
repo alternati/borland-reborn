@@ -1,6 +1,7 @@
 """Part of make check: decomp.py on the functions below and on those of undotest.py, with -ms, -ms -O and -ml; on those of
 LONGS, SWITCHES and PAIRS with several of the four models, with and without -O; on those of CHECKED with -N; on those of
-STREAMS, C as people write it, with -ms and -ms -O; and on those of SPEED with -G, -Z and -k-.
+STREAMS, C as people write it, with -ms and -ms -O; on those of SPEED with -G, -Z and -k-; and on those of TOGETHER, whose ends the
+pass of -O joins, with -O and with -G beside it.
 
   1 from the bytes and the fixups alone it gives a C file that TCC compiles into the same ones, with 12 compilations at
     most, with one function and with none of the ways out that would make it easy;
@@ -189,6 +190,31 @@ case 1: if (x != 256) b = 45; break; } return 0; }""",
     "a parameter it does not use": "int f(int x) { done(); return g; }",
     "nothing in the frame": "void f(void) { if (g) done(); else { PUT(h, out); v0(); } h = GET(in); }",
 }
+TOGETHER = {
+    "two ?: with a value in common": "int f(int x, int y) { if (y) return x == 4 ? 2 : 0; return x == 4 ? 3 : 1; }",
+    "three ?: that meet": "void f(int x) { if (x == 1) k(g ? 1 : 2); else if (x == 2) k(g ? 3 : 2); else k(g ? 4 : 2); }",
+    "several that write": """void f(int x) { switch (x) { case 1: PUT('a', out); break; case 2: PUT(x, out); h = 1; break; case 7: PUT(g, in); break;
+default: PUT('b', out); } done(); }""",
+    "longs that leave": "void f(long x) { if (l < x) return; done(); if (l > x) return; v0(); if (v >= a[3]) return; done(); }",
+    "a long or something else in a loop": "int f(long x, int i) { do { if (l > x || i) break; if (k(2)) v0(); else done(); } while (l <= x); return 0; }",
+    "two longs in a loop": "int f(long x, int i) { do { if (l < x || l > 20L || i) break; if (k(2)) v0(); else done(); } while (k(i)); return 0; }",
+    "a loop on a long in an if": "int f(long x, int i) { if (i) { do i = k(i); while (l <= x); } else v0(); return 0; }",
+    "a char and a far jump": "int f(int x, int i) { i = x + 1; if (!*p) { PUT('-', out); h = g = 16; } g = t[i]; return i; }",
+    "zeros, and a switch": """void f(int x) { switch (x) { case 3: g = 1; break; case 90: h = 2; break; case 700: v0(); break; case 5000: done(); }
+two(0, 0); full(0, out); l = 0L; }""",
+    "a sum in both arms": """int f(int x, int i) { int d; if (x) d = k(1); else d = t[2 - x] + *in->at; two(x ? k(3) : t[2 - x] + *in->at, 3);
+return d + k(d); }""",
+    "a store as an arm": "int f(int x) { if (x > 9) v0(); g ? (x = 1) : none(); x = x * 30; list[x].left = 0; return h; }",
+    "one written and kept": "void f(int x) { while (x > 3) { PUT(x, out); x = x << 1; } x = k(x); PUT(x, in); h = x; }",
+    "returns in all places": """int f(int x, int i) { while (i--) { if (x == g) return 1; if (t[i] == x) { h++; return 1; } if (!k(i)) return 0; }
+if (x) { v0(); return 0; } return 1; }""",
+    "a loop that starts with nothing": """void f(int x, char *q) { if (x > 3) { k(x); g++; } else { c = k(3); q++; } for (q = q; *q == ' '; q++) h = *q; while (*q) v0(); }""",
+    "an arm that is not there": "void f(int x, int y) { if (x) { k(y); if (2 == 0) x--; else k(x + y); } else h = y; g = y; }",
+    "the same in the first case": """int f(int x) { if (x) v0(); else { switch (k(2)) { case 4: v0(); break; case 10: g++; break; case 61: h = 2; break;
+case 90: h = 4; break; } } return 0; }""",
+    "returns of longs in a switch": """long f(int x) { switch (k(x)) { case 3: v0(); return l >> 3; case 20: done(); return l >> 4; case 1: k(2); return l >> 1;
+case 6: return l; case 90: h = 3; } return 5L; }""",
+}
 
 
 def main():
@@ -207,6 +233,7 @@ def main():
     every += [(name, STREAM_NAMES + text, options.split()) for name, text in STREAMS.items() for options in ("-mc -G -O -N -Z", "-ms -O -Z")]
     every += [(name, LONG_NAMES + text, ["-ms", "-G", "-O"]) for name, text in SWITCHES.items()]
     every += [(name, text, ["-ms", "-O"]) for name, text in {**undotest.LOADS, **undotest.TAILS}.items()]
+    every += [(name, STREAM_NAMES + text, options.split()) for options in ("-ms -O", "-ml -O", "-mc -G -O -N -Z") for name, text in TOGETHER.items()]
     given = {}
     for name, text, options in every:
         name += " " + " ".join(options)

@@ -128,6 +128,9 @@ place before the load and was taken out, and left its mark (`jumpopt.c:273`). Th
 the load where a statement can start, with no value waiting. In the listings a block that nobody jumps to, after one
 without a jump, means that; `visible.py` never writes one. `undo.py` makes it `goto L; L:`.
 
+**What a load that went says of the frame.** If a variable kept its value through a store to where a pointer points, its address is not taken and it is in no array (`peephole.c:75`).
+If it kept it through a store to another place of the frame, the two are two variables. `loads.py` marks those loads with `; dropped`, and `undo.py` divides the frame by them.
+
 **How near it is.** Of the 983 functions with loads gone, the first listing is TCC's own state B in 918. Most of the
 others differ in a load at the very end, `return x;` or nothing, which no code shows.
 
@@ -147,10 +150,35 @@ a block was emptied it all begins again (`:175`). With `-G` only a block that fa
 121 functions, by up to 15 bytes less. What shows is a `jmp` into the middle of a straight run. A plain `if` with an
 `else` and a `goto` show the same.
 
+### The same pass in Python: `crossing.py`
+
+It does the pass forward, on a listing: the same lists of blocks, in the same order, and the same comparison from the end. **A listing
+that could have been before the pass is only worth trying if `crossing.py` makes of it the code there is.** This asks TCC nothing, and refuses
+nearly all that is wrong.
+
+What a listing does not show had to be found out, for the pass compares ops and not instructions:
+
+- the ops without code: the value of an arm of a `?:` (`ARM_VALUE`, which also says which arm it is of, `cgexpr.c:324`), the place where the arms meet
+  (`JOINED_VALUE`, `:353`) and the value of a `return` (`TO_AX_DX`, `:576`). A value left in AX that nobody reads shows a `?:` too: no statement makes one,
+  except a call;
+- the instructions that are one op: what a call took off the stack, a shift by 2 or 3, a step of 2;
+- a register that is taken back from the stack, or an address that goes to BX, goes with the op after it, as a move of the allocator's (`crossjmp.c:123`, `emithist.c:36-50`);
+- the high word of a `long`, which is another op than an `int` in the same place.
+
+**Does it do what TCC does?** On TCC's own ops before the pass: in all of 1316 functions, those with a `switch` by compares or a table apart. On the listings, which is what there is
+in practice: 1413 of 1440. Nearly all the others have a `?:` whose value nobody uses, which a listing cannot always tell from two statements.
+
+It is no proof that the listing was the one there was. One with less copied gives the same code as well, and the variables are then
+counted another way. So it says what cannot be, and `tails.py` what is likely.
+
 ### How it is undone: `tails.py`
 
 A listing goes in and listings come out, the likeliest first, as in `loads.py`. The tail is copied into the blocks that
 jump to it, and TCC joins the copies again.
+
+**Each place is decided on its own.** What is likely is worked out for each tail, and for each block that comes to it. If `crossing.py` makes other code of the result, the
+answers are turned round one by one, those that were least sure first, and one that leaves fewer differences stays. Then, when the code is the same, the places that could be either
+are turned round one at a time, and each that still gives the code is one more listing. Before, one kind of answer was taken for the whole function.
 
 **When.** What comes half done to a block is worked out, not tried: the pushes nobody has taken back, one list of them for
 each way to come, and the registers with a value from more than one place that is not a variable's. If nothing is half
@@ -167,6 +195,8 @@ done nothing is copied: `k(a); return 0;` twice comes out as one and a `goto`, w
 
 - it goes to the next block, for `OPTIMIZE_JUMPS` takes such jumps out;
 - it goes back to a `return`, for without a test only a loop goes back;
+- the tail begins with the high word of a sum of two `long`, `sbb [x+2], 0`: what the low word left is in the carry;
+- it goes from a `return` out of a `switch`: a `break` does not go there;
 - it goes into another case of a `switch`, with cases still to come. A `break` goes past all of them, and an `if` stays in its own case.
 
 **A return with nothing equal in it.** `return a;` and `return b;` both end in an op without code, `TO_AX_DX`, and a jump, and that
@@ -174,6 +204,13 @@ is a tail too: one goes to the jump of the other. Each gets its own back (`retur
 
 **A block that only jumps** lost all it had to another. But the compares of a `switch` end in one, the jump to the default, and that
 is as it was; unless all of the default was joined, and then it looks the same. Both are tried. After the test at the head of a loop it is not known either.
+
+**A far jump.** `if (c) return x;` of which the pass took all but the jump is `jcc L; jmp T; L:`, and if T is far those are the bytes of one conditional jump.
+`fromcode.py` marks the far ones with `; far`. One that goes to a `return` was mostly two, and both are tried. So it is with `c ? 1 : 0` whose first arm is gone.
+
+**A comparison of two `long`** has three jumps, and it shows when there was a jump after it: `if (a < b) return;` is `ja L; jb N; cmp; jae L; N: jmp X; L:`. `OPTIMIZE_JUMPS` led the
+second one on to X and made one jump of the third and the `jmp` (`jumpopt.c:119`). The jump is put back, with a line `; led` (`after_longs`). For the same reason `jumps.py` writes no such comparison
+as `if (a < b) goto L;` if another jump will do: its three jumps would be others.
 
 **How far.** Else only to the first place where nothing is half done; from there everybody goes on together. So a `return` that
 two tails share is not written twice.
@@ -191,7 +228,8 @@ changes three things:
 `?:` for sure when something from before the arms waits as well; when a conditional jump comes to the join; when the two arms end in the same
 instruction, for in two statements it would be in the tail; when an arm is a load that a statement would not need
 (`mov ax, 5; mov [x], ax`), or the 1 and 0 of a comparison; and when an `int` was made and a `char` is stored, for in a statement
-it is made in a byte (`exprmake.c:268`). It was two statements for sure when an arm stores something and goes on with
+it is made in a byte (`exprmake.c:268`); and when a sum that came back from the stack is in AX, for a statement leaves it where its first operand
+came back to, and only an arm wants it in AX (`cgexpr.c:324`). It was two statements for sure when an arm stores something and goes on with
 something else. Otherwise it is not known, and both are tried, first the statements. What is stored last, or by `x++` and
 `x += e`, can be part of the value, but is more likely a statement: one of the listings takes only these for statements.
 
@@ -208,7 +246,10 @@ it, and that goes through the tails of tails until none is left. But two of its 
   the listing without this is tried after;
 - **the test of a loop.** The last block before the body jumps to the test, and others too. If the tail stayed in that
   last one, it fell: there was a block with only the jump after it, where the others met. Had it jumped like
-  them, the first would have kept the tail.
+  them, the first would have kept the tail. When `crossing.py` makes other code of that, they did not meet. Had another come to the test first, the last
+  would be next in the list, and keep the tail too. A jump to such a place that was not led past it says that it has an op without code, `i = i`;
+- **a jump alone after the jump of an arm, where nobody comes, that goes into another arm.** It is an end that was split off and then emptied,
+  and no place where ways met (`without_ends`). If it goes to where the arm after it ends, it is what `if (0)` left.
 
 **How near it is.** Of the 121 functions of the first 2000 whose code the pass changed, the first listing is TCC's own state B
 in 68, and one of the listings in 91. It need not be B to give the code: a copy with nothing half done stays as a `goto`.
@@ -242,4 +283,5 @@ that are missing before them, since the block that TCC made of the tail starts w
 no load at its beginning was dropped. That has to be said to `loads.py`, or it would put loads there: a line `; tail`
 stands where each copy begins, and it forgets the registers at it, as TCC did.
 
-So each goes once, and neither again. `undo.py` tries the texts in turn, one answer of each, up to 12 answers in all.
+So each goes once, and neither again. `undo.py` looks at two answers of each text, in turn, and then goes on with the likeliest one alone;
+after six questions to TCC, or when most of the work is spent, the others have their turn again. 12 compilations is the most in all.

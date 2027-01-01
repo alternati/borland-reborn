@@ -108,7 +108,7 @@ def shape(text):
 
 def differ(wanted, got):
     """the lines of a listing that another one has not, in parts: [(first, last)]"""
-    a, b = ([(n, line) for n, line in enumerate(shape(text)) if line != "  ; tail"] for text in (wanted, got))   # (tails.py)
+    a, b = ([(n, line) for n, line in enumerate(shape(text)) if line[:3] != "  ;"] for text in (wanted, got))   # (tails.py, loads.py)
     at, a, b = [n for n, _ in a], [line for _, line in a], [line for _, line in b]
     at.append(at[-1] + 1)
     return [(at[i], max(at[j], at[i] + 1)) for kind, i, j, _, _ in difflib.SequenceMatcher(None, a, b, False).get_opcodes() if kind != "equal"]

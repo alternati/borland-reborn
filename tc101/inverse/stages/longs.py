@@ -143,7 +143,7 @@ class Longs:
                     del waiting[-4:]
                 elif line.name in ("call", "callf"):        # POP CX is as short as ADD SP, 2
                     for n in range(i + 1, min(i + 3, len(block))):
-                        if block[n].name != "pop" or block[n].operands[0].home != CX or (b, n, CX) in self.used or not waiting:
+                        if block[n].name != "pop" or getattr(block[n].operands[0], "home", None) != CX or (b, n, CX) in self.used or not waiting:
                             break
                         waiting.pop()
                         cleaned.add((b, n))

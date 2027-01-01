@@ -33,6 +33,8 @@ class Graph:
         for n in marked:                        # that jump is taken out at once
             self.kind[n - 1], self.target[n - 1] = 0, None
         self.alone = [len(block) == 1 and block[0].jump for block in blocks]
+        # a < b of longs has three jumps, and `if (a < b) goto L;` other ones than an if or a loop (cgexpr.c:671-710)
+        self.longs = {n for n, block in enumerate(blocks) if self.kind[n] in range(2, 10) and any(line.name == "cmp" and line.size == "l" for line in block)}
         self.refs = [0] * len(blocks)
         for n, target in enumerate(self.target):
             if target is not None and n not in hidden:
@@ -166,7 +168,7 @@ def crossed(items, graph):
         cross[item] = 0
         count(item, 1)
     while True:
-        worst = max(cross, key=lambda item: (cross[item], item.target > item.at, item.at), default=None)
+        worst = max(cross, key=lambda item: (cross[item] > 0 and item.at not in graph.longs, cross[item], item.target > item.at, item.at), default=None)
         if worst is None or not cross[worst]:
             return out, chained
         count(worst, -1)

@@ -98,13 +98,32 @@ def gathered(text):
     return "\n".join(lines) + "\n"
 
 
-NEAR = 25                                       # lines: no jump over so few is far
+NEAR = 127                                      # bytes: no jump over so few is far
+
+
+def size_of(line):
+    """the bytes of an instruction; of a jmp, those that it can have"""
+    one, two = (*line.operands, None, None)[:2]
+    if line.jump:
+        return 3 if line.name == "jmp" else 2
+    places = [operand for operand in (one, two) if hasattr(operand, "registers")]
+    size = 2
+    for place in places:
+        size += 2 if place.symbol or not place.registers else 0 if not place.place and place.registers != ("bp",) else 1 if -128 <= signed(place.place & 0xffff) < 128 else 2
+        size += bool(place.segment)
+    if line.name in ("call", "callf") and not places:
+        return 3 + 2 * (line.name == "callf")
+    if line.name in ("cbw", "cwd", "xchg") or line.name in ("push", "pop", "inc", "dec") and number_of(one) is not None and line.size == "w":
+        return 1
+    if isinstance(two, (int, tuple)):
+        size += 1 if line.size == "b" or line.name != "mov" and isinstance(two, int) and -128 <= signed(two & 0xffff) < 128 else 2
+    return size
 
 
 class Switches:
     def __init__(self, blocks, line, names, optimized=False, least=1):
         """line: the class of a line; names: the numbers of AX, CX and BX; least: the cases that one with compares has"""
-        self.least = least
+        self.least, self.doubt = least, False       # doubt: an if is as good for a switch there is
         self.blocks, self.line, self.optimized = blocks, line, optimized
         self.ax, self.bx, self.cx = names
         self.coming = {}                        # block -> the blocks that jump there
@@ -130,7 +149,7 @@ class Switches:
         if len(block) < 2 or block[-1].name not in ("je", "jne") or block[-2].size != "w":
             return None
         to = block[-1].operands[0]
-        if block[-1].name == "jne" and abs(sum(map(len, self.blocks[b:to])) - sum(map(len, self.blocks[to:b]))) < NEAR:
+        if block[-1].name == "jne" and sum(size_of(line) for other in self.blocks[b + 1:to] + self.blocks[to:b + 1] for line in other) <= NEAR:
             return None                         # it would show as a je and a jmp
         to = (to, None) if block[-1].name == "je" else (b + 1, to)
         line = block[-2]
@@ -216,6 +235,7 @@ class Switches:
         if default is None or not self.optimized and min(default, *(target for _, target in cases)) != n:  # its body comes next
             return None
         lines = self.blocks[b][:-2]
+        self.doubt |= len(cases) == 1 and found[3] is not None
         if len(cases) == 1 and (cases[0][1] == n and self.made(lines, register, cases[0][0])
                                 or register != self.ax and self.read(register, [n, default, cases[0][1]])):
             return None

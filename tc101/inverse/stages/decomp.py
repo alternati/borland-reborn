@@ -1788,7 +1788,7 @@ class Asked(undo.AskedForCode):
 
 
 def decompile(text, options, asked):
-    listing, check = fromcode.listing(text), None
+    listing, check = fromcode.listing(text, "-O" in options), None
     if "-N" in options:
         listing, check = stackcheck.taken_out(listing)
     listing = undo.asked_for(listing, options)

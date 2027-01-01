@@ -33,10 +33,7 @@ class Line:
         self.kind, _, self.size = self.name.replace("callf", "call").partition("_")
         self.given = True           # it was in the code
         self.half = False           # LES of which only the MOV of the low word was in the code
-
-    @property
-    def jump(self):
-        return self.name in JUMPS or "table:" in self.name     # an entry of a table (switches.py)
+        self.jump = self.name in JUMPS or "table:" in self.name     # an entry of a table (switches.py)
 
 
 def home(operand):
@@ -63,13 +60,13 @@ def compares(line):
 
 def once(what):
     """what a line reads and writes is asked a great many times, and never changes"""
-    name = "_" + what.__name__
+    said = {}
 
     def answer(line):
-        known = line.__dict__
-        if name not in known:
-            known[name] = what(line)
-        return known[name]
+        known = said.get(line.text)
+        if known is None:
+            known = said[line.text] = what(line)
+        return known
     answer.__doc__ = what.__doc__
     return answer
 
@@ -124,9 +121,24 @@ class Webs:
             if n + 1 < count and not (last and last.name == "jmp"):
                 follow[-1].append(n + 1)
         into, work = [{} for _ in blocks], list(range(count))
+        given, calls = [], [any(line.kind == "call" for line in block) for block in blocks]
+        for b, block in enumerate(blocks):                  # what it gives to the next ones
+            given.append({})
+            for i, line in enumerate(block):
+                if line.kind == "call":
+                    given[b] = {r: d for r, d in given[b].items() if r in VARIABLES}
+                given[b].update((r, {(b, i, r, "new")}) for r in writes(line))
         while work:
             b = work.pop(0)
-            now = {r: set(d) for r, d in into[b].items()}
+            now = {**{r: d for r, d in into[b].items() if not calls[b] or r in VARIABLES}, **given[b]}
+            for c in follow[b]:
+                for r, d in now.items():
+                    if not d <= into[c].setdefault(r, set()):
+                        into[c][r] |= d
+                        if c not in work:
+                            work.append(c)
+        for b in range(count):
+            now = dict(into[b])
             for i, line in enumerate(blocks[b]):
                 needs = reads(line)
                 for r in needs:
@@ -138,12 +150,6 @@ class Webs:
                     now[r] = {(b, i, r, "new")}
                     if r in needs and line.kind not in ("mov", "lea", "imul", "idiv", "div", "xchg", "cbw", "cwd"):
                         self.join((b, i, r), (b, i, r, "new"))          # the old value changed
-            for c in follow[b]:
-                for r, d in now.items():
-                    if not d <= into[c].setdefault(r, set()):
-                        into[c][r] |= d
-                        if c not in work:
-                            work.append(c)
 
         self.into, self.blocks, self.unread = into, blocks, None
         for b in range(count):                              # who reads what came with the block
@@ -350,6 +356,17 @@ def selects(line, before):
         and (is_number(before[-2].operands[1]) or before[-2].kind == "or"))
 
 
+def chain(blocks, b, i):
+    """do more compares of AX follow this one, or the jump to the default?  Otherwise it may be `(x = e) == 10`"""
+    after = [line for line in blocks[b + 1] if line.kind != ";"] if b + 1 < len(blocks) else []
+    return blocks[b][-1].name in ("jg", "ja") or bool(after) and (
+        after[0].name == "jmp" or len(after) == 2 and after[1].jump and after[0].operands[0] == "ax" and compares(after[0]))
+
+
+DROPPED = "  ; dropped"                                    # the load after it is not in the code
+LED = "  ; led"                                            # the block after this one is a jump alone: who went there was led on
+
+
 def parse(text):
     """(the first lines, the blocks as lists of Line)"""
     head, blocks = [], []
@@ -441,7 +458,8 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False, known=Fals
     because no load explains what it is read for, None), or (None, None, (block, line)): there is a mark before that line.
     marks: those known; often: also where a value that was only stored is read once more; once: x *= e has the address
     of x only once; pair: two words that are together have one address"""
-    targets = jumped(blocks)
+    read = {webs.find((b, i, "ax")) for b, block in enumerate(blocks) for i, line in enumerate(block) if line.kind != "unused" and "ax" in reads(line)}
+    targets, returns = jumped(blocks), gives(blocks)
     now, out, temporary = Registers(known), [], {}
     uses = Counter(webs.find((b, i, r)) for b, block in enumerate(blocks) for i, line in enumerate(block) for r in reads(line))
 
@@ -459,7 +477,7 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False, known=Fals
                 new.append(None)
             if line and line.kind == ";":                   # a tail starts: what comes with it is ready before
                 for r, j in first_reads(block, i + 1):
-                    if webs.find((number, j, r)) in variables or r not in now.holds:
+                    if webs.find((number, j, r)) in variables or r not in now.holds or converted(now.holds[r][1], block[j]):
                         continue
                     if now.use.get(r) == SPENT or now.use.get(r) == STORED and often:
                         load = put(r, *now.holds[r])
@@ -470,9 +488,16 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False, known=Fals
                 temporary[id(line)] = set(), set()
                 new.append(line)
                 continue
+            if pair and line and line.name == "mov_w" and line.operands[0] == "dx" and now.use.get("ax") in (STORED, OLD) and "ax" in now.holds \
+                    and follows(now.holds["ax"][1], line.operands[1]) and stores(block[i + 1:i + 3]):
+                new.append(put("ax", *now.holds["ax"]))     # `*p = l`, and only the lower word had to be loaded
+                temporary[id(new[-1])] = set(), {"ax"}
+                now.use["ax"] = FRESH
             wanted = reads(line) if line else []
             if line and i + 1 < len(block) and block[i + 1].name.startswith("jumptable"):
                 wanted = []                                 # the selector is compared and goes on in BX (switch.c:328)
+            if line and i and line.kind in ("shl", "shr", "sar") and line.operands[1] == "1" and line.text == block[i - 1].text:
+                wanted = []                                 # a shift by 2 or 3, one op (emitinsn.c)
             spare = next((r for operand in line.operands for r in inside(operand) if r in VARIABLES), None) if line else None
             if spare in now.spare and new and new[-1] and new[-1].text == "  push es":
                 new.append(put(spare, "les", now.spare[spare]))     # BX was taken, and this one has a second address
@@ -481,7 +506,9 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False, known=Fals
             after = {r for r in writes(line) if webs.find((number, i, r, "new")) in variables} if line else set()
             first = line.operands[0] if line and line.operands else ""
             goes = number + 2 if line is None else int(line.operands[0]) if line.name == "jmp" else 0
-            if goes == len(blocks) and not blocks[-1] and line:
+            if goes == len(blocks) and not blocks[-1] and line and not returns:
+                wanted = []
+            elif goes == len(blocks) and not blocks[-1] and line:
                 wanted = ["ax"]                             # a return, of a long too
                 if pair and ("ax" in now.holds and "dx" in now.holds and follows(now.holds["dx"][1], now.holds["ax"][1])):
                     wanted = ["dx", "ax"]
@@ -489,7 +516,7 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False, known=Fals
                 wanted = [r for r in webs.awaited(goes - 1) if r == "ax"]
             for r in dict.fromkeys(wanted):
                 use = now.use.get(r, FRESH)
-                if line and r in now.address and (pair and halves(now.address[r], line) or stepped(now.address[r], line, now)
+                if line and r in now.address and (pair and halves(now.address[r], line) and (line.kind != "push" or now.address[r] is block[i - 1]) or stepped(now.address[r], line, now)
                                                    or i and as_address(block[i - 1], line, read_once(number, i - 1))):
                     del now.address[r]
                     step = block[i + 1] if i + 1 < len(block) else line
@@ -506,27 +533,49 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False, known=Fals
                 (size, held), at = (now.holds.get(r) or (None, None)), None
                 if held and size != "lea" and home(held) not in VARIABLES and into_another(line, r, after):
                     continue                                # a load into another register is no operand (peephole.c:216)
+                if held and line and converted(held, line):
+                    continue
+                if r == "ax" and line and line.operands[:1] == ["ah"] and i and block[i - 1].name == "mov_b" \
+                        and block[i - 1].operands[1] == "al" and webs.find((number, i, "ax", "new")) not in read:
+                    continue                                # (unsigned char)(*p = c), and nobody wants it: a statement would not make it again
+                if line and goes == len(blocks) and wanted == ["ax"] and "dx" in now.holds and held and follows(held, now.holds["dx"][1]):
+                    continue                                # the high word of a long that was compared: nothing is returned
                 if held is None and r in now.stepped and now.stepped[r][1][0] == number:
                     (size, held), (_, at) = now.stepped[r]
                 can = held is not None and (line is None or at is not None or (size == "lea" or not now.right_first(line, r))
                                             and loaded(line, r, size, held, home(first) in after))
-                if r == "ax" and held and held[0] == "[" and size == "w" and selects(line, new or (out[-2] if number else [])):
+                if r == "ax" and held and held[0] == "[" and size == "w" and selects(line, new or (out[-2] if number else [])) and chain(blocks, number, i):
                     can = True
-                if once and can and r in inside(first) and twice(block, i):
+                if can and r in inside(first) and twice(block, i) and (once or backwards(block, i)):
                     continue
                 if use == STORED and (not (often and can) or held.isdigit()):     # x = 7; has no use for a register: it was
                     continue                                                    # y = (x = 7), and here is what reads it
                 if r != "ax" and held and home(now.plain.get(r, "")) and r not in now.points and line and not any(
                         r in inside(q) for q in line.operands):
                     return None, webs.find((number, i, r)), None    # x = y in registers: it is x that is read
+                if can and r == "ax" and pair and line and line.name == "mov_w" and i and block[i - 1].name == "mov_w" and block[i - 1].operands[1] == "dx" \
+                        and follows(first, block[i - 1].operands[0]) and use in (STORED, OLD) and new and new[-1] is block[i - 1]:
+                    low = new[-2] if len(new) > 1 else None     # the upper word of a long that is stored
+                    if low is not None and low.name == "mov_w" and low.operands[0] == "dx" and follows(held, low.operands[1]):
+                        new.insert(len(new) - 2, put(r, size, held))    # it was loaded again, both words
+                        temporary[id(new[-3])] = set(), {r}
+                        now.use[r] = FRESH
+                    continue
                 if can:
                     load = put(r, size, held)
                     place = (len(new) - worked_out(new, line, r) if size == "les" else len(new)) if at is None else at
                     while line and at is None and place and new[place - 1]:
-                        if not goes_after(new[place - 1], line, r, block[i:]):
+                        if not goes_after(new[place - 1], line, r, block[i:]) and not (is_number(held) and is_upper(new[place - 1], line, block[i + 1:])):
                             break
                         place -= 1
                     new.insert(place, load)
+                    upper = now.holds.get("ax")
+                    if r == "dx" and pair and line and line.kind == "mov" and at is None and block[i + 1:] and upper and upper[0] == size == "w" \
+                            and now.use.get("ax") in (STORED, OLD) and follows(upper[1], held) and block[i + 1].kind == "mov" \
+                            and block[i + 1].operands[1] == "ax" and follows(block[i + 1].operands[0], first):
+                        new.insert(place, put("ax", *upper))    # a long once more: both words, the upper one first
+                        temporary[id(new[place])] = set(), {"ax"}
+                        now.use["ax"] = FRESH
                     now.use[r] = FRESH
                     now.address.pop(r, None)
                     temporary[id(load)] = {r} if home(held) in WORDS else set(), {r}
@@ -554,6 +603,26 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False, known=Fals
                 now.step(line, before, after, (number, len(new) - 1), pair)
                 copied(line, before, after, now, lambda *place: webs.find((number, i, *place)))
     return out, None, None
+
+
+def converted(held, line):
+    """a char made an int: a number would be one already (constfld.c), so this is the value of `*p = 7`"""
+    return is_number(held) and (line.name == "cbw" or line.kind == "mov" and line.operands[0][1:] == "h")
+
+
+def gives(blocks):
+    """does the function return something?  Somewhere a value is left in AX that only a return can want.  Where none is, the value that
+    AX happens to have at an end was of a statement: as `return x;` or not, the code is the same"""
+    last = len(blocks)
+    for b, block in enumerate(blocks):
+        lines = [line for line in block if line.kind != ";"]
+        if lines and lines[-1].name == "jmp" and int(lines[-1].operands[0]) == last:
+            lines = lines[:-1]
+        elif b + 2 != last:
+            continue
+        if lines and not lines[-1].jump and lines[-1].kind not in ("call", "pop", "imul", "idiv", "div") and "ax" in writes(lines[-1]):
+            return True
+    return False
 
 
 def into_another(line, r, after):
@@ -641,6 +710,13 @@ def twice(block, i):
     return any(earlier.kind == "mov" and earlier.operands[1] == line.operands[0] for earlier in before)
 
 
+def backwards(block, i):
+    """x *= 20 has the 20 in DX before x is in AX; in x * 20 it is the other way"""
+    n = next((n for n in range(i - 1, 1, -1) if block[n].kind == "imul"), 0)
+    return n > 1 and block[n - 1].name == "mov_w" and block[n - 1].operands == ["ax", block[i].operands[0]] \
+        and block[n - 2].name == "mov_w" and block[n - 2].operands[0] == block[n].operands[0] and is_number(block[n - 2].operands[1])
+
+
 def saved(rest):
     """what was pushed is taken back; or else it is an argument"""
     depth = 0
@@ -706,6 +782,16 @@ def goes_after(earlier, line, register, rest):
     return line.kind in ("cwd", "imul", "idiv", "div") and (is_number(source) or earlier.kind == "xor")
 
 
+def is_upper(earlier, line, rest):
+    """a constant of two words that is an argument: both are made, the upper one first, and then pushed (PUSH_ARGUMENT, cgcall.c:149)"""
+    if earlier.text == "  push ax" and line.text == "  push dx":
+        return True
+    if line.kind != "push" or not rest or rest[0].kind != "push" or earlier.kind not in ("mov", "xor"):
+        return False
+    low = earlier.operands[0]
+    return rest[0].operands[0] == low and home(low) == low and (is_number(earlier.operands[1]) if earlier.kind == "mov" else earlier.operands[1] == low)
+
+
 def parameters(blocks, webs):
     """the registers the prologue loads with parameters that nothing else reads (EMIT_REGISTER_PARAM_MOVES)"""
     places = [operand for block in blocks for line in block for operand in line.operands]
@@ -733,6 +819,8 @@ def written(head, blocks):
                 count += 1
                 lines.append(f"block {count}")
             else:
+                if not line.given and line.operands[1][:3] == "[bp" and line.size in ("b", "w"):
+                    lines.append(DROPPED)
                 lines.append(f"  {line.name} {first[int(line.operands[0]) - 1]}" if line.jump else line.text)
     return "\n".join(lines) + "\n"
 
@@ -770,11 +858,18 @@ def follows(high, low):
     return one == two and first == second + 2
 
 
+def stores(lines):
+    """they put DX:AX somewhere"""
+    return len(lines) == 2 and lines[0].name == lines[1].name == "mov_w" and [line.operands[1] for line in lines] == ["dx", "ax"] \
+        and follows(lines[1].operands[0], lines[0].operands[0])
+
+
 def has_pairs(blocks):
     """something says that there are longs or far pointers"""
     lines = [line for block in blocks for line in block]
     return any(line.kind in ("adc", "sbb", "rcl", "rcr", "les") or line.kind[:4] == "call" and line.operands[0][-1] == "@"
-               for line in lines) or any(line.kind == "cwd" and after.kind not in ("idiv", "mov") for line, after in zip(lines, lines[1:]))
+               for line in lines) or any(
+        stores(both) for both in zip(lines, lines[1:])) or any(line.kind == "cwd" and after.kind not in ("idiv", "mov") for line, after in zip(lines, lines[1:]))
 
 
 def restored(text, known=False):

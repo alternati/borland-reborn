@@ -22,6 +22,7 @@ import re
 import sys
 
 import choose
+import crossing
 import fromcode
 import jumps
 import loads
@@ -99,6 +100,9 @@ class Line:
         self.how, self.before, self.then, self.kind = {}, [], [], None      # longs.py
         self.value, self.default, self.temp, self.unsigned = 0, False, None, False      # switches.py
         self.aside, self.kept = False, set()    # the push of an address that comes back; who has a segment here (pairs.py)
+        self.moved = False                          # see put_back
+        self.dropped = False                        # a load that is not in the code, but was before the passes
+        self.led = False                            # who went to this jump was led on (tails.py)
         self.number = None                          # which line of the listing it is
 
     @property
@@ -110,6 +114,11 @@ class Line:
         if self.name in ("jumptable", "scantable"):
             return [target for _, target in self.operands]
         return self.operands[:1] if self.jump or self.name == "loop" else []
+
+
+def off_the_stack(line):
+    """`pop cx`: what a call took"""
+    return line.name == "pop" and isinstance(line.operands[0], Reg) and line.operands[0].home == CX
 
 
 def read_operand(text):
@@ -152,7 +161,7 @@ def passed_to(blocks, first, known):
             if after and after[0].name == "add" and getattr(after[0].operands[0], "number", None) == 11:
                 words = after[0].operands[1] // 2
             else:
-                words = sum(1 for _ in itertools.takewhile(lambda one: one.name == "pop" and one.operands[0].home == CX, after[:2]))
+                words = sum(1 for _ in itertools.takewhile(off_the_stack, after[:2]))
             bp, inner = first, 0
             for one in reversed(block[:i]):             # the first one is pushed last
                 if words <= 0:
@@ -195,10 +204,54 @@ def only_stepped(blocks):
     return {key for key in (steps | pushed) - others if (key[0], key[1], key[2] + 2) not in others | steps | pushed}
 
 
+def alone(blocks):
+    """What the loads that the pass dropped say of the frame (REGISTER_HOLDS_VALUE, peephole.c:55).  (the places that kept their value
+    through a store to where a pointer points: no array has them, and nobody has their address; the pairs of places of which one kept it
+    through a store to the other: they are two variables)"""
+    targets, whole, apart = {line.operands[0] for block in blocks for line in block if line.jump}, set(), set()
+
+    def before(b, i):
+        """the lines before that one, until somebody else comes there"""
+        while True:
+            for n in range(i - 1, -1, -1):
+                yield blocks[b][n]
+            if not b or b in targets or blocks[b - 1] and blocks[b - 1][-1].name in ("jmp", "jumptable", "scantable"):
+                return
+            b, i = b - 1, len(blocks[b - 1])
+
+    for b, block in enumerate(blocks):
+        for i, line in enumerate(block):
+            if not line.dropped or not isinstance(line.operands[1], Mem):
+                continue
+            place, register, near, through = line.operands[1], line.operands[0], set(), False
+            for other in before(b, i):
+                if other.jump or other.name in ("cmp", "test", "push") or not other.operands or not isinstance(other.operands[0], Mem):
+                    if other.name in ("call", "callf"):
+                        break
+                    if other.name == "mov" and isinstance(other.operands[0], Reg) and other.operands[0].home == register.home \
+                            and isinstance(other.operands[1], Mem) and other.operands[1].key() == place.key():
+                        whole |= {place.place} if through else set()
+                        apart |= {(place.place, one) for one in near}
+                        break
+                    continue
+                target = other.operands[0]
+                if target.key() == place.key():
+                    if other.name == "mov" and isinstance(other.operands[1], Reg) and other.operands[1].home == register.home:
+                        whole |= {place.place} if through else set()
+                        apart |= {(place.place, one) for one in near}
+                    break
+                if target.registers == ("bp",):
+                    near.add(target.place)
+                elif target.registers:
+                    through = True
+    return whole, apart
+
+
 def read(text, optimized=False, ints=False, data=None, wide=None, least=1, other=False, fast=False):
     """the frame and the blocks, each a list of Line; a jump's operand is a block's index.  ints: no two words are a long;
     data: the pointers to data are far, or None if they are as the code is (-ms and -ml)"""
     frame, blocks = {}, []
+    dropped, led = ({number + 1 for number, line in enumerate(text.splitlines()) if line == one} for one in (loads.DROPPED, loads.LED))
     lines = [line.split(";")[0].rstrip() for line in text.splitlines()]
     numbers = [number for number, line in enumerate(lines) if line]
     lines = [line for line in lines if line]
@@ -219,13 +272,18 @@ def read(text, optimized=False, ints=False, data=None, wide=None, least=1, other
             else:
                 operands = [read_operand(operand) for operand in operands]
             blocks[-1].append(Line(words[0], operands))
-            blocks[-1][-1].number = number
+            blocks[-1][-1].number, blocks[-1][-1].dropped = number, number in dropped
     if not blocks or blocks[-1]:                # who jumps to the last code does not return
         blocks.append([])
+    for block, after in zip(blocks, blocks[1:]):
+        if block and block[0].number in led and [line.name for line in after] == ["jmp"]:
+            after[0].led = True
+    frame["alone"], frame["apart"] = alone(blocks) if dropped else (set(), set())
     frame["code"] = frame.get("far") == "1"         # a function ends with RETF: -mm and -ml
     frame["large"] = frame["code"] if data is None else data    # nothing in the code says it for sure: -mc and -ml
     frame["first"] = 6 if frame["code"] else 4      # where the parameters start
-    whole = switches.Switches(blocks, Line, (AX, BX, CX), optimized, least).run()
+    shapes = switches.Switches(blocks, Line, (AX, BX, CX), optimized, least)
+    whole, frame["doubt"] = shapes.run(), shapes.doubt
     if whole is None:
         raise Unread("a table that no switch explains")
     blocks, frame["switched"] = whole
@@ -270,10 +328,9 @@ def read(text, optimized=False, ints=False, data=None, wide=None, least=1, other
     if optimized:
         blocks, frame["hidden"] = split_tests(blocks)
         frame["back"] = set()
-        for _ in range(MOVED):                  # one in another; and one that is in a loop would go round for ever
-            if not put_back(blocks, frame):
-                break
-        frame["led"] = out_of_loops(blocks)
+        while put_back(blocks, frame):          # one in another; each arm once, for one that is in a loop would go round for ever
+            pass
+        frame["led"] = out_of_loops(blocks) | {n for n, block in enumerate(blocks) if len(block) == 1 and block[0].led}
         frame["marked"] = mark(blocks)
     frame["point"] = "O" if optimized else "A"
     if optimized:                               # `if (x) f(); else g();` at the end is as `if (x) return f(); return g();`
@@ -312,6 +369,9 @@ def unfolded(blocks):
                 block[i - 1:i + 1] = [low, Line(low.name, [*high.operands])]
                 number = i > 1 and block[i - 2].name == "mov" and number_in(block[i - 2]) is not None
                 block.insert(i - 1 - number, Line("xor", [r, r]))
+            elif isinstance(r, Reg) and isinstance(low.operands[0], Reg) and longs.above(low.operands[1], high.operands[1]) \
+                    and r.number not in (low.operands[0].number, SI, DI):
+                block[i - 1:i] = [Line("xor", [r, r]), Line(low.name, [*high.operands])]      # h << 16 | l: here the low word is 0 | l
         for i in range(len(block) - 2, 0, -1):              # and 0 | 0 is 0
             load, high, low = block[i - 1:i + 2]
             if low.name in ("or", "xor") and high.name == "xor" and load.name in ("mov", "and") and high.size + low.size == "ww" \
@@ -460,6 +520,11 @@ def layouts(blocks, size, frame):
     # a long variable is never at an odd place (ASSIGN_LOCAL_OFFSETS, frame.c:93): that is a member of a struct, as in struct { char c; long l; }
     inner = sorted({*(place for place in addressed if place < 0), *(place for place in frame["known"] if place < 0 and place & 1)})
     between = sorted(place for place in frame["known"] if place < 0 and place not in inner)
+    single = {place for place in frame["alone"] if place < 0 and place not in between
+              and not any(start <= place < start + 2 for start in inner)}
+    extent = {**dict.fromkeys(single, 2), **dict.fromkeys(between, 4)}
+    extent.update({place: 1 for place in single if place & 1 or place + 1 in direct})
+    between = sorted({*between, *single})
     out = [[(place, place + 1) for place in inner]] if not beyond else []
     below = [place for place in direct if inner and place < inner[0]]
     starts = sorted({place & ~1 for place in inner} | ({-size} if inner and not below else set()))
@@ -469,16 +534,23 @@ def layouts(blocks, size, frame):
         if not between:
             out.append([(-size, beyond)])
         else:                                   # or one before a far pointer, and another after it
-            gaps = [(start, end) for start, end in zip([-size, *(place + 4 for place in between)], [*between, beyond]) if start < end]
+            gaps = [(start, end) for start, end in zip([-size, *(place + extent[place] for place in between)], [*between, beyond]) if start < end]
             seen = [place for place in {*addressed, *direct} if place not in between]
             inside = {operand.place + n for block in blocks for line in block for operand in line.operands if isinstance(operand, Mem)
                       and operand.registers == ("bp",) and line.name != "lea" for n in range(1, {"b": 1, "w": 2}.get(line.size, 4))}
             gaps = [gap for gap in gaps if any(gap[0] <= place < gap[1] for place in seen)]
             out.append(gaps)
             out.append([part for gap in gaps for part in small_parts(*gap, {place & ~1 for place in inner}, direct, inside, -size)])
-            if size > 4 * len(between):       # a struct, of which only the pointer is used
-                out.append([(-size, beyond)])
+            if size > 4 * len(between):         # a struct, of which only the pointer is used
+                gaps = [(start, end) for start, end in zip([-size, *(place + extent[place] for place in sorted(single))], [*sorted(single), beyond]) if start < end]
+                out.append([gap for gap in gaps if any(gap[0] <= place < gap[1] for place in {*addressed, *direct})])
     seen = []
+    if single:
+        out = [objects for objects in out if not any(start <= place < end for place in frame["alone"] for start, end in objects if place not in inner)] or out
+    for one, other in frame["apart"]:
+        cut = max(one, other)
+        out = [[part for start, end in objects for part in ([(start, cut), (cut, end)] if start <= min(one, other) and cut < end else [(start, end)])]
+               for objects in out]
     for objects in out:                         # what is where a far pointer is in another block of the C
         objects = objects + [(place, place + 1) for place in inner if not any(start <= place < end for start, end in objects)]
         if objects not in seen:
@@ -542,9 +614,6 @@ def split_tests(blocks):
     return out, hidden
 
 
-MOVED = 8
-
-
 def out_of_loops(blocks):
     """A loop ends, and what comes after it is only a jump: the tests that leave the loop went there, and OPTIMIZE_JUMPS
     led them on to where that jump goes (jumpopt.c:148).  They get the end of the loop back: it leads them on again.
@@ -586,7 +655,7 @@ def put_back(blocks, frame):
         test = arm - 1
         while test >= 0 and kind[test] < 2 and kind[test] != 1:
             test -= 1
-        if kind[arm] != 1 or test < 0 or kind[test] < 2:
+        if kind[arm] != 1 or test < 0 or kind[test] < 2 or blocks[arm][-1].moved:
             continue
         other = target[test]
         if not arm + 1 < other < join or kind[other - 1] != 1:
@@ -599,10 +668,12 @@ def put_back(blocks, frame):
         if place is None:
             continue
         b, i = place
+        blocks[arm][-1].moved = True
         head = [*range(b), "goto", *range(arm + 1, other), "end", *range(b + 1, arm + 1), *range(other, count)]
         new = {old: n for n, old in enumerate(head)}
         new[b] = new["goto"]                    # who jumped to block b goes on doing it
         parts = {"goto": blocks[b][:i] + [Line("jmp", [None])], "end": blocks[b][i:]}
+        parts["goto"][-1].moved = True
         out = [parts.get(old) if isinstance(old, str) else blocks[old] for old in head]
         for block in out:
             if block and block[-1].jump:
@@ -2053,6 +2124,8 @@ class Reader:
     def do_pop(self, line, size, target):
         if not self.stack:
             raise Unread("a pop of nothing")
+        if not isinstance(target, Reg):
+            raise Unread("a pop to memory")
         node, held, time = self.stack.pop()
         if held is None:
             raise Unread("a pop of something not saved")
@@ -2076,7 +2149,7 @@ class Reader:
         there = sum(self.words(node) for node, _, _ in self.stack)
         for n in range(self.i + 1, len(block)):
             after = block[n]
-            if after.name == "pop" and after.operands[0].home == CX and n < self.i + 3 and count < there:
+            if off_the_stack(after) and n < self.i + 3 and count < there:
                 if self.webs.uses_of.get((self.b, n, CX)) or self.is_variable(self.webs.of_def(self.b, n, CX)):
                     break
                 count += 1
@@ -3782,31 +3855,38 @@ class Readings:
                 yield reading if reading.choice else None
 
 
-def before_the_passes(text, fast=False, known=False):
+def before_the_passes(text, fast=False, known=False, tries=tails.TRIES):
     """a listing of the code -> what it may have been before the two passes after B (after.md).  fast: with -G; known: with -Z"""
-    given = [loads.restored(split, known) for split in tails.split(switches.spread(text), fast)]
-    seen = set()
-    while given:                                # the likeliest of each first
-        for texts in list(given):
+    text = switches.spread(text)
+    ready, seen = (loads.restored(split, known) for split in crossing.kept(tails.split(text, fast, tries), text, fast)), set()
+    while ready:                                # the likeliest of each first
+        again = []
+        for texts in ready:
             out = next(texts, None)
-            if out is None:
-                given.remove(texts)
-            elif out not in seen:
+            if out is not None:
+                again.append(texts)
+            if out is not None and out not in seen:
                 seen.add(out)
                 out = switches.gathered(out)
                 if out:
                     yield out
+        ready = again
 
 
 LIKE = 8                                        # texts of what TCC gave, to find the one that is most like the text
+TRIES = 5000                                    # lines that are made to settle the tails of it
 SHORT = 250                                     # the lines of a listing for which so many are made; of a longer one, fewer
 UNDOING = 15                                    # what a line of each counts
 READINGS, RUNS = 60, 12                         # how many are looked at, and how often TCC is asked
 LATER = 6                                       # and readings that are seldom right wait as long as one text and a half
+FIRST, LOOKS = 2, 2                             # the texts start one after another; after two looks each, the likeliest goes on alone
+OTHERS = 180000                                 # until this is what is left,
+ALONE = 6                                       # or TCC was asked so often
+OTHER_WAYS = 4                                  # the texts that are read in all ways
 ASKING = 4                                      # what it counts to ask it, when several texts take turns
-WORK = 400000                                   # lines read and pieces placed in all, some 20 s
+WORK = 500000                                   # lines read and pieces placed in all, some 25 s
 MAKING = 3                                      # what a line of each text counts, to make it and to look at it first
-LINES = 12000                                   # of all the texts: the last ones are the least likely, and each takes a while
+LINES = 5000                                    # of all the texts: the last ones are the least likely, and each takes a while
 PIECING = 6                                     # what an item of the function counts, to find the pieces of variables
 OBJECTS = 20000                                 # how many of them for a way to divide the frame that is not the only one
 FEW = 4000                                      # and for a first look at each reading
@@ -3843,7 +3923,7 @@ def answer(text, codes, matches=None, optimized=False, data=None, check=None, se
     # for all the texts together
     work = [WORK - min(MAKING * sum(len(one.splitlines()) for one in texts), WORK // 2)]
     first, runs, asked = None, 0, set()
-    failure = None
+    failures = []                               # (which reading, the plainest is 0; why it is none)
     seen = {}                                   # what the plain reading of each text says of it
 
     def says(text, what):
@@ -3855,24 +3935,28 @@ def answer(text, codes, matches=None, optimized=False, data=None, check=None, se
         return seen[text].get(what)
 
     def answers():
-        nonlocal failure
-        waiting = [[number, answers_of(text)] for number, text in enumerate(texts)]
-        waiting += [[number + 0.5, answers_of(text, True)] for number, text in enumerate(texts)]
-        waiting += [[number + LATER + 0.6, answers_of(text, least=2)] for number, text in enumerate(texts)]
-        waiting += [[number + LATER + 0.7, answers_of(text, other=True)] for number, text in enumerate(texts)]
+        waiting = [[number * FIRST, answers_of(text), number] for number, text in enumerate(texts)]
+        waiting += [[number * FIRST + 0.5, answers_of(text, True), number] for number, text in enumerate(texts[:OTHER_WAYS])]
+        waiting += [[number * FIRST + LATER + 0.6, answers_of(text, least=2), number] for number, text in enumerate(texts[:OTHER_WAYS])]
+        for plain, other in zip(waiting, waiting[-OTHER_WAYS:] if len(texts) >= OTHER_WAYS else waiting[-len(texts):]):
+            if says(texts[plain[2]], "doubt"):      # a test of a value with a far jump: seldom a switch of one case
+                plain[0], other[0] = other[0], plain[0]
+        waiting += [[number * FIRST + LATER + 0.7, answers_of(text, other=True), number] for number, text in enumerate(texts[:OTHER_WAYS])]
+        looked = {}                             # how many turns each has had
+        order = {id(turn[1]): place for place, turn in enumerate(waiting)}
         while waiting:                          # by turns, for a wrong text can have many answers.  Each goes on until it
-            turn = min(waiting, key=lambda one: one[0])         # has asked TCC, or looked at as many as that is worth
+            ready = [one for one in waiting if not one[2] or looked.get(id(one[1]), 0) < LOOKS] if work[0] > OTHERS and runs < ALONE else []
+            turn = min(ready or waiting, key=lambda one: one[0])         # has asked TCC, or looked at as many as that is worth
             before = runs
             try:
                 yield next(turn[1])
-                turn[0] += ASKING if runs > before else 1
+                turn[0] += (ASKING if turn[2] else ASKING // 2) if runs > before else 1
+                looked[id(turn[1])] = looked.get(id(turn[1]), 0) + 1
             except StopIteration:
                 waiting.remove(turn)
             except Unread as error:
-                failure = failure or error
+                failures.append((order[id(turn[1])], error))
                 waiting.remove(turn)
-        if failure and not first:
-            raise failure
 
     def answers_of(text, words=False, least=1, other=False):
         # two words that are together may be two ints, and a switch of one case may be an if
@@ -3914,7 +3998,7 @@ def answer(text, codes, matches=None, optimized=False, data=None, check=None, se
         try:
             answer = reading.function.write(reading.choice)
         except Unread as error:
-            failure = failure or error
+            failures.append((len(texts) * 4, error))
             continue
         if matches is None:
             return answer
@@ -3933,13 +4017,13 @@ def answer(text, codes, matches=None, optimized=False, data=None, check=None, se
             lines = len(reading.got.splitlines())
             several = min(LIKE, max(2, LIKE * SHORT // lines))
             work[0] -= UNDOING * lines * several
-            reading.got = min(itertools.islice(before_the_passes(reading.got, fast, known), several), default=None,
+            reading.got = min(itertools.islice(before_the_passes(reading.got, fast, known, TRIES), several), default=None,
                               key=lambda one: len(repair.differ(reading.source.text, one)))
         if runs == RUNS:
             break
     undo.runs = runs
     if not first:
-        raise failure or Unread("no choice of variables gives these registers")
+        raise min(failures, key=lambda one: one[0])[1] if failures else Unread("no choice of variables gives these registers")
     return first
 
 
@@ -3970,7 +4054,7 @@ class AskedForCode(Asked):
         except fromcode.Unread:
             return False
         if code and code != self.text:
-            self.got = fromcode.listing(code)
+            self.got = fromcode.listing(code, "-O" in self.options)
         return code == self.text
 
 

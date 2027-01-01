@@ -338,8 +338,8 @@ def frame_of(code):
 CS, SELF = 14, (("code", ("symbol", "self", 0)),)
 
 
-def listing(text):
-    """the listing of a code text"""
+def listing(text, far=False):
+    """the listing of a code text.  far: a line `; far` before each jump that was written as two, for with -O it could also be two"""
     code, fixups = parse(text)
     tables = tables_of(code, fixups)
     after = [*tables, len(code)]
@@ -390,6 +390,8 @@ def listing(text):
                 what == found[n + 1][3] and after not in aimed:
             n += 1
             name, what = INVERSE[name], found[n][2]
+            if far:
+                lines.append(("; far", ()))
         if name == "push" and what == (("register", CS),) and n + 1 < len(found) and found[n + 1][1:3] == ("call", SELF):
             n += 1                              # a far call to what is in the same segment: to itself
             name, what = "callf", SELF
