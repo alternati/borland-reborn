@@ -101,12 +101,17 @@ python3 stages/wholefile.py -ms -O T.OBJ > T.C          # a C that gives that ob
 code, data, publics, externals and fixups. If not, it says why on stderr, function by function or what differs in the file.
 
 - Each function goes through `decomp.py` by itself. `fromcode.py` writes its text as if all the rest were in other files, so it is the same text that the function has alone.
+- A function that `decomp.py` does not do is asked of `tools/decompile.py`, which knows floating point and `pascal`. stderr says which of the two did each function, or why neither did.
+- When the file is not the same, `tools/whole.py` is tried alone, then `tools/decompile.py` first and `decomp.py` for the rest, and then the better of these with the functions that do not fit taken from the other.
 - A near call to another function of the file has no fixup in the object. The text writes it as one to an external, `fixup 12 33 86 s3`; behind a `push cs` the listing says `callf s3`, and `defined=s3` in its `frame` line.
   The address of such a function has its segment from `CS`, if it had no prototype before; then the C has none either.
 - `tools/whole.py` joins the pieces: one type for a variable, one prototype for a function, and casts where a function sees them in another way. So this needs iced-x86, and the rest of `stages/` does not.
-- Where the variables end and the strings begin is not in the object. The likely place goes first, and up to three more are tried.
+- Where the variables end and the strings begin is not in the object. The likely place goes first, and up to three more are tried. The constants of the 8087 are among the strings.
+- A string that is written twice in the C is there twice, so an end of code that names one is never a copy that `-O` joined. `decomp.py` is told which externals are strings.
 - With `-O` TCC drops the code that nothing reaches, and the strings and the external names of it stay in the object. The strings are written as statements of their own, `"text";`.
-  The names can be missing from the C: it still ends with 0, and stderr names them.
+  The names can be missing from the C: it still ends with 0, and stderr names them. One of them can be `__turboFloat`, that TCC adds when the file takes
+  the address of something with floating point; the linker uses it to put floating point in `printf` and `scanf`.
+- A C that `tools/whole.py` wrote alone can have an `#include` of Turbo C++'s own headers. TCC needs `-I` with their directory to compile it.
 
 Files made at random and not seen before, of 3 to 10 functions that `decomp.py` gives one by one, with calls among them, strings, and variables that are external, `static` or defined, with a value or without:
 
@@ -122,8 +127,20 @@ A first round with as many other files gave 346 of 350 and 247 of 250. What fail
 
 No C that it gave for good was a wrong one. In the harder files some functions are called without a prototype, and there are tables of functions and of strings, `static` in functions and variables defined between functions.
 
-A file fails when one of its functions does, so what `decomp.py` does not know counts here for the whole file. Seen so far: floating point, `pascal`, a local array or structure with values,
-and the address of a function with `-mm`. One thing is known to fail in the joining: with `-mm` and `-ml`, a variable whose value is the address of a function that the source defines before it.
+That was with `decomp.py` alone. With the two, files made at random of 3 to 10 functions that nobody chose, ordinary ones among others with floating point and a few `pascal`:
+
+| Options | `tools/whole.py` alone | `decomp.py` alone | the two |
+|---|---|---|---|
+| `-ms -O` | 32 of 100 | 1 of 100 | 56 of 100 |
+| `-ml` | 24 of 50 | 2 of 50 | 36 of 50 |
+
+A first round with as many other files gave 34 of 100 and 31 of 50. Four of those came out with one of them alone and not with the two; this was corrected, and in the second round there is none.
+In the second round each file that fails has a function that neither gives: 68 functions of 950. Of them 33 come out of `tools/decompile.py` near, 18 have
+floating point that it does not read, and 14 call themselves in a way that it does not write.
+
+Of gzip and zlib, 30 files with `-ms -O`: `tools/whole.py` alone gives 23, `decomp.py` alone 13, and the two 25. Each of the other five has a function that neither gives.
+
+A file fails when one function of it comes out with neither. One thing is known to fail in the joining: with `-mm` and `-ml`, a variable whose value is the address of a function that the source defines before it.
 
 The library side is `tc101/port/include/stages.h` and `native/stages.c`. Without a call to it
 the compiler does what it always did.

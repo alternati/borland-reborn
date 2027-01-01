@@ -6,10 +6,11 @@ It ends with 0 only when TCC makes the same object of that C: the code, the data
 An external that the object names and no fixup uses can be missing, and stderr names it: -O leaves it behind with no code.
 If not, stderr says why, and the C is what there is of it.
 
-How: decomp.py does each function by itself, from the text that fromcode.py writes for a function of several.  What it gives is
-taken to pieces here, with the names of the file, and tools/whole.py puts them together: one type for each variable, one
-prototype for each function, the data with its values, the strings in their order.  tools/ needs iced-x86; when this python
-has none, the one of the repository's .venv runs it."""
+How: decomp.py does each function by itself, from the text that fromcode.py writes for a function of several, and the C it gives is
+taken to pieces here, with the names of the file.  A function that it does not do is asked of tools/decompile.py.  tools/whole.py
+puts them together: one type for each variable, one prototype for each function, the data with its values, the strings in their
+order.  If that is not the same object there are other ways (WholeFile).  stderr says which of the two did each function.
+tools/ needs iced-x86; when this python has none, the one of the repository's .venv runs it."""
 import os
 import re
 import sys
@@ -47,6 +48,8 @@ class Places:
     def __init__(self, ob):
         self.ob, self.segments = ob, list(ob.obj.segments)
         self.data = bytes(ob.obj.segments.get(ob.home, b""))
+        # {the place of a number that the 8087 reads: its size}: TCC puts its constants among the strings, as it reads them
+        self.numbers = self.numbers_of(ob.home)
         self.users = {}                         # {an offset of the data: the functions that name it, by their order}
         order = list(ob.funcs.values())
         for segment, fixups in ob.obj.fixups.items():
@@ -56,26 +59,49 @@ class Places:
                         n for n, function in enumerate(order) if function.seg == segment and function.start <= fix.off < function.end)
         self.strings_at(self.pools()[0])
 
+    def numbers_of(self, segment):
+        return {place: max(sizes) for place, how in self.ob.refs(segment).items() for sizes in [[one for one in how if isinstance(one, int)]] if sizes}
+
     def pools(self):
         """the places where the strings may begin, the likely one first.  TCC leaves them behind all the variables, one after another
         as it reads them: a text with more zeros behind it is an array, and so is one that a later function uses"""
         begin = self.ob.pool(self.ob.home) if self.data else 0
         places = [place for place in sorted(self.users) if place >= begin]
         for place, after in zip(places, [*places[1:], len(self.data)]):
-            if b"\0\0" in self.data[place:after]:
+            if b"\0\0" in self.data[place + self.numbers.get(place, 0):after]:
                 begin = after
         for place, after in zip(places, places[1:]):
             if self.users[place] and self.users[after] and min(self.users[place]) > max(self.users[after]):
                 begin = max(begin, after)
-        return [begin, *[place for place in places if place > begin], *([len(self.data)] if begin < len(self.data) else [])]
+        pools, low = [begin, *[place for place in places if place > begin], *([len(self.data)] if begin < len(self.data) else [])], self.lowest()
+        if low < begin:                         # the likely one when there are constants there, and if not the second
+            pools.insert(0 if any(low <= place for place in self.numbers) else 1, low)
+        return pools
+
+    def constants(self, begin):
+        """{place: size} of the numbers that can be constants when the strings begin there"""
+        return {place: size for place, size in sorted(self.numbers.items()) if place >= begin and not self.ob._no_constant(place, size)}
+
+    def lowest(self):
+        """the first place from which on there are only strings and constants, those of the code that -O took away too"""
+        low = len(self.data)
+        for place in sorted(self.users, reverse=True):
+            size = self.numbers.get(place, 0)
+            texts = self.data[place + size:low].split(b"\0")
+            if size and self.ob._no_constant(place, size) or place < self.ob.floor(self.ob.home) or place + size > low or not size and not self.ob.given(self.ob.refs(self.ob.home).get(place, ["r"])) or \
+                    texts.pop() or not (size or texts) or not all(text and self.ob.text(text) for text in texts):
+                break
+            low = place
+        return low
 
     def strings_at(self, begin):
         """the strings begin there"""
         ob, self.begin = self.ob, begin
-        ob._pools[ob.home] = begin
+        ob._pools[ob.home], ob.constants = begin, self.constants(begin)
         places = [place for place in sorted(self.users) if place >= begin]
         # those that no address is of: -O takes the code away and leaves the string.  {the one before: what they say}
-        self.left = {place: [text for text in self.data[place:after].split(b"\0")[1:-1]] for place, after in zip(places, [*places[1:], len(self.data)])}
+        self.left = {place: self.data[place + self.numbers.get(place, 0):after].split(b"\0")[place not in self.numbers:-1]
+                     for place, after in zip(places, [*places[1:], len(self.data)])}
         self.leading = {}                       # {a function: those to put before all it has}, when the one before is of the data
         for n, place in enumerate(places):
             if not self.users[place] and ob.funcs:
@@ -112,9 +138,10 @@ class Places:
             self.places.setdefault(segment, set()).add(word)
 
     def named(self, segment, word):
-        """(the public, how far) or None"""
+        """(the public, how far) or None.  Behind a float or a double it is not of that one: with its address taken, TCC would have the
+        object name __turboFloat (objsyms.c:454)"""
         symbol, more = self.ob.locate(("S", segment, word))
-        return None if symbol.startswith("@") else (symbol, more)
+        return None if symbol.startswith("@") or more >= self.numbers_of(segment).get(word - more, 1 << 16) else (symbol, more)
 
     def string(self, segment, word):
         return segment == self.ob.home and self.begin <= word < len(self.ob.obj.segments[segment])
@@ -149,7 +176,7 @@ def split(text):
 class Pieces:
     """the C of one function as Result.parts: its first line, its body, and the type that every name has in it"""
     def __init__(self, source, name, told, cgen, ob, shown, others, places):
-        self.cgen, self.ob, self.shown, self.left, self.structs = cgen, ob, shown, places.left, {}
+        self.cgen, self.ob, self.shown, self.left, self.structs, self.read = cgen, ob, shown, places.left, {}, {}
         lines = source.rstrip("\n").split("\n")
         start = lines.index("{")
         self.says = {int(key[1:]): what for key, what in told.items()}
@@ -217,7 +244,7 @@ class Pieces:
             if re.fullmatch(r"g\d+", word):
                 number = int(word[1:])
                 symbol = self.symbol(number)
-                return symbol[0] if symbol else self.quoted(self.says[number][1])
+                return symbol[0] if symbol else self.read.get(number, "{}").format(self.quoted(self.says[number][1]))
             return self.swap.get(word, word)
         return "".join(part if k % 2 else NAME.sub(one, part) for k, part in enumerate(re.split(r"""("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')""", line)))
 
@@ -267,6 +294,8 @@ class Pieces:
         symbol = self.symbol(int(name[1:]))
         if symbol:
             variables.append((*symbol, t, False))
+        elif t.k != "arr":                      # the C reads what is in the string, "-"[0]
+            self.read[int(name[1:])] = "{}[0]" if t == self.cgen.CHAR else f"(*({line[:line.index(name)].strip()} *){{}})"
 
 
 # ---- the file
@@ -274,76 +303,185 @@ class Pieces:
 
 TRIES = 4                                       # places where the strings may begin, at most
 SECONDS = 240                                   # no function is begun after these
+HANDS = "decomp.py", "tools/decompile.py"
+
+
+class Way:
+    """a C of the file and what there is to say of it: text; why, what is not the same, empty when nothing; unused, the externals that
+    nothing uses and the C has not; good, is there nothing better to look for; by {function: which of HANDS did it, or None}; done {function: None, or why it has no C};
+    odd, the functions that are right by themselves and not in the file"""
 
 
 class WholeFile:
-    """text, the C; exact, is the object the same; why, what is not; unused, the externals that nothing uses and the C has not;
-    done {function: None, or why it has no C}"""
+    """the best Way, its parts here too; exact, is the object the same
+
+    The ways, until one gives the same object:
+    1 each function from decomp.py, and from tools/decompile.py if the first does not do it, with the strings from each place of pools();
+    2 the other one first: when it does them all, this is tools/whole.py alone;
+    3 the better of the two again, with the functions that are not right in it from the other hand.
+    When neither does a function no way can be the same, and there are no more."""
     def __init__(self, data, options, library=None):
         import cgen
         import objview
         import whole
         self.data, self.options, self.library, self.known = data, options, library or states.Stages(), {}
-        self.cgen, self.whole, self.compile = cgen, joined(whole), whole.compile_as
-        self.ob = objview.Object(data, options)
+        self.cgen, self.whole, self.tools, self.compile = cgen, whole.whole, whole.decompile, whole.compile_as
+        self.ob, self.asked, self.others = objview.Object(data, options), {}, {None: self.another()}     # {where the strings begin: the object}
+        self.ob.headers = self.ob.barred = None
         self.shown = whole.Shown(self.ob)
         self.names = {self.shown.cname(one) for one in [*self.ob.obj.publics, *self.ob.obj.externals, *self.ob.funcs]}
-        places = Places(self.ob)
-        self.text, self.until = None, time.monotonic() + SECONDS
-        for begin in places.pools()[:TRIES]:
+        places = self.places = Places(self.ob)
+        self.until, self.ways = time.monotonic() + SECONDS, []
+        self.look(places)
+        best = min(self.ways, key=lambda way: (bool(way.why), not way.good, sum(map(bool, way.done.values())), len(way.odd)))
+        self.__dict__.update(best.__dict__, exact=not best.why)
+
+    def look(self, places):
+        """the ways, one after another, until there is no more to look for"""
+        first, second = ({name: hand for name in self.ob.funcs} for hand in HANDS)
+        pools, missing = places.pools()[:TRIES], []
+        for begin in pools:
             places.strings_at(begin)
+            if any(all(self.one(name, hand, places)[1] for hand in HANDS) for name in missing):
+                continue                        # one that nobody does, wherever the strings begin
             for places.where in ("jump", "next", "now") if any(places.left.values()) else ("now",):
-                text, done, why, unused = self.attempt(places)
-                if self.text is None or not why:
-                    self.text, self.done, self.why, self.unused = text, done, why, unused
-                if not why or any(done.values()):
+                way = self.attempt(places, first)
+                missing = [name for name, why in way.done.items() if why]
+                if way.good:
+                    return
+                if missing:
                     break
-            if not why:
-                break
-        self.exact = not self.why
+        if all(self.older(name).verdict == "EXACT" for name in sorted(self.ob.funcs, key=lambda name: name not in missing)) and self.attempt(None, second).good:
+            return
+        whole = [way for way in self.ways if not any(way.done.values())]
+        if not whole:
+            return
+        places.strings_at(pools[0])
+        whole.append(self.attempt(places, second))
+        for way in sorted((whole[0], whole[-1]), key=lambda way: len(way.odd)):
+            if way.why and way.odd and not any(way.done.values()):
+                if self.attempt(places, {name: hand if name not in way.odd else HANDS[hand == HANDS[0]] for name, hand in way.by.items()}).good:
+                    return
+
+    def older(self, name, begin=None):
+        """what tools/decompile.py gives for a function, when the strings begin there, or where it finds itself"""
+        rank = list(self.ob.funcs).index(name)  # it is the same for all that the function names the same strings with
+        key = name, begin if begin is None else frozenset(place for place, users in self.places.users.items() if rank in users and place >= begin)
+        if key not in self.asked:
+            if time.monotonic() > self.until:
+                return Result("INCOMPLETE", why=["there was no time left for it"])
+            if begin not in self.others:
+                self.others[begin] = self.another(begin)
+            self.asked[key] = self.tools.decompile(self.others[begin], name, self.options)
+        return self.asked[key]
+
+    def another(self, begin=None):
+        """the object for tools/: with no begin as tools/whole.py has it, and if not with no headers: the C of decomp.py has not their types"""
+        import objview
+        ob = objview.Object(self.data, self.options, constants=None if begin is None else self.places.constants(begin).items())
+        if begin is None:
+            self.tools.with_headers(ob)
+        else:
+            ob.headers = ob.barred = None
+            ob._pools[ob.home] = begin
+        return ob
+
+    def with_strings(self, given, name, places):
+        """the same with the strings that nothing uses, as Pieces.with_strings: each before the next string of the function, or at the end"""
+        lines, waiting = list(given.parts["lines"]), [(0, text) for text in places.leading.get(name, ())]
+        rank, mine = list(self.ob.funcs).index(name), sorted(place for place in places.left if places.users[place])
+        mine = [place for place in mine if min(places.users[place]) == rank]
+        quoted = self.cgen.Gen.quoted
+        for place, after in zip(mine, [*mine[1:], None]):
+            at = len(lines)
+            if after is not None and after not in places.numbers:
+                text = quoted(bytes(places.data[after:places.data.find(b"\0", after)]))
+                at = next((n for n, line in enumerate(lines) if text in line), at)
+                while 0 < at < len(lines) and not lines[at - 1].rstrip().endswith(("{", "}", ";", ":")):
+                    at -= 1                     # not between an if and what it does
+            waiting += [(at, text) for text in places.left[place]]
+        for at, text in reversed(waiting):
+            margin = re.match(" *", lines[at])[0] if at < len(lines) else "    "
+            lines.insert(at, margin + quoted(text) + ";")
+        if not waiting:
+            return given
+        same = Result("EXACT", given.text, {**given.parts, "lines": lines})
+        same.names = given.names
+        return same
 
     def function(self, name, places):
         """the C of a function, in pieces"""
         told, function = {}, self.ob.funcs[name]
         text = fromcode.write(self.data, (function.start, function.end), places, told)
-        if text not in self.known:
+        asked = decomp.Asked(text, self.options, self.library)
+        asked.literals = tuple(key for key, what in told.items() if what[0] == "string")
+        new = set(asked.literals)
+        # with other strings it is the same, if no reading was passed over for them; what fails, fails with more of them too
+        found = next((found for strings, dropped, found in self.known.get(text, ()) if
+                      new == strings or new < strings and not dropped or new > strings and isinstance(found, Exception)), None)
+        if found is None:
             if time.monotonic() > self.until:
                 raise decomp.Unread("there was no time left for it")
             try:
-                self.known[text] = decomp.decompile(text, self.options, decomp.Asked(text, self.options, self.library))
+                found = decomp.decompile(text, self.options, asked)
             except (decomp.Unread, undo.Unread, fromcode.Unread) as error:
-                self.known[text] = error
-        if isinstance(self.known[text], Exception):
-            raise self.known[text]
-        return Pieces(self.known[text], name, told, self.cgen, self.ob, self.shown, self.names, places).parts
+                found = error
+            self.known.setdefault(text, []).append((new, asked.dropped, found))
+        if isinstance(found, Exception):
+            raise found
+        return Pieces(found, name, told, self.cgen, self.ob, self.shown, self.names, places).parts
 
     def compared(self, text):
         """what is not the same in the object of a C, which in -mm and -ml names its segment after the file"""
         name = next((one[:-5] for one in self.ob.obj.segments if one.endswith("_TEXT") and one[:-5]), "T")
         return different(self.data, self.compile(text, self.options, name)[0])
 
-    def attempt(self, places):
-        """(the C of the file, done, why, unused)"""
-        results, done = {}, {}
-        for name in self.ob.funcs:
-            try:
-                results[name], done[name] = Result("EXACT", "", self.function(name, places)), None
-            except (decomp.Unread, undo.Unread, fromcode.Unread, NoType) as error:
-                done[name] = str(error)
-            except Exception as error:          # a form nobody wrote a rule for
-                done[name] = f"not known here: {type(error).__name__} {error}"
-            if done[name]:
-                results[name] = Result("INCOMPLETE", "", None, [done[name]])
-        file = self.whole(self.ob, self.options, results=results)
-        text, why, unused = file.text, [f"FUNCTION {name}: {what}" for name, what in done.items() if what], []
-        if not why:                             # what whole.py says of it is not enough
-            why, unused = self.compared(text)
-            if why and not self.compared(without_prototypes(text))[0]:
-                text = without_prototypes(text)
-                why, unused = self.compared(text)
-        if why:
-            why += [f"{name}: {how[1]}" for name, how in file.funcs.items() if how[0] != "EXACT" and not done[name]] + file.diffs
-        return text, done, why, unused
+    def one(self, name, hand, places):
+        """(the Result that a hand gives for a function, None or why it gives none)"""
+        if hand == HANDS[1]:
+            given = self.older(name, places and places.begin)
+            if given.verdict != "EXACT" or not given.parts:
+                return given, f"{given.verdict} {'; '.join(map(str, given.why)) or given.score}"
+            return self.with_strings(given, name, places) if places else given, None
+        try:
+            return Result("EXACT", "", self.function(name, places)), None
+        except (decomp.Unread, undo.Unread, fromcode.Unread, NoType) as error:
+            why = str(error)
+        except Exception as error:              # a form nobody wrote a rule for
+            why = f"not known here: {type(error).__name__} {error}"
+        return Result("INCOMPLETE", "", None, [why]), why
+
+    def attempt(self, places, hands):
+        """a Way; hands {function: which of HANDS is asked first}; no places: it is tools/whole.py alone"""
+        way, results = Way(), {}
+        way.by, way.done = {}, {}
+        for name, hand in hands.items():
+            whys = []
+            for who in (hand, HANDS[hand == HANDS[0]]) if places else (hand,):
+                results[name], why = self.one(name, who, places)
+                if not why:
+                    break
+                whys.append(f"{who}: {why}")
+            way.by[name], way.done[name] = (None, "; ".join(whys)) if why else (who, None)
+        way.why, way.unused, way.odd, way.text, way.good = [f"FUNCTION {name}: {what}" for name, what in way.done.items() if what], [], [], "", False
+        self.ways.append(way)
+        try:
+            file = self.whole(self.ob if places else self.others[None], self.options, results=results)
+        except Exception as error:              # a form nobody wrote a rule for; another way may not have it
+            way.why.append(f"tools/whole.py: not known here: {type(error).__name__} {error}")
+            return way
+        way.text = file.text
+        if not way.why:                         # what whole.py says of it is not enough
+            way.why, way.unused = self.compared(way.text)
+            if way.why and not self.compared(without_prototypes(way.text))[0]:
+                way.text = without_prototypes(way.text)
+                way.why, way.unused = self.compared(way.text)
+        way.odd = [name for name, how in file.funcs.items() if how[0] != "EXACT" and not way.done[name]] if way.why else []
+        if way.why:
+            way.why += [f"{name}: {file.funcs[name][1]}" for name in way.odd] + file.diffs
+        # without __turboFloat it counts as the same, but that one has printf and scanf linked with their floating point: another way may have it
+        way.good = not way.why and "__turboFloat" not in way.unused
+        return way
 
 
 def without_prototypes(text):
@@ -357,13 +495,6 @@ def without_prototypes(text):
             if re.match(rf"[a-z][\w *]*\b{found[1]}\(.*\)$", first):
                 lines.remove(line)
     return "\n".join(lines)
-
-
-def joined(whole):
-    class Joined(whole.Whole):
-        def address(self, target, want, add=0, code=False):
-            return super().address(target, want, add if want.sz == 4 else 0, code)      # dictlib.ObjFix has added those of a near one
-    return Joined
 
 
 def different(one, other):
@@ -407,6 +538,10 @@ def main():
         print(f"wholefile.py: not known here: {type(error).__name__} {error}", file=sys.stderr)
         return 1
     sys.stdout.write(done.text)
+    for hand in HANDS:
+        names = [name for name, who in done.by.items() if who == hand]
+        if names:
+            print(f"wholefile.py: from {hand}:", *names, file=sys.stderr)
     if done.exact and done.unused:
         print("wholefile.py: the same but for externals that nothing uses:", *done.unused, file=sys.stderr)
     for why in done.why:

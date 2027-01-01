@@ -10,6 +10,7 @@ How: undo.py gives a state A, the ops, blocks and variables that TCC's front end
 register stage; with -O it is O, the one before the jumps are changed, and is written alike.  Here they go back up: ops into expressions (the inverse of cgexpr.c, cgoper.c
 and cgcall.c), jumps into if, do and goto (the inverse of flowblk.c and stmtc.c).  Every rule
 has the place in tc101/port/src that is its reason.  expressions.md says what is not reached."""
+import collections
 import itertools
 import re
 import sys
@@ -1881,6 +1882,8 @@ class Asked(undo.AskedForCode):
     def __init__(self, text, options, library=None):
         super().__init__(text, options, library)
         self.runs, self.good = 0, False
+        self.literals = ()                      # the names of those of its externals that are a string of the C (wholefile.py),
+        self.dropped = False                    # and was a reading passed over for them?
 
     def count(self):
         if self.runs >= MOST:
@@ -1911,7 +1914,8 @@ def decompile(text, options, asked):
         listing, check = stackcheck.taken_out(listing)
     listing = undo.asked_for(listing, options)
     if "-O" in options:
-        listing = undo.before_the_passes(listing, "-G" in options, "-Z" in options)
+        before = listing
+        listing = (one for one in undo.before_the_passes(listing, "-G" in options, "-Z" in options) if not more_literals(one, before, asked))
     found, why = [], []
 
     def serves(answer):
@@ -1932,6 +1936,15 @@ def decompile(text, options, asked):
     if found:
         return found[0]
     raise why[0] if why else Unread("the C gives other bytes" if asked.good else "undo.py has no state that gives the bytes")
+
+
+def more_literals(one, other, asked):
+    """has a listing one of the strings more often than the other?  Written twice in the C it is two strings, at two places (strlit.c:2, but for
+    -d), so TCC did not join two ends that name it (crossjmp.c:37)"""
+    counts = [collections.Counter(re.findall(r"\bs\d+\b", text)) for text in (one, other) if asked.literals]
+    more = any(counts[0][name] > counts[1][name] for name in asked.literals)
+    asked.dropped |= more
+    return more
 
 
 def options_of(state, about, optimized=False, large=False, fast=False):

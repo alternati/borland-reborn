@@ -663,7 +663,7 @@ class Whole:
 
     def address(self, target, want, add=0, code=False):
         """C for the address that a fixup of the data gives, in a pointer of type want.  add: what
-        the bytes add to an external name; code: a near address that is not of DGROUP"""
+        the bytes of a far one add to an external name; code: a near address that is not of DGROUP"""
         kind, name, off = target
         ob = self.ob
         if kind == "E":
@@ -732,7 +732,8 @@ class Whole:
         if t.k == "ptr":
             f = ob.fixat[seg].get(off)
             if f is not None:
-                return self.address(f.target, t, int.from_bytes(raw[:2], "little"),
+                add = int.from_bytes(raw[:2], "little") if f.size == 4 else 0    # ObjFix has
+                return self.address(f.target, t, add,                            # a near one's
                                     f.size == 2 and not f.group and self.orig.groups)
             v = int.from_bytes(raw, "little")
             return "0" if not v else f"({self.show.decl(t, '')})0x{v:X}{'L' * (t.sz == 4)}"
