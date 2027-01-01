@@ -3,7 +3,8 @@
     python3 wholefile.py -ms [-O] [-N] [-G] [-Z] [-k-] T.OBJ      (or -mm, -mc, -ml) the C goes to stdout
 
 It ends with 0 only when TCC makes the same object of that C: the code, the data, the publics, the externals and the fixups.
-An external that the object names and no fixup uses can be missing, and stderr names it: -O leaves it behind with no code.
+An external that the object names and no fixup uses can be missing, and stderr names it: -O leaves it behind with no code.  Not so
+__turboFloat, which has printf and scanf linked with their floating point.  No file takes more than five minutes.
 If not, stderr says why, and the C is what there is of it.
 
 How: decomp.py does each function by itself, from the text that fromcode.py writes for a function of several, and the C it gives is
@@ -11,9 +12,12 @@ taken to pieces here, with the names of the file.  A function that it does not d
 puts them together: one type for each variable, one prototype for each function, the data with its values, the strings in their
 order.  If that is not the same object there are other ways (WholeFile).  stderr says which of the two did each function.
 tools/ needs iced-x86; when this python has none, the one of the repository's .venv runs it."""
+import contextlib
 import os
 import re
+import signal
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -302,13 +306,44 @@ class Pieces:
 
 
 TRIES = 4                                       # places where the strings may begin, at most
-SECONDS = 240                                   # no function is begun after these
+SECONDS = 270                                   # for all the functions, whatever they need
+TURBO = "__turboFloat"                          # TCC names it in a file that takes the address of a float (objsyms.c:454)
 HANDS = "decomp.py", "tools/decompile.py"
+
+
+class Late(TimeoutError):
+    """a function has had its time (the tools let this one through)"""
+
+
+@contextlib.contextmanager
+def clock(seconds):
+    """Late in what runs inside after these seconds.  Where no such clock can be set, or the caller has one, it runs to its end"""
+    compiling = states.Stages.compile.__code__, states.tcclib.Library.compile.__code__
+
+    def ring(_, frame):
+        while frame:                            # not in a compile, which the library would be left in the middle of: it rings again
+            if frame.f_code in compiling:
+                return
+            frame = frame.f_back
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        raise Late
+
+    if not hasattr(signal, "setitimer") or threading.current_thread() is not threading.main_thread() or \
+            signal.getitimer(signal.ITIMER_REAL)[0]:
+        yield
+        return
+    before = signal.signal(signal.SIGALRM, ring)
+    signal.setitimer(signal.ITIMER_REAL, max(seconds, .01), .02)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, before)
 
 
 class Way:
     """a C of the file and what there is to say of it: text; why, what is not the same, empty when nothing; unused, the externals that
-    nothing uses and the C has not; good, is there nothing better to look for; by {function: which of HANDS did it, or None}; done {function: None, or why it has no C};
+    nothing uses and the C has not; good, is the object the same; by {function: which of HANDS did it, or None}; done {function: None, or why it has no C};
     odd, the functions that are right by themselves and not in the file"""
 
 
@@ -332,8 +367,10 @@ class WholeFile:
         self.names = {self.shown.cname(one) for one in [*self.ob.obj.publics, *self.ob.obj.externals, *self.ob.funcs]}
         places = self.places = Places(self.ob)
         self.until, self.ways = time.monotonic() + SECONDS, []
+        self.begun, self.cut, self.last = set(), set(), 0       # the functions asked of a hand, those whose time was over in
+        # the last try, and how many of them are waiting for the time that is left
         self.look(places)
-        best = min(self.ways, key=lambda way: (bool(way.why), not way.good, sum(map(bool, way.done.values())), len(way.odd)))
+        best = min(self.ways, key=lambda way: (len(way.why) if TURBO in "".join(way.why[:1]) else 2 * bool(way.why), sum(map(bool, way.done.values())), len(way.odd)))
         self.__dict__.update(best.__dict__, exact=not best.why)
 
     def look(self, places):
@@ -363,6 +400,14 @@ class WholeFile:
                 if self.attempt(places, {name: hand if name not in way.odd else HANDS[hand == HANDS[0]] for name, hand in way.by.items()}).good:
                     return
 
+    def seconds(self):
+        """how long the next function may take.  While there are some that nobody has looked at, a quarter of what is left: a slow
+        one is cut, and the others have theirs.  Those cut are asked again behind all, with what is left"""
+        left = self.until - time.monotonic()
+        if self.last:
+            return max(left * .9 / self.last, 0)
+        return left / (4 if len(self.begun) < len(self.ob.funcs) else 2)
+
     def older(self, name, begin=None):
         """what tools/decompile.py gives for a function, when the strings begin there, or where it finds itself"""
         rank = list(self.ob.funcs).index(name)  # it is the same for all that the function names the same strings with
@@ -372,7 +417,13 @@ class WholeFile:
                 return Result("INCOMPLETE", why=["there was no time left for it"])
             if begin not in self.others:
                 self.others[begin] = self.another(begin)
-            self.asked[key] = self.tools.decompile(self.others[begin], name, self.options)
+            try:
+                with clock(self.seconds()):
+                    self.asked[key] = self.tools.decompile(self.others[begin], name, self.options)
+            except Late:                        # what it was doing with the object is half done
+                self.others[begin] = self.another(begin)
+                self.cut.add(name)
+                return Result("INCOMPLETE", why=["its time was over"])
         return self.asked[key]
 
     def another(self, begin=None):
@@ -423,7 +474,11 @@ class WholeFile:
             if time.monotonic() > self.until:
                 raise decomp.Unread("there was no time left for it")
             try:
-                found = decomp.decompile(text, self.options, asked)
+                with clock(self.seconds()):
+                    found = decomp.decompile(text, self.options, asked)
+            except Late:
+                self.cut.add(name)
+                raise decomp.Unread("its time was over") from None
             except (decomp.Unread, undo.Unread, fromcode.Unread) as error:
                 found = error
             self.known.setdefault(text, []).append((new, asked.dropped, found))
@@ -455,14 +510,21 @@ class WholeFile:
         """a Way; hands {function: which of HANDS is asked first}; no places: it is tools/whole.py alone"""
         way, results = Way(), {}
         way.by, way.done = {}, {}
-        for name, hand in hands.items():
-            whys = []
-            for who in (hand, HANDS[hand == HANDS[0]]) if places else (hand,):
-                results[name], why = self.one(name, who, places)
-                if not why:
-                    break
-                whys.append(f"{who}: {why}")
-            way.by[name], way.done[name] = (None, "; ".join(whys)) if why else (who, None)
+        names = list(hands)
+        while names:
+            for name in names:
+                hand, whys = hands[name], []
+                self.begun.add(name)
+                self.cut.discard(name)
+                for who in (hand, HANDS[hand == HANDS[0]]) if places else (hand,):
+                    results[name], why = self.one(name, who, places)
+                    if not why:
+                        break
+                    whys.append(f"{who}: {why}")
+                way.by[name], way.done[name] = (None, "; ".join(whys)) if why else (who, None)
+                self.last = max(self.last - 1, 0)
+            names = [name for name in hands if name in self.cut and way.done[name]] if names == list(hands) else []
+            self.last = len(names)
         way.why, way.unused, way.odd, way.text, way.good = [f"FUNCTION {name}: {what}" for name, what in way.done.items() if what], [], [], "", False
         self.ways.append(way)
         try:
@@ -479,8 +541,9 @@ class WholeFile:
         way.odd = [name for name, how in file.funcs.items() if how[0] != "EXACT" and not way.done[name]] if way.why else []
         if way.why:
             way.why += [f"{name}: {file.funcs[name][1]}" for name in way.odd] + file.diffs
-        # without __turboFloat it counts as the same, but that one has printf and scanf linked with their floating point: another way may have it
-        way.good = not way.why and "__turboFloat" not in way.unused
+        elif TURBO in way.unused:               # no fixup uses it, but it has printf and scanf linked with their floating point
+            way.why = [f"only {TURBO} is missing: TCC does not name it for this C, and the program would be linked another way"]
+        way.good = not way.why
         return way
 
 

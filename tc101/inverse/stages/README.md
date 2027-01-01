@@ -7,7 +7,8 @@ the same.
 
 **How far `decomp.py`, from the bytes to a C, goes today.** The small, medium, compact and large models (`-ms`, `-mm`, `-mc`, `-ml`),
 with and without `-O`, `-N`, `-G`, `-Z` and `-k-`; `int`, `unsigned`, `char`, `long`, pointers and what is reached through them, arrays also in the frame,
-calls, also through pointers and to the function itself, `switch`, structs also by value. Not tried at all: the huge and tiny models, floating point, `far` written in the C, bit-fields.
+calls, also through pointers and to the function itself, `switch`, structs also by value. Not tried at all: the huge and tiny models, `far` written in the C, bit-fields.
+Floating point is not undone either, and `undo.py` and `decomp.py` say so; but the states have it, a compile starts from them, and `visible.py` and `fromcode.py` read its instructions ([Floating point](#floating-point)).
 With `-mm` and `-ml`, a call to a function defined before in the same file is `push cs` and a near `call`: the C puts an empty definition of that function in front.
 Not read yet: pointers to functions with `-mm`; local arrays with values; `pascal`.
 It does one function. `wholefile.py` puts together the functions of an object file, with their data, strings and `static` ([A whole file](#a-whole-file)).
@@ -113,9 +114,11 @@ code, data, publics, externals and fixups. If not, it says why on stderr, functi
 - Where the variables end and the strings begin is not in the object. The likely place goes first, and up to three more are tried. The constants of the 8087 are among the strings.
 - A string that is written twice in the C is there twice, so an end of code that names one is never a copy that `-O` joined. `decomp.py` is told which externals are strings.
 - With `-O` TCC drops the code that nothing reaches, and the strings and the external names of it stay in the object. The strings are written as statements of their own, `"text";`.
-  The names can be missing from the C: it still ends with 0, and stderr names them. One of them can be `__turboFloat`, that TCC adds when the file takes
-  the address of something with floating point; the linker uses it to put floating point in `printf` and `scanf`, so without it the program can be another one.
-- No function is begun after four minutes, and stderr says which were left.
+  The names can be missing from the C: it still ends with 0, and stderr names them.
+- `__turboFloat` is not one of those. TCC adds it when the file takes the address of something with floating point, and the linker uses it to put floating point
+  in `printf` and `scanf`, so without it the program can be another one. When only that name is missing the C is written, stderr says so, and it ends with 1.
+- A file has four and a half minutes. While there are functions that nobody has looked at, one gets at most a quarter of the time that is left; those that were cut
+  are asked again at the end with what remains. stderr says which were cut. No file should take more than five minutes.
 - A C that `tools/whole.py` wrote alone can have an `#include` of Turbo C++'s own headers. TCC needs `-I` with their directory to compile it.
 
 **How many files come out whole.** The files of these two tables were made and counted apart from this work, once, and nobody chose their functions. The first ones, without floating point, when `wholefile.py` did not ask `tools/` yet:
@@ -228,8 +231,35 @@ one of a `long`, or 0). Its cases are records of their own after the blocks, in 
 
 `high` is the high word, of a `long` only. The front end leaves such a block and `LOWER_SWITCH` (switch.c:70), which runs after `RESOLVE_JUMP_TARGETS`,
 makes blocks with compares or a table of it. So a function with a `switch` starts from O also without `-O`.
+With compares it starts from A too: what is left in the block that was the switch is written as `extra`, and only those bytes are accepted.
+With a table A is covered only in functions with 8087 code. Each table is a line, and the block that jumps through it has its cases, as at O:
 
-Not covered, and refused: inline assembler, 8087 code.
+    table 1 kind=2 flags=0 count=5 target=10 block=4
+
+In the other functions the text says `not_covered a switch table`, and they start from O.
+
+Not covered, and refused: inline assembler, and those tables.
+
+### Floating point
+
+Only `regalloc.c` keeps the stack of the 8087 (`PUSH_EVAL_STACK`, `POP_EVAL_STACK`, `SPILL_EVAL_STACK`), and it runs after A. So O and A say nothing of it: they have ops and no more.
+What is new in the text is written only when it is there, and a function without floating point has the text it always had:
+
+| Where | What | |
+|---|---|---|
+| O, A, B | `float_args=1` in the `global` line | a `float` or `double` is passed to a call, and `RESOLVE_STACK_BALANCE` has room to make for it |
+| O, A, B | `const 1 offset=0 bytes=00:00:20:40` | a constant the function uses, and its place among the literals of the file. Its op names that place |
+| B | `move` with `action=4` or `5` | the allocator stores the top of the 8087's stack in a temporary, or loads it again. `partner` is the variable, not an op |
+| F | `narrowed=1` in the `frame` line | the prologue makes a `float` of a `double` parameter, as functions in the old style have |
+| F | `fst=0` in the `frame` line | the file was compiled with `-ff-`, so a value that is stored and used again is loaded again |
+| F | `table 1 at=139` | where the table of a `switch` is in the code |
+
+A start looks for the bytes of each constant at the place the text says. If they are not there it adds them as TCC does (`EMIT_FLOAT_CONSTANT`), which uses an equal one if there is one, and
+puts the new place in the op. So a state can start in the compile of another function, and a changed constant gives another object.
+
+In the listings an instruction has the size of what it reads or writes: `fadd_flt [bp+4]`, `fld_dbl [s1]`, `fild_w [bp-2]`; `faddp` and its like work on the stack alone.
+`fwait` is written where the code has one of its own. With the emulator, TCC's default, an instruction has a fixup that the linker uses to put an interrupt in its place:
+`fromcode.py` reads the instruction below it, so the listing is the same with `-f87`. With `-f287` the compares are others, `fstsw ax`, and the listing shows it.
 
 **What the text does not hold.** A start from O or A empties the function's pools (they are filled
 with F4h bytes) and builds them from the text. These still come from the compile around it:
@@ -290,7 +320,8 @@ instruction, but that its value is not in the file.
 | `CNODE_SCOPE_INFO` | `info` | hidden | the front end's scope, for debug information only |
 | `CNODE_SCOPE_REG_MASK`, `CNODE_SCOPE_OWN_REGS` | `tree_regs`, `own_regs` | hidden | the allocator's masks by scope |
 | `CNODE_FRAGMENT`, `CNODE_PENDING_JUMPS`, `CNODE_PRED_LIST`, `CNODE_PRED_NEXT` | not there, not used yet | hidden | later passes |
-| `CNODE_CASE_LIST`, `CNODE_CASE_COUNT`, `CNODE_SWITCH_LOW_OP`, `CNODE_SWITCH_HIGH_OP`, and `SWCASE_` | `case`, `selector`, `selector_high` | in part | only at O: at B they are compares, or a table in the code, whose values and labels are visible (`jumptable`, `scantable`; `fromcode.py`) |
+| `CNODE_CASE_LIST`, `CNODE_CASE_COUNT`, `CNODE_SWITCH_LOW_OP`, `CNODE_SWITCH_HIGH_OP`, and `SWCASE_` | `case`, `selector`, `selector_high` | in part | at B they are compares, or a table in the code, whose values and labels are visible (`jumptable`, `scantable`; `fromcode.py`). The order in which the C has the cases is hidden |
+| a table's record (`SWITCH_TABLE_LIST`) | `table` | in part | its place and its kind show in the code; its number is hidden |
 | `CNODE_ASM_TEXT` | not covered | | such a function is refused |
 
 ### Ops (`COP_`, `OPND_`)
@@ -311,7 +342,7 @@ instruction, but that its value is not in the file.
 **Ops that leave no trace** are hidden altogether:
 
 - dead ops (`COPF_DEAD`) and those that never give code: `LINE`, `ARM_VALUE`, `CALL_REGS`,
-  `LOST_REGS`, `CALLEE_POPPED`, the `TO_` and `FROM_` ops;
+  `LOST_REGS`, `CALLEE_POPPED`, `FPU_ARG`, the `TO_` and `FROM_` ops;
 - variables, constants, addresses, reads and copies whose value is not used (an unused variable shows only
   when it is last before a conditional jump, as a compare with 0);
 - `JOINED_VALUE`, which takes the register the first arm left its value in (`regalloc.c:474-483`), and
@@ -335,7 +366,7 @@ register. When it is folded, it shows twice, as the same operand in two instruct
 **Ops the code cannot tell apart** are written as one: `PUSH_B` and `PUSH_W`; the quotient and the
 remainder of a division; `COPY_`, `MOV_`, a read of a variable and a move of the allocator's, all
 `mov`; `ADD` of 1, `SUB` of -1 and `INC`, all `inc`; `CMP` with 0 of a register, `or`; `MOV` of 0 to
-one, `xor`; `TEST` of a register with memory, in either order, and the order of an `XCHG`; a shift by 3 and three shifts by 1; `ADD_SP` of 4 and two `POP`s of CX.
+one, `xor`; an 8087 op with its operands the other way round and the reversed one (`fsub`, `fsubr`); `TEST` of a register with memory, in either order, and the order of an `XCHG`; a shift by 3 and three shifts by 1; `ADD_SP` of 4 and two `POP`s of CX.
 
 ### Variables (`VAR_`)
 
@@ -360,9 +391,9 @@ A variable without a use left is hidden.
 
 | Field | In the text | | Why |
 |---|---|---|---|
-| `RHIST_ACTION`, `RHIST_REGISTER`, `RHIST_IS_WORD` | `action`, `register`, `word` | in part | as a `push`, `pop`, `mov` or `xchg` like any other. That the allocator made it is hidden |
+| `RHIST_ACTION`, `RHIST_REGISTER`, `RHIST_IS_WORD` | `action`, `register`, `word` | in part | as a `push`, `pop`, `mov`, `xchg`, `fstp` or `fld` like any other. That the allocator made it is hidden |
 | `RHIST_INSN_INDEX` | `before` | in part | its place among the instructions |
-| `RHIST_VALUE_OP`, `RHIST_PARTNER` | `value`, `partner` | in part | the register the value was in. Which op's value it is is hidden |
+| `RHIST_VALUE_OP`, `RHIST_PARTNER` | `value`, `partner` | in part | the register the value was in, or the temporary of an 8087 value. Which op's value it is is hidden |
 
 ### Globals
 
@@ -374,6 +405,8 @@ A variable without a use left is hidden.
 | `FUNCTION_OUTER_SCOPE_BLOCK` | `outer_scope` | hidden | the scopes |
 | `CODEGEN_USED_REG_MASK`, `FUNCTION_CLAIMED_REG_MASK` | `used_regs`, `claimed_regs` | hidden | but whether SI and DI are saved shows: the frame |
 | `ASM_OUTPUT_FLAGS` bit 4 | `params_address` | hidden | shows only as a frame that is made |
+| `STACK_BALANCE_NEEDED` | `float_args` | hidden | the room that is made for an argument shows as an `add sp` |
+| a constant among the file's literals | `const` | not there | a fixup names its place; the bytes are in the data of the object and not in the code |
 | `VARIABLE_TABLE_END`, the pools' sizes, `HISTORY_END_OFFSET` | the number of lines | hidden | counts |
 | `REGISTER_HISTORY_CURSOR`, the allocator's own (`PENDING_`, `BLOCK_`, `LIVE_VALUE_`, `EVAL_STACK_`...), `LVAL_OP`, `LVAL_USE_COUNT` | not there | hidden | work of the stage, gone at B |
 | the options, segments and tables listed above | not there | known | whoever undoes a program has to know its options |
@@ -395,5 +428,5 @@ instructions that the object no longer has (`after.md`). Without `-O` it shows e
 
 `make check` runs `statecheck.py`: a few invented functions, with and without `-O`. The dump
 changes no object; from O and from A, also inside the compile of another function, come the same object and
-states; changes to A that matter change the object, and damaged texts are refused; the visible
+states; changes to A that matter change the object, and damaged texts are refused (of floating point, one of each: an operation, a comparison, an argument, a constant and a conversion); the visible
 file does not change when TCC's numbers are shuffled or the hidden fields are changed.

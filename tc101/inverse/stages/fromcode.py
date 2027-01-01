@@ -51,6 +51,21 @@ BYTES = (0, 6, 2, 4, 1, 7, 3, 5)                # al cl dl bl ah ch dh bh
 BASES = (("bx", "si"), ("bx", "di"), ("bp", "si"), ("bp", "di"), ("si",), ("di",), ("bp",), ("bx",))
 
 
+# the emulator's fixups, on the bytes of an 8087 instruction (asmcode.c:453): on the FWAIT in front, by the segment of
+# the operand, and on the byte of the segment itself
+EMULATED = {None: ("FIDRQQ", None), "ds": ("FIARQQ", "FJARQQ"), "es": ("FIERQQ", None), "ss": ("FISRQQ", "FJSRQQ"),
+            "cs": ("FICRQQ", "FJCRQQ")}
+WAIT = "FIWRQQ"
+EMULATOR = {WAIT, *(name for pair in EMULATED.values() for name in pair if name)}
+SIZES = {0xD8: "_flt", 0xDC: "_dbl"}
+REALS = ("fadd", "fmul", None, "fcomp", "fsub", "fsubr", "fdiv", "fdivr")
+MOVES = {(0xD9, 0): "fld_flt", (0xD9, 2): "fst_flt", (0xD9, 3): "fstp_flt", (0xDD, 0): "fld_dbl", (0xDD, 2): "fst_dbl",
+         (0xDD, 3): "fstp_dbl", (0xDB, 5): "fld_ldbl", (0xDB, 7): "fstp_ldbl", (0xDF, 0): "fild_w", (0xDB, 0): "fild_dw",
+         (0xDF, 5): "fild_qw", (0xDF, 3): "fistp_w", (0xDB, 3): "fistp_dw", (0xDF, 7): "fistp_qw", (0xDD, 7): "fstsw"}
+ON_STACK = {0xC1DE: "faddp", 0xE9DE: "fsubp", 0xE1DE: "fsubrp", 0xC9DE: "fmulp", 0xF9DE: "fdivp", 0xF1DE: "fdivrp",
+            0xD9DE: "fcompp", 0xE0D9: "fchs", 0xE1D9: "fabs", 0xEED9: "fldz", 0xE8D9: "fld1", 0xE4D9: "ftst", 0xC9D9: "fxch"}
+
+
 class Unread(Exception):
     pass
 
@@ -99,10 +114,10 @@ def code_of(obj, named=False):
                 if not how & 8:
                     number, p = index(data, p)
                     if how & 3 == 2:                                   # an external
+                        name = externals[number] if number < len(externals) else ""
                         if number not in names:
                             names.append(number)
-                        name = externals[number] if number < len(externals) else ""
-                        number = name if name[:2] in ("N_", "F_") and name.endswith("@") else ("E", name) if named else names.index(number)
+                        number = name if name[:2] in ("N_", "F_") and name.endswith("@") or name in EMULATOR else ("E", name) if named else names.index(number)
                     target.append(number)
                 if not how & 4:
                     target.append(data[p] | data[p + 1] << 8)
@@ -111,8 +126,8 @@ def code_of(obj, named=False):
     return bytes(code), fixups
 
 
-def publics_of(obj):
-    """{place in the code: name} of the functions with a name"""
+def publics_of(obj, of=1):
+    """{place: name} of what has a name in the segment of that number: 1, the code; 3, _BSS"""
     at, out = 0, {}
     while at < len(obj):
         kind, size = obj[at], obj[at + 1] | obj[at + 2] << 8
@@ -121,7 +136,7 @@ def publics_of(obj):
         if kind == 0x90:
             _, p = index(data, 0)
             segment, p = index(data, p)
-            while segment == 1 and p < len(data):
+            while segment == of and p < len(data):
                 name = data[p + 1:p + 1 + data[p]].decode("latin1")
                 p += 1 + data[p]
                 out[data[p] | data[p + 1] << 8] = name
@@ -192,13 +207,26 @@ def tables_of(code, fixups):
     return sorted(set(starts))
 
 
-def write(obj, part=None, place=lambda segment, word, at: ((segment, word), 0), told=None):
+def place_in(obj):
+    """what write() says of a place in the file's own data when nobody else knows better: in _BSS, the variable with a
+    name that is there or before it; elsewhere each place is one of its own, for among the initialized data are the
+    strings and the floating constants, which have no name"""
+    starts = sorted(publics_of(obj, 3))
+
+    def place(segment, word, at):
+        start = max((start for start in starts if start <= word), default=word) if segment == 3 else word
+        return (segment, start), word - start
+
+    return place
+
+
+def write(obj, part=None, place=None, told=None):
     """the code text of a function of an object file: the one from part[0] to part[1], or the last with a name.
-    place(segment, word, at): (what is there in this file, whatever names it, and how far the word is from it), at is where the code names it; told gets {name in the
+    place(segment, word, at), or place_in(): (what is there in this file, whatever names it, and how far the word is from it), at is where the code names it; told gets {name in the
     text: what it is}, of an external ("E", its name)"""
     code, fixups = code_of(obj, told is not None)
-    if part or max(publics_of(obj), default=0):
-        code, fixups = part_of(code, fixups, *(part or (max(publics_of(obj)), len(code))), place)
+    if part or max(publics_of(obj), default=0) or any(rest[0] in EMULATOR for _, _, _, *rest in fixups):
+        code, fixups = part_of(code, fixups, *(part or (max(publics_of(obj), default=0), len(code))), place or place_in(obj))
     lines, order = ["code version=1", "bytes " + code.hex()], []
     for at, where, how, *rest in sorted(fixups):
         name = rest[0]
@@ -228,6 +256,8 @@ def parse(text):
             at, where = int(words[1]), int(words[2])
             if where & 0xF not in (1, 2, 3, 5):
                 raise Unread("a fixup that is not an offset's or a segment's")
+            if words[4] in EMULATOR and len(words) == 6:
+                raise Unread("a fixup of the emulator with a displacement")
             fixups[at] = (not where & 0x10, words[4], int(words[5]) if len(words) == 6 else 0, {2: "seg", 3: "far"}.get(where & 0xF),
                           where & 0x1F == 0x11 and int(words[3]) & 0x70 == 0x50)      # from its own segment; data, from the group of them all
         elif words and words != ["code", "version=1"]:
@@ -289,10 +319,51 @@ class Code:
 
     segment, told = (), None                     # told: the near calls without a fixup, for calls_of
 
+    def named(self, at):
+        """the emulator's symbol of the fixup there, if it has one"""
+        fixup = self.fixups.get(at)
+        return fixup[1] if fixup and fixup[1] in EMULATOR else None
+
+    def floating(self):
+        """an instruction of the 8087, behind the FWAIT that is in front of each"""
+        name, at, segment = self.named(self.at - 1), self.at, None
+        op = self.byte()
+        if op & 0xE7 == 0x26:
+            segment = SEGMENTS[op >> 3 & 3]
+            self.segment, op = (segment,), self.byte()
+        if not name:
+            raise Unread("an instruction of the 8087 without the emulator's fixup")
+        if (name, self.named(at)) != EMULATED[segment]:
+            raise Unread("a fixup of the emulator that is not this instruction's")
+        if not 0xD8 <= op < 0xE0:
+            raise Unread(f"an instruction not known, 9B {op:02X}")
+        second = self.code[self.at] if self.at < len(self.code) else 0
+        if second >= 0xC0:
+            self.at += 1
+            if op | second << 8 in ON_STACK:
+                return ON_STACK[op | second << 8], ()
+            if (op, second) == (0xDF, 0xE0):    # with -f287
+                return "fstsw", (("register", 0),)
+            for first, low, what in ((0xD9, 0xC0, "fld_st"), (0xDD, 0xD0, "fst_st"), (0xDD, 0xD8, "fstp_st")):
+                if op == first and second & 0xF8 == low:
+                    return what, (("number", second & 7),)
+            raise Unread(f"an instruction not known, {op:02X} {second:02X}")
+        place, middle = self.modrm(1)
+        what = REALS[middle] and REALS[middle] + SIZES[op] if op in SIZES else MOVES.get((op, middle))
+        if not what:
+            raise Unread(f"an instruction not known, {op:02X} /{middle}")
+        return what, (place,)
+
     def next(self):
         """(name, operands), or (jump, where it goes)"""
         op = self.byte()
         self.segment = ()
+        if op == 0x90 and self.named(self.at - 1) == WAIT and self.byte() == 0x9B:
+            return "fwait", ()
+        if op == 0x9B:
+            return self.floating()
+        if op == 0x9E:
+            return "sahf", ()
         if op & 0xE7 == 0x26:                   # es:
             self.segment, op = (SEGMENTS[op >> 3 & 3],), self.byte()
         if op & 0xE6 == 6:

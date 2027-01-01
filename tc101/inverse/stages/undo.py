@@ -34,6 +34,7 @@ import structs
 import switches
 import tails
 import unused
+import visible
 import weights
 from items import Jump, Node
 
@@ -4213,9 +4214,17 @@ OBJECTS = 20000                                 # how many of them for a way to 
 FEW = 4000                                      # and for a first look at each reading
 
 
+def no_floating(listing):
+    """the 8087 is in the states and in the listings, and nothing here undoes it yet"""
+    for line in listing.splitlines():
+        if line.startswith("  ") and visible.floating(line.split()[0]):
+            raise Unread(f"floating point is not undone: {line.strip()}")
+
+
 def asked_for(listing, options):
     """With -k- a function that has no use for BP has none, unless it has locals or parameters (frame.c:180).  So one that sets it up
     and shows neither has a parameter that it does not use: `made` in the frame says it"""
+    no_floating(listing)
     return listing.replace("frame bp=1 ", "frame bp=1 made=1 ", 1) if "-k-" in options else listing
 
 
@@ -4239,6 +4248,7 @@ def answer(text, codes, matches=None, optimized=False, data=None, check=None, se
     for one in [text] if isinstance(text, str) else text:
         if lines > LINES:
             break
+        no_floating(one)
         texts.append(one)
         lines += len(one.splitlines())
     # for all the texts together

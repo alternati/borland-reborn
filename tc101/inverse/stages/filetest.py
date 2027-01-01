@@ -12,6 +12,7 @@ import io
 import re
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import states
@@ -135,6 +136,9 @@ int f(int a) { if (u > 5) p = "walked"; return add(a, 2); }
 """
 STRANGE = "extern void __emit__(); int g; int f(int a) { return a + g; } void h(void) { _DI = g; _AX = 0; _CX = 8; __emit__(0xF3, 0xAB); }"
 
+TURBO = "extern void in(double *); double d; int n; int f(int a) { return a + n; in(&d); } int g(int a) { return a * n; }"
+SLOW = "int g; void h(void) { g = 0x1234; } int f(int a) { return a + g; } int k(int a) { while (a > g) a -= 3; return a; }"
+
 
 def made(library, source, options):
     done = library.compile(source.encode(), options, dump=False)
@@ -155,6 +159,28 @@ def run(data, options):
         finally:
             sys.argv = keep
     return code, out.getvalue(), error.getvalue()
+
+
+def slow(data, library):
+    """a function that takes too long is cut and the others are done; one that has time enough at the end is done too"""
+    wrong, keep = [], (wholefile.SECONDS, wholefile.decomp.decompile, wholefile.WholeFile.older)
+    try:
+        for needs, seconds, missing in ((1.5, 4, []), (1000, 3, ["_h"])):
+            def decompile(text, options, asked):
+                end = time.monotonic() + needs * ("3412" in text)
+                while time.monotonic() < end:
+                    pass
+                return keep[1](text, options, asked)
+
+            wholefile.SECONDS, wholefile.decomp.decompile, begun = seconds, decompile, time.monotonic()
+            wholefile.WholeFile.older = lambda self, name, begin=None: wholefile.Result("INCOMPLETE", why=["not asked here"])
+            done = wholefile.WholeFile(data, ["-ms"], library)
+            if [name for name, why in done.done.items() if why] != missing or done.exact == bool(missing) or \
+                    time.monotonic() - begun > seconds + 2:
+                wrong.append(f"a function that takes {needs} s of {seconds}: {done.why}, {time.monotonic() - begun:.1f} s")
+    finally:
+        wholefile.SECONDS, wholefile.decomp.decompile, wholefile.WholeFile.older = keep
+    return wrong
 
 
 def main():
@@ -199,6 +225,13 @@ def main():
     code, text, error = run(made(library, STRANGE, ["-ms"]), ["-ms"])
     if not code or "FUNCTION _h" not in error:
         wrong.append(f"a function that is not known is not told: {code} {error}")
+    for options in (["-ms"], ["-ms", "-O"]):
+        count += 1
+        code, text, error = run(made(library, TURBO, options), options)
+        if not code or "only __turboFloat is missing" not in error.split("\n")[-2] or error.count("\n") != 2:
+            wrong.append(f"an object that is the same but for __turboFloat: {code} {error}")
+    wrong += slow(made(library, SLOW, ["-ms"]), library)
+    count += 2
     print(f"filetest: {count - len(wrong)} of {count}")
     for one in wrong:
         print("  " + one)

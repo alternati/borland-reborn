@@ -4,11 +4,13 @@
     of O or of A gives the same object and the same states, also within another function's compile;
   2 a state A with one thing changed that matters gives another object; one that is damaged
     is refused;
-  3 the visible file of B stays the same when TCC's numbers are shuffled and when everything
+  3 the listing of the bytes (fromcode.py) is the visible file of B, for the functions with floating point;
+  4 the visible file of B stays the same when TCC's numbers are shuffled and when everything
     the README calls hidden is changed, and is another when a register or an op is."""
 import random
 import sys
 
+import fromcode
 import states
 import visible
 
@@ -24,9 +26,21 @@ int f(unsigned char c, int i) { int w = 7, r; h(&w); r = b[i] * w + c / 3; b[i +
     "values": """extern int k(int); extern int g; extern unsigned char b[];
 int f(int a, int c, int *p) { int x, y; x = y = a > c ? a : -c; p[a & 3] += y == c; g = p[1]++ / (x ? 3 : c);
   b[a] = b[c] -= 2; if (k(a) & c) y = !x; return (a < y) + (g = x--) * y; }""",
+    "reals": """extern int k(int); extern double d, e, h(double, float); extern float q[]; extern int i;
+double f(int n, double a) { double x = d * 2.5 + e; d = h(a + 0.1, q[n]) - x / n; if (d < e || a == 0.0) i = d;
+  e += a; q[n + 1] = -e * 2.5; d = e = q[0]; return k(i) + x; }""",
+    "spilled": """extern int k(int); extern double d, e, h(double); extern long double x; extern long n;
+double f(double a) { int m = k(2), j = m + k(m); while (j--) k(m); x *= h(a) - 1.0 / (h(d) - h(e) / (a - h(e * a))); x++; n = x; d = n ? h(x - n) : d;
+  e = a - (d - (e / (d - (a / (e - (d / (a - (e - (d / (x + n))))))))));
+  return k(1) - h(a); }""",
+    "chosen": """extern int k(int); extern double d;
+double f(int n) { double x = d;
+  switch (n) { case 1: x *= 2.0; break; case 2: case 4: x = k(n); break; case 6: x -= d; break; default: x = -x; }
+  switch (k(n)) { case -5: x++; break; case 30: d = x; case 200: x /= 3.0; break; case 1000: d = 1.0; } return k(2) + x; }""",
     "itself": """extern int k(int); int f(int n) { return n < 2 ? k(n) : f(n - 1) + f(n - 2); }""",
 }
 OPTIONS = (["-ms"], ["-ms", "-O"])
+REALS = ("reals", "spilled", "chosen")                  # those with floating point
 
 # what the code of "ties" shows.  x, y and z are used 3, 2 and 2 times and there are two registers:
 # z has the second only because it is after y in TCC's table, which the listing does not say
@@ -94,10 +108,11 @@ def shuffled(state, frame, rnd):
     ends = {-(run[-1] + 1): -(to["op"][run[-1]] + 1) for run in runs}
     refers = {"block": dict.fromkeys(("target", "parent", "entry", "child", "sibling"), "block") | {"first": "op"},
               "op": {"var": "var", "left": "op", "right": "op"}, "var": {"scope": "block"},
-              "move": {"value": "op", "partner": "op", "before": "op"}}
+              "move": {"value": "op", "partner": "op", "before": "op"}, "case": {"block": "block", "target": "block"},
+              "table": {"target": "block", "block": "block"}, "extra": {"block": "block"}}
     out = []
     for kind, number, fields in records + frame:
-        for name, of in refers.get(kind, {}).items():
+        for name, of in (refers.get(kind, {}) | ({"partner": "var"} if fields.get("action") in (4, 5) else {})).items():
             if name in fields:
                 fields[name] = {**to[of], **(ends if name == "before" else {})}.get(fields[name], fields[name])
         out.append((kind, to["var" if kind == "slot" else kind][number] if kind in ("slot", *to) else number, fields))
@@ -108,8 +123,11 @@ def shuffled(state, frame, rnd):
 def hidden_changed(state, rnd):
     """B with another value in every field, and in every bit, that is hidden"""
     records = copy(state)
-    names = {name: name for name in of_kind(records, "function")[0]}        # that a function calls itself is seen
+    itself = of_kind(records, "function")[0]    # that a function calls itself is seen, and the names that only TCC gives
+    names = {name: name for name in [*itself, *(var["name"] for var in of_kind(records, "var") if var["name"].endswith("@"))]}
     for kind, _, fields in records:
+        if kind == "const":
+            fields["bytes"] = ":".join(f"{rnd.randrange(256):02x}" for _ in fields["bytes"].split(":"))
         if kind not in ("block", "var", "op", "move", "global"):
             continue
         for name, value in fields.items():
@@ -151,7 +169,9 @@ class Check:
         self.that(run.obj and run.obj == plain.obj, name, options, "the dump changes the object")
         for point in "OA":
             text = run.states[point]
-            self.that("\nextra " not in text and "\nnot_covered " not in text, name, options, point, "is not all there")
+            # a switch leaves its own words in the block that it was
+            extra = any(line.startswith("extra ") and (name != "chosen" or point == "O") for line in text.splitlines())
+            self.that(not extra and "\nnot_covered " not in text, name, options, point, "is not all there")
             again = self.stages.compile(source, options, start=text)
             self.that(again.obj == plain.obj, name, options, "from", point, "another object", again.error or "")
             self.that(after(again, point) == after(run, point), name, options, "from", point, "other states")
@@ -219,15 +239,78 @@ class Check:
             self.that(got.obj is None and got.error, what, "in A is not refused")
 
 
+    def reals(self, name, options, run):
+        """the bytes say the same as B.  -O has two passes after B (after.md), so not with it"""
+        listing = fromcode.listing(fromcode.write(run.obj))
+        self.that(listing == shown(run.states["B"], run.states["F"]), name, options, "the bytes say something else")
+        # the constants are the file's: in one that has others in their place, the state brings its own
+        source = SOURCES[name].encode()
+        at = source.index(b"double f(")
+        source = source[:at] + b"extern void z(double); void y(void) { z(7.25); z(0.3); }" + source[at:]
+        for point in "OA":
+            other = self.stages.compile(source, options, start=run.states[point])
+            if not other.obj:
+                self.that(False, name, options, "from", point, "behind another function:", other.error)
+                continue
+            part = max(fromcode.publics_of(other.obj)), len(fromcode.code_of(other.obj)[0])
+            self.that(fromcode.listing(fromcode.write(other.obj, part)) == listing, name, options, "from", point,
+                      "behind another function: other code")
+
+    def spoiled_reals(self, run, chosen):
+        """one of each kind in the A of "reals": another operation, comparison, argument, constant or conversion is
+        another object, and one that is broken is refused"""
+        source, text = SOURCES["reals"].encode(), run.states["A"]
+        a, codes = states.parse(text), {name: number for number, name in states.op_names().items()}
+        ops, variable = of_kind(a, "op"), {fields["name"]: number for kind, number, fields in a if kind == "var"}
+
+        def op(name):
+            return 1 + next(n for n, fields in enumerate(ops) if fields["code"] == codes[name])
+
+        def with_(number, **values):
+            return states.write([(kind, n, {**fields, **values} if (kind, n) == ("op", number) else fields)
+                                 for kind, n, fields in copy(a)])
+
+        whole, compared = ops[op("FILD_W") - 1]["right"], ops[op("FCOMP_DBL") - 1]["right"]
+        for what, changed in {
+                "an operation": with_(op("FSUB_DBL"), code=codes["FDIV_DBL"]),
+                "a comparison": with_(compared, var=variable["d"]),
+                "an argument": with_(op("ARG_SLOT") + 1, code=codes["FSTP_LDBL"]),
+                "a constant": text.replace("bytes=9a:", "bytes=9b:", 1),
+                "a conversion": with_(op("FILD_W"), code=codes["FILD_DW"])}.items():
+            got = self.stages.compile(source, OPTIONS[0], start=changed)
+            self.that(changed != text and got.obj != run.obj and not got.error, what, "changed in A changes nothing",
+                      got.error or "")
+        for what, damaged in {
+                "an operation without an operand": with_(op("FSUB_DBL"), right=0),
+                "an operation on an int": with_(op("FDIVR_DBL"), left=whole),
+                "a comparison with what is not made yet": with_(op("FCOMP_DBL"), right=op("FCOMP_DBL") + 1),
+                "an argument without the mark": text.replace(" float_args=1", ""),
+                "a constant that is not there": "".join(line for line in text.splitlines(True) if line[:5] != "const"),
+                "a constant of seven bytes": text.replace("bytes=9a:", "bytes=", 1),
+                "a conversion of no variable": with_(whole, var=99, offset=0)}.items():
+            got = self.stages.compile(source, OPTIONS[0], start=damaged)
+            self.that(damaged != text and got.obj is None and got.error, what, "in A is not refused")
+        source, text = SOURCES["chosen"].encode(), chosen.states["A"]
+        for what, old, new in (("a table without one case", " count=4 target", " count=3 target"),
+                               ("a switch without its table", "\ntable 2 ", "\n; "),
+                               ("a case to nowhere", "\ncase 1 block", "\ncase 1 target=99 block")):
+            got = self.stages.compile(source, OPTIONS[0], start=text.replace(old, new, 1))
+            self.that(old in text and got.obj is None and got.error, what, "in A is not refused")
+
+
 def main():
-    check = Check()
+    check, runs = Check(), {}
     for name in SOURCES:
         for options in OPTIONS:
             run = check.round_trip(name, options)
             check.projection(name, options, run)
+            if name in REALS and options == OPTIONS[0]:
+                check.reals(name, options, run)
+                runs[name] = run
             if name == "ties" and options == OPTIONS[0]:
                 check.that(shown(run.states["B"], run.states["F"]) == LISTING, "the visible file of ties is another")
                 check.spoiled(run)
+    check.spoiled_reals(runs["reals"], runs["chosen"])
     print(f"statecheck: {check.done - check.failed} of {check.done} checks right")
     return check.failed != 0
 
