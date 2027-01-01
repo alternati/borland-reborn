@@ -42,6 +42,9 @@ The other sets try one form at a time. Of functions not seen before either it gi
 and without it for 293 of 300 functions with `long`, 290 of 300 with `long` and `-ml`, 587 of 600 with `-ml` alone.
 With what came last, also on functions not seen before: 296 of 300 functions with a `switch`; with `-O`, 274 of 300 with `long`, and 558 of 600 with `-ml`; 589 of 600 with `-mm` and `-mc`; 298 of 300 with `-N`.
 With `-ms -G -O -Z`, 294 of 300 of the thirteen kinds.
+Functions made only of forms with far pointers and `long` that failed in real programs (a pointer that is stored and used at once,
+members that are pointers, differences of pointers, a `long` made of two words, strings in a `?:`), not seen before: 94 of 100 short ones and 88 of 100 of more than 150 instructions
+with `-ml`, 93 and 83 with `-ml -O`; before these forms were added they were 72, 48, 68 and 43. About 20 of each 100 have a string in them, which `decomp.py` alone does not do and `wholefile.py` does.
 With a `switch` and `-O`, 275 of 300. Of functions of some 200, 400 and 800 instructions, 98, 94 and 87 of 100 with `-ms`; of 400 instructions, 41 of 50 with `-ml`.
 `expressions.md` has the rest.
 
@@ -194,6 +197,10 @@ pointer, and its upper two before `loads.py` and `tails.py`. The causes of the r
 | structs by value | `-ms` | 299 of 300, longer and short | | |
 | | `-ml` | 99 of 100, longer and short | | |
 | | `-ms -O` | 99 of 100, longer and short | | |
+| far pointers and `long` in pairs | `-ml` | 66 of 76 | 75 of 80 | |
+| | `-ml -O` | 61 of 76 | 74 of 80 | |
+
+The last two rows leave out the functions with strings, 24 of 100 longer ones and 20 of 100 short ones. `wholefile.py` gives 22 and 19 of them.
 
 | `decomp.py`, from the bytes to a C | options | 1000 of the thirteen kinds, not seen | 600 of six other kinds, not seen | 400 of four kinds made for `-O`, not seen |
 |---|---|---|---|---|

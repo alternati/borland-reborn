@@ -95,8 +95,7 @@ while (n < i) { n += z[n] + y[i]; a[1] += m; z++; } return a[1] + y[n] + z[m]; }
 NOT_YET = {**{f"a long that waits {options} -O": "x ^ y << 16, whose low word -O leaves out" for options in ("-ms", "-ml", "-mc")},
            "read with SI and DI taken -ms -O -Z": "BX is kept from one block to the next and is saved on the stack in between",
            "conditions known in part -ms": "a jump over a jump is not read as x || 0",
-           "conditions known in part -ml": "the same",
-           "words made chars -ml": "a pointer difference that is made a char"}
+           "conditions known in part -ml": "the same"}
 
 
 SWITCHES = {
@@ -298,6 +297,27 @@ WORDS = {
     "several shifts": "void f(int i) { v >>= 8; if (i) v <<= 3; else l >>= h; l >>= 5; v <<= g; *q >>= i; }",
     "a value for two places": "void f(struct S *y, int i) { y->left = in->left = i; y->size = h = i; }",
 }
+FAR_NAMES = '''struct E { char k; char n; struct E *lk; }; struct S { int *ha, *pv; char *o, *w; unsigned cn, sl, bb; int nb; struct E *e; int z; };
+extern struct S *sp0; extern char *cp, *cq, buf[], s1[], s2[], *names[]; extern int g, h, t[], *gp, k(int); extern unsigned u, w, *up; extern long lg; extern unsigned long ul, *lp;
+extern void v1(int), vs(char *), cpy(char *, char *, unsigned), (*hook)(int);
+'''
+HALVES = {                                      # the two words of a far pointer or of a long, apart
+    "a pointer set and read at once": "char *f(char *p) { *(cp = p) = 0; return cp = cq; }",
+    "a pointer set and indexed at once": "void f(struct S *s) { (cq = cp)[g] = 1; *(s->w = cp) = 2; }",
+    "a member that is a pointer, by an index": "void f(struct S *s) { s->ha[s->sl] = s->cn; s->pv[g] = h = 3; s->o[s->cn] = s->o[s->cn + 1]; }",
+    "a pointer twice as an argument": "void f(struct S *s) { unsigned n = s->cn; cpy(s->w, s->w + s->cn, s->cn); cpy(s->w + n, s->o, n); vs(s->w + s->sl); }",
+    "a pointer difference as an int": "int f(struct S *s, char *p) { g = p - buf; u = cp - s->w; ul += (unsigned)(p - buf); v1(s->w - s->o); return (int)(s->o - cp); }",
+    "a pointer difference as a long": "long f(struct S *s, struct S *r) { lg = s->w - r->w; ul += cp - buf; return cp - s->w; }",
+    "a pointer difference that is compared": "int f(struct S *s, int i) { if (cp - buf < i) h = 1; while (s->w - s->o > g) h++; if (s->w - cp == i) return 1; return g; }",
+    "a word against a long": "int f(unsigned long *n) { u = (unsigned)*n; if (u != *n) return 1; if (u < *n) u++; ul = u | *n; return 0; }",
+    "strings in a ?:": "void f(int i) { vs(g ? s1 : s2); cpy(buf, i > 3 ? s1 : buf, 5); vs(k(i) ? s1 : h ? s2 : buf); cp = i ? s1 : s2; }",
+    "a null in a ?:": "void f(struct S *s, int i) { hook = i ? v1 : 0; s->w = g ? cp : 0; vs(i ? s1 : 0); }",
+    "a long of two words": "unsigned long f(unsigned a, unsigned b) { ul = ((unsigned long)u << 16) | w; *lp = ((unsigned long)a << 16) | (b + 3); return ((unsigned long)(a + 1) << 16) | b; }",
+    "a long of two words of an array": "void f(unsigned *p, int i) { ul = ((unsigned long)p[0] << 16) | p[1]; *lp = ((unsigned long)p[i + 1] << 16) | p[i]; if ((((unsigned long)u << 16) | w) > ul) h++; }",
+    "two words that wait, and no long": "int f(int x, int y) { return (t[y] | k(3)) ^ (t[x] ^ y / *gp); }",
+    "a variable in DX that nobody reads, and no long": "int f(int y) { int i; unsigned char b; i = u; b = i; buf[0] = y; i--; h = 0; y ^= (b >> 3); return u + sp0->nb; }",
+    "a long of two bytes": "void f(unsigned char *a) { unsigned long n; n = (unsigned long)a[g] | ((unsigned long)a[1] << 8); ul = n; }",
+}
 
 
 def main():
@@ -320,6 +340,7 @@ def main():
     every += [(name, names + text, options.split()) for options in ("-ms", "-ms -O", "-ml", "-mc -G -O -N -Z")
               for names, sources in ((STRUCT_NAMES, STRUCTS), (BYTE_NAMES, SINGLE), (STREAM_NAMES, WORDS)) for name, text in sources.items()]
     every += [(name, WALK_NAMES + text, options.split()) for options in ("-ms -O", "-ms -G -O -Z", "-ml -O") for name, text in WALKS.items()]
+    every += [(name, FAR_NAMES + text, options.split()) for options in ("-ml", "-ml -O", "-ms -O", "-mc -O") for name, text in HALVES.items()]
     every += [(name, CHAIN_NAMES + text, ["-ms", "-O"]) for name, text in CHAINS.items()]
     given = {}
     for name, text, options in every:

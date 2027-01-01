@@ -68,7 +68,16 @@ class Pairs:
                 if high == DX and do:
                     line.size = "d"
                 return high == DX
+            if line.name == "mov" and line.size == "d" and is_reg(first) and is_mem(line.operands[1]) and high in line.extra:
+                return True                     # longs.py had joined them already: *(p = q) = 0, where q is stored first
             if line.name in ("mov", "les", "xor", "pop", "lea") and is_reg(first) and first.home == high:
+                if line.name == "xor" and depth and is_reg(line.operands[1], first.number) and self.step(b, i, 1) is not None:
+                    low = self.blocks[b][self.step(b, i, 1)]    # c ? f : 0, and the 0 is far too: an arm of it
+                    if low.name == "xor" and low.size == "w" and is_reg(low.operands[1], low.operands[0].number):
+                        if do:
+                            line.out = line.high = True
+                            low.name, low.size, low.operands, low.extra = "mov", "d", [low.operands[0], 0], {high}
+                        return True
                 if line.name != "mov":
                     return False
                 if line.high:
@@ -101,6 +110,8 @@ class Pairs:
                 return False
         before = [n for n, block in enumerate(self.blocks) if block and block[-1].jump and block[-1].operands[0] == b
                   or n == b - 1 and not (block and block[-1].name == "jmp")]
+        if do and not (depth < 4 and bool(before) and all(self.loaded(n, len(self.blocks[n]), high, False, depth + 1) for n in before)):
+            return False
         return depth < 4 and bool(before) and all(self.loaded(n, len(self.blocks[n]), high, do, depth + 1) for n in before)
 
     def high_word(self, b, i, operand, low, do=True):
@@ -239,10 +250,31 @@ class Pairs:
             made, low = block[i - 1], block[i + 1]
             if low.name == "push" and is_reg(low.operands[0], AX) and not made.out and made.name in ("add", "sub", "inc", "dec") and is_reg(made.operands[0], AX):
                 low.late = True                 # the whole pointer was made before (cgcall.c:145)
-        for line in self.blocks[b][i + 1:]:
+        for line in self.blocks[b][i + 1:] if not self.settled(self.blocks[b][i + 1:]) else ():
             if line.name == "push" and not line.out:
                 line.size, self.blocks[b][i].out = "d", True
                 return
+        if is_reg(self.blocks[b][i].operands[0], DS, SS):   # f(c ? "a" : "b"): a near value, whose segment goes before the whole of it (cgcall.c:145)
+            for c in range(b + 1, len(self.blocks)):
+                for line in self.blocks[c]:
+                    if line.name == "push" and is_reg(line.operands[0], AX) and any(other[-1].jump and other[-1].operands[0] == c for other in self.blocks[b:c] if other):
+                        line.size, line.near, self.blocks[b][i].out = "d", True, True
+                        return
+                    if line.name in ("push", "pop", "call", "callf"):
+                        return
+
+    @staticmethod
+    def settled(lines):
+        """the block ends in a test, and every push in these lines was for a call that is over: f(g(x) ? "a" : "b")"""
+        words, any_ = 0, False
+        for line in lines:
+            if line.name == "push" and not line.out:
+                words, any_ = words + (2 if line.size in "dl" else 1), True
+            elif line.name == "pop" and not line.out or line.name == "add" and is_reg(line.operands[0], 11):
+                words -= 1 if line.name == "pop" else line.operands[1] // 2
+                if words < 0:
+                    return False
+        return any_ and not words and bool(lines) and lines[-1].jump and lines[-1].name != "jmp"
 
     def moved_on(self, b, i, home, high):
         """the line that loaded the low word of high, when before line i only an int was added to it"""
@@ -261,6 +293,29 @@ class Pairs:
                 return line if added and line.name == "mov" and line.size == "w" and above(high, second) else None
         return None
 
+    def half_loaded(self, b, i, low, high):
+        """before line i the low word alone was loaded again: its register had got something else, and the other had not (peephole.c:167)"""
+        for line in reversed(self.blocks[b][:i]) if is_reg(low) and is_reg(high) else ():
+            if line.operands and is_reg(line.operands[0], low.number) and not line.out:
+                if line.name == "mov" and line.size == "w" and is_mem(line.operands[1]) and line.operands[1].key() in self.known:
+                    line.size, line.extra = "d", line.extra | {high.home}
+                return
+
+    def waited(self, b, i, high):
+        """the address that line i reads the high word with waited on the stack while the low one was worked on (regalloc.c:706)"""
+        block = self.blocks[b]
+        back = next((n for n in range(i - 1, -1, -1) if not block[n].out), None)
+        if back is not None and block[back].name == "pop" and block[back].operands[0].home in ({"bx": BX, "si": 8, "di": 9}[r] for r in high.registers):
+            depth = 0
+            for n in range(back - 1, -1, -1):
+                line = block[n]
+                if line.out or line.name not in ("push", "pop"):
+                    continue
+                if line.name == "push" and not depth:
+                    line.out = block[back].out = is_reg(line.operands[0]) and line.operands[0].home == block[back].operands[0].home
+                    return
+                depth += 1 if line.name == "pop" else -1
+
     def together(self, b):
         """two words that go the same way"""
         block = self.blocks[b]
@@ -275,6 +330,10 @@ class Pairs:
             after = self.step(b, i, 1)
             if line.out or after is None or not line.operands or line.size != "w":
                 continue
+            if line.name == "mov" and is_mem(line.operands[0]) and is_reg(line.operands[1]):    # *(p = q): each word of the value
+                while block[after].name == "mov" and is_reg(block[after].operands[0]) and is_reg(block[after].operands[1], line.operands[1].number) \
+                        and self.step(b, after, 1) is not None:         # goes to its register as soon as it is stored (regalloc.c:504)
+                    after = self.step(b, after, 1)
             other = block[after]
             if line.name == "mov" and other.name == "mov" and is_mem(line.operands[0]) and other.size == "w" \
                     and above(other.operands[0], line.operands[0]):
@@ -282,7 +341,11 @@ class Pairs:
                 if is_reg(high) and is_reg(low) and self.loaded(b, i, high.home) or is_segment(high, low) or \
                         isinstance(high, int) and isinstance(low, int) and line.operands[0].key() in self.known:
                     line.size, other.out = "d", True
+                    if "bx" in line.operands[0].registers:
+                        for copy in block[i + 1:after]:     # the address is taken until the other word is stored
+                            copy.kept = copy.kept | {BX}
                     self.seen(line.operands[0])
+                    self.half_loaded(b, i, low, high)
             elif line.name == "push" and other.name == "push" and other.size == "w":
                 high, low = line.operands[0], other.operands[0]
                 if is_mem(high) and above(high, low) and low.key() in self.known or \
@@ -291,6 +354,7 @@ class Pairs:
                     continue
                 load = self.moved_on(b, i, low.home, high) if is_mem(high) and is_reg(low) else None
                 if load:                        # p + 1: an int's PUSH would come before the next one is worked out
+                    self.waited(b, i, high)
                     line.out, other.size, load.size = True, "d", "d"
                     self.seen(load.operands[1])
             elif other.name == "or" and after == len(block) - 2 and block[-1].name in ("je", "jne") and line.name == "mov" \

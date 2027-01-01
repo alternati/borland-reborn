@@ -683,12 +683,17 @@ class Reader:
                 text = mark["truth"][0]
             else:
                 more = {"bare": bare}
-            high = self.segment(n) if first.base and second.base and not first.high and not second.high else None
-            if high:                            # two arrays: the whole is near, and is made far
-                self.make(n, f"((char far *)({test} ? {self.put(first.base)} : {self.put(second.base)}))", "p", "?", mark["before"],
+            near = first.base and second.base and not first.high and not second.high
+            if near:
+                bare = f"({test} ? {first.base} : {second.base})"
+            high = self.segment(n) if near else None
+            if high:                            # two arrays: the whole is near, and is made far; (char near *) would lose the SS of a local one
+                self.make(n, f"((char far *){self.put(bare, self.ops[high]['word1'] == SS)})", "p", "?", mark["before"],
                           mark["low"], high=high, need=needs(0, asks, choice), own=0)
                 return n + 2
             high = n + 1 if first.high else None
+            if near:                            # an arm of another one
+                more["base"] = bare
             if high:
                 kind, more = "p" if "p" in (first.kind, second.kind) else "m" if "m" in (first.kind, second.kind) else "l", {}
                 if first.kind != second.kind and kind == "p":
@@ -906,12 +911,13 @@ class Reader:
             self.make(n, f"(~{e.text})", e.kind, "long", need=max(2, e.need), own=2, high=n + 1)
             return n + 2
         assignment = bool(op["flags"] & IN_PLACE)
-        apart = self.large and base == "SUB" and not assignment and not above["flags"] & USED and all(self.ops[above[side]]["name"] == "CONST_W" for side in ("left", "right")) \
+        # p - q: both 0 of the upper words are made after the two operands (cgoper.c:383); of an unsigned, as soon as it is a long
+        apart = self.large and base == "SUB" and not assignment and (above["left"] > right or not above["flags"] & USED) and all(self.ops[above[side]]["name"] == "CONST_W" for side in ("left", "right")) \
             and [self.pointed(self.values[low]) for low in (left, right)]
         self.join(self.values[left], above["left"])
         self.join(self.values[right], above["right"])
         a, b = (self.long(e) for e in self.take(left, right))
-        if apart and all(apart):                # p - q: the low words alone, as if they had no sign (cgoper.c)
+        if apart and all(apart):                # the low words alone, as if they had no sign
             self.make(n, f"({apart[0]} - {apart[1]})", "l", "long", need=needs(2, a, b), own=2, high=n + 1)
             return n + 2
         while self.settle(n, 2, a, b, assignment):
@@ -936,7 +942,11 @@ class Reader:
             return f"(char far *){e.halved}"
         if e.value is None and e.place:
             return f"*(char far * {e.far or self.near}*){e.place}"
-        return f"*(char far * near *)&{e.text}" if e.value is None and e.text.isidentifier() else None
+        if e.value is None and e.base and (e.near or e.op == "&"):
+            return f"(char far *){self.put(e.base)}"            # an array
+        if e.value is None and e.text.isidentifier():
+            return f"*(char far * near *)&{e.text}"
+        return f"(char far *)(char near *){e.text}" if e.value is None and not e.high else None       # p + 3 - q: of any pointer the low word is read
 
     def long_shift(self, n, low, count, sign, kind, made, high):
         """by 1, a shift and a rotation (generate_long_shift, cgoper.c)"""
@@ -1037,14 +1047,14 @@ class Reader:
             one, two = a.bare, b.bare
         if b.op == base and base in ("ADD", "AND", "OR", "XOR"):
             # a op (b op c) of one type is made (b op c) op a (REASSOCIATE_OPERANDS, constfld.c:663); a conversion
-            # between the two ops stops it
-            a, b = turned(a, size), as_int(b)
+            # between the two ops stops it, of the sum if the other is a far pointer
+            a, b = (a, turned(b, size)) if a.high else (turned(a, size), as_int(b))
             one, two = (a.text, b.text) if size == "W" else (a.bare, b.bare)
         group = "ADD" if base == "SUB" else base
         if group in (a.gathers, b.gathers) and None in (a.value, b.value):
             # (a op 1) op b of one type is made (a op b) op 1 (REASSOCIATE_OPERANDS): not if a conversion is between
             inner, plain = a.inner if base in ("ADD", "AND", "OR", "XOR") else None, as_int(b)
-            a, b = (as_int(a), turned(b, size)) if a.gathers == group else (turned(a, size), as_int(b))
+            a, b = (as_int(a), turned(b, size)) if a.gathers == group or a.high else (turned(a, size), as_int(b))
             one, two = (a.text, b.text) if size == "W" else (a.bare, b.bare)
             if size == "B" and inner:           # of bytes the conversion is dropped first: the C had a op (1 op b)
                 one, two = f"((unsigned){inner[0]})", f"({inner[1]} {SIGN[base]} {plain.bare})"

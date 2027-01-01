@@ -89,6 +89,21 @@ class Mem:
         return (self.registers, self.symbol, self.place) + ((self.segment,) if self.segment else ()) + ("high",) * self.upper
 
 
+NAMES = {0: "AX", 1: "AH", 2: "DX", 3: "DH", 4: "BX", 5: "BH", 6: "CX", 7: "CH", 8: "SI", 9: "DI", 11: "SP", 12: "ES", 13: "DS", 15: "SS"}
+
+
+def as_text(line):
+    """an instruction for a message"""
+    def operand(one):
+        if isinstance(one, Reg):
+            return NAMES.get(one.number, "?").lower()
+        if isinstance(one, Mem):
+            inner = "+".join([*one.registers, *([str(one.symbol)] if one.symbol else [])]) + (f"{one.place:+d}" if one.place else "")
+            return f"[{one.segment + ':' if one.segment else ''}{inner or 0}]"
+        return str(one[1]) if isinstance(one, tuple) and len(one) > 1 else str(one)
+    return f"{line.name}{'' if line.size == 'w' else '_' + line.size} {', '.join(map(operand, line.operands))}"
+
+
 class Line:
     def __init__(self, name, operands):
         self.name, _, size = name.partition("_")
@@ -297,6 +312,7 @@ def read(text, optimized=False, ints=False, data=None, wide=None, least=1, other
         frame["ends"] = len(blocks) > 1 and not (blocks[-2] and blocks[-2][-1].jump)
         if frame["ends"]:
             blocks[-2].append(Line("jmp", [len(blocks) - 1]))
+        joined = not ints and two_words(blocks)
         unfolded(blocks)
     respilled(blocks)
     copied = structs.run(blocks, Line, frame["large"])
@@ -311,7 +327,7 @@ def read(text, optimized=False, ints=False, data=None, wide=None, least=1, other
     if not ints:
         blocks = found.run()
     frame["gives"] = found.maybe                # nothing proves that it gives one
-    frame["either"] = not carry and bool(found.known or found.dropped)     # nothing proves that they are longs
+    frame["either"] = not carry and bool(found.known or found.dropped or optimized and joined)     # nothing proves that they are longs
     # the frame places of longs and of far pointers: their bytes
     frame["known"] = {place: 4 for registers, _, place in found.known if registers == ("bp",)}
     if frame["large"]:
@@ -363,6 +379,95 @@ def respilled(blocks):
                 if same and load.size + move.size == "ww" and r not in (SI, DI):
                     load.operands[0] = move.operands[0]
                     block[i:i + 4] = [load]
+
+
+def two_words(blocks):
+    """with -O `(unsigned long)h << 16 | l` has no op left: h | 0 is h and 0 | l is l (codepass.c:640), and the two words are only made, h first,
+    and used as one long.  The 0 and both ops go back.  Is there any?  They may also be two ints: an int is returned, and DX has a variable"""
+    joined = False
+    for b, block in enumerate(blocks):
+        for i in range(len(block) - 1, 0, -1):
+            line = block[i]
+            if line.name != "mov" or line.size != "w" or not isinstance(line.operands[0], Reg) or not isinstance(line.operands[1], (int, Mem, Reg)) \
+                    or getattr(line.operands[1], "number", SI) not in (SI, DI):
+                continue
+            low = line.operands[0].number
+            end = next((n for n in range(i + 1, len(block)) if not (block[n].size == "w" and block[n].name in IN_PLACE and low == getattr(
+                block[n].operands[0], "number", None) and not any(isinstance(operand, Reg) and operand.number not in (SI, DI) for operand in block[n].operands[1:]))), len(block))
+            high = pair_of(blocks, b, end, low)
+            if high is None or high in (low, SI, DI) or end > i + 1 and CX in (low, high):
+                continue
+            start = next((n for n in range(i, 0, -1) if high in (getattr(one, "number", None) for one in block[n - 1].operands)
+                          or block[n - 1].name in ("call", "callf", "cwd", "imul", "idiv", "div")), 0)
+            made = block[start - 1] if start else None
+            if made and made.name == "mov" and getattr(made.operands[1], "number", None) == high == AX and start > 1 and \
+                    block[start - 2].name in ("call", "callf") and not longs.helper(block[start - 2].operands[0]):
+                made = Line("mov", [made.operands[1], made.operands[0]])        # (x = g()) << 16 | x
+            if made is None or made.size != "w" or made.name not in (*IN_PLACE, "mov") or getattr(made.operands[0], "number", None) != high \
+                    or number_in(made) is not None or made.name == "mov" and not isinstance(made.operands[1], Mem) and getattr(made.operands[1], "number", 99) > DI \
+                    or len(made.operands) > 1 and any(longs.above(made.operands[1], operand) for other in block[i:end] for operand in other.operands[1:]):
+                continue
+            if any(isinstance(other.operands[0], Mem) for other in block[start:i] if other.operands and other.name in (*IN_PLACE, "mov")):
+                continue                                    # a store between the two: another statement, and h is a variable's
+            joined = True
+            r, q = line.operands[0], Reg(high, "w")         # the 0 was made before the address of l
+            for other in block[start:i]:                    # which had that register later
+                other.operands = [Reg(CX, "w") if getattr(operand, "number", None) == low else operand for operand in other.operands]
+            if end == i + 1:
+                block[i:end] = [Line("or", [r, line.operands[1]]), Line("or", [q, 0])]
+                block.insert(start, Line("xor", [r, r]))
+                continue
+            for other in block[i:end]:                      # the low word was worked out, in any register that was free
+                other.operands[0] = Reg(CX, "w")
+            block[end:end] = [Line("or", [r, Reg(CX, "w")]), Line("or", [q, 0])]
+            block.insert(start, Line("xor", [r, r]))
+    return joined
+
+
+IN_PLACE = ("add", "sub", "and", "or", "xor", "inc", "dec", "neg", "not", "shl", "shr", "sar")
+
+
+def pair_of(blocks, b, i, low):
+    """the register with the high word, if what comes at line i of block b takes the two as one long"""
+    block = blocks[b]
+    rest = [line for line in block[i:] if not (line.name in ("mov", "les") and isinstance(line.operands[0], Reg) and line.operands[0].number not in (AX, DX, low))]
+    first, second = (rest + [None, None])[:2]
+    if first is None or first.name == "jmp":                # return
+        end = b + 1 if first is None else first.operands[0]
+        return DX if low == AX and end == len(blocks) - 1 and not blocks[-1] and blocks[b][i - 1].operands[0].number == AX else None
+    one, two = ([getattr(operand, "number", None) for operand in line.operands] if line else [] for line in (first, second))
+    if first.size != "w" or second is None:
+        return None
+    if first.name == "mov" == second.name and second.size == "w" and one[1:] == [low] and longs.above(second.operands[0], first.operands[0]):
+        return two[1]
+    if first.name == "push" == second.name and second.size == "w" and two == [low]:
+        return None if taken_back(block[next(n for n, line in enumerate(block) if line is second) + 1:]) else one[0]
+    if first.name == "cmp" and second.jump:
+        after = next((other for other in blocks[b + 1:] if len(other) > 1), None)
+        if after and after[0].name == "cmp" and getattr(after[0].operands[0], "number", None) == low and longs.above(first.operands[1], after[0].operands[1]):
+            return one[0]
+    return None
+
+
+def taken_back(rest):
+    """what was pushed before these lines comes back to a register: an int that waited (regalloc.c:706), and no argument"""
+    depth = 0
+    for line in rest:
+        if line.name == "push":
+            depth += 1
+        elif line.name == "pop":
+            if not depth:
+                return line.operands[0].number != CX            # POP CX is as short as ADD SP, 2
+            depth -= 1
+        elif line.name == "add" and getattr(line.operands[0], "number", None) == 11:
+            depth -= line.operands[1] // 2
+            if depth < 0:
+                return False
+    return False
+
+
+def near_address(node):
+    return node.kind == "ADDR" and node.size == "w" or of_address(node) or node.kind == "JOIN" and node.size == "w" and all(near_address(kid) for kid in node.kids)
 
 
 def unfolded(blocks):
@@ -470,6 +575,8 @@ def above_in(before, register):
                         or (line.name, other.name) in (("add", "adc"), ("sub", "sbb"))):
                     return other.operands[0].number if other.operands[0].number not in (SI, DI) else None
             return None
+        if line.name in ("call", "callf") and register == AX and longs.helper(line.operands[0]):
+            return DX                                       # what multiplies, divides or shifts a long gives one (cgoper.c:182-250)
         if line.name in ("call", "callf") or line.name in ("imul", "idiv", "div", "cbw") and register in (AX, DX):
             return None
     return None
@@ -878,8 +985,13 @@ def effects(line, returns):
 
 class Highs(dict):
     """the op with the low word of a pair -> that with the high one"""
+    def __init__(self, writer):
+        super().__init__()
+        self.writer = writer
+
     def __missing__(self, op):
-        raise Unread("one word where a pair goes")
+        name = next((name for name, code in self.writer.code.items() if code == self.writer.ops[op].code), "?") if op else "nothing"
+        raise Unread(f"one word where a pair goes: {name}, op {op} of the state, was made alone, and what takes it expected a high word too")
 
 
 class Webs:
@@ -1371,7 +1483,7 @@ class Reader:
             return self.may_be_index(b, uses[0][1], r, i if first is None else first)
         if not inside:
             return False
-        if any(BX in other.extra for other in self.blocks[b][:uses[0][1] + 1]):
+        if any(BX in other.extra for other in self.blocks[b][:uses[0][1] + 1]) or BX in self.blocks[b][i].kept:
             return True                         # the high word of a long is
         i = i if first is None else first
         for (b2, j, r2), reaching in self.webs.use.items():        # is a value of BX alive when it is loaded
@@ -1627,8 +1739,8 @@ class Reader:
         known of the other word"""
         if how == "up":
             return Node("UP", "d", node)
-        if node.size == "d":
-            return node
+        if node.size == "d":                    # l += (unsigned)(p - q): a high word that is 0, and not that of p - q
+            return Node("ZL", "d", Node("LOW", "w", node)) if how == 0 and node.kind in ("LADD", "LSUB") else node
         if how is not None:
             if node.kind == "CONST":
                 node.size, node.value = "d", how << 16 | node.value & 0xFFFF
@@ -1645,20 +1757,26 @@ class Reader:
                 node = self.masked(node)
             return node if node.size == "d" else Node("ZL", "d", node)      # a word with no sign made a long
         if not self.frame["large"]:
-            raise Unread("one word where a long goes")
+            raise Unread(f"one word where a long goes: {self.where(node)}")
         if node.kind in ("VAR", "IND") or node.size == "b":
-            raise Unread("one word where a far pointer goes")
+            raise Unread(f"one word where a far pointer goes: {self.where(node)}")
         if node.kind in ("ADD", "SUB"):
             for kid in node.kids:
                 if kid.kind == "CALL" and not any(one.kind == "ADDR" for one in nodes_of(node)):
                     self.far(kid)
-        if node.kind == "JOIN" and self.now.near and all(kid.kind == "ADDR" and kid.size == "w" or of_address(kid) for kid in node.kids):
+        if node.kind == "JOIN" and self.now.near and all(near_address(kid) for kid in node.kids):
             node.near = True                    # c ? a : b of two arrays is near, and made far after it
         elif node.kind == "JOIN":
             for kid in node.kids:
                 self.far(kid)
         node.size = "d"
         return node
+
+    def where(self, node):
+        """for a message: the instruction, as it is read here with its words put together, and what it has instead of a pair"""
+        has = (f"{NAMES.get(node.place[1], 'a register')}, read as a variable of one word" if node.kind == "VAR" and node.place[0] == "register" else
+               "a byte" if node.size == "b" else "one word from memory" if node.kind in ("VAR", "IND") else "a value of one word")
+        return f"`{as_text(self.now)}` in block {self.b + 1} expected two words, and has {has}"
 
     def low(self, node):
         """a long where a word goes"""
@@ -1903,7 +2021,9 @@ class Reader:
             old = self.held.get(first.home)
             value = self.operand(first, "d", required=True)
             self.comma(value, source)
-            self.again(first, Node(kind, "d", value, source), old)
+            node = Node(kind, "d", value, source)
+            node.apart = line.kind == "apart" and value.kind == source.kind == "ZL"
+            self.again(first, node, old)
 
     def helper(self, line):
         """a multiplication, a division or a shift of longs (cgoper.c:182-250)"""
@@ -2758,7 +2878,7 @@ class Writer:
         self.scope = None           # the block of the C that is open
         self.char = False           # the function returns a char
         self.calls = {}             # symbol -> the pushes of each call, the first argument first
-        self.high = Highs()         # the op of a low word -> the one of its high word
+        self.high = Highs(self)         # the op of a low word -> the one of its high word
         self.after = None           # the end of p != q, where the high words jump out of p == q
         self.below = None           # the jump after the low words of two longs
         self.large, self.far_code = reader.frame["large"], reader.frame["code"]
@@ -2972,6 +3092,10 @@ class Writer:
                 return self.both(low, self.new("RCL", 0x20, self.high[value], count))
             high = self.new(kind[1:] + "_W", 0x10, self.high[value], count)
             return self.both(self.new("RCR", 0x20, value, count), high)
+        if kind == "LSUB" and getattr(node, "apart", False):        # p - q (cgoper.c:383)
+            left, right = self.pair(*(kid.kids[0] for kid in kids))
+            above = self.constant("CONST_W", 0), self.constant("CONST_W", 0)
+            return self.both(self.new("SUB_LOW_W", 0x10, left, right), self.new("SBB_W", 0x20, *above))
         if kind in ("LADD", "LSUB", "LAND", "LOR", "LXOR"):
             return self.two(kind, 0, *self.pair(*kids))
         if kind == "LMUL":                      # what is made first goes to BX:CX

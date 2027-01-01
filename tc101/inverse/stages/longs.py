@@ -349,7 +349,10 @@ class Longs:
             elif do and k == 0 and line.name in ("add", "sub", "and", "or", "xor", "shl", "shr", "sar", "neg", "not"):
                 new = self.make("long", [low, high])        # what works on it leaves it where the low word is
                 new.size, new.how = "l", {1: "up"}
-                line.before.append(new)
+                zeros = self.use.get((b, i, low.home), ())      # it is made where the 0 is, before the address of the other operand
+                there = max(zeros)[1] if len(zeros) == 1 and max(zeros)[0] == b else i
+                ready = all(other == b and at < there for other, at in self.use.get((b, j, high.home), ()))
+                (self.blocks[b][there] if ready else line).before.append(new)
             elif do:
                 line.how[k], line.operands[k] = "up", high
             return True
@@ -415,7 +418,19 @@ class Longs:
                         self.drop(b, j)
                         self.done[(b, j), line.operands[0].home] = "pair"
                 else:
-                    self.word(b, i, j)
+                    apart = self.apart(b, i, j)
+                    if self.word(b, i, j) and apart:
+                        block[i].kind = "apart"
+
+    def apart(self, b, i, j):
+        """p - q of two far pointers: the 0 of each upper word is made after the two operands (cgoper.c:383), and not when the first is a long"""
+        low, high = self.blocks[b][i], self.blocks[b][j]
+        if low.name != "sub" or len(low.operands) != 2 or not all(is_reg(line.operands[0]) for line in (low, high)) or high.operands[1:] != [0]:
+            return False
+        zero, made = (self.use.get((b, n, line.operands[0].home), ()) for n, line in ((j, high), (i, low)))
+        if len(zero) != 1 or len(made) != 1 or not is_mem(low.operands[1]) or max(zero)[0] != b or max(made)[0] != b or self.blocks[b][max(zero)[1]].name != "xor":
+            return False
+        return any(self.blocks[b][at].name in ("mov", "les", "lea") and is_reg(self.blocks[b][at].operands[0], BX, 8, 9) for at in range(max(made)[1] + 1, max(zero)[1]))
 
     def helped(self):
         for b, block in enumerate(self.blocks):
@@ -547,7 +562,10 @@ class Longs:
             alone = len(lower) in (1, 2) and lower[0].name in ("cmp", "or") and (len(lower) == 1 or lower[1].name == "jmp")
             if not alone and (len(lower) != 2 or not lower[1].jump or lower[1].name == "jmp") or any(n in targets for n in range(b + 1, c + 1)):
                 continue
-            high, low = self.zero(block[-2]), self.zero(lower[0])
+            e = len(block) - 2                  # the comparison; the low word may have waited on the stack until after it (SPILL_REGISTER, regalloc.c:706)
+            if block[e].name == "pop" and e and (b, e) in self.pushed and is_reg(block[e].operands[0], *(one.number for one in lower[0].operands if is_reg(one))):
+                e -= 1
+            high, low = self.zero(block[e]), self.zero(lower[0])
             if not high or not low:
                 continue
             # with -O the jumps were led past a block with only a jump (jumpopt.c:148)
@@ -569,11 +587,11 @@ class Longs:
                 continue
             new = self.make("cmp", list(low))
             new.size = "l"
-            ends = (len(block) - 2, 0)          # where each word is read
+            ends = (e, 0)          # where each word is read
             words = [(k, low[k], high[k]) for k in (0, 1)]
-            made = is_mem(high[1]) and above(high[1], low[1]) and is_reg(high[0]) and self.use.get((b, len(block) - 2, high[0].home))
+            made = is_mem(high[1]) and above(high[1], low[1]) and is_reg(high[0]) and self.use.get((b, e, high[0].home))
             widened = made and len(made) == 1 and max(made)[0] == b and block[max(made)[1]].name == "xor" and all(
-                line.name in ("mov", "les") and is_reg(line.operands[0], 4, 8, 9, 12) for line in block[max(made)[1] + 1:-2])     # the address of the other one
+                line.name in ("mov", "les") and is_reg(line.operands[0], 4, 8, 9, 12) for line in block[max(made)[1] + 1:e])     # the address of the other one
             if widened:
                 self.know(low[1])               # a word with no sign and its 0, made for this
             if not three and not widened and not any(self.halves(b, new, k, one, c, two, ends, False, True) for k, one, two in words) \
@@ -583,8 +601,8 @@ class Longs:
             if all(self.halves(b, new, k, one, c, two, ends, False) for k, one, two in words):
                 for k, one, two in words:
                     self.halves(b, new, k, one, c, two, ends)
-                block[-2].out = first.out = True
-                self.dropped |= {(b, len(block) - 2)}
+                block[e].out = first.out = True
+                self.dropped |= {(b, e)}
                 if three:
                     middle[0].out = True
                 lower[0] = new
@@ -671,7 +689,16 @@ class Longs:
             if read & {"add", "adc", "sub", "sbb", "and", "or", "xor", "cmp"}:
                 ends.pop()                      # a statement took it, and this is no return
                 continue
+            if not any(self.used.get((*at, DX)) for at in high) and any(line.name == "mov" and is_mem(line.operands[0]) for line in (
+                    self.blocks[n][m] for at in low for n, m in self.used.get((*at, AX), ()))):
+                ends.pop()                      # g = (int)l, or g = p - q, whose high word nobody asks for (cgoper.c:310)
+                continue
             own = [self.blocks[at[0]][at[1]] for at in high]
+            if len(high) == 1 and own[0].name in ("adc", "sbb") and high <= self.dropped and not any(self.used.get((*at, DX)) for at in high):
+                n, m = max(high)
+                if low != {(n, next((k for k in range(m - 1, -1, -1) if self.blocks[n][k].size == "l"), None))}:
+                    ends.pop()                  # a = (int)(p - q) + a; and AX got another value since then
+                    continue
             if len(high) == 1 and own[0].name == "cwd" and (self.used.get((*max(high), AX), set()) - {(b, i)} if low == high else low != self.use.get((*max(high), AX))):
                 ends.pop()                      # (int)(z >> 16), and then AX got what is returned
                 continue
@@ -719,11 +746,13 @@ class Longs:
                 continue
             (at, ), line = found, self.blocks[b][i]
             made = self.blocks[at[0]][at[1]]
-            if line.jump and at[0] == b and any(other.name == "mov" and is_mem(other.operands[0]) for other in self.blocks[b][at[1] + 1:i]):
+            if line.jump and at[0] == b and any(other.name in ("mov", "add", "sub", "and", "or", "xor") and is_mem(other.operands[0]) for other in self.blocks[b][at[1] + 1:i]):
                 continue                        # what a statement left there, and no value of a return
             if at in self.dropped and (at, r) not in self.asked and not made.before:
                 reg = next(o for o in made.operands if is_reg(o))
                 j = next((j for j in range(at[1] - 1, -1, -1) if self.blocks[at[0]][j].size == "l"), None)
+                if line.jump and j is not None and any(self.used.get((at[0], j, low)) for low in (AX, DX, BX, CX) if low != r) and (b, i) not in self.used.get((at[0], j, AX), ()):
+                    continue                    # cp - p->q > 5: the low word was used there, and this is no return of both
                 if j is not None and self.blocks[at[0]][j].operands and is_reg(self.blocks[at[0]][j].operands[0]):
                     new = self.make("upper", [reg, self.blocks[at[0]][j].operands[0]])
                     new.size = "l"

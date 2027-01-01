@@ -258,7 +258,8 @@ class Registers:
             self.word = None
         target = operands[0] if operands else None
         register = home(target) if target else None
-        store = target and not compares(line) and kind not in ("pop", "xchg", "imul", "idiv", "div", "call") and (
+        lent = kind == "les" and register in VARIABLES          # a far pointer there is no variable: BX was taken (regalloc.c:140)
+        store = target and not lent and not compares(line) and kind not in ("pop", "xchg", "imul", "idiv", "div", "call") and (
             register is None or register in after or register in VARIABLES)
         value = home(operands[1]) if kind == "mov" else None
         self.points |= {r for operand in operands for r in inside(operand)}
@@ -303,7 +304,7 @@ class Registers:
                     self.makes(home(operand))
         elif kind == "pop":
             self.makes(register)
-        elif register in WORDS and not compares(line):
+        elif (register in WORDS or lent) and not compares(line):
             self.known[register] = at
             source = operands[1] if len(operands) > 1 else None
             if kind == "xor" and source == target:
@@ -544,6 +545,13 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False, known=Fals
                 new.append(put("ax", *now.holds["ax"]))     # `*p = l`, and only the lower word had to be loaded
                 temporary[id(new[-1])] = set(), {"ax"}
                 now.use["ax"] = FRESH
+            if pair and line and now.use.get("ax") in (STORED, OLD, SPENT) and now.holds.get("ax", ("", ""))[1][:1] == "[" \
+                    and ahead(block, i, next((one for one in blocks[number + 1:] if len(one) > 1), [])):
+                new.append(put("ax", *now.holds["ax"]))     # u != *n: the lower word was loaded before the upper one
+                temporary[id(new[-1])] = set(), {"ax"}
+                now.use["ax"] = FRESH
+                for r in inside(line.operands[1]):
+                    now.address.pop(r, None)                # and the address is not that of a pair that AX is half of
             wanted = reads(line) if line else []
             if line and i + 1 < len(block) and block[i + 1].name.startswith("jumptable"):
                 wanted = []                                 # the selector is compared and goes on in BX (switch.c:328)
@@ -553,6 +561,7 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False, known=Fals
             if spare in now.spare and new and new[-1] and new[-1].text == "  push es":
                 new.append(put(spare, "les", now.spare[spare]))     # BX was taken, and this one has a second address
                 temporary[id(new[-1])] = set(), set()
+                now.use[spare] = FRESH
             before = {r for r in wanted if webs.find((number, i, r)) in variables}
             after = {r for r in writes(line) if webs.find((number, i, r, "new")) in variables} if line else set()
             first = line.operands[0] if line and line.operands else ""
@@ -567,6 +576,8 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False, known=Fals
                 wanted = [r for r in webs.awaited(goes - 1) if r == "ax"]
             for r in dict.fromkeys(wanted):
                 use = now.use.get(r, FRESH)
+                if line and pair and r in now.address and (moved(now.address[r], line, block[i + 1:]) or upper_first(now.address[r], line) or put_aside(now.address[r], r, block[i:])):
+                    continue
                 if line and r in now.address and (pair and halves(now.address[r], line) and (line.kind != "push" or now.address[r] is block[i - 1]) or stepped(now.address[r], line, now)
                                                    or i and as_address(block[i - 1], line, read_once(number, i - 1))):
                     del now.address[r]
@@ -575,12 +586,14 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False, known=Fals
                     if line.kind == "mov" and steps and step.operands[0] == line.operands[1]:
                         now.address[r] = line               # *p->q++ of a far pointer: one address, for three
                     continue
-                if r in VARIABLES or r in before or use == FRESH or line and i and tested(block[i - 1], line, block[i + 1:]):
+                if r in VARIABLES and (r not in now.spare or r not in now.holds) or r in before or use == FRESH or line and i and tested(block[i - 1], line, block[i + 1:]):
                     continue
                 k = i - (line is not None and line.kind == "mov")
                 if line and k >= 0 and [one.kind for one in block[k:k + 4]] == ["push", "mov", "mov", "pop"] and all(home(one) == r for one in (
                         block[k].operands[0], block[k + 1].operands[0], block[k + 2].operands[1], block[k + 3].operands[0])):
                     continue                                # the allocator put it aside (regalloc.c:140), and that is no use of it
+                if pair and r in VARIABLES and line and line.kind == "push" and r in now.spare and saved(block[i + 1:]):
+                    continue                                # *q *= *p: the address waits on the stack (regalloc.c:706)
                 (size, held), at = (now.holds.get(r) or (None, None)), None
                 if held and size != "lea" and home(held) not in VARIABLES and into_another(line, r, after):
                     continue                                # a load into another register is no operand (peephole.c:216)
@@ -909,9 +922,51 @@ def halves(earlier, line):
     (one, first), (two, second) = (place_of(place[0]) for place in places)
     if one != two or abs(first - second) != 2:
         return False
+    if earlier.kind == "mov" == line.kind and first < second and home(earlier.operands[0]) and home(line.operands[0]):
+        return False                                        # a pair is loaded with the upper word first (cgoper.c:93)
     others = [[operand for operand in one.operands if not inside(operand)] for one in (earlier, line)]
     same = bool(others[0]) and others[0] == others[1] and home(others[0][0]) is not None
     return (first < second) == (line.kind in ("adc", "sbb", "or")) if (earlier.kind, line.kind) in PARTNERS else not same
+
+
+def ahead(block, i, later):
+    """the upper word of an unsigned made a long, and the next one to read AX is its lower word.  It was loaded before, even where the other
+    upper word is looked at first, in a comparison (EMIT_COMPARE, cgexpr.c:647), or is all that is left of `xor dx, dx; or dx, m`"""
+    line, rest = block[i], block[i + 1:]
+    if line.text == "  xor_w dx, dx":
+        rest = [one for one in rest if one.kind not in ("les", "mov")]
+        return (len(rest) == 2 and rest[0].name == "cmp_w" and rest[0].operands[0] == "dx" and rest[1].jump and bool(later)
+                and later[0].name == "cmp_w" and later[0].operands[0] == "ax" and next_word(later[0].operands[1], rest[0].operands[1]))
+    return upper_first(line, rest[0] if rest else None)
+
+
+def upper_first(line, after):
+    """0 | the upper word of *n is only a load, and the lower words come after it"""
+    return (after is not None and line.name == "mov_w" and line.operands[0] == "dx" and after.name in ("or_w", "xor_w") and after.operands[0] == "ax"
+            and next_word(after.operands[1], line.operands[1]))
+
+
+def moved(earlier, line, rest):
+    """p->q + i, an argument: the low word in AX, where i was added to it, and the high one pushed from where it is (PUSH_ARGUMENT, cgcall.c:149)"""
+    return (line.kind == "push" and bool(line.operands) and bool(rest) and rest[0].text == "  push ax" and earlier.name == "mov_w" and earlier.operands[0] == "ax"
+            and next_word(earlier.operands[1], line.operands[0]))
+
+
+def put_aside(earlier, register, rest):
+    """the address of both words waits on the stack while i is added to the first one (SPILL_REGISTER, regalloc.c:706): no use of it"""
+    if [line.text for line in rest[:2]] != [f"  push {register}", "  push es"]:
+        return False
+    depth = 0
+    for n, line in enumerate(rest):
+        depth += (line.kind == "push") - (line.kind == "pop")
+        if not depth:
+            return line.text == f"  pop {register}" and n + 1 < len(rest) and moved(earlier, rest[n + 1], rest[n + 2:])
+    return False
+
+
+def next_word(first, second):
+    """two operands that are the words of one pair"""
+    return inside(first) and inside(second) and place_of(second) == (place_of(first)[0], place_of(first)[1] + 2)
 
 
 PARTNERS = ("add", "adc"), ("sub", "sbb"), ("mov", "or")            # the last one asks if a long is 0
