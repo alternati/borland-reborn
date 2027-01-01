@@ -43,7 +43,7 @@ and without it for 293 of 300 functions with `long`, 290 of 300 with `long` and 
 With what came last, also on functions not seen before: 296 of 300 functions with a `switch`; with `-O`, 274 of 300 with `long`, and 558 of 600 with `-ml`; 589 of 600 with `-mm` and `-mc`; 298 of 300 with `-N`.
 With `-ms -G -O -Z`, 294 of 300 of the thirteen kinds.
 Functions made only of forms with far pointers and `long` that failed in real programs (a pointer that is stored and used at once,
-members that are pointers, differences of pointers, a `long` made of two words, strings in a `?:`), not seen before: 94 of 100 short ones and 88 of 100 of more than 150 instructions
+members that are pointers, differences of pointers, a `long` made of two words, strings in a `?:`), not seen before: 94 of 100 short ones and 88 of 100 of more than 150 bytes
 with `-ml`, 93 and 83 with `-ml -O`; before these forms were added they were 72, 48, 68 and 43. About 20 of each 100 have a string in them, which `decomp.py` alone does not do and `wholefile.py` does.
 With a `switch` and `-O`, 275 of 300. Of functions of some 200, 400 and 800 instructions, 98, 94 and 87 of 100 with `-ms`; of 400 instructions, 41 of 50 with `-ml`.
 `expressions.md` has the rest.
@@ -118,7 +118,7 @@ code, data, publics, externals and fixups. If not, it says why on stderr, functi
 - No function is begun after four minutes, and stderr says which were left.
 - A C that `tools/whole.py` wrote alone can have an `#include` of Turbo C++'s own headers. TCC needs `-I` with their directory to compile it.
 
-**How many files come out whole.** The files of these two tables were made and counted apart from this work, once, and nobody chose their functions. The first ones, when `wholefile.py` did not ask `tools/` yet:
+**How many files come out whole.** The files of these two tables were made and counted apart from this work, once, and nobody chose their functions. The first ones, without floating point, when `wholefile.py` did not ask `tools/` yet:
 
 | Options | `tools/whole.py` alone | `decomp.py` alone |
 |---|---|---|
