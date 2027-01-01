@@ -835,6 +835,8 @@ class Reader:
             self.assign(n, left, right, "=")
         elif base in SIGN and op["flags"] & IN_PLACE:
             self.assign(n, left, right, SIGN[base] + "=", base)
+            if self.reads_it(n, left):
+                return n + 3
         elif base in SIGN:
             a, b = self.take(left, right)
             self.binary(n, base, size, a, b)
@@ -1357,6 +1359,11 @@ class Reader:
         self.make(m, f"({a.lvalue or a.text} {sign} {by})", a.kind, "=", need=needs(2 if size == "W" else 1, a, b), own=2 if size == "W" else 1)
         return m + 1
 
+    def reads_it(self, n, left):
+        """of a far p, *(p += n): after it was changed its words are copied (GEN_DEREF_FAR_ADD_ASSIGN, cgexpr.c:197)"""
+        after = self.ops[n + 1:n + 3]
+        return [op["name"] for op in after] == ["COPY_W", "COPY_ANY_W"] and after[1]["left"] == left and n + 2 <= self.last
+
     def assign(self, n, left, right, sign, base="", both=None):
         a, b = both or self.take(left, right)
         op, size = self.ops[left], self.ops[n]["name"][-1]
@@ -1409,20 +1416,23 @@ class Reader:
             self.structs.add(4)
             place, value = (f"*(struct s4 {e.far or self.near}*){e.place or '&' + e.text}" for e in (a, b))
         tested = n == self.last and self.block["jump"] > 1 and sign != "="
+        reads = bool(base) and self.reads_it(n, left)
+        used = self.ops[n]["flags"] & USED or reads
         if tested and kind in "ub":             # only of ints and chars are the flags used (RESULT_SETS_FLAGS, cgexpr.c:117)
             kind = "i" if kind == "u" else "c"
             place, step = f"*({TYPES[kind]} {a.far or self.near}*){a.place or '&' + place}", None
         text = f"({place} {sign} {value})"
         if base in ("ADD", "SUB") and value == "1":     # of bytes, only x++ and x-- are done in place (cgexpr.c:977)
             # one of bytes whose value is used is x++ all the same: in the arm of a ?: that nobody uses
-            text = f"{SIGN[base] * 2}{place}" if tested or size == "W" and self.ops[n]["flags"] & USED else f"({place}){SIGN[base] * 2}"
+            text = f"{SIGN[base] * 2}{place}" if tested or size == "W" and used else f"({place}){SIGN[base] * 2}"
         # ++x and x += y of a variable are taken out of a statement as x++ is, but before it (constfld.c:91)
-        inner = self.ops[n]["flags"] & USED and base in ("ADD", "SUB") and "var" in op
+        inner = used and base in ("ADD", "SUB") and "var" in op
         copied = a.copied or b.copied or bool(inner)
         self.target = (op["var"], value) if "var" in op and sign == "=" and not op["offset"] else None
-        self.make(n, text if not step else f"(({TYPES['p' if kind == 'p' else 'i']}){text})" if self.ops[n]["flags"] & USED else text, kind, "=",
-                  need=needs(own, a, b), own=own, copied=copied, high=kind in "plm" and (n + 1 if sign == "=" else a.high) or None)
-        if not self.ops[n]["flags"] & USED and "var" in op:
+        text = text if not step else f"(({TYPES['p' if kind == 'p' else 'i']}){text})" if used else text
+        self.make(n + 2 if reads else n, text, kind, "=",
+                  need=needs(own, a, b), own=own, copied=copied, high=kind in "plm" and (n + 1 if sign == "=" or reads else a.high) or None)
+        if not used and "var" in op:
             word = f"({SIGN[base] * 2}{place})" if value == "1" and base in ("ADD", "SUB") else text
             self.set = (n, self.key(left), f"((int){word})" if step else word, E("", "", 0, need=needs(own, a, b), own=own))
 

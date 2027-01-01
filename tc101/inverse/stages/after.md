@@ -102,7 +102,8 @@ register that an instruction reads it asks what became of the value there:
 **What is not known, and in what order it is tried.** What needs less to be true goes first:
 
 1. **`x = e; y = x;` before `y = x = e;`**. Two plain statements before a value used twice. The second listing has them the
-   other way round.
+   other way round. It is the second for sure when something was worked out in DX in between, without AX: the allocator takes the lowest register that is free
+   (`regalloc.c:664`), so AX still had the value, as in `a[i & m] = x = e;`.
 2. **A load before a variable in a register.** AX is never a variable's. BX, CX and DX are when they are read again and
    hold nothing known; when nobody reads what was put there; when they are alive where a jump arrives, as what they
    held is forgotten there; when a plain variable or a number goes to them through AX, as a temporary would have been loaded
@@ -113,7 +114,8 @@ register that an instruction reads it asks what became of the value there:
    the address before the other operand in `x + *p` and `*p = x`, and before the push that makes room for `*p`.
    For `x++` as a value, before the `inc`. In `if (--p->n >= 0)` of an `unsigned` the value is read again where it was stored, by the same address, and none is loaded in between.
 4. **`x *= e` with an element as `x`** makes its address once, `x = x * e` twice, with the second one dropped. The second
-   goes first: it is the same code, and it needs nothing new.
+   goes first: it is the same code, and it needs nothing new. But it is `x *= e` for sure when the multiplication has `e` in DX and `x` in AX, and `x` came last:
+   there `x` has to be in AX (`cgoper.c:258`), and in `x * e` what comes last goes to DX.
    A place that is only read once and then stepped, `*p->next++`, has its address in SI or DI if these are free, and in BX
    with a push around it if not; no second load of the address goes there.
 5. **A parameter in a register that only the prologue loads** is a variable's, and at last it is tried as any other load.
@@ -165,7 +167,14 @@ What a listing does not show had to be found out, for the pass compares ops and 
   except a call;
 - the instructions that are one op: what a call took off the stack, a shift by 2 or 3, a step of 2;
 - a register that is taken back from the stack, or an address that goes to BX, goes with the op after it, as a move of the allocator's (`crossjmp.c:123`, `emithist.c:36-50`);
+- a register that is pushed to make room, and taken back later, goes with the op that needed it (`SPILL_REGISTER`, `regalloc.c:692`);
+- the value of `++x` and of `x += e`, which is one op with the change and the load: `inc [p]; mov bx, [p]`. So in `for (c = *p; t[c]; c = *++p)` the load
+  before the loop is not joined with the one at its end, though the instruction is the same, and only what comes after it is. In `p++; c = *p;` they are
+  two ops. Both are tried, and where it was one op the listing says so with a line `; value`, for the C has to be written that way;
+- what goes from CX or DX to BX, which is a variable's, and an op too;
 - the high word of a `long`, which is another op than an `int` in the same place.
+
+Some functions give a number in some places, `if (x) return -2;`, and end without a `return`. Then only the first have a `TO_AX_DX`. That is tried after the two plain cases.
 
 **Does it do what TCC does?** On TCC's own ops before the pass: in all of 1316 functions, those with a `switch` by compares or a table apart. On the listings, which is what there is
 in practice: 1413 of 1440. Nearly all the others have a `?:` whose value nobody uses, which a listing cannot always tell from two statements.
@@ -191,7 +200,8 @@ done nothing is copied: `k(a); return 0;` twice comes out as one and a `goto`, w
 - **a value in BX, CX or DX**: one copy for each block that jumps there. Only for DX it can be a `?:`, when an arm ends in
   `mov dx, ax`: the other left a remainder there, and the allocator moved this one to it;
 - **a value in AX**: the same, unless it is of the arms of a `?:`. Those are never joined by this pass, each ends in an
-  `ARM_VALUE` of its own. See below.
+  `ARM_VALUE` of its own. See below. A plain load of an arm that waits with `push ax` while an address is made with a call or a
+  spill is of a `?:` too: in a statement of its own the address that needs more registers is made first (`flowblk.c:537`).
 
 **When it is certain.** A tail with nothing half done is a copy all the same, and the whole of it, when no C could have made that jump:
 
@@ -199,7 +209,25 @@ done nothing is copied: `k(a); return 0;` twice comes out as one and a `goto`, w
 - it goes back to a `return`, for without a test only a loop goes back;
 - the tail begins with the high word of a sum of two `long`, `sbb [x+2], 0`: what the low word left is in the carry;
 - it goes from a `return` out of a `switch`: a `break` does not go there;
-- it goes into another case of a `switch`, with cases still to come. A `break` goes past all of them, and an `if` stays in its own case.
+- it goes into another case of a `switch`, with cases still to come. A `break` goes past all of them, and an `if` stays in its own case. But if the code goes
+  on from the tail to the compares of that `switch`, it is the head of a loop with the `switch` in it: the `break` went to the jump at the end of the loop, and was led on
+  (`jumpopt.c:148`).
+
+**A tail or not at all.** When no answer that is turned round gives the code, it is asked first of each block whether it is the tail of anybody. The head of a loop is not:
+all who jump there did so before the pass.
+
+**The start of a loop.** The test stands at the end of the body, and a jump goes to it. A test that begins with a statement, `c = *++p; if (t[c]) ...`, had that statement
+at the end of the body, and the same one before the loop: `while (c = *p, t[c])` is the other way to have that code, and a rare one. Once something is put back before the
+jump, all who seem to jump into the loop from before it came to that place, for C has no such jump.
+
+**What was led past a place.** A block that only jumps, and nobody comes to it, after the compares of a `switch`, was the default: its jump goes there again.
+
+**The jump after a table.** To the pass the block with the table of a `switch` goes on to the first case, as it has no jump. When all of that case was joined with
+another end and only its jump is left, the block with the table gets the same jump (`crossjmp.c:236`). So there are two equal jumps after the table, and nobody comes to the
+first. `crossing.py` makes it too, and `tails.py` takes it out.
+
+**A variable in CX or DX** is no value half done. A value only goes from AX to another register to make room in AX (`regalloc.c:121`). So if it is read there while AX
+still has it, or is in CX with DX free, it is a variable (`as_variables`).
 
 **A return with nothing equal in it.** `return a;` and `return b;` both end in an op without code, `TO_AX_DX`, and a jump, and that
 is a tail too: one goes to the jump of the other. Each gets its own back (`returned`).
@@ -244,7 +272,9 @@ When others come to the block too, from before the `?:`, the two arms have a pla
 byte that the other ways leave in AX.
 
 **An op without code.** `c ? f(1) : (f(3), (void)0);` has an op for the `(void)0`, and no instruction. Two blocks that end alike and were not joined can have one between them
-(`crossjmp.c:245`). Then one of the listings has a line `nothing 0` at the end of one of the two (`without_code`), and the C a `0`.
+(`crossjmp.c:245`). Then one of the listings has a line `nothing 0` at the end of one of the two (`without_code`), and the C a `0`. Not in the middle of an expression, where no such op can be.
+The op may also name another variable in the same place, of another pair of braces (`crossjmp.c:77`). With registers the `0` does for that too; for two variables
+in the same bytes of the frame there is no way to write it yet.
 
 **The pass that begins again** (`:175`) has not to be undone in turns. Each copy is made in the listing as the one before left
 it, and that goes through the tails of tails until none is left. But two of its marks are read:

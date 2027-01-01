@@ -104,6 +104,7 @@ class Line:
         self.moved = False                          # see put_back
         self.data, self.struct = False, 0           # the push of an address in DS or SS; of a struct there, its bytes (structs.py)
         self.dropped = False                        # a load that is not in the code, but was before the passes
+        self.valued = False                         # a load that is a part of the op before it (crossing.py)
         self.led = False                            # who went to this jump was led on (tails.py)
         self.number = None                          # which line of the listing it is
 
@@ -254,6 +255,7 @@ def read(text, optimized=False, ints=False, data=None, wide=None, least=1, other
     data: the pointers to data are far, or None if they are as the code is (-ms and -ml)"""
     frame, blocks = {}, []
     dropped, led = ({number + 1 for number, line in enumerate(text.splitlines()) if line == one} for one in (loads.DROPPED, loads.LED))
+    valued = {number - 1 for number, line in enumerate(text.splitlines()) if line == crossing.VALUE}
     lines = [line.split(";")[0].rstrip() for line in text.splitlines()]
     numbers = [number for number, line in enumerate(lines) if line]
     lines = [line for line in lines if line]
@@ -274,7 +276,7 @@ def read(text, optimized=False, ints=False, data=None, wide=None, least=1, other
             else:
                 operands = [read_operand(operand) for operand in operands]
             blocks[-1].append(Line(words[0], operands))
-            blocks[-1][-1].number, blocks[-1][-1].dropped = number, number in dropped
+            blocks[-1][-1].number, blocks[-1][-1].dropped, blocks[-1][-1].valued = number, number in dropped, number in valued
     if not blocks or blocks[-1]:                # who jumps to the last code does not return
         blocks.append([])
     for block, after in zip(blocks, blocks[1:]):
@@ -340,9 +342,9 @@ def read(text, optimized=False, ints=False, data=None, wide=None, least=1, other
         frame["marked"] = mark(blocks)
     frame["point"] = "O" if optimized else "A"
     if optimized:                               # `if (x) f(); else g();` at the end is as `if (x) return f(); return g();`
-        ways = Webs(blocks, frame["ends"]).ways_out()
-        frame["part"] = None in ways and "call" in ways
-        frame["calls"] = frame["part"] and ("value" not in ways) != other
+        ways = Webs(blocks, frame["ends"]).ways_out()       # so is `return f();` at the end of one that gives a value as `f();`
+        frame["part"] = "call" in ways and (None in ways or "value" in ways)
+        frame["calls"] = frame["part"] and ("last" if other == "last" else (None in ways and "value" not in ways) != other)
     return frame, [join_repeats(block) for block in blocks]
 
 
@@ -651,7 +653,7 @@ def divided(blocks, objects, size=0):
             new.repeat, new.extra, new.wide, new.how, new.kind = line.repeat, line.extra, line.wide, line.how, line.kind
             new.value, new.default, new.temp, new.near = line.value, line.default, line.temp, line.near
             new.unsigned, new.aside, new.kept = line.unsigned, line.aside, line.kept
-            new.number, new.data, new.struct = line.number, line.data, line.struct
+            new.number, new.data, new.struct, new.valued = line.number, line.data, line.struct, line.valued
             out[-1].append(new)
     return out
 
@@ -882,7 +884,7 @@ class Highs(dict):
 class Webs:
     """definitions of a register that share a use, joined: what could be one variable"""
     def __init__(self, blocks, ends=False, moved=True, void=(), calls=False):
-        self.void, self.calls = void, calls     # returns without a value; are the calls before a return statements?
+        self.void, self.calls = void, calls     # returns without a value; are the calls before a return statements? or only the "last" one
         self.blocks, self.ends, self.moved = blocks, ends, moved
         self.parent = {}
         points = [(b, i) for b, block in enumerate(blocks) for i in range(len(block))]
@@ -994,6 +996,7 @@ class Webs:
         """a return, that may have a value: not if some way to it gives AX none, and it is then the jump over an
         else.  The end of the function (ends) has a value only if that block makes one"""
         block, last = self.blocks[b], len(self.blocks) - 1
+        calls = self.calls and (self.calls != "last" or b == last - 1)
         if b not in self.made or b in self.void:
             return False
         if self.ends and b == last - 1 and i and not any(AX in effects(line, False)[1] for line in block[:i]):
@@ -1001,9 +1004,9 @@ class Webs:
         if block[i].name != "jmp" or block[i].default or block[i].operands[0] != last:
             return False
         if any(AX in effects(line, False)[1] for line in block[:i]):
-            return not self.left_there(block[:i]) and not (self.calls and self.called(block[:i]))
+            return not self.left_there(block[:i]) and not (calls and self.called(block[:i]))
         if self.moved:                          # -O joins the returns: what is before the jump says nothing
-            return not (self.calls and i) and not any(
+            return not (calls and i) and not any(
                 line.name in ("mov", "and", "or", "add", "sub", "xor") and line.size in "wb" and isinstance(line.operands[0], Mem)
                 and AX not in effects(line, False)[0] for line in block[:i])      # but `x = 5;` is a statement after it
         if i:                                   # a statement was made after AX: this is the jump over an else
@@ -1945,7 +1948,7 @@ class Reader:
         if set_there:
             self.assigned(self.held[target.home], self.items)
         self.held[target.home].loaded = not isinstance(source, (int, tuple)) and (target.home == AX or self.busy(AX))
-        if self.here("valued") or target.home == BX and isinstance(source, Reg) and source.home in (SI, DI) and self.only_address():
+        if line.valued or self.here("valued") or target.home == BX and isinstance(source, Reg) and source.home in (SI, DI) and self.only_address():
             self.assigned(self.held[target.home], self.items)
 
     def just_set(self, source, size):
@@ -2843,7 +2846,14 @@ class Writer:
         if kind == "ADDR":
             return self.leaf("ADDR_OFF", self.owner(node), node.offset)
         if kind == "IND":
-            place = self.gen(node.kids[0])
+            where = node.kids[0]
+            if where.kind == "OPSET" and where.size == "d" and where.op in ("ADD", "SUB") and getattr(node, "far", False):
+                left, right = self.pair(*where.kids, assignment=True)       # *++p: GEN_DEREF_FAR_ADD_ASSIGN, cgexpr.c:197
+                self.new(where.op + "_W", 2, left, right)
+                segment = self.new("COPY_W", 0, self.high[left])
+                place = self.both(self.new("COPY_ANY_W", 0, left), segment)
+            else:
+                place = self.gen(where)
             segment = self.high[place] if getattr(node, "far", False) else 0
             high = self.new("IND_W_NEXT", 0, place, segment) if node.size == "d" else 0
             value = self.new("IND" + size, 0, place, segment)
@@ -4119,6 +4129,7 @@ def answer(text, codes, matches=None, optimized=False, data=None, check=None, se
                 plain[0], other[0] = other[0], plain[0]
         waiting += [[number * FIRST + LATER + 0.7, answers_of(text, other=True), number] for number, text in enumerate(texts[:OTHER_WAYS])]
         waiting += waiting_for_long
+        waiting += [[number * FIRST + LATER + 0.75, answers_of(text, other="last"), number] for number, text in enumerate(texts[:OTHER_WAYS])]
         looked = {}                             # how many turns each has had
         order = {id(turn[1]): place for place, turn in enumerate(waiting)}
         while waiting:                          # by turns, for a wrong text can have many answers.  Each goes on until it

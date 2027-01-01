@@ -13,6 +13,8 @@ def taken_out(listing):
     lines = listing.rstrip("\n").split("\n")
     start = lines.index("block 1") if "block 1" in lines else len(lines)
     jump = next((n for n in range(start, len(lines) - 3) if lines[n].startswith("  cmp_w [s") and lines[n].endswith("], sp")), None)
+    if jump is not None and lines[jump + 1] == "  ; far":     # so fromcode.py marks a far jump
+        del lines[jump + 1]
     if jump is None or "block 2" in lines[start:jump] or lines[jump + 1][:5] not in ("  jb ", "  ja ") \
             or lines[jump + 2] != "block 2" or lines[jump + 3] not in CALLS:
         return listing, None

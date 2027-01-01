@@ -216,6 +216,45 @@ case 90: h = 4; break; } } return 0; }""",
     "returns of longs in a switch": """long f(int x) { switch (k(x)) { case 3: v0(); return l >> 3; case 20: done(); return l >> 4; case 1: k(2); return l >> 1;
 case 6: return l; case 90: h = 3; } return 5L; }""",
 }
+WALK_NAMES = """extern char s1[], s2[], s3[]; extern char *p, tag[]; extern unsigned char kinds[]; extern int g, h, k; struct S { int st; char *win; struct
+S *in; unsigned char b; }; extern void f0(void), f1(int), f2(char *, char *, int), f3(int, char *, char *); extern int t2(char *, char *);
+"""
+WALKS = {              # what is read before a loop is read again at its end, and some returns give a number
+    "a read before a loop and at its end": "void a1(void){ register int c; for (c = *p; kinds[c + 1] & 2; c = *++p) ; }",
+    "the same with a sum": """int a2(void){ register int c; register int n; n = 0; for (c = *p; kinds[c + 1] & 2; c = *++p) n = 10 * n + (c
+- '0'); return n; }""",
+    "the same with more tests": "void a3(void){ register int c; for (c = *p; (kinds[c + 1] & 14) || c == '_' || c == '.'; c = *++p) f1(c); }",
+    "the same as two statements": "void a4(void){ int c; c = *p; while (kinds[c + 1] & 2) { f1(c); c = *++p; } }",
+    "the same and a compare": "void a5(void){ register int c; for (c = *p; c != 5; c = *++p) f1(c); }",
+    "the same and an index": "void a6(void){ register int c; for (c = *p; kinds[c] & 2; c = *++p) f1(c); }",
+    "the same without a pointer": "void a7(void){ int i; for (i = g; kinds[i + 1] & 2; i = h) f1(i); }",
+    "returns of a number and a call": """int b1(struct S *s, char *d, int n){ if (s == 0 || s->in == 0 || d == 0 || s->in->st != 42) return
+-2; if (n < 3) return 0; f2(s->win, d, n); return 0; }""",
+    "a call and then the end": "int b2(struct S *s, char *d, int n){ if (s == 0 || d == 0) return -2; if (n < 3) return 0; f2(s->win, d, n); }",
+    "more returns and then the end": """int b3(int c){ if (kinds[c + 1] & 12) { if (t2(tag, s1) == 0 || t2(tag, s2) == 0) return 0; if
+(t2(tag, s3) == 0) return 6; } f3(g, tag, p); }""",
+    "returns inside an if and then the end": "int b4(int c){ if (c) { if (t2(tag, s1) == 0) return 0; if (t2(tag, s3) == 0) return 6; } f0(); }",
+    "a call before the last return": "int b5(int c){ if (c == 1) return -2; if (c == 2) return 0; f0(); return 0; }",
+    "a char in a register": "int f(char x) { register char c; for (c = *p; kinds[c + 1] & 6; c = *++p) f1(g); return c; }",
+    "two loops, one after the other": """void f(void) { for (g = *p; kinds[g + 1] & 2; g = *++p) k++; g = *p; while (kinds[g] & 4) { f1(g);
+g = *++p; } }""",
+    "an empty arm before a loop": """void f(int x) { do { switch (x) { case 2: k++; break; case 7: f1(k); break; } for (h = x; h == 5; h =
+x) x = g; } while (k); }""",
+    "a loop after returns": "int f(int x) { if (x) { if (g) return 3; if (h) return 1; } for (k = x; k >= 2 && k <= 9; k = x) x = x + k; f0(); }",
+}
+CHAIN_NAMES = """extern char *p, tag[], *nm, *pre; extern int g, h, k, da, db, dc; extern void f0(void), f1(int); extern unsigned long sum(unsigned long,
+char *, unsigned); struct Q { int st; unsigned long ad; unsigned bb; int bv; unsigned char *pb; unsigned pn; unsigned hh, sh, mk, *head,
+*prev, wm; unsigned char *w; struct Q *in; };
+"""
+CHAINS = {
+    "two switches on a read, one in a loop": """void a1(char *q){ register char *s; s = q; switch (*++s) { case 'd': da = 1; break; case
+'l': db = 1; break; default: f0(); } for (;;) { switch (*++s) { case 0: return; case 'd': da = 1; break; case 'l': db = 1; break; default:
+f0(); } } }""",
+    "returns, and a loop with a value for two places": """int d1(struct Q *m, char *d, unsigned n){ struct Q *s; unsigned l = n; unsigned i;
+unsigned hd = 0; if (m == 0 || m->in == 0 || d == 0 || m->in->st != 42) return -2; s = m->in; m->ad = sum(m->ad, d, n); if (l < 3) return 0;
+for (i = 0; i <= l - 3; i++) { s->hh = ((s->hh << s->sh) ^ s->w[i + 2]) & s->mk; s->prev[i & s->wm] = hd = s->head[s->hh]; s->head[s->hh] =
+i; } return 0; }""",
+}
 STRUCT_NAMES = STREAM_NAMES + """struct P { int x, y; }; struct T { int a[5]; char b; }; struct C { char c[3]; };
 struct M { char *in; unsigned n; unsigned long tin; char *at; long tout; int st; long ck; int own[4]; };
 extern struct P pg, pa[], *pq; extern struct T tg, ta[], *tp; extern struct C cg, cs[]; extern struct M sm, *pm;
@@ -280,6 +319,8 @@ def main():
     every += [(name, STREAM_NAMES + text, options.split()) for options in ("-ms -O", "-ml -O", "-mc -G -O -N -Z") for name, text in TOGETHER.items()]
     every += [(name, names + text, options.split()) for options in ("-ms", "-ms -O", "-ml", "-mc -G -O -N -Z")
               for names, sources in ((STRUCT_NAMES, STRUCTS), (BYTE_NAMES, SINGLE), (STREAM_NAMES, WORDS)) for name, text in sources.items()]
+    every += [(name, WALK_NAMES + text, options.split()) for options in ("-ms -O", "-ms -G -O -Z", "-ml -O") for name, text in WALKS.items()]
+    every += [(name, CHAIN_NAMES + text, ["-ms", "-O"]) for name, text in CHAINS.items()]
     given = {}
     for name, text, options in every:
         name += " " + " ".join(options)

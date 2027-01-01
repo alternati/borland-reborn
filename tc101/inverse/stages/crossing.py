@@ -5,21 +5,22 @@
 It works on anything that is made of blocks: on the ops of a state B, and on the lines of a listing.  What a block
 holds is a list; two things in it are the same when they are equal."""
 import difflib
+import functools
 import re
 
-from loads import Webs, follows, inside, is_number, parse, reads, writes
+from loads import WORDS, Line, Webs, follows, home, inside, is_number, parse, reads, saved, writes, written
 
 INVERSE = {"jl": "jge", "jge": "jl", "jg": "jle", "jle": "jg", "jb": "jae", "jae": "jb", "ja": "jbe", "jbe": "ja", "je": "jne", "jne": "je"}
 
 
 class Block:
     """kind: of the flow block (backend.h), 0 for code; jump: how it ends, 0 falls and 1 always jumps; goes: a Block"""
-    __slots__ = ("kind", "items", "jump", "goes", "marked", "first", "others", "next", "name", "ways")
+    __slots__ = ("kind", "items", "jump", "goes", "marked", "first", "others", "next", "after", "name", "ways")
 
     def __init__(self, kind=0, items=(), jump=0, goes=None, name=None, ways=()):
         self.kind, self.items, self.jump, self.goes, self.name, self.ways = kind, list(items), jump, goes, name, ways
         self.marked = False                         # CNF_REGS_UNKNOWN
-        self.first = self.others = self.next = None
+        self.first = self.others = self.next = self.after = None
 
 
 def goes_on(target, falls):
@@ -71,6 +72,9 @@ def join(blocks, fast=False, told=None):
         for node in listed(head):
             node.first = None
         for node in listed(head):                   # who comes to each place (:219)
+            if node.ways and "table:" in node.ways[0] and node.next and not (node.next.ways and "table:" in node.next.ways[0]):
+                target, falls = goes_on(node.next, True)
+                node.after = None if falls else target      # to TCC it goes on to the first case (:236)
             if node.kind or not node.items or node.jump > 1:
                 continue
             if node.jump == 1:
@@ -108,15 +112,16 @@ def join(blocks, fast=False, told=None):
 
 
 # ---- on a listing ----
+FIXED = 2                                       # some returns give a value, and the function ends without one elsewhere: after a call, or a store
 NOTHING = "  nothing_w 0"                       # the op of a statement without code: f(x), (void)0
 ARM, OTHER, JOINED, RETURN = "arm", "other arm", "joined", "return"     # the ops without code that matter here
 
 
-def forward(blocks, fast=False, valued=True):
+def forward(blocks, fast=False, valued=True, stepped=False, webs=None):
     """A listing (loads.Line in lists, as loads.parse gives it) -> the same after the pass.  The lines are compared as the ops
     are, and where an op has no code its name stands: the value of an arm of a ?: (ARM_VALUE, which says if it is the second one,
     cgexpr.c:324 and :339), the value where the arms meet (JOINED_VALUE, :353) and that of a return (TO_AX_DX, :576).
-    valued: the function returns something"""
+    valued: the function returns something, or FIXED; stepped: see ops"""
     last = len(blocks) - 1
     nodes = [Block(name=b) for b in range(last + 1)]
     for b, (node, lines) in enumerate(zip(nodes, blocks)):
@@ -127,8 +132,8 @@ def forward(blocks, fast=False, valued=True):
             else:
                 node.jump, node.goes, node.ways = 2, nodes[int(line.operands[0]) - 1], (line.name,)
             lines = lines[:-1]
-        node.items = ops([line for line in lines if line.kind != ";" and line.kind != "unused"])
-    places = hidden(blocks, nodes, valued)
+        node.items = ops([line for line in lines if line.kind != ";" and line.kind != "unused"], stepped)
+    places = hidden(blocks, nodes, valued, webs or Webs(blocks))
     chain = []                                      # in the order of the code, with the joins that no line shows
     for node in nodes:
         chain += [*places.get(node.name, ()), node]
@@ -154,10 +159,29 @@ def to_bx(lines, n):
     return after is None or "bx" not in reads(after)
 
 
-def ops(lines):
+STEPS = {"inc", "dec", "add", "sub", "and", "or", "xor", "shl", "shr", "sar", "neg", "not", "adc", "sbb"}
+
+
+def changed(lines, n):
+    """does this instruction change a variable where it is?  What is worked out in AX, or in another register since it got a value here, is not one"""
+    place, line = lines[n].operands[:1], lines[n]
+    register = home(place[0]) if place else None
+    return line.kind in STEPS and register != "ax" and (register not in WORDS or not any(
+        register in writes(one) and one.kind not in STEPS for one in lines[:n]))
+
+
+def makes_room(lines, n):
+    """a register is pushed because the next op needs it (SPILL_REGISTER, regalloc.c:692); what is never taken back is an argument"""
+    after = lines[n + 1:]
+    return bool(after) and after[0].kind == "mov" and after[0].operands[0] == lines[n].operands[0] in WORDS and saved(after)
+
+
+def ops(lines, stepped=False):
     """the instructions of each op, as one text: what a call leaves in the stack goes with one (emitblk.c:176), and so do a shift by 2
     and by 3 and a step of 2 (emitinsn.c), and a register that is taken back from the stack before its use
-    or goes to another (emithist.c:36-50).  The high word of a long has an op of its own (VAR_HIGH_W, IND_HIGH_W)"""
+    or goes to another (emithist.c:36-50).  The high word of a long has an op of its own (VAR_HIGH_W, IND_HIGH_W).
+    stepped: a place that is changed and then loaded is the value of ++x or x += e, one op, and not two statements, x++; y = x;
+    and what goes from CX or DX to BX is a variable's, and an op too"""
     out, back = [], []
     for n, line in enumerate(lines):
         most = {"pop": 2, "shl": 3, "shr": 3, "sar": 3, "inc": 2, "dec": 2}.get(line.kind, 0) if line.operands[:1] != ["sp"] else 0
@@ -167,7 +191,11 @@ def ops(lines):
             most = 0
         if most and out and not back and out[-1].split("\n")[0] == line.text and out[-1].count("\n") + 2 <= most:
             out[-1] += "\n" + line.text
-        elif line.kind == "pop" and line.operands != ["cx"] or to_bx(lines, n):
+        elif stepped and n and not back and line.kind in ("mov", "les") and changed(lines, n - 1) and lines[n - 1].operands[:1] == line.operands[1:]:
+            out[-1] += "\n" + line.text
+        elif line.kind == "push" and makes_room(lines, n):
+            back.append(line.text)
+        elif line.kind == "pop" and line.operands != ["cx"] or to_bx(lines, n) and not (stepped and line.operands[1] != "ax"):
             back.append(line.text)
         else:
             out.append("\n".join([*back, line.text]) + "\nhigh" * upper(lines, n))
@@ -205,9 +233,15 @@ def left_over(block, webs, b):
     return 0
 
 
-def hidden(blocks, nodes, valued):
+def gives_value(block):
+    """does the block end with a value in AX that no call left there?"""
+    lines = [line for line in block if not line.jump and line.kind != ";"]
+    return not lines or "ax" in writes(lines[-1]) and lines[-1].kind != "call"
+
+
+def hidden(blocks, nodes, valued, webs):
     """puts the ops without code where they are: {block: the nodes that stand before it, where nothing of them is seen}"""
-    last, webs, out = len(blocks) - 1, Webs(blocks), {}
+    last, out = len(blocks) - 1, {}
     look(webs, blocks)
     came, tests = {}, {}
     for b, node in enumerate(nodes):
@@ -231,7 +265,7 @@ def hidden(blocks, nodes, valued):
             joins = False
         if valued and t == last:
             for b in ways:
-                if nodes[b].items or len(came.get(b, ())) > 1:
+                if (nodes[b].items or len(came.get(b, ())) > 1) and not (valued == FIXED and not gives_value(blocks[b])):
                     nodes[b].items.append(RETURN)
             ends[t] = RETURN
             continue
@@ -263,6 +297,9 @@ def code(nodes):
         if node.jump:
             lines.append((node.ways[0] if node.ways else "jmp", node.goes))
             aimed.add(id(node.goes))
+        if node.after:
+            lines.append(("jmp", node.after))
+            aimed.add(id(node.after))
     targets = {starts[one] for one in aimed if one in starts}
     place, out, n, names = {}, [], 0, {}
     while n < len(lines):
@@ -280,6 +317,12 @@ def code(nodes):
             else f"  {name} @{place[starts[id(goes)]]}" for name, goes in out]
 
 
+def off_table(blocks, d):
+    """is block d the jump that the block with the table of a switch got (:236), as the first case was emptied and only jumps?"""
+    return d > 0 and bool(blocks[d - 1]) and "table:" in blocks[d - 1][-1].name and [line.text for line in blocks[d]] == [
+        line.text for line in blocks[d + 1]]
+
+
 def plain(blocks):
     """a listing as it is, as nodes, for code"""
     nodes = [Block() for _ in blocks]
@@ -292,22 +335,46 @@ def plain(blocks):
     return nodes
 
 
+VALUE = "  ; value"                             # the load before it is a part of the op that changed the place: y = ++x
+HOW = (True, False), (False, False), (True, True), (False, True), (FIXED, False), (FIXED, True)      # valued, stepped
+
+
+def with_values(text):
+    """the listing, where a place that is changed is loaded right before what was joined: had that load been a statement's it would
+    have been joined too, so the two are one op"""
+    head, blocks = parse(text)
+    for block in blocks:
+        for n in range(len(block) - 1, 1, -1):
+            step, load = block[n - 2:n]
+            if block[n].text == "  ; tail" and load.kind in ("mov", "les") and changed(block, n - 2) and step.operands[:1] == load.operands[1:]:
+                block.insert(n, Line(VALUE))
+    return written(head, blocks)
+
+
 def gives(text, wanted, fast=False):
-    """would the pass make the listing `wanted` of this one?  Whether the function returns something is not known, so either will do"""
-    return any(code(forward(blocks_of(text), fast, valued)) == wanted for valued in (True, False))
+    """how the pass would make the listing `wanted` of this one, or None.  Whether the function returns something is not known, nor what ops
+    a step is, so any will do"""
+    return next((how for how, made in zip(HOW, passed(text, fast)) if made == wanted), None)
 
 
 def wrong(text, wanted, fast=False):
     """in how many places what the pass would make of it is not the listing `wanted`; 0 if it is"""
     least = None
-    for valued in (True, False):
-        made = code(forward(blocks_of(text), fast, valued))
+    for made in passed(text, fast):
         if made == wanted:
             return 0
         one, two = ([line.partition("@")[0] for line in lines] for lines in (made, wanted))
         count = sum(kind != "equal" for kind, *_ in difflib.SequenceMatcher(None, one, two, False).get_opcodes()) or 0.5
         least = count if least is None else min(least, count)
     return least
+
+
+@functools.lru_cache(1024)                          # the same listing is asked about again and again
+def passed(text, fast):
+    """what the pass makes of a listing, for each HOW"""
+    blocks = blocks_of(text)
+    webs = Webs(blocks)
+    return [code(forward(blocks, fast, *how, webs)) for how in HOW]
 
 
 def blocks_of(text):
@@ -320,9 +387,10 @@ def kept(texts, text, fast=False):
     known here (dead code, a value of a ?: that nobody uses and that could be two statements)"""
     wanted, others = code(plain(blocks_of(text))), []
     for one in texts:
-        if gives(one, wanted, fast):
+        how = gives(one, wanted, fast)
+        if how:
             others = None
-            yield one
+            yield with_values(one) if how[1] else one
         elif others is not None:
             others.append(one)
     yield from others or ()

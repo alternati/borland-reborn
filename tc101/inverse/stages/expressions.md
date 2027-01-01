@@ -200,6 +200,9 @@ which is in the last op, `TO_AX_DX`, and so is in the state after all.
 for both); it is written `(char far *)(i ? t : t + 2)`. Two arrays of the stack (SS) do not come out yet. And a function that calls itself says there what it takes: words pushed as a pair are one parameter,
 a `long` or a far pointer, also when it uses it for nothing else; and what it does with DX after the call says that it gives two words.
 
+`*++p` and `*(p += n)` of a far pointer make the pointer once: the sum, its segment in another register, and the two words stored (`cgexpr.c:197`). So they are
+written as one expression, and not as `p++` and `*p`, which load it again.
+
 ## Medium and compact
 
 They are the two halves of large:
@@ -393,7 +396,7 @@ Later still, other kinds, each set measured once:
 | Functions | options | come out |
 |---|---|---|
 | all the forms mixed, of 200 to 600 instructions | `-ms` | 94 of 100 |
-| | `-ms -O` | 178 of 200 |
+| | `-ms -O` | 178 of 200; 95 of 100 others, later |
 | the same, shorter | `-ms -O` | 296 of 300 |
 | that work with bytes | `-ms -O` | 287 of 300 |
 | | `-mc -G -O -N -Z` | 283 of 300 |
@@ -401,6 +404,17 @@ Later still, other kinds, each set measured once:
 | | `-ml` | 99 of 100 |
 | | `-ms -O` | 99 of 100 |
 | `files` | `-ms -O` | 192 of 200 |
+| that go over characters in loops | `-ms` | 200 of 200 |
+| | `-ms -O` | 193 of 200 |
+
+The last ones are of a form that programs have everywhere, and that the other sets had little of: a loop that reads the same before it and at its end, in a `switch` or next to
+others like it, and several `return` with a number.
+
+```c
+for (c = *p; kinds[c + 1] & 2; c = *++p) n = n * 10 + c - 48;
+```
+
+With `-O` the two reads may be one block or two, and that depends on what is an op (`after.md`).
 
 In the mixed ones the errors are of many sorts, one or two of each. The most common are a place that is taken for a `long` in the whole function when it is one only in a part of it, as `[bx]` with other addresses
 in BX, and the tails.

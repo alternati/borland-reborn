@@ -599,7 +599,7 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False, known=Fals
                     can = True
                 if can and r in inside(first) and twice(block, i) and (once or backwards(block, i)):
                     continue
-                if use == STORED and (not (often and can) or held.isdigit()):     # x = 7; has no use for a register: it was
+                if use == STORED and (not (often and can) or held.isdigit() or r == "ax" and kept_busy(new)):     # x = 7; has no use for a register: it was
                     if r in now.through:
                         now.holds.pop(r, None)              # a store that is a value is what the register has (peephole.c:183)
                     continue                                                    # y = (x = 7), and here is what reads it
@@ -656,6 +656,20 @@ def put_back(blocks, webs, variables, often, once, marks, pair=False, known=Fals
                 now.step(line, before, after, (number, len(new) - 1), pair)
                 copied(line, before, after, now, lambda *place: webs.find((number, i, *place)))
     return out, None, None
+
+
+def kept_busy(new):
+    """something was worked out in DX since a value was stored from AX, and it went on without AX: the lowest register that is free is taken
+    (PICK_FREE_REGISTER, regalloc.c:664), so AX was not free, and the value of the assignment still waited in it"""
+    worked = False
+    for line in reversed(new):
+        if line is None or line.jump or "ax" in (*reads(line), *writes(line)):
+            return False                            # at last, where it was stored
+        if line.kind in IN_AX and home(line.operands[0]) == "dx" == line.operands[0]:
+            worked = True
+        elif line.name == "mov_w" and line.operands[0] == "dx" and worked and line.operands[1][0] == "[":
+            return True
+    return False
 
 
 def converted(held, line):
@@ -764,8 +778,14 @@ def twice(block, i):
 
 
 def backwards(block, i):
-    """x *= 20 has the 20 in DX before x is in AX; in x * 20 it is the other way"""
+    """x *= 20 has the 20 in DX before x is in AX; in x * 20 it is the other way.  So has x *= e the e, for
+    x has to be in AX (cgoper.c:258); in x * e it would be x that comes second, to DX"""
     n = next((n for n in range(i - 1, 1, -1) if block[n].kind == "imul"), 0)
+    if n > 2 and block[n].text == "  imul_w dx":
+        before = [line.text for line in block[n - 3:n]]
+        x = f"  mov_w ax, {block[i].operands[0]}"
+        if before == ["  push ax", x, "  pop dx"] or before[2] == x and "dx" in writes(block[n - 2]):
+            return True
     return n > 1 and block[n - 1].name == "mov_w" and block[n - 1].operands == ["ax", block[i].operands[0]] \
         and block[n - 2].name == "mov_w" and block[n - 2].operands[0] == block[n].operands[0] and is_number(block[n - 2].operands[1])
 
@@ -920,6 +940,13 @@ def stores(lines):
 def has_pairs(blocks):
     """something says that there are longs or far pointers"""
     lines = [line for block in blocks for line in block]
+    for block, after in zip(blocks, blocks[1:]):        # two longs compared: the upper words, and then the lower ones (cgexpr.c:671-710)
+        ends, starts = ([line for line in one if line.kind != ";"] for one in (block, after))
+        if len(ends) > 1 and ends[-1].jump and starts and [(one.name, one.operands[0]) for one in (ends[-2], starts[0]) if one.operands] == [
+                ("cmp_w", "ax"), ("cmp_w", "dx")]:
+            return True
+        if len(ends) > 2 and ends[-1].jump and ends[-3].kind == "mov" and ends[-2].kind == "or" and halves(ends[-3], ends[-2]):
+            return True                                 # and is a long 0 (cgexpr.c:585)
     return any(line.kind in ("adc", "sbb", "rcl", "rcr", "les") or line.kind[:4] == "call" and line.operands[0][-1] == "@"
                for line in lines) or any(
         stores(both) for both in zip(lines, lines[1:])) or any(line.kind == "cwd" and after.kind not in ("idiv", "mov") for line, after in zip(lines, lines[1:]))

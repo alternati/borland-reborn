@@ -32,6 +32,18 @@ def conditional(block):
     return bool(block) and block[-1].jump and block[-1].name != "jmp"
 
 
+def loops_to(blocks, t):
+    """the places over block t where the test that starts with it goes back to: the start of the body of its loop.  The test may be several, x && y"""
+    out = set()
+    for b in range(t, len(blocks)):
+        if not conditional(blocks[b]):
+            break
+        goes = int(blocks[b][-1].operands[0]) - 1
+        if goes < t:
+            out.add(goes)
+    return out
+
+
 def leaves(block):
     """the block it jumps to always, or None"""
     return int(block[-1].operands[0]) - 1 if block and block[-1].name == "jmp" else None
@@ -91,6 +103,32 @@ def needs(load, line, rest):
     return source[0] == "[" and home(line.operands[0]) is None  # add y, x: only if both are in memory
 
 
+def as_variables(blocks, webs):
+    """the variables that AX is copied to in CX.  Another value goes there to shift by it, or when DX is taken, as in a division: the lowest
+    register that is free is the one (regalloc.c:664).  And those in CX or DX that are read before AX was wanted for something else: a value
+    that is no variable's is only moved to make room in AX (ACQUIRE_VALUE_REGISTER, regalloc.c:121)"""
+    def stays(lines, r):
+        """is r read while AX is as it was?"""
+        for line in lines:
+            if "ax" in reads(line):
+                return False
+            if r in reads(line):
+                return line.kind not in ("shl", "shr", "sar", "rcl", "rcr", "push")
+            if "ax" in writes(line):
+                return False
+        return False
+
+    if not hasattr(webs, "as_variables"):
+        lines = [(b, i, line) for b, block in enumerate(blocks) for i, line in enumerate(block)]
+        others = {webs.find((b, i, "cx")) for b, i, line in lines if line.kind in ("shl", "shr", "sar", "rcl", "rcr", "idiv", "div", "imul", "push", "xchg")
+                  and "cx" in reads(line)}
+        webs.as_variables = {webs.find((b, i, "cx", "new")) for b, i, line in lines if line.kind == "mov" and line.operands in (["cl", "al"], ["cx", "ax"])
+                      and not any("dx" in reads(one) for one in blocks[b][i + 1:])} - others
+        webs.as_variables |= {webs.find((b, i, r, "new")) for b, i, line in lines for r in ("cx", "dx") if line.kind == "mov" and home(line.operands[0]) == r
+                       and line.operands[1] in ("ax", "al") and line.operands[0][1] != "h" and stays(blocks[b][i + 1:], r)}
+    return webs.as_variables
+
+
 class Tail:
     """a block that others jump to, and what comes to it half done"""
     def __init__(self, blocks, webs, into, lasting, t, users):
@@ -103,7 +141,7 @@ class Tail:
         near = {*users, t - 1}
         old = {webs.find((t, r)) for r in webs.awaited(t)
                if r != "ax" and any(d[0] not in near for d in webs.into[t].get(r, ()))}
-        self.lasting = lasting | old
+        self.lasting = lasting | old | as_variables(blocks, webs)
         self.values = [r for r in webs.awaited(t) if len(webs.into[t].get(r, ())) > 1
                        and webs.find((t, r)) not in self.lasting]
 
@@ -173,8 +211,34 @@ class Tail:
                                     for labels in defaults(self.blocks)):
             return True                             # out of a switch, and not where it ends
         return user > t and self.of_return() or any(
-            (user > t or max(labels) > t) and any(low < label <= high for label in labels)
+            (user > t or max(labels) > t) and any(low < label <= high for label in labels) and not (user > t and self.goes_to(labels))
             for labels in switched(self.blocks))
+
+    def only_loads(self, b):
+        """is the value that block b leaves in AX a place in memory, or a number?"""
+        lines = [line for line in self.blocks[b] if not line.jump and line.kind != ";"]
+        while lines and (lines[-1].name == "cbw" or lines[-1].text == "  mov_b ah, 0"):
+            lines.pop()
+        return bool(lines) and lines[-1].kind == "mov" and lines[-1].operands[0] in ("ax", "al") and home(lines[-1].operands[1]) is None
+
+    def before_loop(self, user):
+        """the start of a loop, from where the tail is its test, and the test has a statement before it: one that was at the end of the body and before
+        the loop too is likelier than `while (x = y, x > 0)`.  ++x is no statement there"""
+        block, n = self.blocks[self.t], self.end()
+        if user > self.t or user + 1 not in loops_to(self.blocks, self.t) or n is None:
+            return False
+        lines = [line for line in block[:n] if line.kind != ";"]
+        return bool(lines) and n < len(block) - 1 and not crossing.changed(lines, len(lines) - 1)
+
+    def goes_to(self, labels):
+        """the code goes on from the tail to the compares of this switch: it may be the head of a loop with the switch in it, and a break, whose
+        jump goes to the one at the end of the loop, is led on to here (jumpopt.c:148)"""
+        for block in self.blocks[self.t:max(self.t, min(labels))]:
+            if leaves(block) is not None:
+                return False
+            if conditional(block) and int(block[-1].operands[0]) - 1 in labels:
+                return True
+        return False
 
     def expression(self, user):
         """from the arm that jumps to the tail, is all there is until the tail the other arm of a ?:, and no statements?
@@ -245,6 +309,9 @@ class Tail:
             lines = [line.text for line in self.blocks[b] if not line.jump][-3:]
             if lines[:2] == ["  mov_w dx, ax", "  pop ax"] and lines[2:] in (["  add_w ax, dx"], ["  and_w ax, dx"], ["  or_w ax, dx"], ["  xor_w ax, dx"]):
                 return True
+        start = [line for line in block if line.kind != ";"]
+        if start and start[0].text == "  push ax" and saved(start[1:]) and any(map(self.only_loads, ways)):
+            return True                             # of a statement the address that needs more registers would be made first (flowblk.c:537)
         made = []                                   # (the instruction that makes the value, is it the last of the arm)
         for place in self.webs.into[self.t]["ax"]:
             lines = [line for line in self.blocks[place[0]][place[1]:] if not line.jump and line.kind != ";"]
@@ -353,6 +420,8 @@ def no_case(blocks, b):
     if len(blocks[b]) > 1 or b < 2:
         return False
     test, before = blocks[b - 1], blocks[b - 2]
+    if test and test[-1].name == "loop":                # its table is looked through (switch.c:166)
+        return True
     if len(before) == 1 and before[0].name in ("jg", "ja") and b > 2 and conditional(blocks[b - 3]):    # with -G (switch.c:248)
         before = blocks[b - 3]
     return ([line.name[:3] for line in test] == ["cmp", "je"] and len(before) > 1 and before[-1].name == "je"
@@ -372,6 +441,9 @@ def paired(blocks, t, users, webs):
             elif e == t - 1 and leaves(blocks[e]) is None:      # the second arm goes on to the tail, and so does the first
                 users = [group for group in users if group is not one]
     return users
+
+
+WHOLE = 3                                           # how sure it is that a block is the tail of somebody: this is asked last
 
 
 class Turns:
@@ -424,9 +496,12 @@ def wanted(blocks, arms, empty, webs, turns, names):
             users = users[stays and not tail.asked:]    # somebody has to come to it
             if empty != ALL and any(no_case(blocks, b) for b in tail.users):
                 users, stays = [[b] for b in tail.users if not no_case(blocks, b)], True
+        elif empty and not tail.values and not turns.ask(("tail", names[t]), True, WHOLE):
+            continue                                # all who jump here did so before the pass, as to the start of a loop
         elif empty and not tail.values:
             users = [[b] for b in tail.users if turns.ask(
-                ("end", names[t], names[b]), emptied(blocks, b, empty) and (tail.of_return() or not led(blocks, b)) or tail.had_it(b) or tail.is_arm() and not no_case(blocks, b),
+                ("end", names[t], names[b]), emptied(blocks, b, empty) and (tail.of_return() or not led(blocks, b)) or tail.had_it(b) or tail.is_arm() and not no_case(blocks, b)
+                or tail.before_loop(b),
                 1 if len(blocks[b]) == 1 else 2)]
             users = paired(blocks, t, users, webs)
             stays = True
@@ -477,6 +552,13 @@ def copied(blocks, arms, empty, whole, turns):
                     for name in names]
         t, end, users, stays = found
         name = names[t]
+        for d in [d - 1 for d in loops_to(now, t) if [d - 1] in users and len(now[d - 1]) == 1]:
+            for b in range(d):                      # the start of a loop, and something was there before its test.  Nobody jumps into a loop: they came there
+                if now[b] and now[b][-1].jump and int(now[b][-1].operands[0]) - 1 == t:
+                    line = Line(now[b][-1].text)
+                    line.to = names[d]
+                    table[names[b]][-1:] = [line] if b != d - 1 or conditional(now[b]) else []
+                    users = [group for group in users if group != [b]]
         body, rest = [line for line in table[name][:end] if line.kind != ";"], table[name][end:]
         users = [[names[b] for b in group] for group in users]
         if rest and rest[0].name == "jmp" and rest[0].to != name:
@@ -582,7 +664,7 @@ def refilled(now, names, table, jump, webs):
 
     dead = [d for d in range(1, len(now)) if len(now[d]) == 1 and leaves(now[d]) not in (None, d, d - 1)
             and d + 1 not in targets and leaves(now[d - 1]) is not None]
-    found, split = [], {}
+    found, split, back = [], {}, False
     for d in dead:
         t, ways = leaves(now[d]), {}
         for b in range(d - 1, -1, -1):
@@ -592,7 +674,10 @@ def refilled(now, names, table, jump, webs):
             if lines is None:
                 break
             ways[b] = lines
-        if ways and t not in dead:
+        default = [b for b in range(d) if no_case(now, b) and leaves(now[b]) == t]
+        if default and not ways:                    # the jump after the compares of a switch came here, to the default, and was led on
+            table[names[default[-1]]][-1:], back = [jump(names[d])], True
+        elif ways and t not in dead:
             end = Tail(now, *facts(now, t, webs), t, [b for b in range(len(now)) if leaves(now[b]) == t]).end()
             if end is not None:
                 found.append((d, t, end, ways))
@@ -625,6 +710,8 @@ def refilled(now, names, table, jump, webs):
             out[b] = ways[b]
         return out
 
+    if back:
+        return True
     places = list(names)
     for d, t, end, ways in found:                   # who jumps into one of the ways goes to the equal one, as before
         for u, block in enumerate(now):
@@ -739,9 +826,11 @@ def returned(blocks):
             block[-1].to = last
 
     def starts(d):
-        """the start of a loop, to its test: if jumps were not led past it there is an op without code in it, `i = i`"""
-        test = blocks[blocks[d][-1].to]
-        return not conditional(blocks[d - 1]) and leaves(blocks[d - 1]) is None and conditional(test) and test[-1].to == d + 1
+        """the start of a loop, to its test: if jumps were not led past it there was something in it, or an op without code, `i = i`"""
+        place = blocks[d][-1].to
+        while conditional(blocks[place]) and blocks[place][-1].to != d + 1:
+            place += 1
+        return conditional(blocks[place])
 
     for block in blocks:                        # so it is with the ARM_VALUE of two ?:, and with any other: OPTIMIZE_JUMPS leaves no jump to a
         for _ in blocks:                        # jump (jumpopt.c:148)
@@ -755,7 +844,7 @@ TRIES = 40000
 
 def split(text, fast=False, tries=TRIES):
     """the listings, the likeliest first.  fast: with -G; tries: lines of the listings that are made to settle the places of one"""
-    goal = crossing.code(crossing.plain(crossing.blocks_of(text))), fast, tries
+    goal = crossing.code(crossing.plain(crossing.blocks_of(text))), fast, tries, {}
     text, other = emptied_far(after_longs(text))
     text, other = emptied_arms(text), other and emptied_arms(other)
     if other is None:
@@ -962,7 +1051,15 @@ def without_code(text, fast=False):
     """Two ways to a block end alike, and the pass did not make them one: there is an op after one of them that gives no code, as in
     `c ? f(1) : (f(2), (void)0)` or `else { f(2); 0; }` (crossjmp.c:245).  The listing with a line for it, or None"""
     head, blocks = parse(text)
-    found = False
+    found, webs = False, Webs(blocks)
+    variables = as_variables(blocks, webs)
+
+    def half_done(b, t):
+        """does block b end in the middle of a statement?  Then there is none without code after it"""
+        last = next((line for line in reversed(blocks[b]) if not line.jump and line.kind != ";"), None)
+        return last is not None and (last.kind == "push" or any(
+            r in writes(last) and webs.find((t, r)) not in variables for r in webs.awaited(t) if r not in VARIABLES))
+
     for t in range(1, len(blocks)):
         ways = [b for b in range(len(blocks)) if leaves(blocks[b]) == t or b == t - 1 and not (blocks[b] and blocks[b][-1].jump)]
         ends = {b: crossing.last_op(blocks[b]) for b in ways}
@@ -970,7 +1067,7 @@ def without_code(text, fast=False):
             ways = [b for b in ways if b == t - 1 and ends[b] and any(ends[c] == ends[b] for c in ways if c != b)]
         else:
             ways = [b for n, b in enumerate(ways) if ends[b] and any(ends[c] == ends[b] for c in ways[n + 1:])]
-        for b in ways:
+        for b in [b for b in ways if not half_done(b, t)]:
             blocks[b].insert(len(blocks[b]) - (leaves(blocks[b]) is not None), Line(crossing.NOTHING))
             found = True
     return written(head, blocks) if found else None
@@ -1051,7 +1148,8 @@ def without_ends(head, blocks):
     is not in the code, `if (0) ... else ...`.  The blocks without those"""
     targets = jumped(blocks)
     tests = {int(block[-1].operands[0]) - 1 for b, block in enumerate(blocks) if conditional(block) and int(block[-1].operands[0]) - 1 > b}     # no loop's
-    gone = {d for d in range(2, len(blocks) - 1) if len(blocks[d]) == 1 and leaves(blocks[d]) not in (None, d) and d + 1 not in targets and (
+    gone = {d for d in range(2, len(blocks) - 1) if len(blocks[d]) == 1 and leaves(blocks[d]) not in (None, d) and crossing.off_table(
+        blocks, d) or len(blocks[d]) == 1 and leaves(blocks[d]) not in (None, d) and d + 1 not in targets and (
             blocks[d - 1] and "table:" in blocks[d - 1][-1].name and leaves(blocks[d]) < d      # or off the first case of a switch
             or leaves(blocks[d - 1]) == leaves(blocks[d]) and d + 1 in tests and not (
                 d + 1 < leaves(blocks[d]) and leaves(blocks[leaves(blocks[d]) - 1]) is None and not any(
@@ -1133,32 +1231,48 @@ def divided(text, goal):
             if line.jump:
                 line.to = int(line.operands[0]) - 1
     returned(blocks)
-    (*goal, tries), seen = goal, set()
-    work = [tries]
+    (*goal, tries, known), seen = goal, set()
+    work, tried = [tries], {}
+
+    def wrong(one):
+        if one not in known:
+            known[one] = crossing.wrong(one, *goal)
+        return known[one]
 
     def made(way, other):
         """(how wrong it is, the listings, the places that were decided)"""
+        if (way, other) not in tried:
+            tried[way, other] = make(way, other)
+        return tried[way, other]
+
+    def make(way, other):
         turns = Turns(other)
         out = copied(blocks, *way, turns)
         out = written(head, out) if out else text
         all_ = list(dict.fromkeys((own_joins(out), own_joins(out, JOINED), own_joins(out, UNUSED), own_joins(out, nested=True))))
         work[0] -= len(out.splitlines())
-        return min(crossing.wrong(one, *goal) for one in all_), all_, turns.log
+        return min(map(wrong, all_)), all_, turns.log
 
     def settled(way):
         """each place is decided on its own: the other answer, where what the pass makes of it is more like what there is.  Then, where
-        either does, those that have one other answer"""
+        either does, those that have one other answer.  If that leads nowhere, once more, and first what is no tail at all"""
         other = frozenset()
-        wrong, out, log = made(way, other)
-        for sure in (0, 1, 2) if wrong else ():
-            for place in [place for place, how in log.items() if how == sure]:
-                if wrong and work[0] > 0:
-                    now = made(way, other ^ {place})
-                    if now[0] < wrong:
-                        (wrong, out, log), other = now, other ^ {place}
+        least, out, log = first = made(way, other)
+        for order in ((0, 1, 2), (WHOLE, 0, 1, 2)):
+            if not least or order[0] == WHOLE and WHOLE not in first[2].values():
+                break
+            (now, now_out, now_log), turned = first, frozenset()
+            for sure in order:
+                for place in [place for place, how in now_log.items() if how == sure]:
+                    if now and work[0] > 0:
+                        one = made(way, turned ^ {place})
+                        if one[0] < now:
+                            (now, now_out, now_log), turned = one, turned ^ {place}
+            if now < least:
+                least, out, log, other = now, now_out, now_log, turned
         yield out
-        if not wrong:
-            for place in [place for least in (0, 1) for place, how in log.items() if how == least]:
+        if not least:
+            for place in [place for sure in (0, 1) for place, how in log.items() if how == sure]:
                 if work[0] > 0:
                     now = made(way, other ^ {place})
                     if not now[0]:

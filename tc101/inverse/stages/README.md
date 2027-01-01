@@ -101,15 +101,17 @@ pointer, and its upper two before `loads.py` and `tails.py`. The causes of the r
 |---|---|---|---|---|
 | | `-ms` | 250 of 256 | 343 of 344 | |
 | | `-ms -O` | 250 of 260 | 338 of 340 | 192 of 200 |
+| | `-mc -G -O -N -Z` | 291 of 300, longer and short | | 91 of 100 |
+| | `-ms -G -O -k-` | 98 of 100, longer and short | | |
 | all the forms mixed | `-ms` | 94 of 100 | | |
-| | `-ms -O` | 178 of 200 | 296 of 300 | |
+| | `-ms -O` | 95 of 100 | 296 of 300 | |
+| loops over characters | `-ms` | 200 of 200 | | |
+| | `-ms -O` | 193 of 200 | | |
 | bytes | `-ms -O` | 287 of 300, longer and short | | |
 | | `-mc -G -O -N -Z` | 283 of 300, longer and short | | |
 | structs by value | `-ms` | 299 of 300, longer and short | | |
 | | `-ml` | 99 of 100, longer and short | | |
 | | `-ms -O` | 99 of 100, longer and short | | |
-| | `-mc -G -O -N -Z` | 291 of 300, longer and short | | 91 of 100 |
-| | `-ms -G -O -k-` | 98 of 100, longer and short | | |
 
 | `decomp.py`, from the bytes to a C | options | 1000 of the thirteen kinds, not seen | 600 of six other kinds, not seen | 400 of four kinds made for `-O`, not seen |
 |---|---|---|---|---|
