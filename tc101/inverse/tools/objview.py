@@ -859,7 +859,8 @@ class Object:
             return False
         e = data.find(b"\0", off)
         inside = "-d" in self.opt.list       # one string can be the end of another
-        end = min((o for o, how in refs.items() if o > (e if inside else off) and
+        # a place behind the whole segment, of t[90] or &t[90], is where nothing begins
+        end = min((o for o, how in refs.items() if (e if inside else off) < o <= len(data) and
                    set(how) != {"c"}), default=len(data))
         raw = data[off:end - 1]
         return e >= 0 and self.text(data[off:e]) and data[end - 1] == 0 and (

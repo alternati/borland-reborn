@@ -289,6 +289,10 @@ What the bytes say, and how the C has it:
 
 The passes of `-O` treat these instructions as the others: equal ends are joined with the value on the stack (`tails.py`), and a load of BX is dropped between two of them (`loads.py`).
 
+With `-O`, a `?:` of two floating values in code that nothing reaches can leave bytes that are no instructions, and the function is refused. `-O` drops the first value with the block it is in (jumpopt.c:152), and the second
+stays. The allocator, which never saw the first one, takes the 0 in its op for the register AX, finds that the second is not there, for it is in the 8087, and asks for a move (regalloc.c:451 and 467).
+That is a `mov` from a register that is none (emithist.c:49), and it comes out as `8B D1 8B 48`.
+
 Not read: a file compiled with `-ff-`, which stores and loads values again that are still on the stack; `possible.py` does not know these ops, so nothing checks such a state but the compile itself.
 
 ## Structs by value

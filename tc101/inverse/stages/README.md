@@ -49,6 +49,9 @@ Of functions that work with bytes, 283 of 300 with `-mc -G -O -N -Z` and 287 of 
 | | `-ms -O -f287` | 38 of 40 | 32 | 39 |
 | with `long double`, and expressions so deep that they fill the 8087's stack | `-ms -O` | 88 of 100 | 75 | 92 |
 
+`decomp.py` compares the constants by their value, not by their place. In a function alone their order among the data can be another, or one can be missing that only code dropped by `-O` used:
+it was so in 13 of 920 functions, counted apart, with the same code in all. `wholefile.py` compares the data too, and puts them in their place.
+
 The other sets try one form at a time. Of functions not seen before either it gives the exact bytes for 988 of 1000 of the thirteen kinds it was made with and
 584 of 600 of six other kinds; with `-O`, for 970 of 1000, 579 of 600, and 387 of 400 of four kinds made for `-O`;
 and without it for 293 of 300 functions with `long`, 290 of 300 with `long` and `-ml`, 587 of 600 with `-ml` alone.
@@ -127,6 +130,9 @@ code, data, publics, externals and fixups. If not, it says why on stderr, functi
 - A string that is written twice in the C is there twice, so an end of code that names one is never a copy that `-O` joined. `decomp.py` is told which externals are strings.
 - With `-O` TCC drops the code that nothing reaches, and the strings and the external names of it stay in the object. The strings are written as statements of their own, `"text";`.
   The names can be missing from the C: it still ends with 0, and stderr names them.
+- The constants of that code stay too. One that nothing else uses, or that only a later function uses, is put in a statement behind the end of a function, where nothing reaches it: `return; *(double *)0 = 2.5;`.
+  It is not done when its place is in the middle of the constants of one function.
+- When `tools/whole.py` cannot put the file together, the functions that came out are written one after another, each as a file by itself, and it ends with 1.
 - `__turboFloat` is not one of those. TCC adds it when the file takes the address of something with floating point, and the linker uses it to put floating point
   in `printf` and `scanf`, so without it the program can be another one. When only that name is missing, the C gets a statement without code that takes such an address, `&*(float *)&x;`.
 - A file has four and a half minutes. While there are functions that nobody has looked at, one gets at most a quarter of the time that is left; those that were cut
@@ -153,7 +159,6 @@ Each file that one of them gives alone comes out with the two, and 14 come out o
 Of gzip and zlib, 30 files with `-ms -O`: `tools/whole.py` alone gives 23, `decomp.py` alone 13, and the two 25. Each of the other five has a function that neither gives.
 
 These counts are from before `decomp.py` knew floating point. Since then, 60 of 60 other files of 3 to 10 functions that `decomp.py` gives one by one, most of them with floating point, come out, half with `-ms` and half with `-ms -O`.
-What is known to fail: a constant that only code dropped by `-O` used.
 
 The tables that follow are of the work itself. Files made at random and not seen before, of 3 to 10 functions that `decomp.py` gives one by one, with calls among them, strings, and variables that are external, `static` or defined, with a value or without:
 

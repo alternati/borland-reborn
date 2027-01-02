@@ -66,6 +66,12 @@ void f(void) {
     switch (two(out, cp, &tree[g])) { }
 }
 """,
+    "constants of code that nothing reaches": """extern double d, e; extern float s; extern int g, k(int);
+double first(int x) { for (;;) { if (k(x)) return d; } d = 0.3; return 2.0; }
+void second(int x) { d = e * 2.5; if (x) return; s = d * 2.0; }
+int third(int x) { for (;;) { if (k(x)) return x; } s = 0.1; }
+double last(void) { return d * 0.5; return 0.7; }
+""",
     "what -O leaves behind": """extern int k(char *); extern int unused; extern void gone(char *); int n; static char *all[] = {"x", "yy"};
 int f(int a) { if (a) { k("first"); return 1; } else { k(all[a]); return 2; } gone("never"); unused = 3; }
 int h(int a) { k("second"); for (;;) k("third"); gone("nor this"); return a; }
@@ -96,6 +102,11 @@ int fourth(void) { d = e * 4.5; return 4; k("nobody"); }
 void third(float x) { if (x < 0.1) k("low"); bf.a = n; d = d * 3.5 + rate; }
 int last(void) { return first(2) + k("last"); }
 """, {"_first", "_third"}),
+    "an address past the end": ("""struct F { unsigned a : 3, b : 5; }; extern struct F bf; extern double d, e; extern int g, k(char *); extern void v(int *);
+static int t[3] = {1, 2, 3}; int n;
+void first(int x) { k("one"); v(&t[90]); t[x] = n; }
+int last(int x) { bf.a = x; d = e * 2.5; return k("the last one"); }
+""", {"_last"}),
     "a constant and no string": ("""struct F { unsigned a : 3, b : 5; }; extern struct F bf;
 struct N { char *name; int val; char kind; unsigned char lev; struct N *next, *up; int tab[4]; long size; unsigned long crc; int (*fn)(int); char id[6]; };
 struct B { char *ptr; int left; unsigned char flags; long pos; unsigned bits; }; struct P { double x, y; float w; int n; struct P *nx; };
@@ -216,6 +227,12 @@ def main():
         way = good.attempt(places, {one: wholefile.HANDS[hand] for one, hand in zip(good.ob.funcs, hands)})
         if way.why or list(way.by.values()) != [wholefile.HANDS[hand] for hand in hands]:
             wrong.append(f"{name}: {way.by} {way.why}")
+    count += 1
+    good.whole, whole = None, good.whole                        # tools/whole.py does not know the file: the functions are not lost
+    way = good.attempt(places, {name: wholefile.HANDS[0] for name in good.ob.funcs})
+    if not way.why or any(f"FUNCTION {name}, by itself" not in way.text for name in good.ob.funcs):
+        wrong.append(f"a file that tools/whole.py does not put together: {way.text} {way.why}")
+    good.whole = whole
     for name, changes in SPOILED.items():
         count += 1
         text = good.text

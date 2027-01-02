@@ -87,11 +87,14 @@ class Places:
         return {place: size for place, size in sorted(self.numbers.items()) if place >= begin and not self.ob._no_constant(place, size)}
 
     def lowest(self):
-        """the first place from which on there are only strings and constants, those of the code that -O took away too"""
+        """the first place from which on there are only strings and constants, those of the code that -O took away too: nothing names them, and
+        a string ends with a 0, which a constant does not"""
         low = len(self.data)
         for place in sorted(self.users, reverse=True):
             size = self.numbers.get(place, 0)
             texts = self.data[place + size:low].split(b"\0")
+            if size and low - place - size in (4, 8, 12, 16) and texts[-1]:     # constants that nothing names
+                texts = [b""]
             if size and self.ob._no_constant(place, size) or place < self.ob.floor(self.ob.home) or place + size > low or not size and not self.ob.given(self.ob.refs(self.ob.home).get(place, ["r"])) or \
                     texts.pop() or not (size or texts) or not all(text and self.ob.text(text) for text in texts):
                 break
@@ -105,7 +108,7 @@ class Places:
         places = [place for place in sorted(self.users) if place >= begin]
         # those that no address is of: -O takes the code away and leaves the string.  {the one before: what they say}
         self.left = {place: self.data[place + self.numbers.get(place, 0):after].split(b"\0")[place not in self.numbers:-1]
-                     for place, after in zip(places, [*places[1:], len(self.data)])}
+                     if self.data[after - 1] == 0 else [] for place, after in zip(places, [*places[1:], len(self.data)])}
         self.leading = {}                       # {a function: those to put before all it has}, when the one before is of the data
         for n, place in enumerate(places):
             if not self.users[place] and ob.funcs:
@@ -322,6 +325,7 @@ class Pieces:
 
 
 TRIES = 4                                       # places where the strings may begin, at most
+CONSTANTS = 8                                   # of code that -O dropped, in one file
 SECONDS = 270                                   # for all the functions, whatever they need
 TURBO = "__turboFloat"                          # TCC names it in a file that takes the address of a float (objsyms.c:454)
 HANDS = "decomp.py", "tools/decompile.py"
@@ -382,7 +386,7 @@ class WholeFile:
         self.shown = whole.Shown(self.ob)
         self.names = {self.shown.cname(one) for one in [*self.ob.obj.publics, *self.ob.obj.externals, *self.ob.funcs]}
         places = self.places = Places(self.ob)
-        self.until, self.ways = time.monotonic() + SECONDS, []
+        self.until, self.ways, self.sources = time.monotonic() + SECONDS, [], {}       # sources: the last C of decomp.py for each function
         self.begun, self.cut, self.last = set(), set(), 0       # the functions asked of a hand, those whose time was over in
         # the last try, and how many of them are waiting for the time that is left
         self.look(places)
@@ -500,12 +504,17 @@ class WholeFile:
             self.known.setdefault(text, []).append((new, asked.dropped, found))
         if isinstance(found, Exception):
             raise found
+        self.sources[name] = found
         return Pieces(found, name, told, self.cgen, self.ob, self.shown, self.names, places).parts
 
-    def compared(self, text):
-        """what is not the same in the object of a C, which in -mm and -ml names its segment after the file"""
+    def made(self, text):
+        """the object of a C, which in -mm and -ml names its segment after the file"""
         name = next((one[:-5] for one in self.ob.obj.segments if one.endswith("_TEXT") and one[:-5]), "T")
-        return different(self.data, self.compile(text, self.options, name)[0])
+        return self.compile(text, self.options, name)[0]
+
+    def compared(self, text):
+        """what is not the same in the object of a C"""
+        return different(self.data, self.made(text))
 
     def one(self, name, hand, places):
         """(the Result that a hand gives for a function, None or why it gives none)"""
@@ -533,6 +542,26 @@ class WholeFile:
                     way.text, way.unused = text, unused
                     return
 
+    def with_constants(self, way, results, places):
+        """-O drops the code behind a jump that nothing reaches (jumpopt.c:152), but TCC wrote its constants when it read it (EMIT_FLOAT_CONSTANT,
+        saveregs.c:264).  One that nothing else uses is missing, and one that a later function uses too comes too late.  Each goes in a
+        statement behind the end of a function, where it gives no code.  (what whole.py gives, the results) if that makes the object the same"""
+        text, found = way.text, unnamed(places)
+        for _ in range(CONSTANTS):
+            if not found:
+                made = self.made(text)
+                found = made and time.monotonic() < self.until and early(places, Places(type(self.ob)(made, self.options)))
+            if not found:
+                return None
+            for name, constant in found:
+                results = {**results, name: behind_the_end(results[name], constant)}
+            file, found = self.whole(self.ob, self.options, results=results), []
+            text = file.text
+            why, file.unused = self.compared(text)
+            if not why:
+                return file, results
+        return None
+
     def attempt(self, places, hands):
         """a Way; hands {function: which of HANDS is asked first}; no places: it is tools/whole.py alone"""
         way, results = Way(), {}
@@ -558,6 +587,8 @@ class WholeFile:
             file = self.whole(self.ob if places else self.others[None], self.options, results=results)
         except Exception as error:              # a form nobody wrote a rule for; another way may not have it
             way.why.append(f"tools/whole.py: not known here: {type(error).__name__} {error}")
+            texts = {name: self.sources[name] if who == HANDS[0] else results[name].text for name, who in way.by.items() if who}
+            way.text = "".join(f"/* FUNCTION {name}, by itself */\n{text.rstrip()}\n\n" for name, text in texts.items())
             return way
         way.text = file.text
         if not way.why:                         # what whole.py says of it is not enough
@@ -565,6 +596,10 @@ class WholeFile:
             if way.why and not self.compared(without_prototypes(way.text))[0]:
                 way.text = without_prototypes(way.text)
                 way.why, way.unused = self.compared(way.text)
+            better = self.with_constants(way, results, places) if way.why and places and "-O" in self.options else None
+            if better:
+                file, results = better
+                way.text, way.why, way.unused = file.text, [], file.unused
             if not way.why and TURBO in way.unused:
                 self.with_address(way, results)
         way.odd = [name for name, how in file.funcs.items() if how[0] != "EXACT" and not way.done[name]] if way.why else []
@@ -574,6 +609,44 @@ class WholeFile:
             way.why = [f"only {TURBO} is missing: TCC does not name it for this C, and the program would be linked another way"]
         way.good = not way.why
         return way
+
+
+def unnamed(places):
+    """[(a function, a constant)] of those that nothing of the code names, each in the last function before the one that uses the next"""
+    names, out = list(places.ob.funcs), []
+    begins = sorted(place for place in places.users if place >= places.begin)
+    for place, after in zip(begins, [*begins[1:], len(places.data)]):
+        gap = places.data[place + places.numbers.get(place, 0):after] if place in places.numbers else b""
+        rank = min((min(places.users[one]) for one in begins if one >= after and places.users[one]), default=len(names))
+        while rank and gap and gap[-1] and len(gap) in (4, 8, 12, 16):
+            size = 8 if len(gap) >= 8 and places.ob.formed(gap[:8]) else 4      # two floats are as good as one double: the same bytes
+            out.append((names[rank - 1], decomp.real_text(gap[:size].hex())))
+            gap = gap[size:]
+    return out
+
+
+def early(places, made):
+    """[(a function, a constant)] when the data of the file and those of a C differ for a constant that the C has later: what has to be behind
+    the end of that function.  Empty if it is another thing, or if it would be in the middle of a function"""
+    data, other = places.data, made.data
+    at = next((n for n, (one, two) in enumerate(zip(data, other)) if one != two), min(len(data), len(other)))
+    begins = sorted(place for place in places.users if place >= places.begin)
+    place = max((one for one in begins if one <= at), default=None)
+    if at >= len(data) or place not in places.numbers or at >= place + places.numbers[place]:
+        return []
+    first = {one: min(users) for one, users in made.users.items() if users and one >= places.begin}
+    after = min((rank for one, rank in first.items() if one >= place), default=len(places.ob.funcs))
+    before = max((rank for one, rank in first.items() if one < place), default=0)
+    return [(list(places.ob.funcs)[after - 1], decomp.real_text(data[place:place + places.numbers[place]].hex()))] if before < after else []
+
+
+def behind_the_end(result, constant):
+    """the function with a statement that nothing reaches, and that has this constant"""
+    lines = result.parts["lines"]
+    jump = [] if lines and lines[-1].split()[0].rstrip(";") in ("return", "goto") else ["    return;"]
+    more = Result(result.verdict, result.text, {**result.parts, "lines": [*lines, *jump, f"    *(double *)0 = {constant};"]})
+    more.names = result.names
+    return more
 
 
 def addressed(result):
