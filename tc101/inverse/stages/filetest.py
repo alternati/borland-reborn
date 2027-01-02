@@ -153,6 +153,20 @@ TURBO = "extern void in(double *); double d; int n; int f(int a) { return a + n;
 SLOW = "int g; void h(void) { g = 0x1234; } int f(int a) { return a + g; } int k(int a) { while (a > g) a -= 3; return a; }"
 
 
+NOTED = {                                       # {name: (what those statements have, their note, how many)}
+    "constants of code that nothing reaches": ("*(double *)0 = ", wholefile.CONSTANT, 3),
+    "what -O leaves behind": ("    \"", wholefile.TEXT, 2),
+}
+
+
+def noted(text, what, mark, count):
+    """have these statements of the C, and no others, their note, and is none left as a number?"""
+    lines = text.split("\n")
+    told = [line for line in lines if line.endswith(wholefile.NOTES[mark])]
+    return len(told) == count and all(line.lstrip().startswith(what.lstrip()) for line in told) and \
+        not any(line.endswith(one) for line in lines for one in wholefile.NOTES)
+
+
 def made(library, source, options):
     done = library.compile(source.encode(), options, dump=False)
     assert done.obj, done.console
@@ -210,6 +224,8 @@ def main():
             same = code == 0 and not wholefile.different(data, library.compile(text.encode("latin1"), options, dump=False).obj)[0]
             if not same:
                 wrong.append(f"{name}, {' '.join(options)}: {error}")
+            elif "-O" in options and name in NOTED and not noted(text, *NOTED[name]):
+                wrong.append(f"{name}, {' '.join(options)}: a statement that nobody wrote is not told, or another one is: {text}")
             elif "-O" in options and name.startswith("what -O") and not ("_unused" in error and "_gone" in error):
                 wrong.append(f"{name}, {' '.join(options)}: it does not name what nothing uses: {error}")
             elif name in both and any((one in BOTH[name][1] or one[:4] in BOTH[name][1]) != (one in who.split()) for who in re.findall(r"from tools/decompile.py: (.*)", error) or [""] for one in
@@ -247,7 +263,7 @@ def main():
     for options in (["-ms"], ["-ms", "-O"]):
         count += 1
         code, text, error = run(made(library, TURBO, options), options)
-        if code or "*(float *)&" not in text or b"__turboFloat" not in library.compile(text.encode(), options, dump=False).obj:
+        if code or not noted(text, "&*(float *)&", wholefile.ADDRESS, 1) or b"__turboFloat" not in library.compile(text.encode(), options, dump=False).obj:
             wrong.append(f"an object that names __turboFloat and has no floating point: {code} {error}")
     wrong += slow(made(library, SLOW, ["-ms"]), library)
     count += 2

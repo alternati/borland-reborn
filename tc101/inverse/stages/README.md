@@ -49,7 +49,7 @@ Of functions that work with bytes, 283 of 300 with `-mc -G -O -N -Z` and 287 of 
 | | `-ms -O -f287` | 40 of 40 | 35 | 40 |
 | with `long double`, and expressions so deep that they fill the 8087's stack | `-ms -O` | 90 of 100 | 76 | 96 |
 
-**With far code and data**, ordinary functions, most of them of more than 150 bytes, made and counted apart in the same way:
+**With far code and data**, functions most of which have more than 150 bytes, and about half of them written to have many far pointers and `long`. They were made and counted apart in the same way:
 
 | Options | `stages/` | `tools/` | at least one of the two |
 |---|---|---|---|
@@ -135,13 +135,13 @@ code, data, publics, externals and fixups. If not, it says why on stderr, functi
 - `tools/whole.py` joins the pieces: one type for a variable, one prototype for a function, and casts where a function sees them in another way. So this needs iced-x86, and the rest of `stages/` does not.
 - Where the variables end and the strings begin is not in the object. The likely place goes first, and up to three more are tried. The constants of the 8087 are among the strings, in the order in which the functions use them, whoever wrote their C.
 - A string that is written twice in the C is there twice, so an end of code that names one is never a copy that `-O` joined. `decomp.py` is told which externals are strings.
-- With `-O` TCC drops the code that nothing reaches, and the strings and the external names of it stay in the object. The strings are written as statements of their own, `"text";`.
+- With `-O` TCC drops the code that nothing reaches, and the strings and the external names of it stay in the object. The strings are written as statements of their own, `"text";`, with a comment that says that only the text is left.
   The names can be missing from the C: it still ends with 0, and stderr names them.
-- The constants of that code stay too. One that nothing else uses, or that only a later function uses, is put in a statement behind the end of a function, where nothing reaches it: `return; *(double *)0 = 2.5;`.
+- The constants of that code stay too. One that nothing else uses, or that only a later function uses, is put in a statement behind the end of a function, where nothing reaches it, with a comment that says so: `return; *(double *)0 = 2.5;`.
   It is not done when its place is in the middle of the constants of one function.
 - When `tools/whole.py` cannot put the file together, the functions that came out are written one after another, each as a file by itself, and it ends with 1.
 - `__turboFloat` is not one of those. TCC adds it when the file takes the address of something with floating point, and the linker uses it to put floating point
-  in `printf` and `scanf`, so without it the program can be another one. When only that name is missing, the C gets a statement without code that takes such an address, `&*(float *)&x;`.
+  in `printf` and `scanf`, so without it the program can be another one. When only that name is missing, the C gets a statement without code that takes such an address, `&*(float *)&x;`, and a comment: whose address it was is not known.
 - A file has four and a half minutes. While there are functions that nobody has looked at, one gets at most a quarter of the time that is left; those that were cut
   are asked again at the end with what remains. stderr says which were cut. No file should take more than five minutes.
 - A C that `tools/whole.py` wrote alone can have an `#include` of Turbo C++'s own headers. TCC needs `-I` with their directory to compile it.

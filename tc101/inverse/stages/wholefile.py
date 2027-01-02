@@ -246,7 +246,7 @@ class Pieces:
     def with_strings(self, lines, waiting, where):
         """the lines, and among them, each as a statement, the strings that nothing uses: behind the line with the one before them, and
         there where: behind the next jump, where the code was that -O took away; before the next string; or at once"""
-        out, due = [], [self.cgen.Gen.quoted(text) + ";" for text in waiting]
+        out, due = [], [self.cgen.Gen.quoted(text) + ";" + TEXT for text in waiting]
         for line in lines:
             strings = [what[1] for what in (self.says[int(word[1:])] for word in re.findall(r"\bg\d+\b", line)) if what[0] == "string"]
             margin = re.match(" *", line)[0]
@@ -254,7 +254,7 @@ class Pieces:
                 out += [margin + "    " * line.lstrip().startswith("}") + text for text in due]
                 due = []
             out.append(self.renamed(line))
-            due += [self.cgen.Gen.quoted(text) + ";" for string in strings for text in self.left[string]]
+            due += [self.cgen.Gen.quoted(text) + ";" + TEXT for string in strings for text in self.left[string]]
             if due and (where == "now" or where == "jump" and line.split()[0].rstrip(";") in ("goto", "return", "break", "continue")):
                 out += [margin + "    " * line.endswith("{") + text for text in due]
                 due = []
@@ -327,6 +327,12 @@ class Pieces:
 TRIES = 4                                       # places where the strings may begin, at most
 CONSTANTS = 8                                   # of code that -O dropped, in one file
 SECONDS = 270                                   # for all the functions, whatever they need
+# what is behind a statement that nobody wrote and that is there for the object to be the same.  While the file is put together it is a
+# number, which no name of the C can be taken for
+NOTES = {"  /*1*/": "  /* reconstructed: TCC dropped this code, and only its constant is left */",
+         "  /*2*/": "  /* reconstructed: TCC names __turboFloat for the address of a floating value; of which variable is not known */",
+         "  /*3*/": "  /* reconstructed: TCC dropped this code, and only its text is left */"}
+CONSTANT, ADDRESS, TEXT = NOTES
 TURBO = "__turboFloat"                          # TCC names it in a file that takes the address of a float (objsyms.c:454)
 HANDS = "decomp.py", "tools/decompile.py"
 
@@ -392,6 +398,9 @@ class WholeFile:
         self.look(places)
         best = min(self.ways, key=lambda way: (len(way.why) if TURBO in "".join(way.why[:1]) else 2 * bool(way.why), sum(map(bool, way.done.values())), len(way.odd)))
         self.__dict__.update(best.__dict__, exact=not best.why)
+        self.text = with_notes(best.text)
+        if self.exact and self.text != best.text and self.compared(self.text) != (best.why, best.unused):
+            self.text = with_notes(best.text, dict.fromkeys(NOTES, ""))     # a comment changes nothing; if it did, the C goes without
 
     def look(self, places):
         """the ways, one after another, until there is no more to look for"""
@@ -473,7 +482,7 @@ class WholeFile:
             waiting += [(at, text) for text in places.left[place]]
         for at, text in reversed(waiting):
             margin = re.match(" *", lines[at])[0] if at < len(lines) else "    "
-            lines.insert(at, margin + quoted(text) + ";")
+            lines.insert(at, margin + quoted(text) + ";" + TEXT)
         if not waiting:
             return given
         same = Result("EXACT", given.text, {**given.parts, "lines": lines})
@@ -611,6 +620,11 @@ class WholeFile:
         return way
 
 
+def with_notes(text, notes=NOTES):
+    """the C with its notes in words.  They are at the end of a line, and a string cannot be there"""
+    return "\n".join(next((line[:-len(mark)] + note for mark, note in notes.items() if line.endswith(mark)), line) for line in text.split("\n"))
+
+
 def unnamed(places):
     """[(a function, a constant)] of those that nothing of the code names, each in the last function before the one that uses the next"""
     names, out = list(places.ob.funcs), []
@@ -644,7 +658,7 @@ def behind_the_end(result, constant):
     """the function with a statement that nothing reaches, and that has this constant"""
     lines = result.parts["lines"]
     jump = [] if lines and lines[-1].split()[0].rstrip(";") in ("return", "goto") else ["    return;"]
-    more = Result(result.verdict, result.text, {**result.parts, "lines": [*lines, *jump, f"    *(double *)0 = {constant};"]})
+    more = Result(result.verdict, result.text, {**result.parts, "lines": [*lines, *jump, f"    *(double *)0 = {constant};" + CONSTANT]})
     more.names = result.names
     return more
 
@@ -655,7 +669,7 @@ def addressed(result):
     name = next((one[0] for one in result.parts["vars"] if one[0]), None) if result.parts else None
     if not name:
         return None
-    more = Result(result.verdict, result.text, {**result.parts, "lines": [f"    &*(float *)&{name};", *result.parts["lines"]]})
+    more = Result(result.verdict, result.text, {**result.parts, "lines": [f"    &*(float *)&{name};" + ADDRESS, *result.parts["lines"]]})
     more.names = result.names
     return more
 
