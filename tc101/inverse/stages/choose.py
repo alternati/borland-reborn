@@ -48,6 +48,12 @@ class Variable:
         self.temp = pieces[0].temp
         self.size = 2 - byte                    # of what is in memory, what the frame leaves for it: layout says it
 
+    def real(self):
+        """the size of the floating variable it is, or None"""
+        alone = self.pieces[0].alone
+        return alone if alone in ("flt", "dbl", "ldbl") and all(piece.alone == alone for piece in self.pieces) \
+            and (self.parameter or self.size == {"flt": 4, "dbl": 8, "ldbl": 10}[alone]) else None
+
     def plain(self):
         """it can be a char or an int, and no array"""
         alone = self.pieces[0].alone
@@ -353,7 +359,7 @@ class Problem:
         self.masks = {}             # what taken() has given
         above = 0
         for piece in sorted((p for p in pieces if p.place[0] == "frame" and not p.parameter), key=lambda p: -p.place[1]):
-            piece.big = piece.memory and max(above - piece.place[1], piece.least) > 10
+            piece.big = piece.memory and not piece.temp and max(above - piece.place[1], piece.least) > 10
             above = piece.place[1]
         self.big = any(piece.big for piece in pieces)
         self.alone = []             # for each piece: blocks only for it, of several kinds

@@ -107,6 +107,29 @@ int f(int a, int b) { g = a > h ? b++ : h; k(a); return b; }""",
     "a ?: in a ?:": """extern int k(int); extern int g, h;
 int f(int a, int b) { g = a > 3 ? b : b ? h - 1 : a; k(b); b = k(b) + b; return g; }""",
 }
+# the 8087: visible.py does not say which bytes a constant has, so these go from the code alone, and possible.py does not know their ops
+REAL_NAMES = """extern double d, e, v[], sq(double), two(double, int), *p; extern float s, w[], *q, half(float); extern long double x, y; extern long l;
+extern int g, k(int), yes(double); extern unsigned u; extern unsigned char uc; struct R { double a; float b; int n; }; extern struct R *r; extern void say(char *, ...);
+"""
+REALS = {
+    "sums": "double f(double a, float b) { d = a + b * e; s = a - d; return (a + b) / (d - 2.5); }",
+    "changes in place": "void f(int i) { d += e; s *= 2.0; v[i] -= d; r->a /= u; w[i] = -w[i]; x += d; *p -= s; }",
+    "one more and one less": "int f(int i) { r->a++; d = e--; s = ++w[i]; return (int)v[i]; }",
+    "constants": "float f(int i) { d = 0.0; e = 1.0; s = 0.1; x = 0.1; v[i] = 1e-3; y = x * 3.14159; return 1e-3; }",
+    "tests": "int f(double a) { if (a > d && s <= 0.0) return 1; while (a != e || !s) a = a * 0.5; return a < 3.0 ? g : a == d; }",
+    "conversions": "double f(int i, char c) { d = i + u; l = d; u = s; g = e * 2.0; uc = d; e = c + l; return uc; }",
+    "arguments": """double f(float a) { say("%f %d", a, g); d = two(a * 2.0, 3) + sq(d); half(s); return half(a); }""",
+    "a ?: of two numbers": "void f(int i) { d = i ? e : 0.5; sq(d > e ? d : e); s = i > 3 ? s + 1.0 : w[i]; }",
+    "the end of a loop": "int f(register int i) { for (i = g; i >= 0; i--) { d += 10.0; } return i; }",
+    "two ends alike": "void f(int i) { if (i) { g = 1; d = e * 2.0; } else { k(i); v[i] = e * 2.0; } while (d < 100.0) { d = d * d; if (g) s = d; } }",
+    "a full stack": "void f(void) { d = ((d * e + s * d) / (d - s * e)) + ((d + e) * (s + d) - (d * s) / (e + (d * (e - (s + (d * e)))))); }",
+    "two at once": "double f(int i) { d = v[i] = e; x = y = d; s = r->a = 0.1; return e = d; }",
+    "an old function": "double f(a, i) float a; int i; { s = a * i; return sq(a) - a; }",
+    "a switch over much": """void f(int i) { switch (g) { case 8: d /= r->a + r->n + 1e-3; case 2: d = -d; e = r->b - v[i];
+v[g] = d * e; d = d * s; r->n = k(i); } }""",
+    "an int and a float": "int f(float a) { a = a / g; d = a / (double)u; return g >= a * u + v[g]; }",
+    "a static": "double f(void) { static double c = 2.5; static float z = 1.0; return d * c + z; }",
+}
 WHERE_WAYS_MEET = list(TAILS)[-4:]
 OPTIONS = (["-ms"], ["-ms", "-O"])
 
@@ -204,6 +227,17 @@ def from_code(library, name, options, true, shown, that):
     that(status == 0, name, *options, "possible.py, from the code:", *said)
 
 
+def real(library, name, options, that):
+    """from the code of a function with floating point to the same code"""
+    code = fromcode.write(library.compile((REAL_NAMES + REALS[name]).encode(), options).obj)
+    status, both, said = undocheck.run("undo.py", ["--code", *options], code)
+    that(status == 0, name, *options, "undo.py --code:", *said)
+    if not status:
+        made, _, state = both.partition("=== A\n")
+        ours = library.compile(made.encode(), options, start=state)
+        that(ours.obj and fromcode.write(ours.obj) == code, name, *options, "other code, from the code")
+
+
 def refused(function, text):
     try:
         function(text)
@@ -248,6 +282,9 @@ def main():
             that(possible.check(made, damaged, options) is not None, name, *options, "accepted with another value in", what)
             if library.compile(made.encode(), options, start=damaged).obj == ours.obj:
                 same_code.add(what)
+    for options in (["-ms"], ["-ms", "-O"], ["-mc", "-O"], ["-ms", "-O", "-f287"]):
+        for name in REALS:
+            real(library, name, options, that)
     calls = SOURCES["calls"]
     that(possible.check(calls, library.compile(calls.encode(), OPTIONS[0]).states["A"], OPTIONS[1]),
          "a state A is accepted with -O")

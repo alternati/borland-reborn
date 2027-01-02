@@ -2,7 +2,7 @@
 state A that gives them, inside a minimal C; with -O a state O.  registers.md says what is undone and why.
 
     python3 undo.py -ms < visible.txt         the C, a line "=== A", and the state A; -mm, -mc or -ml for -ms, and
-                                              -O, -N, -G, -Z and -k- if wanted
+                                              -O, -N, -G, -Z, -k-, -f87 and -f287 if wanted
     python3 undo.py --code -ms < code.txt     the same from the code text fromcode.py writes of an object file;
                                               TCC is then asked for that code, and not for that visible file
 
@@ -28,6 +28,7 @@ import jumps
 import loads
 import longs
 import pairs
+import reals
 import repair
 import stackcheck
 import structs
@@ -37,6 +38,7 @@ import unused
 import visible
 import weights
 from items import Jump, Node
+from reals import Unread
 
 WORD = {"ax": 0, "dx": 2, "bx": 4, "cx": 6, "si": 8, "di": 9}
 BYTE = {"al": 0, "ah": 1, "dl": 2, "dh": 3, "bl": 4, "bh": 5, "cl": 6, "ch": 7}
@@ -50,10 +52,7 @@ HELPED = {"lxmul": ("*", ""), "ldiv": ("/", ""), "ludiv": ("/", "unsigned "), "l
           "lxlsh": ("<<", ""), "lxrsh": (">>", ""), "lxursh": (">>", "unsigned ")}
 FRAME, NO_REGISTER = 0x20000, 0x100      # FRAME + bp is the number of a place in the frame, as a register's
 LOST = 0x1055                   # what a call destroys (cgcall.c:389)
-
-
-class Unread(Exception):
-    """an instruction or a use of one this program does not know"""
+REAL = 50                       # the top of the 8087's stack, as the register of an arm of ?:
 
 
 class NoValue(Exception):
@@ -124,6 +123,8 @@ class Line:
         self.valued = False                         # a load that is a part of the op before it (crossing.py)
         self.led = False                            # who went to this jump was led on (tails.py)
         self.number = None                          # which line of the listing it is
+        self.ended = False                          # reals.py: a block ended after it
+        self.real = self.wait = self.whole = None   # reals.py: it gives a floating value; FWAIT was after it; what is made floating
 
     @property
     def jump(self):
@@ -190,6 +191,12 @@ def passed_to(blocks, first, known):
                     inner += one.operands[1] // 2
                 elif one.name == "pop":
                     inner += 1
+                elif one.name == "rpush":
+                    size = reals.BYTES[one.size] // 2
+                    if inner:
+                        inner -= size
+                    else:
+                        bp, words = bp + 2 * size, words - size
                 elif one.name == "push":
                     size = 2 if one.size == "d" else 1
                     if inner:
@@ -272,6 +279,7 @@ def read(text, optimized=False, ints=False, data=None, wide=None, least=1, other
     data: the pointers to data are far, or None if they are as the code is (-ms and -ml)"""
     frame, blocks = {}, []
     dropped, led = ({number + 1 for number, line in enumerate(text.splitlines()) if line == one} for one in (loads.DROPPED, loads.LED))
+    ended = {number for number, line in enumerate(text.splitlines()) if line == reals.ENDED}
     valued = {number - 1 for number, line in enumerate(text.splitlines()) if line == crossing.VALUE}
     lines = [line.split(";")[0].rstrip() for line in text.splitlines()]
     numbers = [number for number, line in enumerate(lines) if line]
@@ -294,11 +302,14 @@ def read(text, optimized=False, ints=False, data=None, wide=None, least=1, other
                 operands = [read_operand(operand) for operand in operands]
             blocks[-1].append(Line(words[0], operands))
             blocks[-1][-1].number, blocks[-1][-1].dropped, blocks[-1][-1].valued = number, number in dropped, number in valued
+            blocks[-1][-1].ended = number in ended
     if not blocks or blocks[-1]:                # who jumps to the last code does not return
         blocks.append([])
     for block, after in zip(blocks, blocks[1:]):
         if block and block[0].number in led and [line.name for line in after] == ["jmp"]:
             after[0].led = True
+    blocks = reals.cut(blocks) if ended else blocks
+    reals.prepare(blocks, Line, frame)
     frame["alone"], frame["apart"] = alone(blocks) if dropped else (set(), set())
     frame["code"] = frame.get("far") == "1"         # a function ends with RETF: -mm and -ml
     frame["large"] = frame["code"] if data is None else data    # nothing in the code says it for sure: -mc and -ml
@@ -313,12 +324,15 @@ def read(text, optimized=False, ints=False, data=None, wide=None, least=1, other
         frame["ends"] = len(blocks) > 1 and not (blocks[-2] and blocks[-2][-1].jump)
         if frame["ends"]:
             blocks[-2].append(Line("jmp", [len(blocks) - 1]))
+            blocks[-2][-1].real = "return" if frame.get("real") else None
         joined = not ints and two_words(blocks)
         unfolded(blocks)
     respilled(blocks)
     copied = structs.run(blocks, Line, frame["large"])
     found = longs.Longs(blocks, Line, Reg)
     found.known |= copied
+    if any(line.name == "rint" and line.size == "d" for block in blocks for line in block):
+        found.known.add((("bp",), None, frame["scratch"][0]))
     carry = any(line.name in ("adc", "sbb", "rcl", "rcr") and not found.borrow(line)
                 or line.name in ("call", "callf") and longs.helper(line.operands[0]) for block in blocks for line in block)
     if wide:                                    # what the calls to itself say
@@ -338,6 +352,7 @@ def read(text, optimized=False, ints=False, data=None, wide=None, least=1, other
             found.known |= only_stepped(blocks)
         blocks = found.run()
         frame["known"].update({place: 4 for registers, _, place in found.known if registers == ("bp",)})
+    reals.join_ints(blocks, frame)
     if not wide and not ints:
         more = {place for place in passed_to(blocks, frame["first"], frame["known"]) if place[0] != ("bp",) or place[2] not in frame["known"]}
         gives = gives or any(line.name in ("call", "callf") and line.size == "d" and line.operands[0] == ("symbol", "self", 0)
@@ -607,7 +622,7 @@ def seen_in(blocks, frame):
                     plain = operand.registers == ("bp",) and line.name != "lea"
                     (direct if plain else addressed).add(operand.place)
                     if plain and operand.place < frame["first"]:
-                        beyond = max(beyond, operand.place + (1 if line.size == "b" else 2))
+                        beyond = max(beyond, operand.place + (reals.BYTES.get(line.size) or (1 if line.size == "b" else 2)))
     return addressed, direct, beyond
 
 
@@ -644,18 +659,26 @@ def struct_sizes(blocks):
     return out
 
 
+def reals_temps(frame):
+    """(place, bytes) of what the 8087 has in the frame besides the variables: the temporary, and the values that wait"""
+    return ([frame["scratch"]] if "scratch" in frame else []) + [(place, 10) for place in frame.get("spills", ())]
+
+
 def above_holes(blocks, size, frame, addressed):
     """Bytes of the frame that no line reads or writes are of a struct or an array.  All those of more than 10 bytes go below the rest
     (cgdriver.c:60), and one array can be all of them, from the bottom up to above the highest hole.  That place, and the next ones"""
     used = {place + n for place in frame["known"] for n in range(4)}
     starts = set(frame["known"])
+    for place, count in reals_temps(frame):
+        starts.add(place)
+        used.update(range(place, place + count))
     for block in blocks:
         for line in block:
             places = [operand.place for operand in line.operands if isinstance(operand, Mem) and operand.registers == ("bp",) and line.name != "lea"]
             if line.temp and line.temp[0] == "frame":   # what a switch looks for in a table
                 places.append(line.temp[1])
             starts.update(places)
-            used.update(place + n for place in places for n in range({"b": 1, "w": 2}.get(line.size, 4)))
+            used.update(place + n for place in places for n in range(reals.bytes_of(line.size)))
     top = 0
     while top > -size:
         low = top
@@ -697,7 +720,7 @@ def layouts(blocks, size, frame):
             gaps = [(start, end) for start, end in zip([-size, *(place + extent[place] for place in between)], [*between, beyond]) if start < end]
             seen = [place for place in {*addressed, *direct} if place not in between]
             inside = {operand.place + n for block in blocks for line in block for operand in line.operands if isinstance(operand, Mem)
-                      and operand.registers == ("bp",) and line.name != "lea" for n in range(1, {"b": 1, "w": 2}.get(line.size, 4))}
+                      and operand.registers == ("bp",) and line.name != "lea" for n in range(1, reals.bytes_of(line.size))}
             gaps = [gap for gap in gaps if any(gap[0] <= place < gap[1] for place in seen)]
             out.append(gaps)
             out.append([part for gap in gaps for part in small_parts(*gap, {place & ~1 for place in inner}, direct, inside, -size)])
@@ -763,6 +786,7 @@ def divided(blocks, objects, size=0):
             new.value, new.default, new.temp, new.near = line.value, line.default, line.temp, line.near
             new.unsigned, new.aside, new.kept, new.late = line.unsigned, line.aside, line.kept, line.late
             new.number, new.data, new.struct, new.valued = line.number, line.data, line.struct, line.valued
+            new.real, new.wait, new.whole, new.ended = line.real, line.wait, line.whole, line.ended
             out[-1].append(new)
     return out
 
@@ -777,7 +801,7 @@ def split_tests(blocks):
         for line, after in zip(block, [*block[1:], None]):
             out[-1].append(line)
             same = line.name == "or" and shown(line.operands[:1]) == shown(line.operands[1:]) == [AX]
-            if (line.name in ("cmp", "test") or same) and not (after and after.jump and after.name != "jmp"):
+            if (line.name in ("cmp", "test", "fcomp", "fcompp") or same) and not (after and after.jump and after.name != "jmp"):
                 out[-1].append(Line("je", [None]))
                 hidden.add(len(out) - 1)
                 out.append([])
@@ -924,9 +948,9 @@ def effects(line, returns):
         if isinstance(operand, Mem):
             uses |= {WORD[r] for r in operand.registers if r != "bp"}
             if operand.registers == ("bp",):
-                if n == 0 and name not in ("cmp", "test", "push", "switch", "imul", "idiv", "div", "call", "callf"):
+                if n == 0 and name not in ("cmp", "test", "push", "switch", "imul", "idiv", "div", "call", "callf", "rint", *reals.READS):
                     defs.add(FRAME + operand.place)
-                if n or name != "mov":
+                if n or name not in ("mov", *reals.WRITES):
                     uses.add(FRAME + operand.place)
     regs = [operand.home if isinstance(operand, Reg) and operand.number < 10 else None for operand in operands]
     same = len(operands) == 2 and isinstance(operands[0], Reg) and isinstance(operands[1], Reg) \
@@ -941,7 +965,7 @@ def effects(line, returns):
             uses.add(regs[1])
     elif name == "xor" and same:
         defs.add(regs[0])
-    elif name in ("cmp", "test", "push", "null", "switch", "unused"):
+    elif name in ("cmp", "test", "push", "null", "switch", "unused", "rint"):
         uses |= {r for r in regs if r is not None}
     elif name == "pop":
         defs.add(regs[0])
@@ -972,7 +996,7 @@ def effects(line, returns):
                 lost.add(DX)
     elif name in ("call", "callf"):
         uses |= {r for r in regs if r is not None}      # through a pointer
-        defs.add(AX)
+        (lost if line.real else defs).add(AX)
         lost |= {DX, BX, CX}
     elif line.jump:
         if returns:                             # a return: AX goes out
@@ -1110,6 +1134,8 @@ class Webs:
         """a return, that may have a value: not if some way to it gives AX none, and it is then the jump over an
         else.  The end of the function (ends) has a value only if that block makes one"""
         block, last = self.blocks[b], len(self.blocks) - 1
+        if block[i].real:                       # the 8087 has it
+            return False
         calls = self.calls and (self.calls != "last" or b == last - 1)
         if b not in self.made or b in self.void:
             return False
@@ -1215,7 +1241,9 @@ PUSHED = {"ADD", "SUB", "AND", "OR", "XOR", "SHL", "NEG", "NOT", "CBW", "ZX"}
 
 
 # ---------------------------------------------------------------- reading
-class Reader:
+class Reader(reals.Reals):
+    ax = staticmethod(lambda: Reg(AX, "w"))
+
     def __init__(self, frame, blocks, way=None, webs=None):
         """way: what of the reading could be otherwise (repair.py)"""
         self.way = way or repair.Way(9)
@@ -1508,6 +1536,7 @@ class Reader:
         for item in items:
             if isinstance(item, Jump):
                 item.label = None
+        self.reals, self.saved = [], {}         # reals.py
         self.pushed_at, self.asides = {}, {}    # asides: the address that a push puts aside -> its register
         self.dropped = None
         self.same = same            # what is one variable and the flow does not say
@@ -1515,7 +1544,7 @@ class Reader:
         self.pending = []           # (web, from, to, tree) of every value read
         for b, block in enumerate(self.blocks[start:], start):
             self.b = b
-            if not self.arms and not self.stack and not self.dropped:
+            if not self.arms and not self.stack and not self.dropped and not self.reals and not self.saved:
                 self.marks.append((b, self.items[:], self.same[:], self.used))
             self.lines += len(block)
             self.enter(b)
@@ -1540,6 +1569,8 @@ class Reader:
             self.check_order()
         if self.stack:
             raise Unread("a push nobody takes")
+        if self.reals or self.saved:
+            raise Unread("a value that stays on the stack of the 8087")
         return self.items
 
     def check_order(self):
@@ -1558,6 +1589,8 @@ class Reader:
             self.items.append(("block", b, self.time))
             return
         register = incoming[-1][0]
+        if register == REAL:
+            return self.enter_real(incoming, b)
         second = kept.get(register)
         if second is None or second.taken and not second.again:
             raise IsVariable(incoming[-1][1].web)
@@ -1568,6 +1601,18 @@ class Reader:
             value = Held(node, first.web, self.time)
             node.time = self.time + 0.5
         self.held[register] = value
+
+    def enter_real(self, incoming, b):
+        value = Held(self.taken_real(), None, self.time)
+        try:
+            while incoming:
+                _, first, place = incoming.pop()
+                node = self.joined(first, value, place, b)
+                node.size, node.time = "r", self.time + 0.5
+                value = Held(node, None, self.time)
+        except IsVariable:
+            raise Unread(f"block {b + 1}: a floating value that two ways give, and no ?: of C does") from None
+        self.reals.append(value.node)
 
     def joined(self, first, second, place, b):
         """a value made in two arms (cgexpr.c:299-357).  place: the item number after the first arm's
@@ -1667,6 +1712,16 @@ class Reader:
         if b == last:
             return
         ends = target == last and kind <= 1
+        if self.reals and kind == 1 and not any(not h.taken and not h.again for h in self.held.values()):
+            node = self.reals.pop()
+            if ends:
+                self.items.append(("return", node, self.time))
+                return
+            if target <= b:
+                raise Unread(f"block {b + 1}: a floating value goes back")
+            self.jump(1, target)
+            self.arms.setdefault(target, []).append((REAL, Held(node, None, self.time), len(self.items)))
+            return
         ax = self.held.get(AX)
         if ends and kind == 1 and ax and ax.again and ax.node.kind == "SET" and ax.node.kids[1].kind == "CONST":
             ax.again, ax.taken = False, 0       # return x = 5: else 5 would go straight to x
@@ -1717,7 +1772,7 @@ class Reader:
                 if len(waiting) > 1:
                     raise IsVariable(h.web)
                 return
-        if not waiting and kind != 1 and target in self.arms and kind == 0:
+        if not waiting and kind == 0 and target in self.arms and self.arms[target][-1][0] != REAL:
             raise IsVariable(self.arms[target][-1][1].web)
         if kind:
             self.jump(kind, target)
@@ -2374,6 +2429,8 @@ class Reader:
 
     def do_call(self, line, size, target):
         through = None
+        if reals.converts(line):
+            return self.to_long(line, size)
         if not isinstance(target, tuple):       # a pointer: it is worked out after the arguments (cgcall.c:211)
             through = self.operand(target, "d" if line.name == "callf" else "w")
         block, count = self.blocks[self.b], 0
@@ -2407,7 +2464,7 @@ class Reader:
         for before, (value, _, _) in reversed(list(zip(taken, taken[1:]))):     # f((x = 5, y), z): after z was pushed
             value = getattr(value, "copy", value)
             value.before = self.said(before[2]) + value.before
-        node = Node("CALL", "d" if size == "d" else "w", *[getattr(value, "copy", value) for value, _, _ in reversed(taken)],
+        node = Node("CALL", "r" if line.real else "d" if size == "d" else "w", *[getattr(value, "copy", value) for value, _, _ in reversed(taken)],
                     symbol=None if through else target[1], through=through is not None)
         if through:
             node.kids.append(through)
@@ -2416,6 +2473,13 @@ class Reader:
             if old and not old.taken and not old.again:
                 self.unread(old)
             self.freed(r)
+        if line.real:
+            self.lose(AX)
+            if line.real == "unused":
+                return self.root(node)
+            node.time_made = self.time
+            self.real(node)
+            return None
         web = self.webs.of_def(self.b, self.i, AX)
         self.root(node)
         if self.is_variable(web):
@@ -2425,7 +2489,7 @@ class Reader:
 
     @staticmethod
     def words(node):
-        return (node.value + 1) // 2 if node.kind == "STRUCT" else 1 + (node.size == "d" and not getattr(node, "half", False))
+        return (node.value + 1) // 2 if node.kind == "STRUCT" else reals.BYTES[node.size] // 2 if node.kind == "RARG" else 1 + (node.size == "d" and not getattr(node, "half", False))
 
     do_callf = do_call
 
@@ -2788,9 +2852,9 @@ def table_need(node, leaf=None):
 
 def own_need(node):
     kind, word = node.kind, node.size != "b"
-    if kind in ("VAR", "CONST", "ADDR"):
+    if kind in ("VAR", "CONST", "ADDR", "RCONST", "RDUP"):
         return int(in_frame(node))
-    if kind in ("CALL", "COPY", "STRUCT"):
+    if kind in ("CALL", "COPY", "STRUCT", "FTOL"):
         return 5
     if kind == "OPSET" and node.op in ("SHL", "SHR", "SAR") or kind == "MULSET" \
             or kind in ("IMUL", "IDIV", "DIV", "SHL", "SHR", "SAR"):
@@ -2824,7 +2888,7 @@ def need(node, leaf=0):
 
 
 def need_of_value(node, kids, own, leaf):
-    if node.kind in ("VAR", "CONST"):
+    if node.kind in ("VAR", "CONST", "RCONST", "RDUP"):
         return int(leaf and getattr(node, "stepped", False))
     if node.kind == "ADDR":
         return leaf or own
@@ -2870,11 +2934,14 @@ class About:
         self.nothing = "void"                   # what stands for the parameters when none is seen
 
 
-class Writer:
+class Writer(reals.Ops):
     def __init__(self, reader, codes, variables=None):
         """variables: piece -> its variable; without them each piece is one"""
         self.reader, self.code, self.owners = reader, codes, variables
         self.ops, self.blocks = [None], []
+        self.names = {number: name for name, number in codes.items()}
+        self.literals, self.outer, self.statement = [], None, None          # reals.py
+        self.floating_arguments = self.gives_real = False
         self.vars, self.order = {}, []
         self.scope = None           # the block of the C that is open
         self.char = False           # the function returns a char
@@ -2947,6 +3014,8 @@ class Writer:
     def gen(self, node):
         for said in node.before:
             self.gen(said)
+        if node.size in reals.BYTES or node.kind in reals.KINDS:
+            return self.gen_real(node, node is not self.statement)
         if node.kind == "SWITCH":               # stmtc.c:717, flowblk.c:438
             value = self.gen(node.kids[0])
             self.selector, self.cases = (value, self.high[value] if node.size == "d" else 0), []
@@ -3221,6 +3290,10 @@ class Writer:
         self.ops[left].flags &= ~4
         return result
 
+    def register_word(self, number):
+        self.ops.append(Op(self.code["REG_W"], 0, word1=number, word2=0))
+        return len(self.ops) - 1
+
     def library(self, name, lost):
         place = ("global", ("F_" if self.far_code else "N_") + name + "@")
         self.leaf("CALL_FAR" if self.far_code else "CALL_NEAR", place, lost)
@@ -3264,6 +3337,11 @@ class Writer:
                     self.gen(said)
                 pushes.insert(0, self.push_struct(argument))
                 continue
+            if argument.kind == "RARG":
+                for said in argument.before:
+                    self.gen(said)
+                pushes.insert(0, self.push_real(argument))
+                continue
             if argument.size == "d" and argument.kind == "ADDR":        # an address goes at once (cgcall.c:81)
                 self.new("PUSH_W", 0, self.segment(argument) if in_frame(argument) else self.leaf("ADDR_SEG", self.owner(argument), 0))
                 self.new("PUSH_W", 0, self.leaf("ADDR_OFF", self.owner(argument), argument.offset))
@@ -3292,6 +3370,8 @@ class Writer:
             self.vars[("global", node.symbol)]["call"] = True
         if node.size == "d":
             self.both(result, self.new("FROM_DX"))
+        if node.size == "r":
+            result = self.new("FPU_RESULT")
         if arguments:
             self.constant("ADD_SP", 2 * sum(map(self.reader.words, arguments)))
         return result
@@ -3349,7 +3429,7 @@ class Writer:
             self.next = items[n + 1] if n + 1 < len(items) else comes
             if isinstance(item, Node):
                 self.comes = self.next if isinstance(self.next, Jump) else None
-                self.started = len(self.ops)
+                self.started, self.statement = len(self.ops), item
                 self.gen(item)
             elif isinstance(item, Jump) and item.kind >= CASE:
                 label = self.end if item.target == len(self.reader.blocks) - 1 else self.label_of(item)
@@ -3366,7 +3446,10 @@ class Writer:
                     self.append(self.after)
                     self.after = None
             elif item[0] == "return":
-                if item[1] is not None:
+                if item[1] is not None and (item[1].size in reals.BYTES or item[1].size == "r"):
+                    self.gives_real = True
+                    self.new("FPU_ARG", 0, self.gen(item[1]))
+                elif item[1] is not None:
                     self.char |= item[1].size == "b"
                     value = self.gen(item[1])
                     self.new("TO_AX_DX", 0, value, self.high.get(value, 0) if item[1].size == "d" else 0)
@@ -3407,6 +3490,7 @@ class Writer:
         """a block of the C with its variables (APPEND_SCOPE_ENTER_BLOCK, stmtblk.c:65)"""
         self.scope = Block(1, len(self.ops), scope=self.scope)
         self.append(self.scope)
+        self.outer = self.outer or self.scope
         for variable in scope.variables:
             if variable.temp:                   # LOWER_SWITCH makes it
                 continue
@@ -3478,7 +3562,8 @@ class Writer:
                 entry["offset"] |= op.fields["offset"] != 2
             else:
                 entry["access"] |= 0x20 if op.flags & 4 else 0x40       # MARK_VARIABLE_ACCESS (codenode.c:105)
-                entry["sizes"].add(name[-1])
+                size = name.rpartition("_")[2]
+                entry["sizes"].add(size)
                 entry["offset"] |= bool(op.fields["offset"])
         for op in self.ops[1:]:                 # an address, or something that long is
             name = reverse[op.code]
@@ -3504,7 +3589,20 @@ class Writer:
         for place in self.order:
             entry = self.vars[place]
             variable = entry.get("variable")
-            if variable:
+            if place in (("scratch",), ("strings",)):
+                size = self.reader.frame["scratch"][1] if place[0] == "scratch" else 2
+                self.table.append(("-", "scratch", {2: 3, 4: 7, 8: 10}[size], 100 if "MOV_W" in {self.names[op.code] for op in self.ops[1:]
+                                   if "left" in op.fields and self.ops[op.fields["left"]] and self.ops[op.fields["left"]].fields.get("var") == place} else 68,
+                                   False, entry["scope"]) if place[0] == "scratch" else ("s@", "strings", 5, 100, False, entry["scope"]))
+                continue
+            if variable and variable.real():
+                byte, what = False, "param" if variable.parameter else "local"
+                number, kind = variable.place[1], reals.KIND[variable.real()]
+                name = ("p%d" if number > 0 else "m%d") % abs(number)
+                if name in names:
+                    name += "_%d" % len(names)
+                names.add(name)
+            elif variable:
                 byte = variable.byte
                 if variable.memory and not variable.parameter:
                     byte = variable.size == 1
@@ -3525,15 +3623,17 @@ class Writer:
                     name += "_%d" % len(names)
                 names.add(name)
             else:
-                what, byte = "global", entry["sizes"] == {"B"}
+                what, byte, real = "global", entry["sizes"] == {"B"}, entry["sizes"] & {"FLT", "DBL", "LDBL"}
                 kind = (2 if entry["zx"] else 1) if byte else 6 if entry["zx"] else 5
                 name = "g" + place[1][1:] if place[1][-1] != "@" else place[1]
                 if place[1] == "self":          # the function's own name
                     what, name, kind = "own", "f", 18
                 elif entry.get("call") or place[1] in self.functions:
                     kind = 18
-                elif entry["offset"] or entry.get("far") and entry["access"] & 0x10:
+                elif entry["offset"] or entry.get("far") and entry["access"] & 0x10 or real and len(entry["sizes"]) > 1:
                     kind = 17
+                elif real and not entry["access"] & 0x10:
+                    kind, = (reals.KIND[size.lower()] for size in real)
                 elif entry.get("far"):
                     kind = FAR if entry.get("address") else LONG_KIND
             flags = entry["access"] | {"param": 0x20, "local": 0, "global": 0x24, "own": 0x24}[what]
@@ -3553,7 +3653,7 @@ class Writer:
         for symbol, known in self.prototypes.items():
             if known:
                 self.about.prototypes[self.number["global", symbol]] = known
-        self.about.returns = "char" if self.char else "int"
+        self.about.returns = "double" if self.gives_real else "char" if self.char else "int"
         return self.source()
 
     def prototype(self, symbol, calls, names):
@@ -3565,9 +3665,16 @@ class Writer:
             if least != most or not chars <= own or most != sum(e[1] == "param" for e in self.table):
                 raise Unread("it calls itself with other arguments")
             chars = own
-        if not chars:
+        kinds = {n: reals.NAMES[reals.KIND[names[self.ops[op].code][5:].lower()]] for pushes in calls for n, op in enumerate(pushes)
+                 if names[self.ops[op].code][:5] == "FSTP_"}
+        if symbol != "self" and any(n < len(pushes) and names[self.ops[pushes[n]].code] != "FSTP_" + size for n, one in kinds.items()
+                                    for size in [next(size.upper() for size, k in reals.KIND.items() if reals.NAMES[k] == one)] for pushes in calls):
+            if chars or "float" in kinds.values():
+                raise Unread("the calls of a function do not agree")
             return None
-        if max(chars) >= least:
+        if not chars and "float" not in kinds.values():
+            return None
+        if max([*chars, *(n for n, kind in kinds.items() if kind == "float")]) >= least:
             raise Unread("the calls of a function do not agree")
         for pushes in calls:
             for n in chars:
@@ -3580,10 +3687,10 @@ class Writer:
         whole = {n: -self.ops[op].fields["low"] & 0xFFFF for pushes in calls for n, op in enumerate(pushes) if "low" in self.ops[op].fields}
         far = {n for pushes in calls for n, op in enumerate(pushes) if n not in whole and self.ops[op].fields["left"] in self.high}
         pair = "char far *" if self.large else "long"
-        return [f"struct s{whole[n]}" if n in whole else "char" if n in chars else pair if n in far else "int" for n in range(least)] + ["..."] * (least != most)
+        return [f"struct s{whole[n]}" if n in whole else "char" if n in chars else kinds[n] if n in kinds else pair if n in far else "int" for n in range(least)] + ["..."] * (least != most)
 
     def source(self):
-        types = {1: "char", 2: "unsigned char", 5: "int", 6: "unsigned", LONG_KIND: "long", FAR: "char far *"}
+        types = {1: "char", 2: "unsigned char", 5: "int", 6: "unsigned", LONG_KIND: "long", FAR: "char far *", **reals.NAMES}
         lines, body, parameters, inside = [], [], [], {}
         sizes = {-op.fields["low"] & 0xFFFF for op in self.ops[1:] if op.code == self.code["CALLEE_POPPED"] and op.fields["low"] != 8}
         sizes |= {self.about.sizes[n] for n, entry in enumerate(self.table, 1) if entry[1] == "param" and n in self.about.sizes}
@@ -3598,6 +3705,14 @@ class Writer:
                 inside.setdefault(id(scope), []).append(declared + ";")
             elif what == "own":
                 body.append(f"    f({', '.join('0' for entry in self.table if entry[1] == 'param')});")
+            elif what == "scratch":
+                continue
+            elif what == "strings":             # a constant that no instruction has, for the front end to make the strings
+                lines += ["extern double DC;"]
+                body.append("    DC = 0.1;")
+            elif name[2:] == "ftol@":
+                lines += ["extern double DD;", "extern long LL;"]
+                body.append("    LL = DD;")
             elif name[2:] == "scopy@":          # the front end knows it once it has been used
                 lines += ["extern struct S { char c[3]; } SC;"]
                 body.append("    SC = SC;")
@@ -3640,7 +3755,7 @@ class Writer:
         lowered = any(block.kind == 4 for block in self.blocks)
         out = [f"state {'O' if lowered else self.reader.frame['point']} version=1", "function f",
                f"global ops={len(self.ops) - 1} return_label={len(self.blocks)} outer_scope=1 used_regs=0 "
-               "claimed_regs=0 params_address=0"]
+               "claimed_regs=0 params_address=0" + " float_args=1" * self.floating_arguments]
         inner, entries = {}, 0
         for block in self.blocks:
             if block.kind == 1:
@@ -3670,8 +3785,12 @@ class Writer:
         out += [f"case {n} block={b} value={value & 0xFFFF} high={value >> 16 & 0xFFFF} target={target}" for n, (b, value, target) in enumerate(cases, 1)]
         for n, (name, what, kind, flags, byte, scope) in enumerate(self.table, 1):
             out.append(f"var {n} name={name} scope={number[id(scope)]} type_kind={kind} register=0 preferred=255 "
-                       f"symbol_kind={ {'param': 6, 'local': 5, 'global': 2, 'own': 1}[what]} flags={flags} offset=0 uses=0 "
+                       f"symbol_kind={ {'param': 6, 'local': 5, 'global': 2, 'own': 1, 'scratch': 5, 'strings': 3}[what]} flags={flags} offset=0 uses={int(what == 'scratch')} "
                        "es_weight=0 index_weight=0 shift_uses=0 stamp=0 excluded=0")
+        at = 0
+        for n, value in enumerate(self.literals, 1):
+            out.append(f"const {n} offset={at} bytes=" + ":".join(value[k:k + 2] for k in range(0, len(value), 2)))
+            at += len(value) // 2
         for n, op in enumerate(self.ops[1:], 1):
             fields = dict(op.fields)
             if "var" in fields:
@@ -3750,6 +3869,8 @@ class Function:
         for item in items:
             if isinstance(item, tuple) and item[0] == "block":
                 labels = labels_at(item[1], self.jumps, last)
+                if not labels and item[1] and any(line.ended for line in reader.blocks[item[1] - 1][-1:]):
+                    labels = [("end", item[1])]     # nobody comes to it: it is where the v++ of a for is, or what is after a loop
                 between = None
                 if len(item) > 3:               # something without code, that the ifs or a loop go to
                     kind = "do" if any(key[0] == "do" for key in labels) else "if"
@@ -3793,7 +3914,7 @@ class Function:
         for item, n, which in self.tally:
             counts[n][which] += weight[item] if which < 2 else 1
         for n, piece in enumerate(self.pieces):
-            piece.uses, piece.index, piece.shifts = counts.get(n, (3 * weight[piece.temp - 1] if piece.temp else int(piece.memory), 0, 0))
+            piece.uses, piece.index, piece.shifts = counts.get(n, (3 * weight[piece.temp - 1] if 0 < piece.temp <= len(weight) else int(piece.memory), 0, 0))
         return tuple((piece.uses, piece.index) for piece in self.pieces)
 
     def number(self):
@@ -3914,7 +4035,7 @@ class Function:
             bp = start
             for kid in kids:
                 passed.setdefault(bp, set()).add(kid.size)
-                bp += 4 if kid.size == "d" else 2
+                bp += 2 * self.reader.words(kid)
         chars = {bp for bp, sizes in passed.items() if "b" in sizes}
         loads = {find((0, i, register.home)): (register, bp) for i, (register, bp) in self.reader.loads.items()}
         groups = {}
@@ -3927,6 +4048,8 @@ class Function:
                 byte = register.size == "b"
             elif any(node.set and node.size == "b" for node in nodes):
                 byte = True
+            elif any(node.size in reals.BYTES for node in nodes):
+                byte = False
             else:                               # a word may be read as a byte: it does not say
                 byte = False if any(node.size in "wd" for node in nodes) else True if bp in chars else None
             groups.setdefault(place, []).append([min(n for n, _ in uses), max(n for n, _ in uses), byte, bp, nodes])
@@ -3954,6 +4077,11 @@ class Function:
                 pieces.append(choose.Piece(place, lo, hi, byte, bp))
                 if any(node.size == "d" for node in nodes) or place[0] == "frame" and passed.get(place[1]) == {"d"}:
                     pieces[-1].memory, pieces[-1].exact, pieces[-1].least, pieces[-1].alone = True, 4, 4, "d"
+                whole = {node.size for node in nodes} & set(reals.BYTES) or place[0] == "frame" and passed.get(place[1], set()) & set(reals.BYTES)
+                if whole:
+                    size = max(whole, key=reals.BYTES.get)
+                    pieces[-1].memory, pieces[-1].alone = True, size if len({node.size for node in nodes}) < 2 else None
+                    pieces[-1].exact = pieces[-1].least = reals.BYTES[size]
                 pieces[-1].narrow = any(node.size == "b" for node in nodes)
                 pieces[-1].word = not pieces[-1].exact and any(node.set for node in nodes)
         for n, item in enumerate(self.flat):    # the variable that a switch looks for in a table (switch.c:136)
@@ -3962,6 +4090,9 @@ class Function:
                 pieces[-1].temp = n + 1
                 if item.size == "d":
                     pieces[-1].memory, pieces[-1].exact, pieces[-1].least, pieces[-1].alone = True, 4, 4, "d"
+        for number, (place, count) in enumerate(reals_temps(self.reader.frame)):        # the 8087's: after all the others of the function's block
+            pieces.append(choose.Piece(("frame", place), 0, len(self.flat) - 1, False, 0))
+            pieces[-1].temp, pieces[-1].memory, pieces[-1].exact, pieces[-1].least = 30000 + number, True, count, count
         objects = {}
         for n, item in enumerate(self.flat):
             for node in nodes_of(item):
@@ -3976,7 +4107,7 @@ class Function:
             pieces[-1].alone = "".join(sizes) if alone else None
             whole = getattr(self.reader.blocks, "extent", {}).get(base, 1)      # a struct that starts with a far pointer has more
             pieces[-1].exact = self.reader.frame["known"].get(base, 0) if whole <= 4 else 0
-            most = max((offset + {"b": 1, "w": 2, "d": 4}[size] for offset, size in parts), default=1)
+            most = max((offset + reals.bytes_of(size) for offset, size in parts), default=1)
             most = max(most, whole if whole > 4 else 0)
             pieces[-1].least = min(most, -base) if base < 0 else most       # beyond BP is a[2] of int a[2]
             self.numbers += [(node, len(pieces) - 1) for _, node in uses]
@@ -4214,17 +4345,9 @@ OBJECTS = 20000                                 # how many of them for a way to 
 FEW = 4000                                      # and for a first look at each reading
 
 
-def no_floating(listing):
-    """the 8087 is in the states and in the listings, and nothing here undoes it yet"""
-    for line in listing.splitlines():
-        if line.startswith("  ") and visible.floating(line.split()[0]):
-            raise Unread(f"floating point is not undone: {line.strip()}")
-
-
 def asked_for(listing, options):
     """With -k- a function that has no use for BP has none, unless it has locals or parameters (frame.c:180).  So one that sets it up
     and shows neither has a parameter that it does not use: `made` in the frame says it"""
-    no_floating(listing)
     return listing.replace("frame bp=1 ", "frame bp=1 made=1 ", 1) if "-k-" in options else listing
 
 
@@ -4248,7 +4371,6 @@ def answer(text, codes, matches=None, optimized=False, data=None, check=None, se
     for one in [text] if isinstance(text, str) else text:
         if lines > LINES:
             break
-        no_floating(one)
         texts.append(one)
         lines += len(one.splitlines())
     # for all the texts together
@@ -4401,7 +4523,7 @@ if __name__ == "__main__":
     options = [option for option in sys.argv[1:] if option != "--code"]
     if any(not option.startswith("-") for option in options):
         sys.exit(__doc__)
-    others = [option for option in options if option not in ("-ms", "-mm", "-mc", "-ml", "-c", "-O", "-N", "-G", "-Z", "-k-")]
+    others = [option for option in options if option not in ("-ms", "-mm", "-mc", "-ml", "-c", "-O", "-N", "-G", "-Z", "-k-", "-f87", "-f287")]
     fast, known = "-G" in options, "-Z" in options
     if others:
         sys.exit(f"undo.py: not known with {' '.join(others)} (registers.md)")

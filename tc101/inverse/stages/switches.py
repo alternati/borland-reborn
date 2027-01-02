@@ -107,7 +107,9 @@ def size_of(line):
     if line.jump:
         return 3 if line.name == "jmp" else 2
     places = [operand for operand in (one, two) if hasattr(operand, "registers")]
-    size = 2
+    if line.name in ("fwait", "sahf"):
+        return 2 if line.name == "fwait" else 1
+    size = 2 + (line.name[0] == "f")            # one of the 8087 waits by itself (emitinsn.c:307)
     for place in places:
         size += 2 if place.symbol or not place.registers else 0 if not place.place and place.registers != ("bp",) else 1 if -128 <= signed(place.place & 0xffff) < 128 else 2
         size += bool(place.segment)

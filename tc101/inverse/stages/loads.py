@@ -21,6 +21,7 @@ HOMES = {"al": "ax", "ah": "ax", "bl": "bx", "bh": "bx", "cl": "cx", "ch": "cx",
 WORDS = ("ax", "bx", "cx", "dx")
 VARIABLES = ("si", "di")
 JUMPS = {"loop", "jmp", "jl", "jg", "jb", "ja", "jle", "jge", "jbe", "jae", "je", "jne"}
+READERS = ("fld", "fild", "fadd", "fsub", "fsubr", "fmul", "fdiv", "fdivr", "fcomp")      # of the 8087: they only read memory
 # what became of a value: nobody has read it; only stored, x = e; stored, and then came another statement; used
 FRESH, STORED, OLD, SPENT = range(4)
 
@@ -29,7 +30,7 @@ class Line:
     def __init__(self, text):
         self.text = text
         self.name, _, rest = text.strip().partition(" ")
-        self.operands = rest.split(", ") if rest and self.name != ";" else []
+        self.operands = rest.split(", ") if rest and self.name != ";" and rest[0] != ";" else []
         self.kind, _, self.size = self.name.replace("callf", "call").partition("_")
         self.given = True           # it was in the code
         self.half = False           # LES of which only the MOV of the low word was in the code
@@ -55,7 +56,7 @@ def variable(place):
 
 def compares(line):
     """changes nothing: `or ax, ax` is a comparison with 0"""
-    return line.kind in ("cmp", "test", "push", "unused") or line.kind == "or" and line.operands[0] == line.operands[1]
+    return line.kind in ("cmp", "test", "push", "unused", *READERS) or line.kind == "or" and line.operands[0] == line.operands[1]
 
 
 def once(what):
@@ -84,8 +85,10 @@ def reads(line):
         return out
     if kind == "mov" and operands[0][1] == "h":
         return [home(operands[0])]                          # the byte below becomes a word
-    if kind in ("cbw", "cwd"):
+    if kind in ("cbw", "cwd", "sahf"):
         return ["ax"]
+    if kind == "fstsw":
+        return out
     if kind in ("imul", "idiv", "div"):
         out.append("ax")
         if line.size == "w" and kind != "imul":

@@ -1,6 +1,6 @@
 """From an object file with several functions and their data to one C file that TCC compiles into the same object.
 
-    python3 wholefile.py -ms [-O] [-N] [-G] [-Z] [-k-] T.OBJ      (or -mm, -mc, -ml) the C goes to stdout
+    python3 wholefile.py -ms [-O] [-N] [-G] [-Z] [-k-] [-f87] T.OBJ      (or -mm, -mc, -ml, and -f287) the C goes to stdout
 
 It ends with 0 only when TCC makes the same object of that C: the code, the data, the publics, the externals and the fixups.
 An external that the object names and no fixup uses can be missing, and stderr names it: -O leaves it behind with no code.  Not so
@@ -141,6 +141,20 @@ class Places:
         for segment, word, _ in seen:
             self.places.setdefault(segment, set()).add(word)
 
+    def behind(self, name):
+        """the strings that nothing uses of a function, by where they go: [before all it has], {a string: behind it}.  What is behind a
+        constant goes with the string before that"""
+        waiting, behind, last = list(self.leading.get(name, ())), dict(self.left), None
+        rank = list(self.ob.funcs).index(name)
+        for place in sorted(place for place in self.left if self.users[place] and min(self.users[place]) == rank):
+            if place not in self.numbers:
+                last = place
+            elif last is None:
+                waiting += self.left[place]
+            else:
+                behind[last] = behind[last] + self.left[place]
+        return waiting, behind
+
     def named(self, segment, word):
         """(the public, how far) or None.  Behind a float or a double it is not of that one: with its address taken, TCC would have the
         object name __turboFloat (objsyms.c:454)"""
@@ -180,7 +194,8 @@ def split(text):
 class Pieces:
     """the C of one function as Result.parts: its first line, its body, and the type that every name has in it"""
     def __init__(self, source, name, told, cgen, ob, shown, others, places):
-        self.cgen, self.ob, self.shown, self.left, self.structs, self.read = cgen, ob, shown, places.left, {}, {}
+        self.cgen, self.ob, self.shown, self.structs, self.read = cgen, ob, shown, {}, {}
+        waiting, self.left = places.behind(name)
         lines = source.rstrip("\n").split("\n")
         start = lines.index("{")
         self.says = {int(key[1:]): what for key, what in told.items()}
@@ -205,11 +220,11 @@ class Pieces:
             "structs": list(self.structs.values()), "dos": [], "fp": False, "mk_fp": False, "old": [], "padded": False, "inits": [],
             "unsaid": [], "mods": "", "heads": [], "capitals": [], "lib": {}, "vars": variables, "calls": calls,
             "sig": self.renamed(head), "ret": self.type(kind), "args": arguments,
-            "body": [self.renamed(line) for line in body[:count]], "lines": self.with_strings(body[count:], places.leading.get(name, ()), places.where)}
+            "body": [self.renamed(line) for line in body[:count]], "lines": self.with_strings(body[count:], waiting, places.where)}
 
     @staticmethod
     def declares(line):
-        return re.match(r"    (register |struct s\d+ |(unsigned )?(char|int|long)\b|unsigned )", line) is not None
+        return re.match(r"    (register |struct s\d+ |(unsigned )?(char|int|long)\b|unsigned |float |double )", line) is not None
 
     def symbol(self, number):
         """(the name in the file, the object's name for it, how far)"""
@@ -259,12 +274,13 @@ class Pieces:
     def declared(self, text):
         """(name, type) of a declaration without its `;`"""
         T, cgen = self.cgen.T, self.cgen
-        found = re.fullmatch(r"(?:register )?(struct s\d+|unsigned char|unsigned long|unsigned|char|int|long)\b ?(.*)", text)
+        found = re.fullmatch(r"(?:register )?(struct s\d+|unsigned char|unsigned long|unsigned|char|int|long double|long|float|double)\b ?(.*)", text)
         if not found:
             raise NoType(text)
         kind, rest = found.groups()
         t = T("struct", st=self.structs[kind[7:]]) if kind[:6] == "struct" else {
-            "char": cgen.CHAR, "unsigned char": cgen.UCHAR, "int": cgen.INT, "unsigned": cgen.UINT, "long": cgen.LONG, "unsigned long": cgen.ULONG}[kind]
+            "char": cgen.CHAR, "unsigned char": cgen.UCHAR, "int": cgen.INT, "unsigned": cgen.UINT, "long": cgen.LONG, "unsigned long": cgen.ULONG,
+            "float": cgen.FLOATS[4], "double": cgen.FLOATS[8], "long double": cgen.FLOATS[10]}[kind]
         pointer = re.fullmatch(r"(?:\((far |near )?\*(\S+?)\)\[(\d+)\]|(far |near )?\* ?(\S+))", rest)
         if pointer:
             far = (pointer[1] or pointer[4] or "") == "far "
@@ -506,6 +522,17 @@ class WholeFile:
             why = f"not known here: {type(error).__name__} {error}"
         return Result("INCOMPLETE", "", None, [why]), why
 
+    def with_address(self, way, results):
+        """the object names __turboFloat, and nothing in the C has TCC do so"""
+        for name in results:
+            other = addressed(results[name])
+            if other:
+                text = self.whole(self.ob, self.options, results={**results, name: other}).text
+                why, unused = self.compared(text)
+                if not why and TURBO not in unused:
+                    way.text, way.unused = text, unused
+                    return
+
     def attempt(self, places, hands):
         """a Way; hands {function: which of HANDS is asked first}; no places: it is tools/whole.py alone"""
         way, results = Way(), {}
@@ -538,6 +565,8 @@ class WholeFile:
             if way.why and not self.compared(without_prototypes(way.text))[0]:
                 way.text = without_prototypes(way.text)
                 way.why, way.unused = self.compared(way.text)
+            if not way.why and TURBO in way.unused:
+                self.with_address(way, results)
         way.odd = [name for name, how in file.funcs.items() if how[0] != "EXACT" and not way.done[name]] if way.why else []
         if way.why:
             way.why += [f"{name}: {file.funcs[name][1]}" for name in way.odd] + file.diffs
@@ -545,6 +574,17 @@ class WholeFile:
             way.why = [f"only {TURBO} is missing: TCC does not name it for this C, and the program would be linked another way"]
         way.good = not way.why
         return way
+
+
+def addressed(result):
+    """the function with `&x;`, x as if it were a float: no code, and TCC names __turboFloat (cgexpr.c:463).  The code does not say whose
+    address it was.  None if it has no variable of the file"""
+    name = next((one[0] for one in result.parts["vars"] if one[0]), None) if result.parts else None
+    if not name:
+        return None
+    more = Result(result.verdict, result.text, {**result.parts, "lines": [f"    &*(float *)&{name};", *result.parts["lines"]]})
+    more.names = result.names
+    return more
 
 
 def without_prototypes(text):
@@ -592,7 +632,7 @@ def with_tools(words, code):
 def main():
     *options, path = sys.argv[1:] or [""]
     if len(options) != len(set(options)) or path.startswith("-") or not path or \
-            [o for o in options if o not in ("-O", "-N", "-G", "-Z", "-k-")] not in (["-ms"], ["-mm"], ["-mc"], ["-ml"]):
+            [o for o in options if o not in ("-O", "-N", "-G", "-Z", "-k-", "-f87", "-f287")] not in (["-ms"], ["-mm"], ["-mc"], ["-ml"]):
         sys.exit(__doc__)
     with_tools("wholefile.py: tools/ needs iced-x86", 1)
     try:

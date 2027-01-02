@@ -89,24 +89,26 @@ void h(char *s) { say("third"); if (*s == "/"[0]) say(s); c = "x"[0]; say("last"
     "nothing but data": 'char a[2] = {3}; char *b = "xx"; int c[6]; extern int d; int *e = &c[2], *f = &d;',
 }
 BOTH = {                                        # {name: (the C, the functions that decomp.py does not do; "sub_", the static ones)}
-    "constants among the strings": ("""extern double d, e; extern int g, k(char *); extern void gone(char *); double rate = 0.25; static char name[12] = "abc"; int n;
-int first(int x) { k("one"); d = e * 2.5; return 1; k("never"); }
+    "constants among the strings": ("""struct F { unsigned a : 3, b : 5; }; extern struct F bf; extern double d, e; extern int g, k(char *); extern void gone(char *); double rate = 0.25; static char name[12] = "abc"; int n;
+int first(int x) { k("one"); bf.a = x; d = e * 2.5; return 1; k("never"); }
 int second(int x) { if (x > n) return k("two"); return k(name); }
-void third(float x) { if (x < 0.1) k("low"); d = d * 3.5 + rate; }
+int fourth(void) { d = e * 4.5; return 4; k("nobody"); }
+void third(float x) { if (x < 0.1) k("low"); bf.a = n; d = d * 3.5 + rate; }
 int last(void) { return first(2) + k("last"); }
 """, {"_first", "_third"}),
-    "a constant and no string": ("""struct N { char *name; int val; char kind; unsigned char lev; struct N *next, *up; int tab[4]; long size; unsigned long crc; int (*fn)(int); char id[6]; };
+    "a constant and no string": ("""struct F { unsigned a : 3, b : 5; }; extern struct F bf;
+struct N { char *name; int val; char kind; unsigned char lev; struct N *next, *up; int tab[4]; long size; unsigned long crc; int (*fn)(int); char id[6]; };
 struct B { char *ptr; int left; unsigned char flags; long pos; unsigned bits; }; struct P { double x, y; float w; int n; struct P *nx; };
 struct V { int tag; union { double d; char *s; int i; struct N *p; } v; }; extern struct V *top, vt[]; extern struct N *list, tree[]; extern struct P *pp; extern int h; extern unsigned u;
 float f0; char text[60] = "gugu vidorba!"; char buf[40]; char c1; static unsigned char b1; double d0; static struct N *cur = 0; struct B in = {buf, 4};
 int n1; struct B *out; static int t[4] = {1, 2, 3, 4};
 struct N *second(unsigned char, char *); static double last(float, int);
 int first(void) { switch (t[h + 1]) { } }
-struct N *second(unsigned char a, char *p) { d0 = last(f0, 3); if (a != 'Z') put(b1, (&in)); else return 0; }
+struct N *second(unsigned char a, char *p) { d0 = last(f0, 3); bf.a = a; if (a != 'Z') put(b1, (&in)); else return 0; }
 struct N *third(void) { int *v; return cur; if (!(&tree[h])->lev || (out->pos & 1) != 0) (*(&tree[h])->fn)(b1); return 0; }
 static double last(float p, int x) {
     char *v; char line[8];
-    v = v;
+    v = v; bf.a = x;
     do { top->v.d -= pp->y; *v++ = '9'; if (t[x] == out->bits) break; } while (k2(u, x) < 0);
     if (f0 >= 0) { shw(text, f0); } else cur->name = line;
     return 100.0;
@@ -228,8 +230,8 @@ def main():
     for options in (["-ms"], ["-ms", "-O"]):
         count += 1
         code, text, error = run(made(library, TURBO, options), options)
-        if not code or "only __turboFloat is missing" not in error.split("\n")[-2] or error.count("\n") != 2:
-            wrong.append(f"an object that is the same but for __turboFloat: {code} {error}")
+        if code or "*(float *)&" not in text or b"__turboFloat" not in library.compile(text.encode(), options, dump=False).obj:
+            wrong.append(f"an object that names __turboFloat and has no floating point: {code} {error}")
     wrong += slow(made(library, SLOW, ["-ms"]), library)
     count += 2
     print(f"filetest: {count - len(wrong)} of {count}")

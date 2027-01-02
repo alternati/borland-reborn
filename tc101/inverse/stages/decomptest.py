@@ -342,6 +342,8 @@ def main():
     every += [(name, WALK_NAMES + text, options.split()) for options in ("-ms -O", "-ms -G -O -Z", "-ml -O") for name, text in WALKS.items()]
     every += [(name, FAR_NAMES + text, options.split()) for options in ("-ml", "-ml -O", "-ms -O", "-mc -O") for name, text in HALVES.items()]
     every += [(name, CHAIN_NAMES + text, ["-ms", "-O"]) for name, text in CHAINS.items()]
+    every += [(name, undotest.REAL_NAMES + text, options.split()) for options in ("-ms", "-ms -O", "-mc -O", "-ml -O -f87", "-ms -O -f287")
+              for name, text in undotest.REALS.items()]
     given = {}
     for name, text, options in every:
         name += " " + " ".join(options)

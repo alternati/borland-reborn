@@ -261,6 +261,36 @@ Three things look like something else:
 - Statements before the first case are never run, but a `break` there leaves its jump.
 - With `-O` a `return` or a `break` right after a case leaves nothing, and the case goes far out of the braces. It is written again: `case 0: return;`.
 
+## Floating point
+
+The 8087 has a stack of its own, and the allocator keeps every floating value there. So each instruction says which value it takes, the last one or the one below it, and `reals.py` follows
+that stack as the rest follows the registers. Before that it joins the instructions that one op gives:
+
+| In the code | What it was | Where |
+|---|---|---|
+| `mov [T],ax`, `fild_w [T]` | an `int` made a `double`. T is one temporary of the function; with two words it is a `long` or an `unsigned` | cgoper.c:391 |
+| `fcomp`, `fstsw`, `fwait`, `mov ax`, `sahf` and a jump | a comparison; with `-f287`, `fstsw ax`. After `fcompp` the jump is the other way round | `REMAP_JUMP_KIND`, saveregs.c:101 |
+| `add sp,-8`, `fstp_dbl [bp-n]`, `fwait` | an argument | `PUSH_FLOAT_ARGUMENT`, saveregs.c:244 |
+| `call N_FTOL@` | an `int` or a `long` made of a floating value | |
+| `fstp_ldbl [bp-n]`, and later `fld_ldbl [bp-n]` | a value that waits in the frame while a function is called, and no variable | `SPILL_EVAL_STACK_TO_TEMPS`, saveregs.c |
+
+Nothing in a call says that it gives a floating value. It does when the instructions behind it need one more on the stack than there is.
+
+What the bytes say, and how the C has it:
+
+- **Constants.** TCC writes a constant as a `float` when nothing is lost, and if not as a `double`; 0 and 1 have instructions of their own (`EMIT_FLOAT_CONSTANT`, saveregs.c:264). So 0.1 read as a `float`
+  is `(float)0.1`, and a `double` in memory that is exactly a `float`, like 2.5, is no constant: it is a `static double` with that value.
+- **Which operand was first** shows in the reversed instructions, `fsubr` and `fdivr` (`GEN_FPU_BINARY_OP`, saveregs.c:201). `*p -= y` makes y first, and `x -= y` of a variable does not (`EXPAND_COMPOUND_ASSIGN`, exprmake.c:195).
+- **A written `(double)` and the one C puts by itself** are not the same beside a `float`: in `m / n`, a `float` and an `int`, n is made a `float` (`USUAL_ARITHMETIC_CONVERSIONS`, convert.c:268) and is read first, and in `m / (double)n` m is made
+  a `double` too and goes first. Everywhere else the bytes are the same, and the C leaves the cast out.
+- **`fwait`** is not where the store was. TCC keeps it until an instruction uses memory or SP (emitinsn.c:307), or until the block ends (emitblk.c:390). So one in front of an instruction that uses only registers
+  says that a block ended there, as before the `i++` of a `for`. `fromcode.py` writes each one next to its store and marks those ends.
+- **What the C cannot say** is left out, because the bytes are the same without it: `(int)(float)d` and `(int)d`.
+
+The passes of `-O` treat these instructions as the others: equal ends are joined with the value on the stack (`tails.py`), and a load of BX is dropped between two of them (`loads.py`).
+
+Not read: a file compiled with `-ff-`, which stores and loads values again that are still on the stack; `possible.py` does not know these ops, so nothing checks such a state but the compile itself.
+
 ## Structs by value
 
 One of 1, 2 or 4 bytes goes in registers, as a `char`, an `int` or a `long` does, and comes out as one. But its address needs fewer registers than that of a `long`
@@ -464,6 +494,6 @@ program that starts from the state alone cannot know them:
 These functions never touch, so nothing is known about it:
 
 - `cgoper.c`: huge pointers, `far` and `near` written in the C, a struct that is given its value where it is declared, pseudo-registers;
-- `cgexpr.c`: `float` and `double` (8087 code), bit-fields, a `?:` without a value (`c ? v0() : v1()`, of two `void` functions: refused);
+- `cgexpr.c`: bit-fields, a `?:` without a value (`c ? v0() : v1()`, of two `void` functions: refused);
 - `cgcall.c`: `pascal`;
 - strings, `static`, and the huge and tiny models.

@@ -73,6 +73,8 @@ class Longs:
             if kind in ("LMUL", "LSHL", "LSAR", "LSHR"):
                 uses |= {AX, DX, CX} | ({BX} if kind == "LMUL" else set())
             return uses, {AX, DX, BX, CX}
+        if name in ("fcomp", "fcompp"):
+            return uses, {AX}
         if line.jump:
             return uses, defs
         if name == "les":
@@ -91,7 +93,7 @@ class Longs:
         uses |= {home for home in homes if home is not None}
         if name == "xchg":
             defs |= set(homes)
-        elif name not in ("cmp", "test", "push") and homes and homes[0] is not None:
+        elif name not in ("cmp", "test", "push", "rint") and homes and homes[0] is not None:
             defs.add(homes[0])
         return uses, defs
 
@@ -135,6 +137,8 @@ class Longs:
             for i, line in enumerate(block):
                 if line.name == "push":
                     waiting.append((b, i))
+                elif line.name == "rpush":
+                    waiting += [(b, i)] * {"flt": 2, "dbl": 4, "ldbl": 5}[line.size]
                 elif line.name == "pop" and waiting and (b, i) not in cleaned:
                     self.pushed[b, i] = waiting.pop()
                 elif line.name == "add" and getattr(line.operands[0], "number", None) == 11:

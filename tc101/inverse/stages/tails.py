@@ -19,6 +19,9 @@ from loads import LED, VARIABLES, WORDS, Line, Webs, home, inside, is_number, ju
 from longs import THREE
 
 TAIL = "  ; tail"
+AFTER = ("fwait", "fstsw", "sahf")                  # of the 8087: these end what the one before them started
+POPPING = ("faddp", "fsubp", "fsubrp", "fmulp", "fdivp", "fdivrp", "fcompp")
+TAKING = ("fst", "fstp", "fistp", "fcomp", "fchs", "fadd", "fsub", "fsubr", "fmul", "fdiv", "fdivr")
 JOINED = "  ; joined"                               # here the arms of a ?: came together
 COPIES = 200
 # the answers of Tail.chosen that are taken for two statements: all that may be, fewer, only the sure ones
@@ -75,7 +78,7 @@ def stacks(blocks):
             for stack in list(into[b]):
                 for i, line in enumerate(blocks[b]):
                     more = moved(line)
-                    stack = (*stack, (b, i)) if more > 0 else stack[:max(0, len(stack) + more)]
+                    stack = (*stack, *[(b, i)] * more) if more > 0 else stack[:max(0, len(stack) + more)]
                 out[b].add(stack)
                 after = [int(blocks[b][-1].operands[0]) - 1] if blocks[b] and blocks[b][-1].jump else []
                 if b + 1 < len(blocks) and leaves(blocks[b]) is None:
@@ -129,12 +132,37 @@ def as_variables(blocks, webs):
     return webs.as_variables
 
 
+def for_fild(line, after):
+    """a word goes to the temporary for FILD, which comes next (cgoper.c:391)"""
+    return after.kind == "fild" and line.kind == "mov" and line.operands[0].split("-")[0] == after.operands[0].split("-")[0] == "[bp"
+
+
+def floating(lines):
+    """Of these lines, how many values they want that were on the stack of the 8087 before them, and for each line how many are there then.
+    What a call gives there is its own"""
+    wanted, now, out = 0, 0, []
+    for line in lines:
+        kind = line.kind
+        takes = 2 if kind in POPPING else 1 if kind in TAKING else 0
+        if kind == "call" and not now and not wanted:
+            now = None
+        if now is None and takes:
+            now = takes
+        if takes:
+            wanted, now = wanted + max(0, takes - now), max(0, now - takes)
+        if takes and kind not in ("fstp", "fistp", "fcomp", "fcompp") or kind in ("fld", "fild", "fldz", "fld1"):
+            now = (now or 0) + 1
+        out.append(now or 0)
+    return wanted, out
+
+
 class Tail:
     """a block that others jump to, and what comes to it half done"""
     def __init__(self, blocks, webs, into, lasting, t, users):
         self.blocks, self.webs, self.t, self.users = blocks, webs, t, users
         self.stacks, self.ends, self.stepped = into[t], False, False
         self.falls = t > 0 and leaves(blocks[t - 1]) is None
+        self.real = floating(blocks[t])[0]          # the values that wait for it in the 8087
         self.asked = any(conditional(block) and int(block[-1].operands[0]) - 1 == t for block in blocks)
         # the registers with a value from several places; the variables are no matter of this pass.  What is half done was
         # made at the end of the blocks that come here; if it is older it is a variable
@@ -151,11 +179,12 @@ class Tail:
         block = self.blocks[self.t]
         least = next((n + 1 for n, line in enumerate(block) if line.kind != ";" and not line.jump), len(block) + 1)
         depth = max(map(len, self.stacks), default=0)
+        reals = [self.real, *floating(block)[1]]
         whole = len(block) - bool(block and block[-1].jump)
         for k in range(whole + 1):
             if k:
                 depth = max(0, depth + moved(block[k - 1]))
-            if k < least or depth or k == whole and conditional(block):
+            if k < least or depth or reals[k] or k < len(block) and (block[k].name in AFTER or k and for_fild(block[k - 1], block[k])) or k > 1 and block[k - 2].name == "fstsw" or k == whole and conditional(block):
                 continue
             if not any(self.waits(r, n) for r, n in self.later(k)):
                 self.ends = True                    # a statement does
@@ -484,6 +513,14 @@ def wanted(blocks, arms, empty, webs, turns, names):
         elif next((line.kind for line in blocks[t] if line.kind != ";"), None) in ("adc", "sbb", "rcl", "rcr"):
             users, stays = [[b] for b in tail.users], tail.falls    # the high word of a long: what its low word left waits in the carry
             users = users[not stays:]
+        elif blocks[t][0].name in AFTER or any(for_fild(line, blocks[t][0]) for b in (*tail.users, t - 1) for line in
+                                                [line for line in blocks[b] if not line.jump][-1:]):
+            stays = True                            # it is of the statement before it, in each of those who come here
+        elif tail.real and turns.ask(("value", names[t]), None in STATEMENTS[arms], 0):
+            stays = not tail.falls                  # x = a; in one arm and x = b; in the other, or a ?:
+            users = users[stays and not tail.asked:]
+        elif tail.real:
+            continue
         elif tail.values and len(of_each := apart(blocks, t, tail.users, tail.falls, arms == 1)) > 1 and turns.ask(("apart", names[t]), True, 1):
             here = of_each.pop() if tail.falls else []  # several ?: that meet: each of them has its own place, and those who come there
             users, stays = of_each, True

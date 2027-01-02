@@ -11,6 +11,7 @@ The code text has the bytes and nothing with a name:
     fixup 9 57 86 s1            place in the code, the fixup's own fields as in the object, the symbol
                                 (and the displacement, when the fixup has one)
     fixup 17 49 84 self         the same, when the target is no symbol but the segment of the code itself
+    real s2 0000203f            a floating constant: the bytes that are at the symbol, in the order of the file
 
 A `switch` with a table has the second kind: for the address of the table in the instruction, `jmp cs:[bx+T]` or
 `mov bx,offset T`, and for each label in it.  In the object they are of the target method 0, a segment, with its number 1
@@ -37,6 +38,7 @@ import re
 import sys
 from pathlib import Path
 
+import reals
 import visible
 
 CONDITIONS = {0x2: "jb", 0x3: "jae", 0x4: "je", 0x5: "jne", 0x6: "jbe", 0x7: "ja", 0xC: "jl", 0xD: "jge", 0xE: "jle", 0xF: "jg"}
@@ -146,7 +148,7 @@ def publics_of(obj, of=1):
 
 def calls_of(code, fixups):
     """[(where the word is, where it goes)] of the near calls of a function that have no fixup"""
-    known = {at: (0, "self" if how & 0xB == 0 and number == 1 else "", 0, {2: "seg", 3: "far"}.get(where & 0xF), False)
+    known = {at: (0, "self" if how & 0xB == 0 and number == 1 else number if number in EMULATOR else "", 0, {2: "seg", 3: "far"}.get(where & 0xF), False)
              for at, where, how, number, *_ in fixups}
     reader, out, end = Code(code, known), [], min([*tables_of(code, known), len(code)])
     reader.told = out
@@ -207,6 +209,37 @@ def tables_of(code, fixups):
     return sorted(set(starts))
 
 
+def constants_of(obj, code, fixups):
+    """{place in the code: the bytes} of each operand of the 8087 that is a constant: it is among the initialized data, has no name, and
+    nothing but the 8087 reads it (EMIT_FLOAT_CONSTANT, saveregs.c:264)"""
+    at, data, named = 0, bytearray(), publics_of(obj, 2)
+    while at < len(obj):
+        kind, size = obj[at], obj[at + 1] | obj[at + 2] << 8
+        if kind == 0xA0:
+            segment, p = index(obj, at + 3)
+            if segment == 2:
+                base, body = obj[p] | obj[p + 1] << 8, obj[p + 2:at + 2 + size]
+                data[len(data):] = bytes(max(0, base - len(data)))
+                data[base:base + len(body)] = body
+        at += 3 + size
+    found, others = {}, set()
+    for at, where, how, number, *_ in fixups:
+        if how & 0xB or number != 2:
+            continue
+        word = code[at] | code[at + 1] << 8
+        op, second = code[at - 2:at]
+        name = ""
+        if second & 0xC7 == 6 and 0xD8 <= op < 0xE0 and code[at - 3] in (0x9B, 0x2E, 0x26, 0x36, 0x3E) and where & 0xF == 1:
+            middle = second >> 3 & 7
+            name = REALS[middle] and REALS[middle] + SIZES[op] if op in SIZES else MOVES.get((op, middle), "")
+        count = {"flt": 4, "dbl": 8, "ldbl": 10}.get((name or "").partition("_")[2])
+        if count and name[:3] != "fst" and word not in named and word + count <= len(data):
+            found[at] = word, count
+        else:
+            others.add(word)
+    return {at: bytes(data[word:word + count]) for at, (word, count) in found.items() if word not in others}
+
+
 def place_in(obj):
     """what write() says of a place in the file's own data when nobody else knows better: in _BSS, the variable with a
     name that is there or before it; elsewhere each place is one of its own, for among the initialized data are the
@@ -225,6 +258,10 @@ def write(obj, part=None, place=None, told=None):
     place(segment, word, at), or place_in(): (what is there in this file, whatever names it, and how far the word is from it), at is where the code names it; told gets {name in the
     text: what it is}, of an external ("E", its name)"""
     code, fixups = code_of(obj, told is not None)
+    start, reals = part[0] if part else max(publics_of(obj), default=0), {}
+    if any(rest[0] in EMULATOR for _, _, _, *rest in fixups):
+        reals = {at - start: value.hex() for at, value in constants_of(obj, code, fixups).items()}
+    values = []
     if part or max(publics_of(obj), default=0) or any(rest[0] in EMULATOR for _, _, _, *rest in fixups):
         code, fixups = part_of(code, fixups, *(part or (max(publics_of(obj), default=0), len(code))), place or place_in(obj))
     lines, order = ["code version=1", "bytes " + code.hex()], []
@@ -238,11 +275,13 @@ def write(obj, part=None, place=None, told=None):
         if not isinstance(name, str):
             if name not in order:
                 order.append(name)
-            name = f"s{order.index(name) + 1}"
+            key, name = name, f"s{order.index(name) + 1}"
+            if at in reals and key[0] != "data" and (name, reals[at]) not in values:     # told to be one of the file's variables, it is none
+                values.append((name, reals[at]))
         lines.append(" ".join(map(str, ("fixup", at, where, how, name, *rest[1:]))))
     if told is not None:
         told.update((f"s{n}", key) for n, key in enumerate(order, 1))
-    return "\n".join(lines) + "\n"
+    return "\n".join([*lines, *(f"real {name} {value}" for name, value in values)]) + "\n"
 
 
 def parse(text):
@@ -260,7 +299,7 @@ def parse(text):
                 raise Unread("a fixup of the emulator with a displacement")
             fixups[at] = (not where & 0x10, words[4], int(words[5]) if len(words) == 6 else 0, {2: "seg", 3: "far"}.get(where & 0xF),
                           where & 0x1F == 0x11 and int(words[3]) & 0x70 == 0x50)      # from its own segment; data, from the group of them all
-        elif words and words != ["code", "version=1"]:
+        elif words and words != ["code", "version=1"] and words[0] != "real":
             raise Unread("this is no code text: " + line[:40])
     if not code:
         raise Unread("no code")
@@ -490,8 +529,9 @@ def frame_of(code):
 CS, SELF = 14, (("code", ("symbol", "self", 0)),)
 
 
-def listing(text, far=False):
-    """the listing of a code text.  far: a line `; far` before each jump that was written as two, for with -O it could also be two"""
+def listing(text, far=False, settle=True):
+    """the listing of a code text.  settle: with what the constants of floating
+    point are, and each FWAIT where its store is (reals.py) and not where TCC put it; without, it is as visible.py writes it.  far: a line `; far` before each jump that was written as two, for with -O it could also be two"""
     code, fixups = parse(text)
     tables = tables_of(code, fixups)
     after = [*tables, len(code)]
@@ -588,12 +628,15 @@ def listing(text, far=False):
         shown.symbols = {fixup[1]: int(fixup[1][1:]) for _, fixup in sorted(fixups.items()) if fixup[1][0] == "s" and fixup[1][1:].isdigit()}
     out = visible.render(frame, lines, {line: starts[place] for line, place in jumps.items()}, shown.show,
                          {line: [(value, starts[place]) for value, place in table] for line, table in many.items()}).split("\n")
+    values = [line.split()[1:] for line in text.splitlines() if line[:5] == "real "]
+    if values and settle:
+        out[1] += " reals=" + ",".join(f"s{shown.symbols[name]}:{value}" for name, value in values if name in shown.symbols)
     functions = sorted({shown.symbols[one] for one in functions if one in shown.symbols})
     if functions:
         out[1] += " functions=" + ",".join(f"s{number}" for number in functions)
     if defined:
         out[1] += " defined=" + ",".join(f"s{number}" for number in sorted(shown.symbols[one] for one in defined))
-    return "\n".join(out)
+    return "\n".join(reals.settled(out) if settle and any(line == "  fwait" for line in out) else out)
 
 
 if __name__ == "__main__":

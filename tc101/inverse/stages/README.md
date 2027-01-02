@@ -7,8 +7,8 @@ the same.
 
 **How far `decomp.py`, from the bytes to a C, goes today.** The small, medium, compact and large models (`-ms`, `-mm`, `-mc`, `-ml`),
 with and without `-O`, `-N`, `-G`, `-Z` and `-k-`; `int`, `unsigned`, `char`, `long`, pointers and what is reached through them, arrays also in the frame,
-calls, also through pointers and to the function itself, `switch`, structs also by value. Not tried at all: the huge and tiny models, `far` written in the C, bit-fields.
-Floating point is not undone either, and `undo.py` and `decomp.py` say so; but the states have it, a compile starts from them, and `visible.py` and `fromcode.py` read its instructions ([Floating point](#floating-point)).
+calls, also through pointers and to the function itself, `switch`, structs also by value, `float`, `double` and `long double`. Not tried at all: the huge and tiny models, `far` written in the C, bit-fields.
+Floating point is undone too, also with `-f87` and `-f287`, but not with `-ff-`, which is refused (`expressions.md`).
 With `-mm` and `-ml`, a call to a function defined before in the same file is `push cs` and a near `call`: the C puts an empty definition of that function in front.
 Not read yet: pointers to functions with `-mm`; local arrays with values; `pascal`.
 It does one function. `wholefile.py` puts together the functions of an object file, with their data, strings and `static` ([A whole file](#a-whole-file)).
@@ -25,7 +25,7 @@ It does one function. `wholefile.py` puts together the functions of an object fi
 | files of Lua and Yacc whose failures nobody has looked at, counted once | as above | 101 | 96 | 95 | 99 |
 
 No C that came out was a wrong one. The last row is the fairest, but the functions are few, which leaves a margin of some five points, and the other part of those two programs has been read.
-Functions with floating point are left out, 37 in the row of Lua and 14 in the last one: `stages/` gives none of them. Long functions come out least: of more than 200 instructions,
+Functions with floating point are left out, 37 in the row of Lua and 14 in the last one: `stages/` gave none of them then, and these programs have not been counted again. Long functions come out least: of more than 200 instructions,
 30 of 43 in gzip, zlib and Yacc and 2 of 7 in the game. All of this is code with near calls. With `-ml` it gives less: of the 358 functions of gzip, zlib and Yacc, 302 (80, 80 and 142),
 where `tools/`, which was made with these same programs, gives 354.
 
@@ -37,6 +37,17 @@ With `-ms`, 250 of 256 of the longer ones and 343 of 344 of the short; with `-ms
 **With all the forms mixed in one function it is a little less**: of 200 to 600 instructions, 94 of 100 with `-ms` and 178 of 200 with `-ms -O`; of shorter ones, 296 of 300 with `-ms -O`.
 Of other functions of some 400 instructions, 89 of 100 with `-ms -O`. Of 386 functions of these three kinds and with files that come out with `-ms`, 369 come out with `-ms -O` too.
 Of functions that work with bytes, 283 of 300 with `-mc -G -O -N -Z` and 287 of 300 with `-ms -O`; of those that copy, pass and return structs, 299 of 300 with `-ms`, 99 of 100 with `-ml`, and 99 of 100 with `-ms -O`.
+
+**With floating point**, functions written in that same way, long and short, made and measured once; `tools/` is `tools/decompile.py` on the same ones:
+
+| Functions | options | `stages/` | `tools/` | at least one of the two |
+|---|---|---|---|---|
+| long and short | `-ms` | 284 of 300 | 269 | 292 |
+| | `-ms -O` | 279 of 300 | 255 | 289 |
+| | `-mc -O` | 193 of 200 | 173 | 195 |
+| | `-ms -O -f87` | 37 of 40 | 37 | 39 |
+| | `-ms -O -f287` | 38 of 40 | 32 | 39 |
+| with `long double`, and expressions so deep that they fill the 8087's stack | `-ms -O` | 88 of 100 | 75 | 92 |
 
 The other sets try one form at a time. Of functions not seen before either it gives the exact bytes for 988 of 1000 of the thirteen kinds it was made with and
 584 of 600 of six other kinds; with `-O`, for 970 of 1000, 579 of 600, and 387 of 400 of four kinds made for `-O`;
@@ -70,10 +81,11 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `switches.py` | the part of it that puts a `switch` together again from its compares or its table (`expressions.md`) |
 | `stackcheck.py` | takes the check of the stack of `-N` out of a listing, and puts it in a state |
 | `longs.py`, `pairs.py` | the parts of it that find which registers have the two words of a `long` or of a far pointer (`expressions.md`) |
+| `reals.py` | the part of it that follows the stack of the 8087 (`expressions.md`) |
 | `structs.py` | the part of it that finds the copies of structs, and those that are passed (`expressions.md`) |
 | `choose.py` | the part of it that finds the variables, by TCC's own sums |
 | `repair.py` | the part of it that reads one place of a function another way when the whole did not come out (`registers.md`) |
-| `possible.py` | says whether some C can lead TCC to a state O or A. It knows `-ms`, with and without `-O`, `-G`, `-Z` and `-k-`, and no `long`, `switch` or `-N`: such a state is refused as unknown |
+| `possible.py` | says whether some C can lead TCC to a state O or A. It knows `-ms`, with and without `-O`, `-G`, `-Z` and `-k-`, and no `long`, floating point, `switch` or `-N`: such a state is refused as unknown |
 | `undocheck.py` | checks the two over a folder of C files |
 | `weights.py` | how much a use in a loop counts with `-G` (`registers.md`) |
 | `unused.py` | finds the values of `?:`, `&&` and `||` that nobody uses, as `getc` and `putc` leave them, and marks them for `undo.py` (`expressions.md`) |
@@ -82,7 +94,7 @@ The first stage is the choice of registers, in `GENERATE_FUNCTION_CODE` (`cgdriv
 | `loads.py` | undoes the last pass of `-O`, the loads it drops: a listing in, listings with them out, the likeliest first (`after.md`) |
 | `fromcode.py` | the visible file from the bytes and the fixups of an object file, for when no state is known: of its only function, or of one of several |
 | `undotest.py` | the test of these, part of `make check` |
-| `decomp.py` | from the bytes and the fixups to a C with the same ones, through `undo.py`: a trial, with `-ms`, `-mm`, `-mc` or `-ml`, and `-O`, `-N`, `-G`, `-Z` and `-k-` if wanted (`expressions.md`) |
+| `decomp.py` | from the bytes and the fixups to a C with the same ones, through `undo.py`: a trial, with `-ms`, `-mm`, `-mc` or `-ml`, and `-O`, `-N`, `-G`, `-Z`, `-k-`, `-f87` and `-f287` if wanted (`expressions.md`) |
 | `decomptest.py` | its test, part of `make check` |
 | `wholefile.py` | from an object file with several functions to one C file with the same object ([A whole file](#a-whole-file)) |
 | `filetest.py` | its test, part of `make check` |
@@ -106,17 +118,17 @@ python3 stages/wholefile.py -ms -O T.OBJ > T.C          # a C that gives that ob
 code, data, publics, externals and fixups. If not, it says why on stderr, function by function or what differs in the file.
 
 - Each function goes through `decomp.py` by itself. `fromcode.py` writes its text as if all the rest were in other files, so it is the same text that the function has alone.
-- A function that `decomp.py` does not do is asked of `tools/decompile.py`, which knows floating point and `pascal`. stderr says which of the two did each function, or why neither did.
+- A function that `decomp.py` does not do is asked of `tools/decompile.py`, which knows `pascal` and bit-fields. stderr says which of the two did each function, or why neither did.
 - When the file is not the same, `tools/whole.py` is tried alone, then `tools/decompile.py` first and `decomp.py` for the rest, and then the better of these with the functions that do not fit taken from the other.
 - A near call to another function of the file has no fixup in the object. The text writes it as one to an external, `fixup 12 33 86 s3`; behind a `push cs` the listing says `callf s3`, and `defined=s3` in its `frame` line.
   The address of such a function has its segment from `CS`, if it had no prototype before; then the C has none either.
 - `tools/whole.py` joins the pieces: one type for a variable, one prototype for a function, and casts where a function sees them in another way. So this needs iced-x86, and the rest of `stages/` does not.
-- Where the variables end and the strings begin is not in the object. The likely place goes first, and up to three more are tried. The constants of the 8087 are among the strings.
+- Where the variables end and the strings begin is not in the object. The likely place goes first, and up to three more are tried. The constants of the 8087 are among the strings, in the order in which the functions use them, whoever wrote their C.
 - A string that is written twice in the C is there twice, so an end of code that names one is never a copy that `-O` joined. `decomp.py` is told which externals are strings.
 - With `-O` TCC drops the code that nothing reaches, and the strings and the external names of it stay in the object. The strings are written as statements of their own, `"text";`.
   The names can be missing from the C: it still ends with 0, and stderr names them.
 - `__turboFloat` is not one of those. TCC adds it when the file takes the address of something with floating point, and the linker uses it to put floating point
-  in `printf` and `scanf`, so without it the program can be another one. When only that name is missing the C is written, stderr says so, and it ends with 1.
+  in `printf` and `scanf`, so without it the program can be another one. When only that name is missing, the C gets a statement without code that takes such an address, `&*(float *)&x;`.
 - A file has four and a half minutes. While there are functions that nobody has looked at, one gets at most a quarter of the time that is left; those that were cut
   are asked again at the end with what remains. stderr says which were cut. No file should take more than five minutes.
 - A C that `tools/whole.py` wrote alone can have an `#include` of Turbo C++'s own headers. TCC needs `-I` with their directory to compile it.
@@ -139,6 +151,9 @@ Five of the 84 are the same but for an external that nothing uses; counted like 
 Each file that one of them gives alone comes out with the two, and 14 come out only with the two. One more is the same but for `__turboFloat`, and it is not counted.
 
 Of gzip and zlib, 30 files with `-ms -O`: `tools/whole.py` alone gives 23, `decomp.py` alone 13, and the two 25. Each of the other five has a function that neither gives.
+
+These counts are from before `decomp.py` knew floating point. Since then, 60 of 60 other files of 3 to 10 functions that `decomp.py` gives one by one, most of them with floating point, come out, half with `-ms` and half with `-ms -O`.
+What is known to fail: a constant that only code dropped by `-O` used.
 
 The tables that follow are of the work itself. Files made at random and not seen before, of 3 to 10 functions that `decomp.py` gives one by one, with calls among them, strings, and variables that are external, `static` or defined, with a value or without:
 

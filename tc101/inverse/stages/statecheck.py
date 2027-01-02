@@ -241,7 +241,7 @@ class Check:
 
     def reals(self, name, options, run):
         """the bytes say the same as B.  -O has two passes after B (after.md), so not with it"""
-        listing = fromcode.listing(fromcode.write(run.obj))
+        listing = fromcode.listing(fromcode.write(run.obj), settle=False)
         self.that(listing == shown(run.states["B"], run.states["F"]), name, options, "the bytes say something else")
         # the constants are the file's: in one that has others in their place, the state brings its own
         source = SOURCES[name].encode()
@@ -253,7 +253,7 @@ class Check:
                 self.that(False, name, options, "from", point, "behind another function:", other.error)
                 continue
             part = max(fromcode.publics_of(other.obj)), len(fromcode.code_of(other.obj)[0])
-            self.that(fromcode.listing(fromcode.write(other.obj, part)) == listing, name, options, "from", point,
+            self.that(fromcode.listing(fromcode.write(other.obj, part), settle=False) == listing, name, options, "from", point,
                       "behind another function: other code")
 
     def spoiled_reals(self, run, chosen):

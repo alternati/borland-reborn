@@ -1,6 +1,6 @@
 """From the bytes of a function to a C that TCC compiles into the same bytes.
 
-    python3 decomp.py -ms [-O] [-N] [-G] [-Z] [-k-] < code.txt     (or -mm, -mc, -ml) the text of fromcode.py, as undo.py --code reads it
+    python3 decomp.py -ms [-O] [-N] [-G] [-Z] [-k-] [-f87] < code.txt     (or -mm, -mc, -ml, and -f287) the text of fromcode.py, as undo.py --code reads it
 
 It writes a whole C file with one function.  The C is compiled and compared before it is
 written: the same bytes and the same fixups, the names aside.  When there is none, it ends with
@@ -11,19 +11,25 @@ register stage; with -O it is O, the one before the jumps are changed, and is wr
 and cgcall.c), jumps into if, do and goto (the inverse of flowblk.c and stmtc.c).  Every rule
 has the place in tc101/port/src that is its reason.  expressions.md says what is not reached."""
 import collections
+import decimal
+import fractions
 import itertools
 import re
+import struct
 import sys
 
 import fromcode
+import reals
 import stackcheck
 import states
 import undo
 
 MOST = 12                                       # compiles for one function, all of them
 CHAR, UCHAR, INT, UINT, LONG, ULONG, FAR, ARRAY, FUNCTION = 1, 2, 5, 6, 7, 8, 15, 17, 18
-TYPES = {"c": "char", "b": "unsigned char", "i": "int", "u": "unsigned", "p": "char far *", "l": "long", "m": "unsigned long"}
-KINDS = {CHAR: "c", UCHAR: "b", INT: "i", UINT: "u", FAR: "p", LONG: "l", ULONG: "m"}
+TYPES = {"c": "char", "b": "unsigned char", "i": "int", "u": "unsigned", "p": "char far *", "l": "long", "m": "unsigned long",
+         "f": "float", "d": "double", "x": "long double"}
+KINDS = {CHAR: "c", UCHAR: "b", INT: "i", UINT: "u", FAR: "p", LONG: "l", ULONG: "m", 9: "f", 10: "d", 11: "x"}
+REAL = ("f", "d", "x")
 PAIRS = (LONG, ULONG, FAR)                      # two words
 PAIRED = ("l", "m", "p")
 DS, SS = 13, 15                                 # registers.md: what REG_W names
@@ -49,6 +55,7 @@ FIELDS = {                                      # what else is known of an expre
     "flip": "the condition denied, of a comparison used as a value", "wants": "the type of byte that keeps its constant",
     "copied": "x++ is copied in it, as only in a declaration, a return or a comma", "led": "a statement goes before the whole",
     "lvalue": "the text that can be assigned to, when a statement goes before the place of x",
+    "plain": "the text where it is made floating all the same, of (double)i",
     "after": "x just set by a statement: (it as an expression, what it needs)", "direct": "the text with that in place of x"}
 IN_PLACE, WRITTEN, USED = 2, 4, 8               # codeop.h, COPF_
 
@@ -180,8 +187,19 @@ def as_int(e):
              start=e.start, low=e.low, other=[])
 
 
+def both(a, b):
+    """two floating operands: a (double) that C puts by itself is left out.  Beside a float it is not the same: a written one makes a
+    double of the float too, and then that one is read first (USUAL_ARITHMETIC_CONVERSIONS, convert.c:268)"""
+    def said(one, other):
+        return one.plain if one.plain and not other.plain and not (other.kind == "f" and other.first < one.low) else one.text
+    return said(a, b), said(b, a)
+
+
 def compared(left, right, jump):
     """EMIT_COMPARE and EMIT_TEST_ZERO (cgexpr.c:647 and 585)"""
+    if left.kind in REAL:
+        one, two = both(left, right)
+        return f"{one} {RELATIONS[jump]} {two}"
     if right is None:                           # the flags of the op itself, or a TEST
         if left.kind in "plm":                  # its two words with OR
             return f"{left.text} {RELATIONS[jump]} 0"
@@ -241,7 +259,10 @@ class Reader:
         self.optimized = optimized
         self.structs = set()                    # how many bytes those that are copied have
         self.passed = {}                        # what each function gets: the types, for each call
-        self.returns = {}                       # the functions that give a far pointer; 0 is this one
+        self.turned = {}                        # the floating - and / whose second operand was made first
+        self.returns = {}                       # the functions that give a far pointer, or a floating value; 0 is this one
+        self.literals = {}                      # the floating constants
+        self.named = {}                         # those that are a static variable
         self.blocks, self.vars, self.ops = [None], [None], [None]
         for kind, number, fields in states.parse(text):
             if kind in ("block", "var", "op"):
@@ -249,6 +270,8 @@ class Reader:
             elif kind == "case":                # they come after the blocks
                 self.blocks[fields["block"]].setdefault("cases", []).append(
                     ((fields["high"] ^ 0x8000) - 0x8000 << 16 | fields["value"], fields["target"]))
+            elif kind == "const":
+                self.literals[fields["offset"]] = fields["bytes"].replace(":", "")
         for block in self.blocks[1:]:
             for n in filter(None, (block["selector"], block["selector_high"]) if block["kind"] == 4 else ()):
                 self.ops[n]["flags"] |= USED    # a switch takes it, and no op
@@ -262,8 +285,12 @@ class Reader:
         self.sizes = [set() for _ in self.vars]
         self.parts, self.bytes, self.step = set(), set(), {}
         for n, op in enumerate(self.ops[1:], 1):
+            if self.of_8087(n):
+                continue
+            if op["name"] in ("CALL_NEAR", "CALL_FAR") and n + 1 < len(self.ops) and self.ops[n + 1]["name"] == "FPU_RESULT":
+                self.returns[op["var"]] = "d"
             if "var" in op and op["name"] not in ("CALL_NEAR", "CALL_FAR", "VAR_HIGH_W", "ADDR_SEG"):
-                self.sizes[op["var"]].add(op["name"][-1] if op["name"] != "ADDR_OFF" else "&")
+                self.sizes[op["var"]].add(op["name"].rpartition("_")[2] if op["name"] != "ADDR_OFF" else "&")
                 if op["offset"]:
                     self.parts.add(op["var"])
                 elif op["name"] == "VAR_W" and op["flags"] & WRITTEN and self.vars[op["var"]]["type_kind"] in PAIRS and not any(
@@ -278,6 +305,10 @@ class Reader:
                 step = self.ops[self.ops[n + 1]["right"]].get("low", 1)         # p++ (cgexpr.c:977)
                 if step > 1:
                     self.step.setdefault(self.key(op["left"]), step)
+
+    def of_8087(self, n):
+        """it is a place in the temporary of the 8087, or a constant"""
+        return "var" in self.ops[n] and self.vars[self.ops[n]["var"]]["name"] in ("-", "s@")
 
     def key(self, n):
         op = self.ops[n]
@@ -366,7 +397,7 @@ class Reader:
                 if name == "LOST_REGS":
                     opened.append(n)
                 elif name in ("CALL_NEAR", "CALL_IND_NEAR", "CALL_FAR", "CALL_IND_FAR") and opened \
-                        and self.helper(self.ops[n]) not in ("LXMUL", "LXLSH", "LXRSH", "LXURSH", "SPUSH"):
+                        and self.helper(self.ops[n]) not in ("LXMUL", "LXLSH", "LXRSH", "LXURSH", "SPUSH", "FTOL"):
                     self.starts[opened.pop()] = "copy" if self.helper(self.ops[n]) == "SCOPY" else "call"
                 elif name == "JOINED_VALUE" and opened:
                     self.starts[opened.pop()] = "choice"
@@ -550,6 +581,9 @@ class Reader:
         op = self.ops[n]
         left, right = op.get("left", 0), op.get("right", 0)
         size, base = name[-1], name[:-2]
+        after = self.real_op(n, op, name, left, right)
+        if after:
+            return after
         if name in ("VAR_HIGH_W", "IND_W_NEXT", "ADDR_SEG"):
             self.high = n if op["flags"] & USED else None
         elif name == "REG_W" and op["word1"] in (DS, SS):
@@ -623,6 +657,7 @@ class Reader:
             words = len(mark["pushed"])
             self.passed.setdefault(op["var"], []).append(mark["kinds"])
             high = n + 1 if self.next(n, "FROM_DX") else None
+            real = self.next(n, "FPU_RESULT")
             if high:
                 self.returns[op["var"]] = "l"
             if self.name(op["var"]) == "f":     # its own prototype: a pair is passed as what the parameter is
@@ -631,11 +666,11 @@ class Reader:
                     if kind in PAIRED and e.kind in PAIRED and e.kind != kind and mark["pushed"][k] == e.text:
                         mark["pushed"][k] = cast(e, kind)
             text = f"{self.name(op['var'])}({', '.join(mark['pushed'])})"
-            if not high and op["var"] in self.returns and op["flags"] & USED:
+            if not high and not real and op["var"] in self.returns and op["flags"] & USED:
                 text = f"((int){text})"
-            self.make(n, text, "l" if high else "i", "call", mark["before"], mark["low"],
+            self.make(n + real, text, "d" if real else "l" if high else "i", "call", mark["before"], mark["low"],
                       need=max(mark["needs"]), own=5, high=high)
-            n = high or n
+            n = high or n + real
             if words and self.next(n, "ADD_SP"):
                 return n + 2
         elif name == "CALL_REGS":               # a call by a pointer (cgcall.c:210)
@@ -649,12 +684,13 @@ class Reader:
             if not isinstance(mark, dict):
                 raise Unread(f"op {n} calls without LOST_REGS")
             high = n + 1 if self.next(n, "FROM_DX") else None
+            real = self.next(n, "FPU_RESULT")
             far = "far " if name[-3:] == "FAR" else ""
             pair = "p" if self.large else "l"
-            self.make(n, f"(({TYPES[pair] if high else 'int'} ({far}*)({', '.join(mark['kinds']) if {TYPES['b'], TYPES['c']} & {*mark['kinds']} else ''})){e.text})"
-                      f"({', '.join(mark['pushed'])})", pair if high else "i", "call", mark["before"] + self.carried, mark["low"],
+            self.make(n + real, f"(({TYPES[pair] if high else 'double' if real else 'int'} ({far}*)({', '.join(mark['kinds']) if {TYPES['b'], TYPES['c'], TYPES['f']} & {*mark['kinds']} else ''})){e.text})"
+                      f"({', '.join(mark['pushed'])})", pair if high else "d" if real else "i", "call", mark["before"] + self.carried, mark["low"],
                       need=needs(5, e, E("", "", 0, need=max(mark["needs"]))), own=5, high=high)
-            n = high or n
+            n = high or n + real
             if mark["pushed"] and self.next(n, "ADD_SP"):
                 return n + 2
         elif name == "ARM_VALUE":
@@ -668,7 +704,7 @@ class Reader:
         elif name == "JOINED_VALUE":
             mark = self.waiting.pop()
             test, (one, first), (two, second) = mark["test"], mark["arms"][0], mark["arms"][1]
-            kind = "u" if "u" in (first.kind, second.kind) else \
+            kind = "x" if "x" in (first.kind, second.kind) else "d" if first.kind in REAL else "u" if "u" in (first.kind, second.kind) else \
                 first.kind if first.kind == second.kind and first.kind in "cb" else "i"
             if first.op == second.op == "wide":         # of two chars the whole would be a char, made an int after it
                 one = "(int)" + one
@@ -850,10 +886,129 @@ class Reader:
             raise Unread(f"{name} is not known here")
         return n + 1
 
+    def real_op(self, n, op, name, left, right):
+        """an op of the 8087: the one after it, or None when it is no such op"""
+        base, _, size = name.rpartition("_")
+        kind = {"FLT": "f", "DBL": "d", "LDBL": "x"}.get(size)
+        if self.of_8087(n):
+            if kind and self.vars[op["var"]]["name"] == "s@":
+                value, text = self.literals[op["offset"]], None
+                if not is_literal(value):
+                    text, _ = self.named.setdefault(op["offset"], (f"k{len(self.named) + 1}", f"static {TYPES[kind]} k{len(self.named) + 1} = {real_text(value)};"))
+                self.make(n, text or real_text(value), kind if text else "d" if kind == "f" else kind, "real", carried=[])
+            return n + 1                        # the temporary: what goes there is in self.loaded
+        if name == "MOV_W" and op["flags"] & IN_PLACE and self.of_8087(left):
+            return self.load(n, self.ops[left]["offset"], right)
+        if name in ("FILD_W", "FILD_DW", "FILD_QW"):
+            e, carried, low, unsigned = self.loaded
+            kind = "m" if name == "FILD_QW" else "l" if name == "FILD_DW" and not unsigned else "u" if unsigned else "i"
+            text = cast(e, kind) if e.kind != kind and not (kind == "i" and e.kind in "cb") else e.text
+            self.make(n, f"(double){text}", "d", "real", carried, low, need=e.need, own=1, plain=text)
+        elif name in ("FWAIT", "ARG_SLOT") or name == "ADD_SP" and self.next(n, "ARG_SLOT"):
+            pass
+        elif name in ("FLDZ", "FLD1"):
+            self.make(n, "0.0" if name == "FLDZ" else "1.0", "d", "real", carried=[])
+        elif name == "FCHS":
+            e, = self.take(left)
+            self.make(n, f"(-{e.text})", "x" if e.kind == "x" else "d", "real", need=e.need, own=1)
+        elif name == "FPU_ARG":
+            e, = self.take(left)
+            if not (n < self.last and self.ops[n + 1]["name"] in ("CALL_NEAR", "CALL_FAR") and self.helper(self.ops[n + 1]) == "FTOL"):
+                self.returns[0] = "x" if e.kind == "x" else "d"
+                for before in self.carried:
+                    self.items.append(("do", before))
+                self.items.append(("do", f"return {e.plain or e.text}"))
+                self.gone = True
+                return n + 1
+            high = n + 3 if self.next(n + 2, "FROM_DX") else None
+            self.make(n + 2, f"({TYPES['l' if high else 'i']}){e.text}", "l" if high else "i", "ftol", need=5, own=5, high=high)
+            return (high or n + 2) + 1
+        elif kind and base in ("FADD", "FSUB", "FSUBR", "FMUL", "FDIV", "FDIVR"):
+            sign = {"FADD": "+", "FSUB": "-", "FSUBR": "-", "FMUL": "*", "FDIV": "/", "FDIVR": "/"}[base]
+            a, b = self.take(left, right)
+            if op["flags"] & IN_PLACE:          # of two types it is x = x op y (EXPAND_COMPOUND_ASSIGN, exprmake.c:195)
+                by = b.text if b.kind == a.kind else f"({TYPES[a.kind]}){b.plain or b.text}"
+                self.make(n, f"({a.lvalue or a.text} {sign}= {by})", a.kind, "=", need=max(a.need, b.need), own=1)
+                return n + 1
+            if base[-1] == "R" and base != "FDIV":      # the second one was made first (GEN_FPU_BINARY_OP, saveregs.c:201)
+                a, b = b, a
+            one, two = both(a, b)
+            self.make(n, f"({one} {sign} {two})", "x" if "x" in (a.kind, b.kind) else "d", "real", need=max(a.need, b.need), own=1)
+            if base[-1] == "R":
+                self.turned[n] = a, sign, b
+        elif kind and base == "FSTP" and self.ops[left]["name"] == "ARG_SLOT":
+            e, = self.take(right)
+            mark = self.waiting[-1] if self.waiting else None
+            if not isinstance(mark, dict):
+                raise Unread(f"op {n} gives an argument outside a call")
+            text = e.text if kind == "f" or (e.kind == "x") == (kind == "x") else f"({TYPES[kind]}){e.text}"
+            mark["kinds"].insert(0, TYPES[kind])
+            mark["needs"].append(e.need)
+            mark["values"].append(e)
+            mark["pushed"].insert(0, "(" + ", ".join([*self.carried, text]) + ")" if self.carried else text)
+        elif kind and base == "FSTP":
+            a, b = self.take(left, right)
+            x, sign, y = self.turned.get(right) or (None, "", None)
+            if x and x.text == a.text and a.place:       # y was made first: it is *p -= y (EXPAND_COMPOUND_ASSIGN, exprmake.c:195)
+                self.make(n, f"({a.lvalue or a.text} {sign}= {y.plain or y.text})", a.kind, "=", need=max(a.need, b.need), own=1)
+                return n + 1
+            self.make(n, f"({a.lvalue or a.text} = {b.plain or b.text})", a.kind, "=", need=max(a.need, b.need), own=1)
+        elif kind and base == "FLD":            # x++ (GEN_FLOAT_POSTINC_DEC, saveregs.c:110)
+            e, = self.take(left)
+            up = next(m for m in range(n + 1, self.last + 1) if self.ops[m]["name"] in ("FADD_LDBL", "FSUB_LDBL"))
+            end = next(m for m in range(up + 1, self.last + 1) if self.ops[m]["name"] == "FSTP_" + size and self.ops[m]["right"] == up)
+            self.make(n, f"(({e.text}){'++' if self.ops[up]['name'] == 'FADD_LDBL' else '--'})", e.kind, "++", need=e.need, own=1)
+            return end + 1
+        elif kind and base == "FCOMP":
+            a, b = self.take(left, right)
+            while self.ops[n]["name"] != "SAHF":
+                n += 1
+            if n != self.last or self.block["jump"] < 2:
+                raise Unread(f"op {n}: a comparison of floating values that nobody reads")
+            self.test = led(Test([a, b], jump=self.block["jump"]), self.carried)
+        elif kind and base == "VAR":
+            text, kind = self.variable(op, size)
+            self.make(n, text, kind, "real", carried=[])
+        elif kind and base == "IND":
+            e, = self.take(left)
+            if right:
+                self.join(e, right)
+                self.pointer(e)
+            elif e.high:
+                raise Unread(f"op {n} reads with no segment")
+            far = "far " if right else self.near
+            place = self.put(e.base, right) if e.base else e.text
+            self.make(n, f"*({TYPES[kind]} {far}*){place}", kind, "real", place=place, need=max(1, e.need), own=1, far=far)
+        else:
+            return None
+        return n + 1
+
+    def load(self, n, offset, right):
+        """a word goes to the temporary that FILD reads (the conversions at cgoper.c:391)"""
+        if offset:
+            if right in self.waiting:           # a 0 above an unsigned
+                self.take(right)
+                if offset == 2:
+                    self.loaded = (*self.loaded[:3], True)
+            return n + 1
+        above = next((op for op in self.ops[n + 1:n + 4] if op["name"] == "MOV_W" and self.of_8087(op["left"]) and self.ops[op["left"]]["offset"] == 2), None)
+        if above and above["right"] < n:
+            self.join(self.values[right], above["right"])
+        e, = self.take(right)
+        self.loaded = e, self.carried, self.low, False
+        self.carried = []
+        return n + 1
+
     def variable(self, op, size):
         v, name = op["var"], self.name(op["var"])
         kind = self.kind(v)
         step = self.step.get((v, op["offset"]))
+        real = {"FLT": "f", "DBL": "d", "LDBL": "x"}.get(size)
+        if real and (kind != real or op["offset"] or self.whole(v)):    # a part of a struct or an array
+            place = name if self.whole(v) else f"(char {self.near}*)&{name}"
+            return f"*({TYPES[real]} {self.near}*)" + (f"({place} + {op['offset']})" if op["offset"] else place), real
+        if real:
+            return name, kind
         if self.whole(v):
             kind = "c" if size == "B" else "i"
             if size == "B" and self.vars[v]["type_kind"] == UCHAR:
@@ -1246,6 +1401,7 @@ class Reader:
         e.need, e.own, e.op = need, 0, "comma"
         e.lvalue = self.place_after(e, said[0])
         e.value = e.place = e.base = e.scaled = e.step = e.loose = e.gathers = e.inner = e.divided = None
+        e.plain = e.plain and f"({said[0]}, {e.plain})"
         e.other = []
 
     def upper(self, e, kind="m"):
@@ -1477,6 +1633,37 @@ class Reader:
         given = before and e.after and before[-1] == e.after[0][1:-1]
         mark.setdefault("bare", []).append("(" + ", ".join([*before[:-1], e.after[0]]) + ")" if given else
                                            e.bare if e.op == "?" and not before else text)
+
+
+def is_literal(value):
+    """are these bytes those of a number in an expression?  0 and 1 are FLDZ and FLD1, and it is a float if that is exact (EMIT_FLOAT_CONSTANT,
+    saveregs.c:264)"""
+    data = bytes.fromhex(value)
+    if len(data) == 10:
+        return True
+    number, = struct.unpack("<f" if len(data) == 4 else "<d", data)
+    return number not in (0, 1) and (len(data) == 4 or abs(number) > 3e38 or struct.unpack("<f", struct.pack("<f", number))[0] != number)
+
+
+def real_text(value):
+    """the shortest number that is exactly these bytes, in hexadecimal and in the order of the file"""
+    data = bytes.fromhex(value)
+    if len(data) == 10:
+        number, high = struct.unpack("<QH", data)
+        exact = fractions.Fraction(number) * fractions.Fraction(2) ** ((high & 0x7FFF) - 16383 - 63)
+        if fractions.Fraction(near := float(exact)) == exact:       # a double that was made one, 0.1 and not 0.1L
+            return f"(long double){'-' * (high >> 15)}{near!r}"
+        with decimal.localcontext(decimal.Context(prec=21)):
+            text = str(decimal.Decimal(exact.numerator) / decimal.Decimal(exact.denominator))
+        text = ("-" if high >> 15 else "") + (text if "." in text or "E" in text else text + ".0") + "L"
+    else:
+        number = struct.unpack("<f" if len(data) == 4 else "<d", data)[0]
+        text = repr(number)
+        if len(data) == 4:
+            text = next(text for text in (repr(float(f"{number:.{n}g}")) for n in range(1, 10)) if struct.pack("<f", float(text)) == data)
+            if float(text) != number:           # a double that was made one
+                return f"(float){text}"
+    return f"({text})" if text[0] == "-" else text
 
 
 def pointer(step, more=""):
@@ -1849,6 +2036,8 @@ def write(state, about, loose=0, marks=False, large=False, optimized=False, fast
     outside, parameters, inside = [], [], {}
     for v, var in enumerate(reader.vars[1:], 1):
         name, kind, where = str(var["name"]), var["type_kind"], var["symbol_kind"]
+        if name in ("-", "s@"):                 # of the 8087
+            continue
         step = reader.step.get((v, 0))
         declared = f"char {name}[]" if kind == ARRAY else f"{TYPES[KINDS.get(kind, 'i')]} {name}"
         if kind == ARRAY and where == 5:        # its size is not in the state, only in the frame
@@ -1878,6 +2067,7 @@ def write(state, about, loose=0, marks=False, large=False, optimized=False, fast
         else:
             outside.append(f"extern {f'char {name}[]' if reader.whole(v) else declared};")
     kind = "char" if reader.byte else TYPES[reader.returns[0]] if 0 in reader.returns else about.returns
+    outside += [declared for _, declared in reader.named.values()]
     lines = [*(f"struct s{size} {{ char c[{size}]; }};" for size in sorted(reader.structs)), *outside, f"{kind} f({', '.join(parameters) or about.nothing})", "{", *("    " + x for x in inside.get(1, ()))]
     for one in body:
         if one.strip()[:1] == "@":
@@ -1959,7 +2149,8 @@ def more_literals(one, other, asked):
 
 def options_of(state, about, optimized=False, large=False, fast=False):
     """the C to try, in order.  There is more than one only when two jumps cross, and with -O when a label that nobody
-    jumps to parts two blocks: they are moved and taken out one by one (jumpopt.c:64 and 152)"""
+    jumps to parts two blocks: they are moved and taken out one by one (jumpopt.c:64 and 152), and at the end of a block comes the FWAIT
+    that waited (emitblk.c:390)"""
     try:
         plain = write(state, about, large=large, optimized=optimized, fast=fast)
         yield plain
@@ -1976,15 +2167,16 @@ def options_of(state, about, optimized=False, large=False, fast=False):
         except Crossed:
             loose = 1
             yield write(state, about, loose, large=large, optimized=optimized, fast=fast)
-    if optimized:
-        marked = write(state, about, loose, True, large, True, fast)
-        if marked != plain:
-            yield marked
+    marked = write(state, about, loose, True, large, optimized, fast)
+    if marked != plain:
+        yield marked
 
 
 def main():
     options = [option for option in sys.argv[1:] if option != "-c"]
-    if len(options) != len(set(options)) or [o for o in options if o not in ("-O", "-N", "-G", "-Z", "-k-")] not in (["-ms"], ["-mm"], ["-mc"], ["-ml"]):
+    if "-ff-" in options:
+        sys.exit("decomp.py: not done with -ff-: the code has more stores and loads than the C says")
+    if len(options) != len(set(options)) or [o for o in options if o not in ("-O", "-N", "-G", "-Z", "-k-", "-f87", "-f287")] not in (["-ms"], ["-mm"], ["-mc"], ["-ml"]):
         sys.exit(__doc__)
     text = sys.stdin.read()
     asked = Asked(text, options)

@@ -198,7 +198,7 @@ def ops(lines, stepped=False):
         elif line.kind == "pop" and line.operands != ["cx"] or to_bx(lines, n) and not (stepped and line.operands[1] != "ax"):
             back.append(line.text)
         else:
-            out.append("\n".join([*back, line.text]) + "\nhigh" * upper(lines, n))
+            out.append("\n".join([*back, line.text.partition(" ;")[0]]) + "\nhigh" * upper(lines, n))
             back = []
     return out + back
 
