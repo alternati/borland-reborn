@@ -20,13 +20,13 @@ It does one function. `wholefile.py` puts together the functions of an object fi
 | gzip | `-ms -O` | 99 | 95 | 89 | 97 |
 | zlib | `-ms -O` | 106 | 100 | 95 | 103 |
 | Yacc, without three of its files | `-ms -O` | 153 | 138 | 151 | 151 |
-| Lua, most of its files | `-mc`, and the options of each file | 147 | 146 | 139 | 147 |
+| Lua, most of its files | `-mc`, and the options of each file | 184 | 181 | 172 | 182 |
 | Bumpy, a game | `-mc -G -O -N -Z` | 236 | not compared: it wrote that C | 220 | |
 | files of Lua and Yacc whose failures nobody has looked at, counted once | as above | 101 | 96 | 95 | 99 |
 
 No C that came out was a wrong one. The last row is the fairest, but the functions are few, which leaves a margin of some five points, and the other part of those two programs has been read.
-Functions with floating point are left out, 37 in the row of Lua and 14 in the last one: `stages/` gave none of them then, and these programs have not been counted again. Long functions come out least: of more than 200 instructions,
-30 of 43 in gzip, zlib and Yacc and 2 of 7 in the game. All of this is code with near calls. With `-ml` it gives less: of the 358 functions of gzip, zlib and Yacc, 302 (80, 80 and 142),
+In the row of Lua 37 functions have floating point: `stages/` gives 32 of them and `tools/` 35. In the last row 14 more are left out: `stages/` gave none of them then, and it has not been counted again. Long functions come out least: of more than 200 instructions,
+30 of 43 in gzip, zlib and Yacc and 2 of 7 in the game. All of this is code with near calls. With `-ml` it gives less: of the 358 functions of gzip, zlib and Yacc, 310 (84, 84 and 142),
 where `tools/`, which was made with these same programs, gives 354.
 
 **All the other numbers are of generated functions, and those come out better than the ones of real programs.**
@@ -38,16 +38,23 @@ With `-ms`, 250 of 256 of the longer ones and 343 of 344 of the short; with `-ms
 Of other functions of some 400 instructions, 89 of 100 with `-ms -O`. Of 386 functions of these three kinds and with files that come out with `-ms`, 369 come out with `-ms -O` too.
 Of functions that work with bytes, 283 of 300 with `-mc -G -O -N -Z` and 287 of 300 with `-ms -O`; of those that copy, pass and return structs, 299 of 300 with `-ms`, 99 of 100 with `-ml`, and 99 of 100 with `-ms -O`.
 
-**With floating point**, functions written in that same way, long and short, made and measured once; `tools/` is `tools/decompile.py` on the same ones:
+**With floating point**, functions written in that same way, long and short. They were made and counted apart from this work, once; `tools/` is `tools/decompile.py` on the same ones:
 
 | Functions | options | `stages/` | `tools/` | at least one of the two |
 |---|---|---|---|---|
-| long and short | `-ms` | 284 of 300 | 269 | 292 |
-| | `-ms -O` | 279 of 300 | 255 | 289 |
-| | `-mc -O` | 193 of 200 | 173 | 195 |
-| | `-ms -O -f87` | 37 of 40 | 37 | 39 |
-| | `-ms -O -f287` | 38 of 40 | 32 | 39 |
-| with `long double`, and expressions so deep that they fill the 8087's stack | `-ms -O` | 88 of 100 | 75 | 92 |
+| long and short | `-ms` | 291 of 300 | 269 | 296 |
+| | `-ms -O` | 266 of 300 | 254 | 286 |
+| | `-mc -O` | 192 of 200 | 185 | 196 |
+| | `-ms -O -f87` | 39 of 40 | 35 | 40 |
+| | `-ms -O -f287` | 40 of 40 | 35 | 40 |
+| with `long double`, and expressions so deep that they fill the 8087's stack | `-ms -O` | 90 of 100 | 76 | 96 |
+
+**With far code and data**, ordinary functions, most of them of more than 150 bytes, made and counted apart in the same way:
+
+| Options | `stages/` | `tools/` | at least one of the two |
+|---|---|---|---|
+| `-ml` | 139 of 150 | 128 | 148 |
+| `-ml -O` | 127 of 150 | 117 | 137 |
 
 `decomp.py` compares the constants by their value, not by their place. In a function alone their order among the data can be another, or one can be missing that only code dropped by `-O` used:
 it was so in 13 of 920 functions, counted apart, with the same code in all. `wholefile.py` compares the data too, and puts them in their place.
@@ -147,18 +154,18 @@ code, data, publics, externals and fixups. If not, it says why on stderr, functi
 | `-ms -O` | 32 of 100 | 84 of 100 |
 | `-ml` | 41 of 50 | 41 of 50 |
 
-Five of the 84 are the same but for an external that nothing uses; counted like that, the 32 are 34. Of the second ones, 61 of the 150 files have floating point, and the last column is what the program does today:
+Five of the 84 are the same but for an external that nothing uses; counted like that, the 32 are 34. Of the second ones, 61 of the 150 files have floating point. They were counted again when `decomp.py` knew it, and that is the last column:
 
-| Options | `tools/whole.py` alone | `decomp.py` alone | the two |
-|---|---|---|---|
-| `-ms -O` | 42 of 100 | 55 of 100 | 74 of 100 |
-| `-ml` | 33 of 50 | 23 of 50 | 41 of 50 |
+| Options | `tools/whole.py` alone | `decomp.py` alone, before floating point | the two, before | the two, now |
+|---|---|---|---|---|
+| `-ms -O` | 42 of 100 | 55 of 100 | 74 of 100 | 89 of 100 |
+| `-ml` | 33 of 50 | 23 of 50 | 41 of 50 | 48 of 50 |
 
-Each file that one of them gives alone comes out with the two, and 14 come out only with the two. One more is the same but for `__turboFloat`, and it is not counted.
+Each file that one of them gives alone comes out with the two, and before floating point 14 came out only with the two. Of the 89, seven are the same but for externals that nothing uses. In each of the 13 that fail now there is a function that neither gives.
 
 Of gzip and zlib, 30 files with `-ms -O`: `tools/whole.py` alone gives 23, `decomp.py` alone 13, and the two 25. Each of the other five has a function that neither gives.
 
-These counts are from before `decomp.py` knew floating point. Since then, 60 of 60 other files of 3 to 10 functions that `decomp.py` gives one by one, most of them with floating point, come out, half with `-ms` and half with `-ms -O`.
+When the functions of a file are all of the kind with floating point it is less. Of files of 3 to 11 such functions, which nobody chose and nobody has looked at, 37 of 48 come out with `-ms -O` and 18 of 24 with `-ml`.
 
 The tables that follow are of the work itself. Files made at random and not seen before, of 3 to 10 functions that `decomp.py` gives one by one, with calls among them, strings, and variables that are external, `static` or defined, with a value or without:
 
